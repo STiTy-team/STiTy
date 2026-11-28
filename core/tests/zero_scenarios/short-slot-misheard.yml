@@ -2,6 +2,7 @@ what: "scene1 40~48s — 문장 중간 SEG 마다 잘라 슬롯이 2초 남짓�
 why: "SEG 확인 + aligner bench(zero.asr.koen+mt.mock_segalign) 정답 대조에서 찾음 (2026-11-27). 리셋하면 앞 문맥 텍스트도 넘기지 않는다"
 found_in: 9f1a2f55
 introduced_in: {"commit": "9f1a2f55", "by": "aligner 가 확정된 SEG 마다 잘라 앞 문맥 없는 짧은 슬롯이 생긴다"}
+fixed_in: {"commit": "3b98cb2a", "pipeline": "configs/pipelines/zero.asr.koen+mt.mock_segalign-w1.yml", "by": "SEG 뒤 1단어 기준으로 확정해 자르는 자리가 바뀌고, 첫 단어를 앞 문맥 없이 받아 적던 2초 슬롯이 없어진다", "checked": "2026-11-28 설정 사다리 replay, 코드 236d86b1"}
 applies_when: {"aligner": "set"}
 pipeline: configs/pipelines/zero.asr.koen+mt.mock_segalign.yml
 pipeline_version: 1

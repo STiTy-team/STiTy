@@ -2,6 +2,7 @@ what: "scene1 20.4~20.6s — SEG 리셋 0.2초 뒤 VAD flush 가 와서 0.2초 �
 why: "정답 대조에서 찾음 (2026-11-27). 다음 슬롯에서 \"Well\" 이 또 나와 같은 말이 두 번 들어갔다. scene4 32.2~32.6s 도 같은 모양"
 found_in: 2a6d055c
 introduced_in: {"commit": "f05dda22", "by": "SEG 리셋 직후 VAD flush 가 짧은 조각을 디코딩한다"}
+fixed_in: {"commit": "9f1a2f55", "pipeline": "configs/pipelines/zero.asr.koen+mt.mock_segconfirm.yml", "by": "끝 SEG 를 한 번 기다려, SEG 리셋 직후 VAD flush 가 0.2초 조각을 디코딩하는 일이 없어진다", "checked": "2026-11-28 설정 사다리 replay, 코드 236d86b1"}
 pipeline: configs/pipelines/zero.asr.koen+mt.mock.yml
 pipeline_version: 1
 dataset: configs/datasets/northstar_ko+en-ko.yml

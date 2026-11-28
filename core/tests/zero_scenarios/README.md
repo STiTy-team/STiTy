@@ -92,6 +92,7 @@ when:
 |---|---|
 | `found_in` | 문제를 찾은 bench 실행이 돈 커밋 (`zero_cut cut` 이 실행 기록에서 채운다) |
 | `introduced_in` | `{commit, by}` — 원인이 들어온 커밋과 무엇 때문인지. 문제가 아니라 지켜야 할 동작이면 `commit: guard`. 저장소에 없는 해시면 replay 가 에러로 멈춘다 |
+| `fixed_in` | `{commit, pipeline, by, checked}` — 보고된 문제가 처음 풀린 커밋, 그 기능을 켠 설정, 무엇이 고쳤는지, 어느 코드로 replay 해서 확인했는지. 아직 안 풀렸거나 지켜야 할 동작이면 `null`. replay 는 읽지 않는 기록용 칸이다 |
 | `applies_when` | 이 시나리오가 뜻이 있는 설정. 키는 전사기 설정, 또는 파이프라인 부품이면 `part.<종류>`(`part.langid: "set"`). `true` 는 켜져 있음, `"set"` 은 값이 있음, 그 밖의 값은 같음. 맞지 않는 파이프라인으로 replay 하면 GPU 를 쓰기 전에 건너뛰고 "not applicable" 로 찍는다. 없으면 모든 파이프라인에 해당한다 |
 | `pipeline`, `pipeline_version` | 잘라 온 실행의 설정 파일과 그 `meta.version`. 로컬 파일의 버전이 다르면 replay 가 경고한다 |
 

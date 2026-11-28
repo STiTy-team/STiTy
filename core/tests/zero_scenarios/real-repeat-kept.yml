@@ -2,6 +2,8 @@ what: "scene6 — \"이 차 이 차 이 차\", \"this was this was\", \"Cheers. 
 why: "반복을 할루시네이션으로 보고 지우는 수정이 이것까지 지우지 않는지 지킨다 (2026-11-27)"
 found_in: 2a6d055c
 introduced_in: {"commit": "guard", "by": "문제가 아니라 지켜야 할 동작: 정답에도 있는 반복은 남아야 한다"}
+# 지켜야 할 동작. aligner 3단어(_segalign)까지 통과, 1단어(3b98cb2a, _segalign-w1)부터 두 번째 Cheers 가 Chew. 로 나와 실패 — when 블록의 known_issues
+fixed_in: null
 pipeline: configs/pipelines/zero.asr.koen+mt.mock.yml
 pipeline_version: 1
 dataset: configs/datasets/northstar_ko+en-ko.yml
