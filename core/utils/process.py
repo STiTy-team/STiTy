@@ -18,6 +18,7 @@ whose path is in every startup error.
 import asyncio
 import atexit
 import ctypes
+import os
 import signal
 import subprocess
 import sys
@@ -73,9 +74,11 @@ class ManagedProcess:
         ready: Callable[[], Awaitable[bool]],
         startup_timeout_sec: float = 600.0,
         poll_sec: float = 2.0,
+        env: dict[str, str] | None = None,
     ):
         self.name = name
         self.argv = argv
+        self.env = env
         self.ready = ready
         self.startup_timeout_sec = startup_timeout_sec
         self.poll_sec = poll_sec
@@ -92,6 +95,7 @@ class ManagedProcess:
                 stdout=log_file,
                 stderr=asyncio.subprocess.STDOUT,
                 preexec_fn=_die_with_parent,
+                env={**os.environ, **self.env} if self.env else None,
             )
         atexit.register(self._terminate)
         try:

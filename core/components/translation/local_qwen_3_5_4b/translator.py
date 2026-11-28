@@ -155,6 +155,7 @@ class Qwen35Translation(Translator):
             command,
             ready=self._server_is_up,
             startup_timeout_sec=self.settings.get("startup_timeout_sec", 600.0),
+            env={"VLLM_USE_FLASHINFER_SAMPLER": "0"},
         )
         await server.start()
 
