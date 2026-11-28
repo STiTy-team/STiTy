@@ -1,13 +1,9 @@
-import asyncio
-import hashlib
-import re
-import unicodedata
 import uuid
 
 import numpy as np
 
 from core.utils import audio as audio_mod
-from core.utils import cache, langs, stream, timing
+from core.utils import cache, langs, timing
 
 from . import transcribers
 from ..registry import Speech, Transcribed
@@ -17,10 +13,6 @@ from .qwen3 import MAX_MODEL_LEN, resolve_model
 SEG = "<SEG>"
 ASR_TEXT = "<asr_text>"
 CHUNK_SAMPLES = 2 * audio_mod.SAMPLING_RATE
-
-# seg_confirm 에서 SEG 뒤에 이만큼 단어가 붙어 나오면 그 SEG 를 확정된 것으로 본다.
-# 끝 SEG 를 들고 있다가 다음 디코딩에서 말이 붙은 경우도 같은 기준으로 확정된다.
-SEG_MIN_TAIL_WORDS = 1
 
 # 슬롯 오디오 길이가 이 길이를 넘을 경우에는 강제로 커밋하고 비우기
 MAX_SLOT_SAMPLES = 30 * audio_mod.SAMPLING_RATE # Whisper 창 길이 30초 기준
@@ -40,54 +32,30 @@ async def load_model(path: str, gpu_memory_utilization: float) -> tuple:
         )
     )
     processor = Qwen3ASRProcessor.from_pretrained(path, fix_mistral_regex=True)
-
-    def prompt(context: str = "") -> str:
-        # Qwen3-ASR reads earlier text, if any, from the system message.
-        return processor.apply_chat_template(
-            [
-                {"role": "system", "content": context},
-                {"role": "user", "content": [{"type": "audio", "audio": ""}]},
-            ],
-            add_generation_prompt=True,
-            tokenize=False,
-        )
-
+    prompt = processor.apply_chat_template(
+        [
+            {"role": "system", "content": ""},
+            {"role": "user", "content": [{"type": "audio", "audio": ""}]},
+        ],
+        add_generation_prompt=True,
+        tokenize=False,
+    )
     return engine, prompt, SamplingParams(temperature=0.0, max_tokens=128)
 
 
 @transcribers.register("zero-qwen3")
 class ZeroQwen3Transcription(Transcriber):
-    # The pipeline hands its langid part over here, if one is configured (timeline mode).
-    lid = None
-
-    SETTINGS = {
-        "model": ("model_path", resolve_model),
-        "record_decodes": ("record_decodes", bool),
-        "seg_confirm": ("seg_confirm", bool),
-        "seg_min_tail_words": ("seg_min_tail_words", int),
-        "aligner": ("aligner", str),
-        "context_sentences": ("context_sentences", int),
-        "carry_sentence": ("carry_sentence", bool),
-        "drop_other_languages": ("drop_other_languages", bool),
-        "lid_switch_steps": ("lid_switch_steps", int),
-        "lid_hold_sec": ("lid_hold_sec", float),
-    }
+    SETTINGS = {"model": ("model_path", resolve_model)}
 
     async def load(self) -> None:
         path = self.settings["model_path"]
         gpu = self.cfg.stity.gpu_memory_utilization
         key = ("zero-qwen3", path, gpu)
         self.engine, self.prompt, self.params = await cache.load(key, lambda: load_model(path, gpu))
-        self.aligner = None
-        if self.settings.get("aligner"):
-            name = self.settings["aligner"]
-            self.aligner = await cache.load(("zero-aligner", name), lambda: load_aligner(name))
 
     def start(self, languages: list[str] | None = None, **_) -> None:
-        self._allowed = [code for code in (langs.norm_code(x) for x in languages or []) if code]
         self._heard = 0
         self._language = ""
-        self._recent = []
         self._reset()
 
     async def transcribe(self, audio: bytes) -> list:
@@ -104,25 +72,6 @@ class ZeroQwen3Transcription(Transcriber):
         if len(self._audio) > MAX_SLOT_SAMPLES:
             return await self.flush("limit")
 
-        if self.lid is not None and self.aligner is not None:
-            # The pipeline feeds the langid; its timeline scoring runs off the loop, so wait
-            # until every step the heard audio allows is in.
-            await self.lid._settle()
-            held = self._hold_on_header_change()
-            switched = await self._commit_at_switch(held)
-            if switched is not None:
-                self._switch_hold = None
-                return switched
-            if held is not None:
-                waited = (self._heard - held[2]) / audio_mod.SAMPLING_RATE
-                if waited < self.settings.get("lid_hold_sec", 4.0):
-                    return []
-                # The timeline never saw a switch: the new header corrected the old one.
-                self._switch_hold = None
-
-        if self.settings.get("seg_confirm"):
-            return await self._commit_confirmed()
-
         before, seg, tail = self._decoded.rpartition(SEG)
         out = self._commit(before + seg, "seg")
 
@@ -132,182 +81,6 @@ class ZeroQwen3Transcription(Transcriber):
             self._reset()
 
         return out
-
-    async def _commit_confirmed(self) -> list:
-        """Commits a <SEG> only once the model has stood by it.
-
-        - A <SEG> followed by at least seg_min_tail_words words was written after hearing
-          what comes next: commit through it now. With an aligner the slot restarts there,
-          keeping the audio from the middle of the pause at that <SEG>; without one the slot
-          goes on.
-        - A <SEG> at the very end may be a breath: hold it. If the next decode still ends
-          there with nothing new, commit and reset; if words follow, the rule above takes it
-          (with the default of one word, as soon as anything follows).
-        - A decode that adds nothing tells nothing and changes nothing.
-        VAD end and the 30 s limit still flush everything.
-        """
-        pending = self._decoded[len(self._committed) :]
-        if not pending.strip():
-            return []
-        need = self.settings.get("seg_min_tail_words", SEG_MIN_TAIL_WORDS)
-        cut = None
-        for found in re.finditer(re.escape(SEG), pending):
-            if len(_words(pending[found.end() :])) >= need:
-                cut = found.end()
-        out = []
-        if cut is not None:
-            through = self._committed + pending[:cut]
-            found = await self._pause_at(through) if self.aligner is not None else None
-            header = re.match(r"language \S*" + re.escape(ASR_TEXT), self._decoded)
-            out = self._commit(through, "seg")
-            pending = pending[cut:]
-            if found is not None:
-                at, sentence_at = found
-                last = [p for p in through.split(SEG) if p.strip()][-1].rpartition(ASR_TEXT)[2]
-                if self.settings.get("carry_sentence") and sentence_at is not None and header:
-                    # Keep the sentence just committed, as audio and as already-written text,
-                    # so the new slot starts with both kinds of context and does not write it again.
-                    carry = self._audio[sentence_at:]
-                    self._reset()
-                    self._committed = self._decoded = f"{header.group()}{' '.join(last.split())} {SEG}"
-                else:
-                    carry = self._audio[at:]
-                    self._reset()
-                self._audio, self._undecoded = carry, len(carry)
-                return out
-        if not pending.rstrip().endswith(SEG):
-            self._held = None
-            return out
-        if self._held is not None and _words(self._held) == _words(pending):
-            out += self._commit(self._committed + pending, "seg")
-            self._reset()
-            return out
-        self._held = pending
-        return out
-
-    def _switch_at(self) -> tuple[float, str, str] | None:
-        """Where, inside the slot, the langid's audio language timeline says the language changes: the
-        time (seconds into the slot) halfway between the last step of the old language and the
-        first of the new, when lid_switch_steps steps in a row are in the new one."""
-        from core.components.langid.audio.decide import smooth
-
-        lid, need = self.lid, self.settings.get("lid_switch_steps", 2)
-        start = (self._heard - len(self._audio)) / audio_mod.SAMPLING_RATE
-        steps = [(t, sc, q) for (t, sc), q in zip(lid.steps, lid.silent) if t >= start]
-        if len(lid.candidates) < 2 or len(steps) < need + 1:
-            return None
-        posts = smooth([sc for _, sc, _ in steps], lid.candidates, lid.settings.get("p_stay", 0.8))
-        conf = lid.settings.get("conf", 0.5)
-        labels = [
-            None if q or sc is None or max(p.values()) < conf else max(p, key=p.get)
-            for (_, sc, q), p in zip(steps, posts)
-        ]
-        known = [(t, lab) for (t, _, _), lab in zip(steps, labels) if lab]
-        if not known:
-            return None
-        old = known[0][1]
-        for i in range(1, len(known) - need + 1):
-            if all(lab != old and lab == known[i][1] for _, lab in known[i : i + need]):
-                return (known[i - 1][0] + known[i][0]) / 2 - start, old, known[i][1]
-        return None
-
-    def _hold_on_header_change(self) -> tuple[str, int, int] | None:
-        """The decode to keep while the timeline catches up: when this decode names another
-        language than the one before it in the same slot, the one before (text, the audio length
-        it heard, when the hold began). The timeline places a step only once 2 s of audio after
-        it are in, so the change is seen in the header first."""
-        if self._switch_hold is None:
-            before, now = (_header_code(d) for d in (self._prev[0], self._decoded))
-            if before and now and before != now:
-                self._switch_hold = (self._prev[0], self._prev[1], self._heard)
-                if self.settings.get("record_decodes"):
-                    stream.record("lang_hold", slot_start=self._heard - len(self._audio),
-                                  old=before, new=now)
-        return self._switch_hold
-
-    async def _commit_at_switch(self, held: tuple[str, int, int] | None = None) -> list | None:
-        """With a langid part: when the language changes inside the slot, commit what was said
-        before the change and restart the slot there.
-
-        The text comes from the latest decode written in the old language - the decode that
-        heard the new language often rewrites the slot in it and drops the old sentence. That
-        text is aligned to the audio it was decoded from; the words ending before the change are
-        committed (reason "lang") and the slot restarts halfway to the next word.
-        """
-        found = self._switch_at()
-        if found is None:
-            return None
-        at, old, new = found
-        sources = [held[:2]] if held else []
-        for decoded, length in sources + [(self._decoded, len(self._audio)), self._prev]:
-            named = re.match(r"language (\S+?)" + re.escape(ASR_TEXT), decoded or "")
-            if named and langs.norm_code(named.group(1)) == old and decoded.startswith(self._committed):
-                break
-        else:
-            return None
-        header, body = named.group(), decoded[named.end() :]
-        text = " ".join(body.replace(SEG, " ").split())
-        if not text:
-            return None
-        audio = self._audio[:length]
-        result = await asyncio.to_thread(
-            self.aligner.align, (audio, audio_mod.SAMPLING_RATE), text, named.group(1)
-        )
-        units = list(result[0])
-        kept = [u for u in units if u.end_time <= at + 0.15]
-        if not kept:
-            return None
-        k = len(kept) - 1
-        cut = (units[k].end_time + units[k + 1].start_time) / 2 if k + 1 < len(units) else at
-        through = header + _prefix_kept(body, sum(_kept_chars(u.text) for u in kept))
-        if len(through) <= len(self._committed):
-            return None
-        sample = int(min(cut, at + 0.3) * audio_mod.SAMPLING_RATE)
-        if self.settings.get("record_decodes"):
-            stream.record("lang_switch", slot_start=self._heard - len(self._audio), at=at, old=old,
-                          new=new, cut=sample, last=units[k].text)
-        out = self._commit(through, "lang")
-        carry = self._audio[sample:]
-        self._reset()
-        self._audio, self._undecoded = carry, len(carry)
-        return out
-
-    async def _pause_at(self, through: str) -> tuple[int, int | None] | None:
-        """The sample in the slot halfway between the last word of `through` and the next one,
-        and where the last sentence of `through` starts (halfway from the word before it).
-
-        The whole decoded slot is aligned so the next word's start is known; aligned units
-        are mapped back by counting the characters the aligner keeps.
-        """
-        header, _, body = self._decoded.rpartition(ASR_TEXT)
-        language = "Korean" if "Korean" in header or not header else header.split()[-1]
-        text = " ".join(body.replace(SEG, " ").split())
-        before = _kept_chars(through.rpartition(ASR_TEXT)[2].replace(SEG, " "))
-        if not text or not before:
-            return None
-        pieces = [p for p in through.split(SEG) if p.strip()]
-        lead = before - _kept_chars(pieces[-1].rpartition(ASR_TEXT)[2]) if pieces else None
-        audio = self._audio
-        result = await asyncio.to_thread(self.aligner.align, (audio, audio_mod.SAMPLING_RATE), text, language)
-        units, done, sentence_at = list(result[0]), 0, None
-        for i, unit in enumerate(units):
-            if done == lead:
-                start = (units[i - 1].end_time + unit.start_time) / 2 if i else 0.0
-                sentence_at = int(start * audio_mod.SAMPLING_RATE)
-            done += _kept_chars(unit.text)
-            if done == before:
-                if i + 1 >= len(units):
-                    return None
-                at = (unit.end_time + units[i + 1].start_time) / 2
-                sample = int(at * audio_mod.SAMPLING_RATE)
-                if self.settings.get("record_decodes"):
-                    stream.record("align", slot_start=self._heard - len(audio), cut=sample,
-                                  sentence_start=sentence_at, last=unit.text, next=units[i + 1].text,
-                                  last_end=unit.end_time, next_start=units[i + 1].start_time)
-                return (sample, sentence_at) if 0 < sample < len(audio) else None
-            if done > before:
-                return None
-        return None
 
     async def flush(self, reason: str, speech: Speech | None = None) -> list:
         out = await self.finish(reason, speech)
@@ -323,57 +96,19 @@ class ZeroQwen3Transcription(Transcriber):
         self._audio = np.zeros(0, dtype=np.float32)
         self._undecoded = 0
         self._decoded = ""
-        self._decoded_len = 0
-        self._prev = ("", 0)
         self._committed = ""
-        self._held = None
-        self._switch_hold = None
-        # A new slot starts with the last committed sentences as context (context_sentences).
-        keep = self.settings.get("context_sentences", 0)
-        self._context = " ".join(self._recent[-keep:]) if keep else ""
 
     async def _decode(self) -> None:
         # Re-decodes all audio since the last reset with the committed text as a fixed prefix,
         # so the model continues after it and never rewrites what was already emitted.
         request = {
-            "prompt": self.prompt(self._context) + self._committed,
+            "prompt": self.prompt + self._committed,
             "multi_modal_data": {"audio": [self._audio]},
         }
         async for out in self.engine.generate(request, self.params, request_id=str(uuid.uuid4())):
             pass
-        text = out.outputs[0].text
-        if self.settings.get("record_decodes"):
-            self._record_decode(text)
-        if self._other_language(text):
-            # The model named a language outside the session's - laughter as "language Chinese
-            # 哈哈", "음" as "嗯": not speech to translate, so the decode adds nothing. Forcing
-            # a session language instead made it write laughter as "Ha ha ha ..." to the token limit.
-            text = ""
-        self._prev = (self._decoded, self._decoded_len)
-        self._decoded = self._committed + text
-        self._decoded_len = len(self._audio)
+        self._decoded = self._committed + out.outputs[0].text
         self._undecoded = 0
-
-    def _other_language(self, text: str) -> bool:
-        """With drop_other_languages, whether a slot's first decode names a language the
-        session does not have."""
-        if not self.settings.get("drop_other_languages") or self._committed or not self._allowed:
-            return False
-        named = re.match(r"language (\S+?)" + re.escape(ASR_TEXT), text)
-        return bool(named) and named.group(1) != "None" and langs.norm_code(named.group(1)) not in self._allowed
-
-    def _record_decode(self, text: str) -> None:
-        # One "decode" event per model call: what the slot held, the prefix it was given and
-        # the raw reply (headers and <SEG> included), so a run can be replayed without a GPU.
-        stream.record(
-            "decode",
-            slot_start=self._heard - len(self._audio),
-            slot_samples=len(self._audio),
-            audio_sha1=hashlib.sha1(self._audio.tobytes()).hexdigest()[:16],
-            committed=self._committed,
-            context=self._context,
-            output=text,
-        )
 
     def _commit(self, through: str, reason: str) -> list:
         piece = through[len(self._committed) :]
@@ -384,9 +119,6 @@ class ZeroQwen3Transcription(Transcriber):
         if tag:
             self._language = langs.norm_code(header.removeprefix("language ")) or self._language
 
-        # Each <SEG>-closed piece counts as one sentence for the next slot's context.
-        self._recent += [" ".join(p.split()) for p in text.split(SEG) if p.strip()]
-        del self._recent[:-8]
         text = " ".join(text.replace(SEG, " ").split())
         if not text:
             return []
@@ -399,47 +131,3 @@ class ZeroQwen3Transcription(Transcriber):
                 committed_elapsed_sec=round(timing.elapsed() or 0.0, 4),
             )
         ]
-
-
-def _header_code(decoded: str) -> str:
-    """The language code a decode's header names ("" for none, or "None")."""
-    named = re.match(r"language (\S+?)" + re.escape(ASR_TEXT), decoded or "")
-    return langs.norm_code(named.group(1)) if named else ""
-
-
-def _prefix_kept(body: str, n: int) -> str:
-    """The start of decoded `body` that holds its first `n` aligner-kept characters, with the
-    punctuation right after them; <SEG> marks are not counted."""
-    count, i = 0, 0
-    while i < len(body):
-        if body.startswith(SEG, i):
-            i += len(SEG)
-            continue
-        ch = body[i]
-        i += 1
-        if ch == "'" or unicodedata.category(ch)[0] in "LN":
-            count += 1
-            if count == n:
-                while i < len(body) and not body.startswith(SEG, i) and not body[i].isspace() \
-                        and not (body[i] == "'" or unicodedata.category(body[i])[0] in "LN"):
-                    i += 1
-                return body[:i]
-    return body
-
-
-def _kept_chars(text: str) -> int:
-    """How many characters of `text` the forced aligner keeps (letters, digits, apostrophes)."""
-    return sum(1 for ch in text if ch == "'" or unicodedata.category(ch)[0] in "LN")
-
-
-async def load_aligner(name: str):
-    import torch
-    from qwen_asr import Qwen3ForcedAligner
-
-    return Qwen3ForcedAligner.from_pretrained(name, dtype=torch.bfloat16, device_map="cuda")
-
-
-def _words(text: str) -> list[str]:
-    """The words of a piece of decoded text, without language headers, <SEG> and punctuation."""
-    text = re.sub(r"language \S*" + re.escape(ASR_TEXT), " ", text).replace(SEG, " ")
-    return [w for w in (re.sub(r"[^\w]", "", t.lower()) for t in text.split()) if w]
