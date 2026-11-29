@@ -22,6 +22,9 @@ CHUNK_SAMPLES = 2 * audio_mod.SAMPLING_RATE
 # 끝 SEG 를 들고 있다가 다음 디코딩에서 말이 붙은 경우도 같은 기준으로 확정된다.
 SEG_MIN_TAIL_WORDS = 1
 
+# switch_at_held_seg 에서 붙든 디코딩의 마지막 단어가 끝난 뒤 이만큼 지나서 슬롯을 새로 시작한다.
+HELD_SEG_GAP_SEC = 0.1
+
 # 슬롯 오디오 길이가 이 길이를 넘을 경우에는 강제로 커밋하고 비우기
 MAX_SLOT_SAMPLES = 30 * audio_mod.SAMPLING_RATE # Whisper 창 길이 30초 기준
 
@@ -66,6 +69,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "seg_confirm": ("seg_confirm", bool),
         "seg_min_tail_words": ("seg_min_tail_words", int),
         "seg_hold_tail_words": ("seg_hold_tail_words", int),
+        "switch_at_held_seg": ("switch_at_held_seg", bool),
         "aligner": ("aligner", str),
         "context_sentences": ("context_sentences", int),
         "carry_sentence": ("carry_sentence", bool),
@@ -252,6 +256,11 @@ class ZeroQwen3V1Transcription(Transcriber):
         heard the new language often rewrites the slot in it and drops the old sentence. That
         text is aligned to the audio it was decoded from; the words ending before the change are
         committed (reason "lang") and the slot restarts halfway to the next word.
+
+        With switch_at_held_seg, while a short closed tail is being waited on
+        (seg_hold_tail_words) and that text still ends on a <SEG>, the model has closed every
+        sentence in it: all of it is committed and the slot restarts just after its last word,
+        wherever the timeline put the change.
         """
         found = self._switch_at()
         if found is None:
@@ -273,18 +282,24 @@ class ZeroQwen3V1Transcription(Transcriber):
             self.aligner.align, (audio, audio_mod.SAMPLING_RATE), text, named.group(1)
         )
         units = list(result[0])
-        kept = [u for u in units if u.end_time <= at + 0.15]
+        whole = bool(units) and self.settings.get("switch_at_held_seg") and self._tail_waited \
+            and decoded.rstrip().endswith(SEG)
+        kept = units if whole else [u for u in units if u.end_time <= at + 0.15]
         if not kept:
             return None
         k = len(kept) - 1
-        cut = (units[k].end_time + units[k + 1].start_time) / 2 if k + 1 < len(units) else at
+        if whole:
+            cut = min(units[k].end_time + HELD_SEG_GAP_SEC, length / audio_mod.SAMPLING_RATE)
+        else:
+            cut = (units[k].end_time + units[k + 1].start_time) / 2 if k + 1 < len(units) else at
+            cut = min(cut, at + 0.3)
         through = header + _prefix_kept(body, sum(_kept_chars(u.text) for u in kept))
         if len(through) <= len(self._committed):
             return None
-        sample = int(min(cut, at + 0.3) * audio_mod.SAMPLING_RATE)
+        sample = int(cut * audio_mod.SAMPLING_RATE)
         if self.settings.get("record_decodes"):
             stream.record("lang_switch", slot_start=self._heard - len(self._audio), at=at, old=old,
-                          new=new, cut=sample, last=units[k].text)
+                          new=new, cut=sample, last=units[k].text, whole=whole)
         out = self._commit(through, "lang")
         carry = self._audio[sample:]
         self._reset()
