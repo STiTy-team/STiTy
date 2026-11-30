@@ -71,6 +71,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "seg_hold_tail_words": ("seg_hold_tail_words", int),
         "seg_min_slot_sec": ("seg_min_slot_sec", float),
         "switch_snap_to_seg": ("switch_snap_to_seg", bool),
+        "switch_snap_always": ("switch_snap_always", bool),
         "aligner": ("aligner", str),
         "context_sentences": ("context_sentences", int),
         "carry_sentence": ("carry_sentence", bool),
@@ -267,7 +268,8 @@ class ZeroQwen3V1Transcription(Transcriber):
         (seg_hold_tail_words), the timeline's change time is only taken as an upper bound: the
         commit goes back to the last <SEG> before it, so a sentence the model closed is never
         split, and the slot restarts in the pause after that sentence. With no <SEG> before the
-        change, the words before it are committed as usual.
+        change, the words before it are committed as usual. With switch_snap_always as well, every
+        language change is committed this way, not only those met while waiting.
         """
         found = self._switch_at()
         if found is None:
@@ -291,7 +293,8 @@ class ZeroQwen3V1Transcription(Transcriber):
         units = list(result[0])
         kept = [u for u in units if u.end_time <= at + 0.15]
         snapped = False
-        if kept and self.settings.get("switch_snap_to_seg") and self._tail_waited:
+        if kept and self.settings.get("switch_snap_to_seg") \
+                and (self._tail_waited or self.settings.get("switch_snap_always")):
             done, ends = 0, {}
             for i, u in enumerate(units):
                 done += _kept_chars(u.text)
