@@ -1,0 +1,12 @@
+[project]
+name = "stity-summary-bot"
+version = "0.0.0"
+description = "디스코드 종합 카드의 버튼을 받는 봇. 자기 환경에서 돈다"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "discord.py>=2.4",
+    "httpx",
+]
+
+[tool.uv]
+package = false
