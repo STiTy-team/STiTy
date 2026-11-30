@@ -69,6 +69,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "seg_confirm": ("seg_confirm", bool),
         "seg_min_tail_words": ("seg_min_tail_words", int),
         "seg_hold_tail_words": ("seg_hold_tail_words", int),
+        "seg_min_slot_sec": ("seg_min_slot_sec", float),
         "switch_snap_to_seg": ("switch_snap_to_seg", bool),
         "aligner": ("aligner", str),
         "context_sentences": ("context_sentences", int),
@@ -152,6 +153,9 @@ class ZeroQwen3V1Transcription(Transcriber):
           own and are no more than that many, they are a whole short sentence the next slot
           would hear without its context: wait one decode instead. If it adds nothing, commit all and reset; if it adds
           words, the cut moves past that sentence. Only one decode in a row waits like this.
+        - With seg_min_slot_sec, no <SEG> is cut while the slot holds less audio than that: the
+          first decode of a new slot hears its first words with nothing before them, and a cut
+          there commits them from that single hearing.
         - A decode that adds nothing tells nothing and changes nothing.
         VAD end and the 30 s limit still flush everything.
         """
@@ -163,6 +167,8 @@ class ZeroQwen3V1Transcription(Transcriber):
         for found in re.finditer(re.escape(SEG), pending):
             if len(_words(pending[found.end() :])) >= need:
                 cut = found.end()
+        if len(self._audio) < self.settings.get("seg_min_slot_sec", 0.0) * audio_mod.SAMPLING_RATE:
+            cut = None
         out = []
         waited, self._tail_waited = self._tail_waited, False
         hold = self.settings.get("seg_hold_tail_words", 0)
