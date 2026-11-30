@@ -22,7 +22,7 @@ CHUNK_SAMPLES = 2 * audio_mod.SAMPLING_RATE
 # 끝 SEG 를 들고 있다가 다음 디코딩에서 말이 붙은 경우도 같은 기준으로 확정된다.
 SEG_MIN_TAIL_WORDS = 1
 
-# switch_at_held_seg 에서 붙든 디코딩의 마지막 단어가 끝난 뒤 이만큼 지나서 슬롯을 새로 시작한다.
+# switch_snap_to_seg 에서 자른 문장이 디코딩의 마지막 단어로 끝나면, 그 단어가 끝난 뒤 이만큼 지나서 슬롯을 새로 시작한다.
 HELD_SEG_GAP_SEC = 0.1
 
 # 슬롯 오디오 길이가 이 길이를 넘을 경우에는 강제로 커밋하고 비우기
@@ -69,7 +69,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "seg_confirm": ("seg_confirm", bool),
         "seg_min_tail_words": ("seg_min_tail_words", int),
         "seg_hold_tail_words": ("seg_hold_tail_words", int),
-        "switch_at_held_seg": ("switch_at_held_seg", bool),
+        "switch_snap_to_seg": ("switch_snap_to_seg", bool),
         "aligner": ("aligner", str),
         "context_sentences": ("context_sentences", int),
         "carry_sentence": ("carry_sentence", bool),
@@ -257,10 +257,11 @@ class ZeroQwen3V1Transcription(Transcriber):
         text is aligned to the audio it was decoded from; the words ending before the change are
         committed (reason "lang") and the slot restarts halfway to the next word.
 
-        With switch_at_held_seg, while a short closed tail is being waited on
-        (seg_hold_tail_words) and that text still ends on a <SEG>, the model has closed every
-        sentence in it: all of it is committed and the slot restarts just after its last word,
-        wherever the timeline put the change.
+        With switch_snap_to_seg, while a short closed tail is being waited on
+        (seg_hold_tail_words), the timeline's change time is only taken as an upper bound: the
+        commit goes back to the last <SEG> before it, so a sentence the model closed is never
+        split, and the slot restarts in the pause after that sentence. With no <SEG> before the
+        change, the words before it are committed as usual.
         """
         found = self._switch_at()
         if found is None:
@@ -282,14 +283,22 @@ class ZeroQwen3V1Transcription(Transcriber):
             self.aligner.align, (audio, audio_mod.SAMPLING_RATE), text, named.group(1)
         )
         units = list(result[0])
-        whole = bool(units) and self.settings.get("switch_at_held_seg") and self._tail_waited \
-            and decoded.rstrip().endswith(SEG)
-        kept = units if whole else [u for u in units if u.end_time <= at + 0.15]
+        kept = [u for u in units if u.end_time <= at + 0.15]
+        snapped = False
+        if kept and self.settings.get("switch_snap_to_seg") and self._tail_waited:
+            done, ends = 0, {}
+            for i, u in enumerate(units):
+                done += _kept_chars(u.text)
+                ends[done] = i
+            closed = [n for n in _seg_counts(body) if n in ends and ends[n] < len(kept)]
+            if closed:
+                kept, snapped = units[: ends[closed[-1]] + 1], True
         if not kept:
             return None
         k = len(kept) - 1
-        if whole:
-            cut = min(units[k].end_time + HELD_SEG_GAP_SEC, length / audio_mod.SAMPLING_RATE)
+        if snapped:
+            cut = (units[k].end_time + units[k + 1].start_time) / 2 if k + 1 < len(units) \
+                else min(units[k].end_time + HELD_SEG_GAP_SEC, length / audio_mod.SAMPLING_RATE)
         else:
             cut = (units[k].end_time + units[k + 1].start_time) / 2 if k + 1 < len(units) else at
             cut = min(cut, at + 0.3)
@@ -299,7 +308,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         sample = int(cut * audio_mod.SAMPLING_RATE)
         if self.settings.get("record_decodes"):
             stream.record("lang_switch", slot_start=self._heard - len(self._audio), at=at, old=old,
-                          new=new, cut=sample, last=units[k].text, whole=whole)
+                          new=new, cut=sample, last=units[k].text, snapped=snapped)
         out = self._commit(through, "lang")
         carry = self._audio[sample:]
         self._reset()
@@ -460,6 +469,15 @@ def _prefix_kept(body: str, n: int) -> str:
                     i += 1
                 return body[:i]
     return body
+
+
+def _seg_counts(body: str) -> list[int]:
+    """For each <SEG> in decoded `body`, how many aligner-kept characters come before it."""
+    counts, done = [], 0
+    for piece in body.split(SEG)[:-1]:
+        done += _kept_chars(piece)
+        counts.append(done)
+    return counts
 
 
 def _kept_chars(text: str) -> int:
