@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import re
+import time
 import unicodedata
 import uuid
 
@@ -24,6 +25,9 @@ SEG_MIN_TAIL_WORDS = 1
 
 # switch_snap_to_seg 에서 자른 문장이 디코딩의 마지막 단어로 끝나면, 그 단어가 끝난 뒤 이만큼 지나서 슬롯을 새로 시작한다.
 HELD_SEG_GAP_SEC = 0.1
+
+# seg_tail_parallel 에서 꼬리 소리만 따로 디코딩해 볼 최소 길이. 이보다 짧으면 따로 들은 결과를 믿지 않고 기다린다.
+TAIL_ALONE_MIN_SAMPLES = int(0.5 * audio_mod.SAMPLING_RATE)
 
 # 슬롯 오디오 길이가 이 길이를 넘을 경우에는 강제로 커밋하고 비우기
 MAX_SLOT_SAMPLES = 30 * audio_mod.SAMPLING_RATE # Whisper 창 길이 30초 기준
@@ -69,6 +73,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "seg_confirm": ("seg_confirm", bool),
         "seg_min_tail_words": ("seg_min_tail_words", int),
         "seg_hold_tail_words": ("seg_hold_tail_words", int),
+        "seg_tail_parallel": ("seg_tail_parallel", bool),
         "switch_snap_to_seg": ("switch_snap_to_seg", bool),
         "switch_snap_always": ("switch_snap_always", bool),
         "aligner": ("aligner", str),
@@ -153,6 +158,9 @@ class ZeroQwen3V1Transcription(Transcriber):
           own and are no more than that many, they are a whole short sentence the next slot
           would hear without its context: wait one decode instead. If it adds nothing, commit all and reset; if it adds
           words, the cut moves past that sentence. Only one decode in a row waits like this.
+          With seg_tail_parallel the tail's audio is decoded alone right away, as the new
+          slot would hear it; if that names the same language and starts with the same words,
+          the slot is cut now without waiting, and that decode becomes the new slot's first.
         - A decode that adds nothing tells nothing and changes nothing.
         VAD end and the 30 s limit still flush everything.
         """
@@ -164,7 +172,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         for found in re.finditer(re.escape(SEG), pending):
             if len(_words(pending[found.end() :])) >= need:
                 cut = found.end()
-        out = []
+        out, alone = [], None
         waited, self._tail_waited = self._tail_waited, False
         hold = self.settings.get("seg_hold_tail_words", 0)
         if cut is not None and pending[cut:].rstrip().endswith(SEG) \
@@ -173,7 +181,9 @@ class ZeroQwen3V1Transcription(Transcriber):
                 out = self._commit(self._committed + pending, "seg")
                 self._reset()
                 return out
-            if not waited:
+            if not waited and self.settings.get("seg_tail_parallel") and self.aligner is not None:
+                alone = await self._tail_alone(pending, cut)
+            if not waited and alone is None:
                 if self.settings.get("record_decodes"):
                     stream.record("tail_hold", slot_start=self._heard - len(self._audio),
                                   tail=pending[cut:].strip())
@@ -181,7 +191,10 @@ class ZeroQwen3V1Transcription(Transcriber):
                 return out
         if cut is not None:
             through = self._committed + pending[:cut]
-            found = await self._pause_at(through) if self.aligner is not None else None
+            if alone is not None:
+                found = alone[0]
+            else:
+                found = await self._pause_at(through) if self.aligner is not None else None
             header = re.match(r"language \S*" + re.escape(ASR_TEXT), self._decoded)
             out = self._commit(through, "seg")
             pending = pending[cut:]
@@ -198,6 +211,9 @@ class ZeroQwen3V1Transcription(Transcriber):
                     carry = self._audio[at:]
                     self._reset()
                 self._audio, self._undecoded = carry, len(carry)
+                if alone is not None and not self.settings.get("carry_sentence"):
+                    # The tail was already decoded alone on exactly this audio.
+                    self._decoded, self._decoded_len, self._undecoded = alone[1], len(carry), 0
                 return out
         if not pending.rstrip().endswith(SEG):
             self._held = None
@@ -208,6 +224,32 @@ class ZeroQwen3V1Transcription(Transcriber):
             return out
         self._held = pending
         return out
+
+    async def _tail_alone(self, pending: str, cut: int) -> tuple[tuple[int, int | None], str] | None:
+        """Decodes the audio after the cut at `cut` alone, as a new slot would, and returns the
+        cut and that decode when it names the slot's language and starts with the tail's words."""
+        through = self._committed + pending[:cut]
+        found = await self._pause_at(through)
+        if found is None:
+            return None
+        audio = self._audio[found[0] :]
+        if len(audio) < TAIL_ALONE_MIN_SAMPLES:
+            return None
+        keep = self.settings.get("context_sentences", 0)
+        just = [" ".join(p.split()) for p in through.rpartition(ASR_TEXT)[2].split(SEG) if p.strip()]
+        context = " ".join((self._recent + just)[-keep:]) if keep else ""
+        started = time.perf_counter()
+        request = {"prompt": self.prompt(context), "multi_modal_data": {"audio": [audio]}}
+        async for out in self.engine.generate(request, self.params, request_id=str(uuid.uuid4())):
+            pass
+        text = out.outputs[0].text
+        tail, alone = _words(pending[cut:]), _words(text)
+        agree = bool(tail) and alone[: len(tail)] == tail and _header_code(text) == _header_code(self._decoded)
+        if self.settings.get("record_decodes"):
+            stream.record("tail_alone", slot_start=self._heard - len(self._audio), cut=found[0],
+                          tail=pending[cut:].strip(), output=text, agree=agree,
+                          dur=round(time.perf_counter() - started, 4))
+        return (found, text) if agree else None
 
     def _switch_at(self) -> tuple[float, str, str] | None:
         """Where, inside the slot, the langid's audio language timeline says the language changes: the
