@@ -5,8 +5,8 @@ introduced_in: {"commit": "2e259dd1", "by": "머리말이 바뀌면 붙들고, t
 # 아직 안 풀림 (2026-11-28)
 fixed_in: null
 applies_when: {"part.langid": "set", "aligner": "set"}
-pipeline: configs/pipelines/zero.asr.koen+mt.mock_segalign-w1-lang-lid-w12.yml
-pipeline_version: 3
+pipeline: configs/pipelines/zero.asr.koen+mt.mock_v1-segalign-w1-lang-lid-w12.yml
+pipeline_version: 1
 dataset: configs/datasets/northstar_ko+en-ko.yml
 item: scene2
 span_sec: [68.8, 79.0]

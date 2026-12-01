@@ -23,13 +23,13 @@ bench manager 웹의 "Replay"(저장된 실행을 휴대폰 화면으로 다시 
 
 ```bash
 # 코드를 바꿔 효과를 볼 때: 지금 기준 설정으로 전부
-python -m core.tests.zero_replay --pipeline configs/pipelines/zero.asr.koen+mt.mock_segalign-w1-lang-lid-w12.yml
+python -m core.tests.zero_replay --pipeline configs/pipelines/zero.asr.koen+mt.mock_v1-segalign-w1-lang-lid-w12.yml
 
 python -m core.tests.zero_replay                          # 시나리오마다 자기 설정(pipeline)으로
 python -m core.tests.zero_replay limit-cut-mid-switch     # 이름으로 골라서
 ```
 
-지금 기준 설정은 `zero.asr.koen+mt.mock_segalign-w1-lang-lid-w12` 다. SEG 뒤에 단어 하나가 붙으면 확정하고 aligner 로
+지금 기준 설정은 `zero.asr.koen+mt.mock_v1-segalign-w1-lang-lid-w12` 다(전사기 `zero-qwen3-v1`). SEG 뒤에 단어 하나가 붙으면 확정하고 aligner 로
 슬롯을 자르며, 세션 언어 밖 머리말로 시작하는 디코딩은 버리고, `langid` 부품(오디오 언어 timeline, 1·2초 창)이 찾은
 언어 전환에서 슬롯을 자르는 설정이다.
 
