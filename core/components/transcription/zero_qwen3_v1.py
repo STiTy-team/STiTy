@@ -69,9 +69,6 @@ class ZeroQwen3V1Transcription(Transcriber):
         "seg_confirm": ("seg_confirm", bool),
         "seg_min_tail_words": ("seg_min_tail_words", int),
         "seg_hold_tail_words": ("seg_hold_tail_words", int),
-        "seg_tail_commit_now": ("seg_tail_commit_now", bool),
-        "seg_min_slot_sec": ("seg_min_slot_sec", float),
-        "seg_agree": ("seg_agree", bool),
         "switch_snap_to_seg": ("switch_snap_to_seg", bool),
         "switch_snap_always": ("switch_snap_always", bool),
         "aligner": ("aligner", str),
@@ -156,14 +153,6 @@ class ZeroQwen3V1Transcription(Transcriber):
           own and are no more than that many, they are a whole short sentence the next slot
           would hear without its context: wait one decode instead. If it adds nothing, commit all and reset; if it adds
           words, the cut moves past that sentence. Only one decode in a row waits like this.
-          With seg_tail_commit_now it does not wait: the short sentence is committed with the
-          one before it at once, and the slot restarts just after its last word.
-        - With seg_min_slot_sec, no <SEG> is cut while the slot holds less audio than that: the
-          first decode of a new slot hears its first words with nothing before them, and a cut
-          there commits them from that single hearing.
-        - With seg_agree, a <SEG> is cut only when the decode before, in the same slot, already
-          wrote the same words up to it: what is committed has been heard the same way twice.
-          The first decode of a new slot never cuts, since nothing came before it.
         - A decode that adds nothing tells nothing and changes nothing.
         VAD end and the 30 s limit still flush everything.
         """
@@ -175,13 +164,6 @@ class ZeroQwen3V1Transcription(Transcriber):
         for found in re.finditer(re.escape(SEG), pending):
             if len(_words(pending[found.end() :])) >= need:
                 cut = found.end()
-        if len(self._audio) < self.settings.get("seg_min_slot_sec", 0.0) * audio_mod.SAMPLING_RATE:
-            cut = None
-        if cut is not None and self.settings.get("seg_agree"):
-            before = _words(pending[:cut])
-            heard = self._prev[0][len(self._committed) :] if self._prev[0].startswith(self._committed) else ""
-            if _words(heard)[: len(before)] != before:
-                cut = None
         out = []
         waited, self._tail_waited = self._tail_waited, False
         hold = self.settings.get("seg_hold_tail_words", 0)
@@ -191,17 +173,6 @@ class ZeroQwen3V1Transcription(Transcriber):
                 out = self._commit(self._committed + pending, "seg")
                 self._reset()
                 return out
-            if not waited and self.settings.get("seg_tail_commit_now") and self.aligner is not None:
-                end = await self._end_at()
-                if end is not None:
-                    if self.settings.get("record_decodes"):
-                        stream.record("tail_now", slot_start=self._heard - len(self._audio), cut=end,
-                                      tail=pending[cut:].strip())
-                    out = self._commit(self._committed + pending, "seg")
-                    carry = self._audio[end:]
-                    self._reset()
-                    self._audio, self._undecoded = carry, len(carry)
-                    return out
             if not waited:
                 if self.settings.get("record_decodes"):
                     stream.record("tail_hold", slot_start=self._heard - len(self._audio),
@@ -346,22 +317,6 @@ class ZeroQwen3V1Transcription(Transcriber):
         self._reset()
         self._audio, self._undecoded = carry, len(carry)
         return out
-
-    async def _end_at(self) -> int | None:
-        """The sample in the slot just after the last aligned word of the whole decode."""
-        header, _, body = self._decoded.rpartition(ASR_TEXT)
-        language = "Korean" if "Korean" in header or not header else header.split()[-1]
-        text = " ".join(body.replace(SEG, " ").split())
-        if not text:
-            return None
-        result = await asyncio.to_thread(
-            self.aligner.align, (self._audio, audio_mod.SAMPLING_RATE), text, language
-        )
-        units = list(result[0])
-        if not units:
-            return None
-        sample = int((units[-1].end_time + HELD_SEG_GAP_SEC) * audio_mod.SAMPLING_RATE)
-        return sample if 0 < sample < len(self._audio) else None
 
     async def _pause_at(self, through: str) -> tuple[int, int | None] | None:
         """The sample in the slot halfway between the last word of `through` and the next one,
