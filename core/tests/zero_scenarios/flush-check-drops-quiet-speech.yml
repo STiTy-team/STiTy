@@ -1,0 +1,16 @@
+what: "scene6 106~110s — 끝인사 \"아이고 안녕\" 이 든 VAD 끝 슬롯을 새 VAD 가 말소리 없다(최대 0.184)고 보아 디코딩하지 않고 버린다"
+why: "기준 설정 bench(2026-12-02)에서 scene6 마지막 \"아이고 안녕\" 이 통째로 빠졌다. 108.4s 디코딩은 같은 슬롯을 \"안녕.\" 으로 읽었는데, 109.8s VAD 끝에서 flush_trim_tail 의 말소리 확인이 2.88s 슬롯 전체에서 최대 0.184 로 기준 0.5 에 못 미쳐 버렸다. 작게 말한 끝인사라 앞뒤 기억 없는 silero 가 놓친다"
+found_in: 1d357124
+introduced_in: {"commit": "?", "by": "flush_trim_tail 의 말소리 확인(_slot_has_speech, d5a4ba19): 한숨을 버리려 넣은 기준 0.5 가 작은 실제 말도 버린다"}
+pipeline: configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k.yml
+pipeline_version: 1
+dataset: configs/datasets/northstar_ko+en-ko.yml
+item: scene6
+span_sec: [91.2, 109.8]
+span_samples: [1459200, 1756800]
+run: bench/runs/northstar_ko+en-ko@v4/zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k
+baseline: fixtures/flush-check-drops-quiet-speech.jsonl
+applies_when: {"flush_trim_tail": "set"}
+checks: []
+known_issues:
+  - must-commit: {"texts": ["안녕"]}

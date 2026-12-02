@@ -1,0 +1,22 @@
+what: "scene4 73~79s — 대본이 끝난 뒤 큰 소리(73~74s, 재채기로 보임)를 \"Get up!\" 으로, 이어진 bench 끝 무음을 \"Oh, no.\" 로 받아 적어 확정한다"
+why: "기준 설정 bench(2026-12-02)에서 scene4 마지막 대사 \"배부른데\"(69s) 뒤에 정답에 없는 \"Get up! Oh, no.\" 가 붙었다. 오디오는 75.2s 에서 끝나고 bench 가 4s 무음을 붙인다. 73.0~74.0s 가 -16dB 의 짧고 큰 소리이고 새 VAD 는 0.928 로 말로 보았다. \"Oh, no.\" 는 74.4s VAD 끝 뒤 무음 구간 디코딩에서 SEG 로 확정됐다. scene6 88.4s 의 \"True.\"(뒤 대사가 \"Bless you.\")도 같은 계열이다"
+found_in: 1d357124
+introduced_in: {"commit": "?", "by": "w 모델이 말 아닌 소리와 무음을 영어 단어로 받아 적는다(한숨 시나리오 sigh-tail-repeat-loop 와 같은 성질)"}
+pipeline: configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k.yml
+pipeline_version: 1
+dataset: configs/datasets/northstar_ko+en-ko.yml
+item: scene4
+span_sec: [70.6, 79.2]
+span_samples: [1129600, 1267354]
+run: bench/runs/northstar_ko+en-ko@v4/zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k
+baseline: fixtures/nonspeech-as-words.jsonl
+# 모든 설정에서 맞아야 할 것
+checks:
+  - never-commits: {"texts": ["Get up", "Oh, no"]}
+known_issues: []
+# w 모델(기준 설정)에서는 보고된 문제다
+when:
+  - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged"}
+    checks: []
+    known_issues:
+      - never-commits: {"texts": ["Get up", "Oh, no"]}

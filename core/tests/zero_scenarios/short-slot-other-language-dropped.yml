@@ -1,0 +1,22 @@
+what: "scene5 135s — \"당연하지\" 만 든 0.97s VAD 끝 슬롯을 모델이 language Japanese \"多分大事。\" 로 받아 적어, 세션 밖 언어라 통째로 버린다"
+why: "기준 설정 bench(2026-12-02)에서 scene5 마지막 \"그럼, 당연하지\" 의 \"당연하지\" 가 빠졌다. 135.2s SEG 확정이 \"그럼\" 뒤에서 자르고, 136.6s VAD 끝의 남은 0.97s 를 앞 문맥 없이 디코딩하자 일본어로 나왔다. drop_other_languages 는 웃음(哈哈)·맞장구(嗯)를 버리려 넣은 것인데 실제 말까지 버린다"
+found_in: 1d357124
+introduced_in: {"commit": "?", "by": "drop_other_languages 가 짧은 슬롯의 언어 오판을 말 아님으로 본다. 짧은 슬롯에서 언어를 잘못 고르는 것은 w 모델 성질"}
+pipeline: configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k.yml
+pipeline_version: 1
+dataset: configs/datasets/northstar_ko+en-ko.yml
+item: scene5
+span_sec: [131.0, 136.6]
+span_samples: [2096000, 2185600]
+run: bench/runs/northstar_ko+en-ko@v4/zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k
+baseline: fixtures/short-slot-other-language-dropped.jsonl
+# 모든 설정에서 맞아야 할 것
+checks:
+  - must-commit: {"texts": [["당연하지", "당연히"]]}
+known_issues: []
+# w 모델(기준 설정)에서는 보고된 문제다
+when:
+  - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged"}
+    checks: []
+    known_issues:
+      - must-commit: {"texts": [["당연하지", "당연히"]]}

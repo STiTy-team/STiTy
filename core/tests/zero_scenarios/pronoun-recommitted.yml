@@ -1,0 +1,22 @@
+what: "scene1 21~24s — 영어 주어 대명사 뒤 <SEG> 로 대명사만 먼저 확정되는데, aligner 가 그 대명사를 슬롯 맨 앞(0.04~0.08s)에 놓아 실제 소리가 다음 슬롯에 남고, 다음 슬롯이 다시 들어 \"We\", \"You\" 를 또 확정한다"
+why: "기준 설정(v1-snap-trim-alignloop, w 모델) 북극성 bench 를 정답과 맞춰 본 결과(2026-12-02). 정답 \"Well, we didn't have to queue\" 가 \"Well, we / We / You / You didn't have to queue\" 로 확정됐다. w 모델은 \"We <SEG> didn't\" 처럼 대명사 바로 뒤에 SEG 를 쓰고, seg_min_tail_words 1 이라 다음 단어 하나만 붙으면 대명사까지 확정한다. 자르는 자리(align cut)가 640·1280 샘플로 사실상 슬롯 시작이다. 북극성 전체에서 정답에 없는 대명사가 24개 붙었다"
+found_in: 1d357124
+introduced_in: {"commit": "?", "by": "w 모델이 영어 주어 대명사 뒤에 SEG 를 쓰는 라벨 성질과 SEG 뒤 1단어 확정(seg_min_tail_words: 1, 3b98cb2a)이 겹친다. aligner 가 짧은 대명사를 슬롯 앞에 잘못 놓는 것이 중복을 만든다"}
+pipeline: configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k.yml
+pipeline_version: 1
+dataset: configs/datasets/northstar_ko+en-ko.yml
+item: scene1
+span_sec: [20.6, 35.4]
+span_samples: [329600, 566400]
+run: bench/runs/northstar_ko+en-ko@v4/zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k
+baseline: fixtures/pronoun-recommitted.jsonl
+# 모든 설정에서 맞아야 할 것
+checks:
+  - must-say: {"texts": ["Well, we didn't have to queue"]}
+known_issues: []
+# w 모델(기준 설정)에서는 보고된 문제다
+when:
+  - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged"}
+    checks: []
+    known_issues:
+      - must-say: {"texts": ["Well, we didn't have to queue"]}

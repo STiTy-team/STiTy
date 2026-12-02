@@ -23,15 +23,18 @@ bench manager 웹의 "Replay"(저장된 실행을 휴대폰 화면으로 다시 
 
 ```bash
 # 코드를 바꿔 효과를 볼 때: 지금 기준 설정으로 전부
-python -m core.tests.zero_replay --pipeline configs/pipelines/zero.asr.koen+mt.mock_v1-segalign-w1-lang-lid-w12.yml
+python -m core.tests.zero_replay --pipeline configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k.yml
 
 python -m core.tests.zero_replay                          # 시나리오마다 자기 설정(pipeline)으로
 python -m core.tests.zero_replay limit-cut-mid-switch     # 이름으로 골라서
 ```
 
-지금 기준 설정은 `zero.asr.koen+mt.mock_v1-segalign-w1-lang-lid-w12` 다(전사기 `zero-qwen3-v1`). SEG 뒤에 단어 하나가 붙으면 확정하고 aligner 로
-슬롯을 자르며, 세션 언어 밖 머리말로 시작하는 디코딩은 버리고, `langid` 부품(오디오 언어 timeline, 1·2초 창)이 찾은
-언어 전환에서 슬롯을 자르는 설정이다.
+지금 기준 설정은 `zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k` 다(전사기 `zero-qwen3-v1`, 모델은
+새 SEG 라벨로 학습한 w 모델 `models/segv3e4w_ko84k/merged`). SEG 뒤에 단어 하나가 붙으면 확정하고 aligner 로 슬롯을 자르며,
+세션 언어 밖 머리말로 시작하는 디코딩은 버리고, `langid` 부품(오디오 언어 timeline, 1·2초 창)이 찾은 언어 전환에서 그 앞
+마지막 SEG 로 맞춰 자른다(`switch_snap_to_seg`). VAD 끝에서는 말이 멈춘 자리 + 0.25초까지만 디코딩하고 나머지는 다음 슬롯에
+넘기며, 새 VAD 로 다시 들어 말소리가 없으면 버린다(`flush_trim_tail`). 확정 전에는 글을 오디오에 맞춰 소리 없이 늘어난
+반복을 지운다(`align_drop_loop`).
 
 코드 변경의 효과를 기록으로 남길 때는 **커밋한 뒤** replay 한다. 결과에 커밋 해시가 붙는데, 커밋 안 한 수정이 있으면
 `+수정` 이 붙어 어느 코드였는지 알 수 없다.
@@ -79,6 +82,8 @@ when:
 
 - 글자를 보는 검사(`must-commit`, `never-commits`, `language-of` …)는 양쪽 글자를 bench 의 r2 채점과 같은 정규화(군말·표기
   변형·사투리 어미·숫자 꼴)에 거친 뒤 띄어쓰기·문장부호·대소문자를 빼고 비교한다. `2차` 와 `이차`, `This` 와 `this` 는 같은 말이다.
+- `must-commit`·`never-commits` 는 커밋 하나하나 안에서 찾는다. `must-say`·`never-says` 는 커밋을 모두 이어 붙인 글에서
+  찾아서, 자르는 자리를 사이에 두고 같은 말이 두 번 확정된 것(`"We"` 커밋 뒤 `"You didn't"` 커밋)을 잡는다.
 - `texts` 안의 목록은 "이 중 하나" 다: `[["이 차", "2차"], "Cheers"]`.
 - 짧은 글자는 다른 말 속에도 들어 있다. `"네"` 는 `"정도네요"` 에도 맞는다. 그 자리에만 있는 두세 단어로 쓴다(`"네 450"`).
 - 헛말 시나리오에는 그 헛말이 없어졌는지와 함께 **다른 모양의 헛말로 바뀌지 않았는지**도 검사한다. 웃음이 `哈哈` 대신
