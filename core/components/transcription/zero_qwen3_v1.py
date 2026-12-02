@@ -102,6 +102,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "lid_hold_sec": ("lid_hold_sec", float),
         "flush_trim_tail": ("flush_trim_tail", float),
         "align_drop_loop": ("align_drop_loop", bool),
+        "seg_cut_min_gap": ("seg_cut_min_gap", float),
     }
 
     async def load(self) -> None:
@@ -388,13 +389,18 @@ class ZeroQwen3V1Transcription(Transcriber):
             cut = (units[k].end_time + units[k + 1].start_time) / 2 if k + 1 < len(units) else at
             cut = min(cut, at + 0.3)
         through = header + _prefix_kept(body, sum(_kept_chars(u.text) for u in kept))
-        if len(through) <= len(self._committed):
-            return None
         sample = int(cut * audio_mod.SAMPLING_RATE)
+        # Everything before the change may be committed already: with seg_cut_min_gap a <SEG>
+        # the aligner saw no pause at was committed without cutting the slot. The slot still
+        # restarts at the change, or the new language is written under the old header.
+        done = len(through) <= len(self._committed)
+        if done and not (self.settings.get("seg_cut_min_gap") and 0 < sample < len(self._audio)):
+            return None
         if self.settings.get("record_decodes"):
             stream.record("lang_switch", slot_start=self._slot_start(), at=at, old=old,
-                          new=new, cut=sample, last=units[k].text, snapped=snapped)
-        out = self._commit(through, "lang")
+                          new=new, cut=sample, last=units[k].text, snapped=snapped,
+                          already_committed=done)
+        out = [] if done else self._commit(through, "lang")
         carry = self._audio[sample:]
         self._reset()
         self._audio, self._undecoded = carry, len(carry)
@@ -427,10 +433,18 @@ class ZeroQwen3V1Transcription(Transcriber):
                     return None
                 at = (unit.end_time + units[i + 1].start_time) / 2
                 sample = int(at * audio_mod.SAMPLING_RATE)
+                # With seg_cut_min_gap, a <SEG> with no pause after it ("I <SEG> think") is
+                # committed as text but the slot is not cut there: a new slot starting on the
+                # verb has the model make up a subject ("You <SEG> didn't ...") and commit it again.
+                min_gap = self.settings.get("seg_cut_min_gap")
+                no_pause = bool(min_gap) and units[i + 1].start_time - unit.end_time < min_gap
                 if self.settings.get("record_decodes"):
                     stream.record("align", slot_start=self._heard - self._trimmed - len(audio), cut=sample,
                                   sentence_start=sentence_at, last=unit.text, next=units[i + 1].text,
-                                  last_end=unit.end_time, next_start=units[i + 1].start_time)
+                                  last_end=unit.end_time, next_start=units[i + 1].start_time,
+                                  kept_slot=no_pause)
+                if no_pause:
+                    return None
                 return (sample, sentence_at) if 0 < sample < len(audio) else None
             if done > before:
                 return None
