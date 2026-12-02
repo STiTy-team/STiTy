@@ -15,6 +15,10 @@ checks:
   - no-repeat-loop: {"max": 3}
 known_issues: []
 when:
+  - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged", "align_drop_loop": true}
+    checks:
+      - no-repeat-loop: {"max": 3}
+    known_issues: []
   - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged", "flush_trim_tail": "set"}
     checks: []
     known_issues:
