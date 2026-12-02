@@ -199,7 +199,7 @@ class ZeroQwen3V1Transcription(Transcriber):
                 alone = await self._tail_alone(pending, cut)
             if not waited and alone is None:
                 if self.settings.get("record_decodes"):
-                    stream.record("tail_hold", slot_start=self._heard - len(self._audio),
+                    stream.record("tail_hold", slot_start=self._slot_start(),
                                   tail=pending[cut:].strip())
                 self._held, self._tail_waited = pending, True
                 return out
@@ -260,7 +260,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         tail, alone = _words(pending[cut:]), _words(text)
         agree = bool(tail) and alone[: len(tail)] == tail and _header_code(text) == _header_code(self._decoded)
         if self.settings.get("record_decodes"):
-            stream.record("tail_alone", slot_start=self._heard - len(self._audio), cut=found[0],
+            stream.record("tail_alone", slot_start=self._slot_start(), cut=found[0],
                           tail=pending[cut:].strip(), output=text, agree=agree,
                           dur=round(time.perf_counter() - started, 4))
         return (found, text) if agree else None
@@ -272,7 +272,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         from core.components.langid.audio.decide import smooth
 
         lid, need = self.lid, self.settings.get("lid_switch_steps", 2)
-        start = (self._heard - len(self._audio)) / audio_mod.SAMPLING_RATE
+        start = self._slot_start() / audio_mod.SAMPLING_RATE
         steps = [(t, sc, q) for (t, sc), q in zip(lid.steps, lid.silent) if t >= start]
         if len(lid.candidates) < 2 or len(steps) < need + 1:
             return None
@@ -301,7 +301,7 @@ class ZeroQwen3V1Transcription(Transcriber):
             if before and now and before != now:
                 self._switch_hold = (self._prev[0], self._prev[1], self._heard)
                 if self.settings.get("record_decodes"):
-                    stream.record("lang_hold", slot_start=self._heard - len(self._audio),
+                    stream.record("lang_hold", slot_start=self._slot_start(),
                                   old=before, new=now)
         return self._switch_hold
 
@@ -366,7 +366,7 @@ class ZeroQwen3V1Transcription(Transcriber):
             return None
         sample = int(cut * audio_mod.SAMPLING_RATE)
         if self.settings.get("record_decodes"):
-            stream.record("lang_switch", slot_start=self._heard - len(self._audio), at=at, old=old,
+            stream.record("lang_switch", slot_start=self._slot_start(), at=at, old=old,
                           new=new, cut=sample, last=units[k].text, snapped=snapped)
         out = self._commit(through, "lang")
         carry = self._audio[sample:]
@@ -403,7 +403,7 @@ class ZeroQwen3V1Transcription(Transcriber):
                 at = (unit.end_time + units[i + 1].start_time) / 2
                 sample = int(at * audio_mod.SAMPLING_RATE)
                 if self.settings.get("record_decodes"):
-                    stream.record("align", slot_start=self._heard - len(audio), cut=sample,
+                    stream.record("align", slot_start=self._heard - self._trimmed - len(audio), cut=sample,
                                   sentence_start=sentence_at, last=unit.text, next=units[i + 1].text,
                                   last_end=unit.end_time, next_start=units[i + 1].start_time)
                 return (sample, sentence_at) if 0 < sample < len(audio) else None
@@ -436,7 +436,7 @@ class ZeroQwen3V1Transcription(Transcriber):
             for i in range(0, len(self._audio) - window + 1, window):
                 best = max(best, model(torch.from_numpy(self._audio[i : i + window]), audio_mod.SAMPLING_RATE).item())
         if self.settings.get("record_decodes"):
-            stream.record("flush_speech_check", slot_start=self._heard - len(self._audio),
+            stream.record("flush_speech_check", slot_start=self._slot_start(),
                           samples=len(self._audio), max_prob=round(best, 3), kept=best >= FLUSH_SPEECH_PROB)
         return best >= FLUSH_SPEECH_PROB
 
@@ -458,10 +458,11 @@ class ZeroQwen3V1Transcription(Transcriber):
             return None
         carry = self._audio[keep:].copy()
         if self.settings.get("record_decodes"):
-            stream.record("flush_trim", slot_start=self._heard - len(self._audio), kept=keep,
+            stream.record("flush_trim", slot_start=self._slot_start(), kept=keep,
                           carried=len(carry))
         self._audio = self._audio[:keep]
         self._undecoded = len(self._audio)
+        self._trimmed = len(carry)
         return carry
 
     async def finish(self, reason: str = "finish", speech: Speech | None = None) -> list:
@@ -469,9 +470,15 @@ class ZeroQwen3V1Transcription(Transcriber):
             await self._decode()
         return self._commit(self._decoded, reason)
 
+    def _slot_start(self) -> int:
+        """Where the slot starts, in samples of the stream. Audio heard after a cut-off tail
+        (flush_trim_tail) is not in the slot while it is being finished."""
+        return self._heard - self._trimmed - len(self._audio)
+
     def _reset(self) -> None:
         self._audio = np.zeros(0, dtype=np.float32)
         self._undecoded = 0
+        self._trimmed = 0
         self._decoded = ""
         self._decoded_len = 0
         self._prev = ("", 0)
@@ -518,7 +525,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         # the raw reply (headers and <SEG> included), so a run can be replayed without a GPU.
         stream.record(
             "decode",
-            slot_start=self._heard - len(self._audio),
+            slot_start=self._slot_start(),
             slot_samples=len(self._audio),
             audio_sha1=hashlib.sha1(self._audio.tobytes()).hexdigest()[:16],
             committed=self._committed,
