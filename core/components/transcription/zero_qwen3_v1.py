@@ -29,6 +29,15 @@ HELD_SEG_GAP_SEC = 0.1
 # flush_trim_tail 에서 VAD 끝에 남은 슬롯을 새 VAD 로 다시 들을 때, 한 프레임이라도 이 확률을 넘어야 말이 있다고 보고 디코딩한다.
 FLUSH_SPEECH_PROB = 0.5
 
+# align_drop_loop 에서 슬롯 글을 오디오에 맞춰 반복 환각을 찾는 기준. 길이가 LOOP_ZERO_SEC 보다 짧은 단어가
+# LOOP_ZERO_RUN 개 이어지거나, 단어가 슬롯 끝 너머에 놓이거나, 한 단어에 글자가 초당 LOOP_CHARS_PER_SEC 넘게 몰리면
+# (붙여 쓴 "아아아…") 그 단어부터는 들은 소리가 없는 글이다. 북극성 w 디코딩 210개에서 반복 8개를 모두, 실제 반복
+# ("2차 2차 2차", "Cheers. Cheers. Cheers.")과 보통 출력 200개는 하나도 걸지 않은 값이다 (보통 출력은 짧은 단어가
+# 최대 2개 연속, 초당 최대 225자).
+LOOP_ZERO_SEC = 0.04
+LOOP_ZERO_RUN = 3
+LOOP_CHARS_PER_SEC = 1000
+
 # seg_tail_parallel 에서 꼬리 소리만 따로 디코딩해 볼 최소 길이. 이보다 짧으면 따로 들은 결과를 믿지 않고 기다린다.
 TAIL_ALONE_MIN_SAMPLES = int(0.5 * audio_mod.SAMPLING_RATE)
 
@@ -92,6 +101,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "lid_switch_steps": ("lid_switch_steps", int),
         "lid_hold_sec": ("lid_hold_sec", float),
         "flush_trim_tail": ("flush_trim_tail", float),
+        "align_drop_loop": ("align_drop_loop", bool),
     }
 
     async def load(self) -> None:
@@ -192,7 +202,8 @@ class ZeroQwen3V1Transcription(Transcriber):
         if cut is not None and pending[cut:].rstrip().endswith(SEG) \
                 and len(_words(pending[cut:])) <= hold:
             if self._held is not None and _words(self._held) == _words(pending):
-                out = self._commit(self._committed + pending, "seg")
+                through, _ = await self._drop_loop(self._committed + pending)
+                out = self._commit(through, "seg")
                 self._reset()
                 return out
             if not waited and self.settings.get("seg_tail_parallel") and self.aligner is not None:
@@ -205,6 +216,15 @@ class ZeroQwen3V1Transcription(Transcriber):
                 return out
         if cut is not None:
             through = self._committed + pending[:cut]
+            kept, end = await self._drop_loop(through)
+            if end is not None:
+                # The model looped inside what it was about to commit: commit what has audio
+                # under it and hear the rest again in a new slot.
+                out = self._commit(kept, "seg")
+                carry = self._audio[end:]
+                self._reset()
+                self._audio, self._undecoded = carry, len(carry)
+                return out
             if alone is not None:
                 found = alone[0]
             else:
@@ -233,7 +253,8 @@ class ZeroQwen3V1Transcription(Transcriber):
             self._held = None
             return out
         if self._held is not None and _words(self._held) == _words(pending):
-            out += self._commit(self._committed + pending, "seg")
+            through, _ = await self._drop_loop(self._committed + pending)
+            out += self._commit(through, "seg")
             self._reset()
             return out
         self._held = pending
@@ -341,6 +362,11 @@ class ZeroQwen3V1Transcription(Transcriber):
             self.aligner.align, (audio, audio_mod.SAMPLING_RATE), text, named.group(1)
         )
         units = list(result[0])
+        if self.settings.get("align_drop_loop"):
+            loop = _loop_start(units, length / audio_mod.SAMPLING_RATE)
+            if loop is not None:
+                self._record_loop("lang", units, loop)
+                units = units[:loop]
         kept = [u for u in units if u.end_time <= at + 0.15]
         snapped = False
         if kept and self.settings.get("switch_snap_to_seg") \
@@ -390,8 +416,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         pieces = [p for p in through.split(SEG) if p.strip()]
         lead = before - _kept_chars(pieces[-1].rpartition(ASR_TEXT)[2]) if pieces else None
         audio = self._audio
-        result = await asyncio.to_thread(self.aligner.align, (audio, audio_mod.SAMPLING_RATE), text, language)
-        units, done, sentence_at = list(result[0]), 0, None
+        units, done, sentence_at = await self._align_slot(), 0, None
         for i, unit in enumerate(units):
             if done == lead:
                 start = (units[i - 1].end_time + unit.start_time) / 2 if i else 0.0
@@ -410,6 +435,54 @@ class ZeroQwen3V1Transcription(Transcriber):
             if done > before:
                 return None
         return None
+
+    async def _align_slot(self) -> list:
+        """The whole decoded slot aligned to the slot's audio, once per decode."""
+        key = (self._decoded, len(self._audio))
+        if self._aligned is not None and self._aligned[0] == key:
+            return self._aligned[1]
+        header, _, body = self._decoded.rpartition(ASR_TEXT)
+        language = "Korean" if "Korean" in header or not header else header.split()[-1]
+        text = " ".join(body.replace(SEG, " ").split())
+        units = []
+        if text:
+            result = await asyncio.to_thread(self.aligner.align, (self._audio, audio_mod.SAMPLING_RATE), text, language)
+            units = list(result[0])
+        self._aligned = (key, units)
+        return units
+
+    async def _drop_loop(self, through: str) -> tuple[str, int | None]:
+        """With align_drop_loop, `through` without a repeat the model wrote with no audio under it,
+        and the sample where the audio of what is kept ends (None when nothing was dropped).
+
+        The decoded slot is aligned to its audio. A loop - "Oh, oh, oh, ..." to the token limit
+        over a short shout - has words the audio has no room for: they get no length, land past
+        the slot's end, or pile many letters into one instant. Real repeats ("2차 2차 2차") each
+        take their own stretch of audio, so they stay; the count of repeats is never looked at.
+        What was committed before stays committed."""
+        if not self.settings.get("align_drop_loop") or self.aligner is None:
+            return through, None
+        units = await self._align_slot()
+        loop = _loop_start(units, len(self._audio) / audio_mod.SAMPLING_RATE)
+        if loop is None:
+            return through, None
+        header, tag, body = self._decoded.rpartition(ASR_TEXT)
+        kept = sum(_kept_chars(u.text) for u in units[:loop])
+        if kept >= _kept_chars(through.rpartition(ASR_TEXT)[2].replace(SEG, " ")):
+            return through, None
+        self._record_loop("commit", units, loop)
+        cut = header + tag + (_prefix_kept(body, kept) if kept else "")
+        if len(cut) <= len(self._committed) or not cut.startswith(self._committed):
+            cut = self._committed
+        end = int(units[loop - 1].end_time * audio_mod.SAMPLING_RATE) if loop else 0
+        return cut, min(end, len(self._audio))
+
+    def _record_loop(self, where: str, units: list, loop: int) -> None:
+        if self.settings.get("record_decodes"):
+            stream.record("loop_drop", slot_start=self._slot_start(), where=where,
+                          kept=" ".join(u.text for u in units[:loop]),
+                          dropped_words=len(units) - loop, first=units[loop].text[:20],
+                          at=round(units[loop].start_time, 2))
 
     async def flush(self, reason: str, speech: Speech | None = None) -> list:
         carry = self._trim_tail(speech) if reason == "vad" else None
@@ -468,7 +541,8 @@ class ZeroQwen3V1Transcription(Transcriber):
     async def finish(self, reason: str = "finish", speech: Speech | None = None) -> list:
         if self._undecoded:
             await self._decode()
-        return self._commit(self._decoded, reason)
+        through, _ = await self._drop_loop(self._decoded)
+        return self._commit(through, reason)
 
     def _slot_start(self) -> int:
         """Where the slot starts, in samples of the stream. Audio heard after a cut-off tail
@@ -486,6 +560,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         self._held = None
         self._tail_waited = False
         self._switch_hold = None
+        self._aligned = None
         # A new slot starts with the last committed sentences as context (context_sentences).
         keep = self.settings.get("context_sentences", 0)
         self._context = " ".join(self._recent[-keep:]) if keep else ""
@@ -557,6 +632,19 @@ class ZeroQwen3V1Transcription(Transcriber):
                 committed_elapsed_sec=round(timing.elapsed() or 0.0, 4),
             )
         ]
+
+
+def _loop_start(units: list, slot_sec: float) -> int | None:
+    """The first aligned unit of a repeat with no audio under it (see LOOP_ZERO_RUN), or None."""
+    run = 0
+    for i, u in enumerate(units):
+        dur = u.end_time - u.start_time
+        if u.start_time > slot_sec + 0.05 or _kept_chars(u.text) / max(dur, LOOP_ZERO_SEC) >= LOOP_CHARS_PER_SEC:
+            return i - run
+        run = run + 1 if dur < LOOP_ZERO_SEC else 0
+        if run >= LOOP_ZERO_RUN:
+            return i - run + 1
+    return None
 
 
 def _header_code(decoded: str) -> str:
