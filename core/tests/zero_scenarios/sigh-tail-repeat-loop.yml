@@ -1,0 +1,25 @@
+what: "scene6 71.2s — VAD 끝 판정과 다음 말(\"자\") 시작이 겹쳐, 한숨으로 끝나는 슬롯에 다음 말 첫머리가 붙은 채 마지막 디코딩된다. w 모델은 이 꼬리를 틀리게 확정한다: bench 에서는 한숨을 \"빕 우\" 로 적다가 \"우\" 를 128토큰 상한까지 반복하고, replay 에서는 \"Oh, to\" 라는 정답에 없는 영어로 적는다"
+why: "w 모델(새 SEG 라벨, models/segv3e4w_ko84k/merged)을 zero 로 돌린 북극성 ko 실행의 정답 대조에서 찾음 (2026-12-01). 한숨은 r1 정답의 \"후\", r2 에서 말 아닌 소리로 빠짐. 같은 슬롯을 vLLM 으로 21번 다시 디코딩하면 끝이 71.20s 일 때만 3/21 반복, 끝을 0.1s 옮기면 0/14. 현 모델(koen-seg-mix)은 0/21 이고 한숨을 적지 않는다. 반복 단어 검사(no-repeat-loop)는 띄어쓰기 없는 \"우우우…\" 를 한 단어로 보아 못 잡으므로 글자로 검사한다.\n\n기준선 예외: bench 는 3번(a426f357 1번, 9c7477ac 2번) 모두 반복, replay 는 5번 모두 \"Oh, to\" 로 갈려 --gate 가 different 다. 34.8s 부터 이어지는 긴 발화 중 66.8s 이후 aligner 자르는 자리가 bench 와 replay 에서 약 70ms 어긋나고, 그 차이로 68.0s 디코딩의 숫자 꼴(\"7천 5백원\" / \"7500원\")이 갈려 70.0s 에 SEG 확정·리셋을 하느냐가 바뀐다. 두 결과 모두 같은 원인(VAD 끝이 다음 말을 문 꼬리)의 틀린 확정이라 검사는 둘 다 잡게 썼다. replay 가 bench 를 따라가지 못하는 원인은 따로 볼 일이다"
+found_in: 9c7477ac
+introduced_in: {"commit": "?", "by": "코드가 아니라 모델 성질: w 모델이 사람 목소리 같은 말 아닌 소리(한숨)와 다음 말 첫머리가 잘려 붙은 꼬리를 틀리게 적는다. VAD 800ms 대기가 끝나는 순간 다음 발화가 시작되면 생긴다"}
+fixed_in: null
+pipeline: configs/pipelines/zero.asr.koen+mt.mock_v1-snap_seglabel-v3e4w-ko84k.yml
+pipeline_version: 1
+dataset: configs/datasets/northstar_ko+en-ko.yml
+item: scene6
+span_sec: [34.8, 88.4]
+span_samples: [556800, 1414400]
+run: bench/runs/northstar_ko+en-ko@v4/zero.asr.koen+mt.mock_v1-snap_seglabel-v3e4w-ko84k
+baseline: fixtures/sigh-tail-repeat-loop.jsonl
+# 모든 설정에서: 한숨 꼬리가 반복이나 헛말로 확정되지 않고, 그 뒤 말("자 됐습니다")이 남는다
+checks:
+  - never-commits: {"texts": ["우우우우우우우우우우", "Oh, to"]}
+  - must-commit: {"texts": ["자 됐습니다"]}
+known_issues: []
+# w 모델에서는 꼬리를 틀리게 확정하는 것이 보고된 문제다 — 고쳐지면 FIXED 로 찍히고, 그때 이 블록의 known_issues 를 checks 로 옮긴다
+when:
+  - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged"}
+    checks:
+      - must-commit: {"texts": ["자 됐습니다"]}
+    known_issues:
+      - never-commits: {"texts": ["우우우우우우우우우우", "Oh, to"]}
