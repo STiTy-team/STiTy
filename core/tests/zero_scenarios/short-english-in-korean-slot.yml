@@ -1,0 +1,25 @@
+what: "scene6 45~48s — 한국어 \"보입니까?\" 바로 뒤 영어 \"No, no, no, come on\" 이 한국어 슬롯에 함께 들어가 \"네네네 네 네 컴온\" 으로 ko 확정된다"
+why: "zero v2(seg_cut_min_gap) 북극성 bench(2026-12-03)를 정답과 맞춘 결과. 45.8s 확정에서 aligner 가 \"보입니까\" 와 다음 화자의 \"No\" 사이 쉼을 0초로 보아 글만 확정하고 슬롯을 이어 갔다(kept_slot). 슬롯 머리말이 Korean 이라 영어가 소리 그대로 한글로 적혔고, 영어가 1초 남짓이라 lid 타임라인(연속 2단계, 판정마다 1초 앞까지 들음)이 47.8s 확정 전에 전환을 잡지 못했다. seg_cut_min_gap 이 없는 설정은 그 자리에서 잘라 \"No, no, no, no. Come on.\" 을 en 으로 확정했다"
+found_in: 58359fb2
+introduced_in: {"commit": "?", "by": "seg_cut_min_gap(58359fb2) 이 쉼 없는 SEG 에서 슬롯을 자르지 않는데, 화자가 바뀌는 자리도 aligner 는 쉼 0 으로 볼 때가 있다. 짧은 다른 언어 말은 lid 가 확정 전에 못 잡는다"}
+pipeline: configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop-gapcut_seglabel-v3e4w-ko84k.yml
+pipeline_version: 1
+dataset: configs/datasets/northstar_ko+en-ko.yml
+item: scene6
+span_sec: [34.8, 71.2]
+span_samples: [556800, 1139200]
+run: bench/runs/northstar_ko+en-ko@v4/zero.asr.koen+mt.mock_v1-snap-trim-alignloop-gapcut_seglabel-v3e4w-ko84k
+baseline: fixtures/short-english-in-korean-slot.jsonl
+applies_when: {"seg_cut_min_gap": "set"}
+# 모든 설정에서 맞아야 할 것
+checks:
+  - must-commit: {"texts": ["come on"]}
+  - never-commits: {"texts": ["컴온"]}
+known_issues: []
+# w 모델(기준 설정 v2)에서는 보고된 문제다
+when:
+  - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged"}
+    checks: []
+    known_issues:
+      - must-commit: {"texts": ["come on"]}
+      - never-commits: {"texts": ["컴온"]}

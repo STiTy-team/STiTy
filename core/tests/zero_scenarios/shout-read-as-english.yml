@@ -1,0 +1,24 @@
+what: "scene5 0~2.3s — 첫 외침 \"어어어!\" 를 영어로 받아 적는다(v2 에서 \"Oh, oh,\")"
+why: "zero v2 북극성 bench(2026-12-03). align_drop_loop 이 128토큰 반복은 지우지만 언어는 그대로 영어다. lid 타임라인도 이 외침을 영어로 들었고(whisper 원점수 en 0.67~0.78, 확실한 말은 0.98 이상), 한국어로 정해 디코딩하면 w 모델은 \"어 어 어\" 를 적는다. 반복 쪽은 shout-repeat-loop 가 본다"
+found_in: 58359fb2
+introduced_in: {"commit": "?", "by": "모델·lid 성질: 말소리가 적은 짧은 외침을 영어로 판정한다"}
+pipeline: configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop-gapcut_seglabel-v3e4w-ko84k.yml
+pipeline_version: 1
+dataset: configs/datasets/northstar_ko+en-ko.yml
+item: scene5
+span_sec: [0.0, 3.0]
+span_samples: [0, 48000]
+run: bench/runs/northstar_ko+en-ko@v4/zero.asr.koen+mt.mock_v1-snap-trim-alignloop-gapcut_seglabel-v3e4w-ko84k
+baseline: fixtures/shout-read-as-english.jsonl
+# 모든 설정에서 맞아야 할 것
+checks:
+  - never-commits: {"texts": ["Oh"]}
+  - allowed-languages: {"codes": ["ko"]}
+known_issues: []
+# w 모델(기준 설정 v2)에서는 보고된 문제다
+when:
+  - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged"}
+    checks: []
+    known_issues:
+      - never-commits: {"texts": ["Oh"]}
+      - allowed-languages: {"codes": ["ko"]}
