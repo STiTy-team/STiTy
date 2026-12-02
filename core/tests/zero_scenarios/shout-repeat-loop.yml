@@ -2,6 +2,7 @@ what: "scene5 0~3.0s — 첫 외침 \"어어어!\" 를 w 모델이 \"Oh, oh, oh,
 why: "flush_trim_tail 을 켠 w 모델 북극성 ko bench(2026-12-02)에서 scene5 WER 이 0.230 에서 0.496 으로 오른 원인. trim 을 끈 v1-snap 은 같은 자리를 0~3.0s 로 디코딩해 \"Oh, the\" (역시 오답)였고, trim 은 슬롯을 말이 멈춘 자리 + 0.25초인 0~2.27s 로 잘라 디코딩했는데 거기서 반복이 났다. 새 VAD 확인은 0.979 로 실제 말이라 버리지 않았다. 같은 소리가 되풀이되는 짧은 발성(한숨, 외침)에서 w 모델이 반복에 빠지는 성질이 한숨 시나리오(sigh-tail-repeat-loop)와 같다"
 found_in: e7d1a6b0
 introduced_in: {"commit": "?", "by": "코드가 아니라 모델 성질: w 모델이 되풀이되는 짧은 발성만 든 슬롯을 반복으로 받아 적는다. flush_trim_tail(d5a4ba19)이 슬롯 끝을 바꿔 이 자리에서 드러났다"}
+fixed_in: {"commit": "e131d6cb", "pipeline": "configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k.yml", "by": "align_drop_loop 이 확정 전에 슬롯 글을 오디오에 맞춰, 소리가 \"Oh, oh\" 까지만 있고 뒤 61단어는 길이 0 이라 버린다. 언어는 여전히 영어라 \"어어어\" 로 나오지는 않는다", "checked": "2026-12-02 시나리오 16개 replay, 코드 e131d6cb"}
 pipeline: configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim_seglabel-v3e4w-ko84k.yml
 pipeline_version: 1
 dataset: configs/datasets/northstar_ko+en-ko.yml
