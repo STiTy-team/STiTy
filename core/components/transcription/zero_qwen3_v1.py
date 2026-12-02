@@ -26,11 +26,20 @@ SEG_MIN_TAIL_WORDS = 1
 # switch_snap_to_seg 에서 자른 문장이 디코딩의 마지막 단어로 끝나면, 그 단어가 끝난 뒤 이만큼 지나서 슬롯을 새로 시작한다.
 HELD_SEG_GAP_SEC = 0.1
 
+# flush_trim_tail 에서 VAD 끝에 남은 슬롯을 새 VAD 로 다시 들을 때, 한 프레임이라도 이 확률을 넘어야 말이 있다고 보고 디코딩한다.
+FLUSH_SPEECH_PROB = 0.5
+
 # seg_tail_parallel 에서 꼬리 소리만 따로 디코딩해 볼 최소 길이. 이보다 짧으면 따로 들은 결과를 믿지 않고 기다린다.
 TAIL_ALONE_MIN_SAMPLES = int(0.5 * audio_mod.SAMPLING_RATE)
 
 # 슬롯 오디오 길이가 이 길이를 넘을 경우에는 강제로 커밋하고 비우기
 MAX_SLOT_SAMPLES = 30 * audio_mod.SAMPLING_RATE # Whisper 창 길이 30초 기준
+
+
+async def load_flush_vad():
+    from silero_vad import load_silero_vad
+
+    return load_silero_vad()
 
 
 async def load_model(path: str, gpu_memory_utilization: float) -> tuple:
@@ -82,6 +91,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "drop_other_languages": ("drop_other_languages", bool),
         "lid_switch_steps": ("lid_switch_steps", int),
         "lid_hold_sec": ("lid_hold_sec", float),
+        "flush_trim_tail": ("flush_trim_tail", float),
     }
 
     async def load(self) -> None:
@@ -89,12 +99,16 @@ class ZeroQwen3V1Transcription(Transcriber):
         gpu = self.cfg.stity.gpu_memory_utilization
         key = ("zero-qwen3-v1", path, gpu)
         self.engine, self.prompt, self.params = await cache.load(key, lambda: load_model(path, gpu))
+        self.silence_check = None
+        if self.settings.get("flush_trim_tail"):
+            self.silence_check = await cache.load("zero-flush-vad", load_flush_vad)
         self.aligner = None
         if self.settings.get("aligner"):
             name = self.settings["aligner"]
             self.aligner = await cache.load(("zero-aligner", name), lambda: load_aligner(name))
 
-    def start(self, languages: list[str] | None = None, **_) -> None:
+    def start(self, languages: list[str] | None = None, vad=None, **_) -> None:
+        self._vad = vad
         self._allowed = [code for code in (langs.norm_code(x) for x in languages or []) if code]
         self._heard = 0
         self._language = ""
@@ -398,9 +412,57 @@ class ZeroQwen3V1Transcription(Transcriber):
         return None
 
     async def flush(self, reason: str, speech: Speech | None = None) -> list:
-        out = await self.finish(reason, speech)
+        carry = self._trim_tail(speech) if reason == "vad" else None
+        if reason == "vad" and self.silence_check is not None and not self._slot_has_speech():
+            out = []
+        else:
+            out = await self.finish(reason, speech)
         self._reset()
+        if carry is not None:
+            self._audio, self._undecoded = carry, len(carry)
         return out
+
+    def _slot_has_speech(self) -> bool:
+        """Whether a fresh VAD, with no memory of what came before, hears speech anywhere in the slot.
+        Run before a VAD end decodes what is left: right after a loud non-speech sound the streaming
+        VAD still scores its fading tail near 0.5, and decoding such a slot only yields made-up text."""
+        import torch
+
+        model = self.silence_check
+        model.reset_states()
+        window = 512
+        best = 0.0
+        with torch.no_grad():
+            for i in range(0, len(self._audio) - window + 1, window):
+                best = max(best, model(torch.from_numpy(self._audio[i : i + window]), audio_mod.SAMPLING_RATE).item())
+        if self.settings.get("record_decodes"):
+            stream.record("flush_speech_check", slot_start=self._heard - len(self._audio),
+                          samples=len(self._audio), max_prob=round(best, 3), kept=best >= FLUSH_SPEECH_PROB)
+        return best >= FLUSH_SPEECH_PROB
+
+    def _trim_tail(self, speech: Speech | None) -> np.ndarray | None:
+        """With flush_trim_tail (seconds), a VAD end decodes the slot only up to where the speech
+        stopped plus that much, not up to the moment the VAD gave up waiting: the silence it waited
+        out and whatever the next utterance had already started in it are cut off, and handed to the
+        next slot instead of being thrown away.
+
+        The VAD's times count the audio it was fed, which in a replay starts before the
+        transcriber's, so the cut is measured back from the end of what the VAD has heard."""
+        pad = self.settings.get("flush_trim_tail")
+        if not pad or speech is None or self._vad is None:
+            return None
+        vad_heard = (self._vad.consumed + self._vad.buffer.size) / audio_mod.SAMPLING_RATE
+        back = vad_heard - speech.ended_at + speech.silence_waited_out_sec - pad
+        keep = len(self._audio) - int(round(back * audio_mod.SAMPLING_RATE))
+        if back <= 0 or not 0 < keep < len(self._audio):
+            return None
+        carry = self._audio[keep:].copy()
+        if self.settings.get("record_decodes"):
+            stream.record("flush_trim", slot_start=self._heard - len(self._audio), kept=keep,
+                          carried=len(carry))
+        self._audio = self._audio[:keep]
+        self._undecoded = len(self._audio)
+        return carry
 
     async def finish(self, reason: str = "finish", speech: Speech | None = None) -> list:
         if self._undecoded:
