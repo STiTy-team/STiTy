@@ -23,13 +23,13 @@ bench manager 웹의 "Replay"(저장된 실행을 휴대폰 화면으로 다시 
 
 ```bash
 # 코드를 바꿔 효과를 볼 때: 지금 기준 설정으로 전부
-python -m core.tests.zero_replay --pipeline configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop-gapcut_seglabel-v3e4w-ko84k.yml
+python -m core.tests.zero_replay --pipeline configs/pipelines/zero.asr.koen+mt.mock_v2_seglabel-v3e4w-ko84k.yml
 
 python -m core.tests.zero_replay                          # 시나리오마다 자기 설정(pipeline)으로
 python -m core.tests.zero_replay limit-cut-mid-switch     # 이름으로 골라서
 ```
 
-지금 기준 설정은 `zero.asr.koen+mt.mock_v1-snap-trim-alignloop-gapcut_seglabel-v3e4w-ko84k` 다(전사기 `zero-qwen3-v1`, 모델은
+지금 기준 설정은 zero v2, `zero.asr.koen+mt.mock_v2_seglabel-v3e4w-ko84k` 다(`…mock_v1-snap-trim-alignloop-gapcut_seglabel-v3e4w-ko84k` 와 같은 설정, 전사기 `zero-qwen3-v1`, 모델은
 새 SEG 라벨로 학습한 w 모델 `models/segv3e4w_ko84k/merged`). SEG 뒤에 단어 하나가 붙으면 확정하고 aligner 로 슬롯을 자르며,
 세션 언어 밖 머리말로 시작하는 디코딩은 버리고, `langid` 부품(오디오 언어 timeline, 1·2초 창)이 찾은 언어 전환에서 그 앞
 마지막 SEG 로 맞춰 자른다(`switch_snap_to_seg`). VAD 끝에서는 말이 멈춘 자리 + 0.25초까지만 디코딩하고 나머지는 다음 슬롯에
