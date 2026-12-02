@@ -23,18 +23,19 @@ bench manager 웹의 "Replay"(저장된 실행을 휴대폰 화면으로 다시 
 
 ```bash
 # 코드를 바꿔 효과를 볼 때: 지금 기준 설정으로 전부
-python -m core.tests.zero_replay --pipeline configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k.yml
+python -m core.tests.zero_replay --pipeline configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop-gapcut_seglabel-v3e4w-ko84k.yml
 
 python -m core.tests.zero_replay                          # 시나리오마다 자기 설정(pipeline)으로
 python -m core.tests.zero_replay limit-cut-mid-switch     # 이름으로 골라서
 ```
 
-지금 기준 설정은 `zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k` 다(전사기 `zero-qwen3-v1`, 모델은
+지금 기준 설정은 `zero.asr.koen+mt.mock_v1-snap-trim-alignloop-gapcut_seglabel-v3e4w-ko84k` 다(전사기 `zero-qwen3-v1`, 모델은
 새 SEG 라벨로 학습한 w 모델 `models/segv3e4w_ko84k/merged`). SEG 뒤에 단어 하나가 붙으면 확정하고 aligner 로 슬롯을 자르며,
 세션 언어 밖 머리말로 시작하는 디코딩은 버리고, `langid` 부품(오디오 언어 timeline, 1·2초 창)이 찾은 언어 전환에서 그 앞
 마지막 SEG 로 맞춰 자른다(`switch_snap_to_seg`). VAD 끝에서는 말이 멈춘 자리 + 0.25초까지만 디코딩하고 나머지는 다음 슬롯에
 넘기며, 새 VAD 로 다시 들어 말소리가 없으면 버린다(`flush_trim_tail`). 확정 전에는 글을 오디오에 맞춰 소리 없이 늘어난
-반복을 지운다(`align_drop_loop`).
+반복을 지운다(`align_drop_loop`). SEG 뒤 쉼이 0.05초보다 짧으면 글만 확정하고 슬롯은 이어 가며, 그 슬롯 안에서 언어가
+바뀌면 거기서 자른다(`seg_cut_min_gap`).
 
 코드 변경의 효과를 기록으로 남길 때는 **커밋한 뒤** replay 한다. 결과에 커밋 해시가 붙는데, 커밋 안 한 수정이 있으면
 `+수정` 이 붙어 어느 코드였는지 알 수 없다.

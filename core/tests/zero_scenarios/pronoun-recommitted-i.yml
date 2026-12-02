@@ -2,6 +2,7 @@ what: "scene5 94~106s — \"I <SEG>\" 로 확정한 \"I\" 가 다음 슬롯에 �
 why: "pronoun-recommitted 와 같은 원인의 두 번째 자리(2026-12-02 기준 설정 bench). 정답에도 \"I I think\" 라는 실제 말더듬이 있지만, 확정은 \"I I\" / \"I think\" / \"I think something\" 처럼 \"I think\" 가 두 번 들어가고, 뒤에서도 \"I\" 만 든 커밋이 두 번 이어진다. 104.8s, 105.4s 커밋의 자르는 자리는 11520·0 샘플이다"
 found_in: 1d357124
 introduced_in: {"commit": "?", "by": "pronoun-recommitted 와 같다"}
+fixed_in: {"commit": "58359fb2", "pipeline": "configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop-gapcut_seglabel-v3e4w-ko84k.yml", "by": "pronoun-recommitted 와 같다", "checked": "2026-12-03 시나리오 21개 replay와 북극성 bench, 코드 58359fb2"}
 pipeline: configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k.yml
 pipeline_version: 1
 dataset: configs/datasets/northstar_ko+en-ko.yml
@@ -16,6 +17,10 @@ checks:
 known_issues: []
 # w 모델(기준 설정)에서는 보고된 문제다
 when:
+  - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged", "seg_cut_min_gap": "set"}
+    checks:
+      - never-says: {"texts": ["I think I think", "I I I", "I I like", "I I see"]}
+    known_issues: []
   - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged"}
     checks: []
     known_issues:

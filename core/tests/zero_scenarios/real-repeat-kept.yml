@@ -3,7 +3,7 @@ why: "반복을 할루시네이션으로 보고 지우는 수정이 이것까지
 found_in: 2a6d055c
 introduced_in: {"commit": "guard", "by": "문제가 아니라 지켜야 할 동작: 정답에도 있는 반복은 남아야 한다"}
 # 지켜야 할 동작. aligner 3단어(_segalign)까지 통과, 1단어(3b98cb2a, _segalign-w1)부터 두 번째 Cheers 가 Chew. 로 나와 실패 — when 블록의 known_issues
-fixed_in: null
+fixed_in: {"commit": "58359fb2", "pipeline": "configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop-gapcut_seglabel-v3e4w-ko84k.yml", "by": "seg_cut_min_gap 으로 쉼 없는 SEG 에서 슬롯을 자르지 않아 \"this was this was\" 가 한 커밋에 들고, 두 번째 Cheers 도 남는다 (뒤에 \"Chew.\" 가 하나 더 붙는다)", "checked": "2026-12-03 시나리오 21개 replay와 북극성 bench, 코드 58359fb2"}
 pipeline: configs/pipelines/zero.asr.koen+mt.mock_v1.yml
 pipeline_version: 1
 dataset: configs/datasets/northstar_ko+en-ko.yml
@@ -17,6 +17,10 @@ checks:
 known_issues: []
 # aligner 로 자르면 두 번째 "Cheers" 가 짧은 조각이 되어 틀린다 — 알려진 실패 (2026-11-28)
 when:
+  - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged", "seg_cut_min_gap": "set"}
+    checks:
+      - must-commit: {"texts": [["이 차 이 차 이 차", "2차 2차 2차"], "this was this was", "Cheers. Cheers."]}
+    known_issues: []
   - if: {"aligner": "set"}
     checks: []
     known_issues:
