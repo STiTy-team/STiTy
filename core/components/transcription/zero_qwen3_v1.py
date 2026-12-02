@@ -544,6 +544,16 @@ class ZeroQwen3V1Transcription(Transcriber):
         through, _ = await self._drop_loop(self._decoded)
         return self._commit(through, reason)
 
+    def resume_after_vad_end(self, heard: np.ndarray, speech: Speech) -> None:
+        """Start as right after the VAD end `speech`, given the stream `heard` up to it: the slot
+        holds what flush_trim_tail handed on from the slot that end closed. For a replay that
+        starts at a VAD end."""
+        self._audio = heard[-MAX_SLOT_SAMPLES:]
+        carry = self._trim_tail(speech)
+        self._reset()
+        if carry is not None:
+            self._audio, self._undecoded = carry, len(carry)
+
     def _slot_start(self) -> int:
         """Where the slot starts, in samples of the stream. Audio heard after a cut-off tail
         (flush_trim_tail) is not in the slot while it is being finished."""

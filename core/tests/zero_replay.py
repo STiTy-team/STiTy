@@ -143,6 +143,11 @@ def bare(text: str) -> str:
     return re.sub(r"[\W_]", "", basic(normalize_numbers(r2norm.apply(text, r2norm.parts("all")))).lower())
 
 
+def joined(r) -> str:
+    """Every commit of the replay run together, bare: a word committed twice across a cut shows."""
+    return "".join(bare(c["original"]) for c in r.commits)
+
+
 def said(r, text) -> bool:
     """Whether a commit holds `text`; a list means any one of its alternatives."""
     options = text if isinstance(text, list) else [text]
@@ -155,6 +160,8 @@ CHECKS = {
     "must-commit": lambda r, texts: all(said(r, t) for t in texts),
     "must-commit-any": lambda r, texts: any(said(r, t) for t in texts),
     "never-commits": lambda r, texts: not any(said(r, t) for t in texts),
+    "must-say": lambda r, texts: all(any(bare(o) in joined(r) for o in (t if isinstance(t, list) else [t])) for t in texts),
+    "never-says": lambda r, texts: not any(bare(t) in joined(r) for t in texts),
     "allowed-languages": lambda r, codes: all(c["language"] in codes for c in r.commits),
     "language-of": lambda r, text, code: all(c["language"] == code for c in r.commits if bare(text) in bare(c["original"])),
     "longest-slot-under": lambda r, sec: r.longest_slot_sec() <= sec,
@@ -269,12 +276,18 @@ class Bench:
                 languages=self.dataset.languages, target_lang=self.cfg.target, own_lang=self.cfg.lang
             )
             vad, lid = self.pipeline.part("vad"), self.pipeline.part("langid")
+            ended = None
             for at in range(0, len(before), step):
                 if vad is not None:
-                    vad.detect(before[at : at + step])
+                    ended = vad.detect(before[at : at + step])
                 if lid is not None:
                     lid.hear(before[at : at + step])
-            self.pipeline.part("transcription")._heard = start
+            transcriber = self.pipeline.part("transcription")
+            transcriber._heard = start
+            if ended is not None and hasattr(transcriber, "resume_after_vad_end"):
+                # The stretch starts at a VAD end. With flush_trim_tail that end handed the
+                # tail of its slot on to the next slot, so the stretch starts with it.
+                transcriber.resume_after_vad_end(audio_mod.from_pcm_bytes(before), ended)
             heard = start / SR
             for at in range(0, len(pcm), step):
                 chunk = pcm[at : at + step]
@@ -282,6 +295,11 @@ class Bench:
                 stream.audio_position(heard)
                 records += [stream.record(m.type, **asdict(m)) for m in await self.pipeline.listen(chunk)]
                 stream.record("chunk", silence=False)
+            item_end = len(whole) - len(audio_mod.silence_bytes(TRAILING_SILENCE_MS))
+            if end * 2 < item_end and hasattr(transcriber, "_reset"):
+                # The stretch ends at a VAD end inside the item: what that end handed on belongs
+                # to speech after the stretch, which bench decoded with that speech.
+                transcriber._reset()
             records += [stream.record(m.type, **asdict(m)) for m in await self.pipeline.finish()]
         finally:
             stream.audio_position(None)
