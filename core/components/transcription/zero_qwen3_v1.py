@@ -108,6 +108,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "seg_cut_min_gap": ("seg_cut_min_gap", float),
         "seg_cut_tail_lid": ("seg_cut_tail_lid", float),
         "seg_cut_tail_alone": ("seg_cut_tail_alone", bool),
+        "seg_cut_tail_min_sec": ("seg_cut_tail_min_sec", float),
     }
 
     async def load(self) -> None:
@@ -475,7 +476,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         slot would go on through is not in the slot's language. A short reply in the other
         language right after a sentence ("보입니까? <SEG> Yes, exactly") has no pause before it
         either, and the timeline needs a second of audio after each step to see it."""
-        if not self.settings.get("seg_cut_tail_lid") or self.lid is None or len(tail) < TAIL_LID_MIN_SAMPLES:
+        if not self.settings.get("seg_cut_tail_lid") or self.lid is None or len(tail) < self._tail_min_samples():
             return None
         from core.components.langid.audio.decide import normalise
 
@@ -487,6 +488,12 @@ class ZeroQwen3V1Transcription(Transcriber):
         probs = normalise(await asyncio.to_thread(scorer.scores, tail, cands), cands)
         return None if probs is None else round(1.0 - probs[slot], 3)
 
+    def _tail_min_samples(self) -> int:
+        """The shortest audio after a <SEG> whose language seg_cut_tail_lid / seg_cut_tail_alone judge
+        (seg_cut_tail_min_sec, else TAIL_LID_MIN_SAMPLES); shorter, the slot goes on."""
+        sec = self.settings.get("seg_cut_tail_min_sec")
+        return int(sec * audio_mod.SAMPLING_RATE) if sec else TAIL_LID_MIN_SAMPLES
+
     async def _tail_in_other_language(self, tail: np.ndarray, header: str) -> str | None:
         """With seg_cut_tail_alone, the audio after a <SEG> the slot would go on through, decoded
         alone as a new slot would hear it; returned when the model names another of the
@@ -494,7 +501,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         new slot's first. Decoded alone, the model picked the right language at 12 of 13 language
         switches on the zero v2 northstar bench, and another language at 2 of 68 points where
         the language went on (one of them Chinese, which is not a session language)."""
-        if len(tail) < TAIL_LID_MIN_SAMPLES or not self._allowed:
+        if len(tail) < self._tail_min_samples() or not self._allowed:
             return None
         slot = langs.norm_code(header.split()[-1]) if header.strip() else ""
         started = time.perf_counter()
