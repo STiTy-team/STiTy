@@ -107,6 +107,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "align_drop_loop": ("align_drop_loop", bool),
         "seg_cut_min_gap": ("seg_cut_min_gap", float),
         "seg_cut_tail_lid": ("seg_cut_tail_lid", float),
+        "seg_cut_tail_alone": ("seg_cut_tail_alone", bool),
     }
 
     async def load(self) -> None:
@@ -248,7 +249,13 @@ class ZeroQwen3V1Transcription(Transcriber):
                     self._committed = self._decoded = f"{header.group()}{' '.join(last.split())} {SEG}"
                 else:
                     carry = self._audio[at:]
+                    first = self._alone_first
                     self._reset()
+                    if first is not None and first[0] == len(carry):
+                        # seg_cut_tail_alone already decoded exactly this audio as a new slot.
+                        self._audio = carry
+                        self._decoded, self._decoded_len, self._undecoded = first[1], len(carry), 0
+                        return out
                 self._audio, self._undecoded = carry, len(carry)
                 if alone is not None and not self.settings.get("carry_sentence"):
                     # The tail was already decoded alone on exactly this audio.
@@ -426,6 +433,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         pieces = [p for p in through.split(SEG) if p.strip()]
         lead = before - _kept_chars(pieces[-1].rpartition(ASR_TEXT)[2]) if pieces else None
         audio = self._audio
+        self._alone_first = None
         units, done, sentence_at = await self._align_slot(), 0, None
         for i, unit in enumerate(units):
             if done == lead:
@@ -445,6 +453,11 @@ class ZeroQwen3V1Transcription(Transcriber):
                 other = await self._tail_other_language(audio[sample:], header) if no_pause else None
                 if other is not None and other >= self.settings["seg_cut_tail_lid"]:
                     no_pause = False
+                if no_pause and self.settings.get("seg_cut_tail_alone"):
+                    first = await self._tail_in_other_language(audio[sample:], header)
+                    if first is not None:
+                        no_pause = False
+                        self._alone_first = (len(audio) - sample, first)
                 if self.settings.get("record_decodes"):
                     stream.record("align", slot_start=self._heard - self._trimmed - len(audio), cut=sample,
                                   sentence_start=sentence_at, last=unit.text, next=units[i + 1].text,
@@ -473,6 +486,29 @@ class ZeroQwen3V1Transcription(Transcriber):
         scorer = next(iter(self.lid.scorers.values()))
         probs = normalise(await asyncio.to_thread(scorer.scores, tail, cands), cands)
         return None if probs is None else round(1.0 - probs[slot], 3)
+
+    async def _tail_in_other_language(self, tail: np.ndarray, header: str) -> str | None:
+        """With seg_cut_tail_alone, the audio after a <SEG> the slot would go on through, decoded
+        alone as a new slot would hear it; returned when the model names another of the
+        session's languages than the slot's, so the slot is cut there and this decode becomes the
+        new slot's first. Decoded alone, the model picked the right language at 12 of 13 language
+        switches on the zero v2 northstar bench, and another language at 2 of 68 points where
+        the language went on (one of them Chinese, which is not a session language)."""
+        if len(tail) < TAIL_LID_MIN_SAMPLES or not self._allowed:
+            return None
+        slot = langs.norm_code(header.split()[-1]) if header.strip() else ""
+        started = time.perf_counter()
+        request = {"prompt": self.prompt(self._context), "multi_modal_data": {"audio": [tail]}}
+        async for out in self.engine.generate(request, self.params, request_id=str(uuid.uuid4())):
+            pass
+        text = out.outputs[0].text
+        alone = _header_code(text)
+        switched = bool(alone) and alone in self._allowed and alone != slot
+        if self.settings.get("record_decodes"):
+            stream.record("tail_language", slot_start=self._slot_start(), slot_language=slot,
+                          tail_samples=len(tail), output=text, switched=switched,
+                          dur=round(time.perf_counter() - started, 4))
+        return text if switched else None
 
     async def _align_slot(self) -> list:
         """The whole decoded slot aligned to the slot's audio, once per decode."""
@@ -609,6 +645,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         self._tail_waited = False
         self._switch_hold = None
         self._aligned = None
+        self._alone_first = None
         # A new slot starts with the last committed sentences as context (context_sentences).
         keep = self.settings.get("context_sentences", 0)
         self._context = " ".join(self._recent[-keep:]) if keep else ""
