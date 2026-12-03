@@ -38,6 +38,9 @@ LOOP_ZERO_SEC = 0.04
 LOOP_ZERO_RUN = 3
 LOOP_CHARS_PER_SEC = 1000
 
+# seg_cut_tail_lid 에서 <SEG> 뒤 소리의 언어를 볼 최소 길이. 이보다 짧으면 보지 않고 슬롯을 잇는다.
+TAIL_LID_MIN_SAMPLES = int(0.3 * audio_mod.SAMPLING_RATE)
+
 # seg_tail_parallel 에서 꼬리 소리만 따로 디코딩해 볼 최소 길이. 이보다 짧으면 따로 들은 결과를 믿지 않고 기다린다.
 TAIL_ALONE_MIN_SAMPLES = int(0.5 * audio_mod.SAMPLING_RATE)
 
@@ -103,6 +106,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "flush_trim_tail": ("flush_trim_tail", float),
         "align_drop_loop": ("align_drop_loop", bool),
         "seg_cut_min_gap": ("seg_cut_min_gap", float),
+        "seg_cut_tail_lid": ("seg_cut_tail_lid", float),
     }
 
     async def load(self) -> None:
@@ -438,17 +442,37 @@ class ZeroQwen3V1Transcription(Transcriber):
                 # verb has the model make up a subject ("You <SEG> didn't ...") and commit it again.
                 min_gap = self.settings.get("seg_cut_min_gap")
                 no_pause = bool(min_gap) and units[i + 1].start_time - unit.end_time < min_gap
+                other = await self._tail_other_language(audio[sample:], header) if no_pause else None
+                if other is not None and other >= self.settings["seg_cut_tail_lid"]:
+                    no_pause = False
                 if self.settings.get("record_decodes"):
                     stream.record("align", slot_start=self._heard - self._trimmed - len(audio), cut=sample,
                                   sentence_start=sentence_at, last=unit.text, next=units[i + 1].text,
                                   last_end=unit.end_time, next_start=units[i + 1].start_time,
-                                  kept_slot=no_pause)
+                                  kept_slot=no_pause, tail_other=other)
                 if no_pause:
                     return None
                 return (sample, sentence_at) if 0 < sample < len(audio) else None
             if done > before:
                 return None
         return None
+
+    async def _tail_other_language(self, tail: np.ndarray, header: str) -> float | None:
+        """With seg_cut_tail_lid, how sure the langid's scorer is that the audio after a <SEG> the
+        slot would go on through is not in the slot's language. A short reply in the other
+        language right after a sentence ("보입니까? <SEG> Yes, exactly") has no pause before it
+        either, and the timeline needs a second of audio after each step to see it."""
+        if not self.settings.get("seg_cut_tail_lid") or self.lid is None or len(tail) < TAIL_LID_MIN_SAMPLES:
+            return None
+        from core.components.langid.audio.decide import normalise
+
+        slot = langs.norm_code(header.split()[-1]) if header.strip() else ""
+        cands = tuple(self.lid.candidates)
+        if slot not in cands or len(cands) < 2:
+            return None
+        scorer = next(iter(self.lid.scorers.values()))
+        probs = normalise(await asyncio.to_thread(scorer.scores, tail, cands), cands)
+        return None if probs is None else round(1.0 - probs[slot], 3)
 
     async def _align_slot(self) -> list:
         """The whole decoded slot aligned to the slot's audio, once per decode."""
