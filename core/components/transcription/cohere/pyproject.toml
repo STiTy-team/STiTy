@@ -1,0 +1,17 @@
+[project]
+name = "stity-cohere-asr"
+version = "0.0.0"
+description = "Cohere Transcribe 2.0 worker for the cohere transcriber, in its own environment"
+requires-python = ">=3.12,<3.13"
+
+# The model needs transformers>=5.27; the ASR side pins vllm 0.14, which needs
+# transformers<5, so the two cannot share an environment.
+dependencies = [
+    "numpy",
+    "torch",
+    "torchaudio",
+    "transformers>=5.27,<6",
+]
+
+[tool.uv]
+package = false

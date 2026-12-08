@@ -1,0 +1,333 @@
+import argparse
+import asyncio
+import json
+import struct
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+
+SR = 16000
+WORD_START = "▁"
+MIN_FEATURE_FRAMES = 16
+HEADER = struct.Struct(">cI")
+
+
+def trailing_silence(x: np.ndarray, frame: float = 0.03, thr_db: float = 12.0) -> float:
+    n = int(frame * SR)
+    m = len(x) // n
+    if m < 4:
+        return 0.0
+    energy = 10 * np.log10(np.mean(x[: m * n].reshape(m, n) ** 2, 1) + 1e-10)
+    speech = energy > np.percentile(energy, 10) + thr_db
+    if not speech.any():
+        return 0.0
+    return (m - 1 - np.flatnonzero(speech)[-1]) * frame
+
+
+def common_prefix(a: list, b: list) -> int:
+    n = 0
+    for x, y in zip(a, b):
+        if x[1] != y[1]:
+            break
+        n += 1
+    return n
+
+
+def best_cut(spans, ends_word: list[bool], window_s: float, keep: float):
+    best, best_gap = None, -1.0
+    for k, (_, end) in enumerate(spans):
+        if not ends_word[k]:
+            continue
+        if window_s - end < keep:
+            break
+        gap = (spans[k + 1][0] if k + 1 < len(spans) else end) - end
+        if gap >= best_gap:
+            best, best_gap = k, gap
+    return None if best is None else (best, best_gap)
+
+
+class CohereModel:
+    def __init__(self, model_id: str, device: str | None):
+        import torch
+        from transformers import AutoProcessor, CohereAsrV2ForConditionalGeneration
+
+        self.torch = torch
+        self.model_id = model_id
+        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        dtype = torch.float16 if self.device.startswith("cuda") else torch.float32
+        self.processor = AutoProcessor.from_pretrained(model_id)
+        self.tok = self.processor.tokenizer
+        self.model = (
+            CohereAsrV2ForConditionalGeneration.from_pretrained(model_id, dtype=dtype)
+            .to(self.device)
+            .eval()
+        )
+        self.special = set(self.tok.all_special_ids)
+
+    def prompt(self, lang: str | None) -> list[int]:
+        tokens = [
+            WORD_START,
+            "<|startofcontext|>",
+            "<|startoftranscript|>",
+            "<|pnc|>",
+            "<|verbatim|>",
+            f"<|{lang or 'unklang'}|>",
+        ]
+        return [self.tok.convert_tokens_to_ids(t) for t in tokens]
+
+    def starts_word(self, token_id: int) -> bool:
+        return self.tok.convert_ids_to_tokens(token_id).startswith(WORD_START)
+
+    def words(self, ids: list[int]) -> list[tuple[str, list[int]]]:
+        groups: list[list[int]] = []
+        for i in ids:
+            if i in self.special:
+                continue
+            if groups and not self.starts_word(i):
+                groups[-1].append(i)
+            else:
+                groups.append([i])
+        decoded = [(self.tok.decode(g).strip(), g) for g in groups]
+        return [(text, ids) for text, ids in decoded if text]
+
+    def hypothesis(self, audio: np.ndarray, prefix: list[int], want_alignment: bool):
+        feats = self.processor.feature_extractor(
+            audio, sampling_rate=SR, return_tensors="pt", return_attention_mask=True
+        )
+        if feats.input_features.shape[1] < MIN_FEATURE_FRAMES:
+            return [], None
+        mask = feats.attention_mask.to(self.device)
+        out = self.model.generate(
+            input_features=feats.input_features.to(self.device, self.model.dtype),
+            attention_mask=mask,
+            decoder_input_ids=self.torch.tensor([prefix], device=self.device),
+            do_sample=False,
+            return_dict_in_generate=True,
+            return_word_timestamp_logits=want_alignment,
+        )
+        words = self.words(out.sequences[0, len(prefix) :].tolist())
+        return words, (out.alignment_logits, mask.cpu()) if want_alignment else None
+
+    def align(self, texts: list[str], alignment, lang: str | None):
+        logits, mask = alignment
+        logits.word_timestamp_logits = logits.word_timestamp_logits.float().cpu()
+        try:
+            chunks = self.processor.align_word_timestamps(
+                " ".join(texts), logits, attention_mask=mask, language=lang
+            )["chunks"]
+        except (ValueError, RuntimeError):
+            return None
+        return [tuple(c["timestamp"]) for c in chunks] if len(chunks) == len(texts) else None
+
+
+class LocalAgreementStream:
+    def __init__(
+        self,
+        model: CohereModel,
+        lang: str | None,
+        *,
+        hop: float,
+        poll: float,
+        window: float,
+        keep: float,
+        agreement: int,
+        endpoint_silence: float,
+    ):
+        self.model, self.lang = model, lang
+        self.hop, self.poll = int(hop * SR), int(poll * SR)
+        self.window, self.keep = window, keep
+        self.agreement, self.endpoint_silence = agreement, endpoint_silence
+        self.hard_window = min(window + 10.0, 34.0)
+        self.prompt = model.prompt(lang)
+        self.audio = np.zeros(0, np.float32)
+        self.offset = 0
+        self.decoded = 0
+        self.last_step = 0
+        self.cut = 0
+        self.final: list = []
+        self.in_window: list = []
+        self.history: list = []
+        self.partial: list = []
+
+    @property
+    def received(self) -> int:
+        return self.offset + len(self.audio)
+
+    def feed(self, pcm: np.ndarray) -> str:
+        before = self.final_text()
+        self.audio = np.concatenate([self.audio, pcm])
+        while self.received - self.decoded >= self.poll:
+            self._tick(self.decoded + self.poll)
+        return self.final_text()[len(before) :]
+
+    def close(self) -> str:
+        before = self.final_text()
+        if self.received > self.decoded or self.partial:
+            self._step(self.received, last=True)
+        return self.final_text()[len(before) :]
+
+    def final_text(self) -> str:
+        return self._join(self.final)
+
+    def partial_text(self) -> str:
+        return self._join(self.final + self.partial)[len(self.final_text()) :]
+
+    def _join(self, units) -> str:
+        return " ".join(w for w in self._merge(units) if w)
+
+    def _continues(self, ids: list[int]) -> bool:
+        return bool(ids) and not self.model.starts_word(ids[0])
+
+    def _word_groups(self, units) -> list[list[int]]:
+        groups: list[list[int]] = []
+        for i, (_, ids) in enumerate(units):
+            if groups and self._continues(ids):
+                groups[-1].append(i)
+            else:
+                groups.append([i])
+        return groups
+
+    def _merge(self, units) -> list[str]:
+        return ["".join(units[i][0] for i in g) for g in self._word_groups(units)]
+
+    def _window(self, t: int) -> np.ndarray:
+        return self.audio[self.cut - self.offset : t - self.offset]
+
+    def _tick(self, t: int) -> None:
+        due = t - self.last_step >= self.hop
+        if due or (self.partial and self._at_endpoint(self._window(t))):
+            self.last_step = t
+            self._step(t, last=False)
+        self.decoded = t
+        self._drop_read_audio()
+
+    def _step(self, t: int, last: bool) -> None:
+        if (t - self.cut) / SR > self.hard_window:
+            self._hard_cut(t)
+        window = self._window(t)
+        window_s = len(window) / SR
+        need_trim = window_s > self.window
+        forced = [i for _, ids in self.in_window for i in ids]
+        words, alignment = self.model.hypothesis(window, self.prompt + forced, need_trim)
+        n = len(words) if last or self._at_endpoint(window) else self._agreed(words)
+        self.final += words[:n]
+        self.in_window += words[:n]
+        self.partial = words[n:]
+        self.history = [h[n:] for h in self.history if common_prefix(h, words) >= n]
+        if need_trim and not last and alignment is not None:
+            self._trim(alignment, t, window_s)
+
+    def _at_endpoint(self, window: np.ndarray) -> bool:
+        return self.endpoint_silence > 0 and trailing_silence(window) >= self.endpoint_silence
+
+    def _agreed(self, words) -> int:
+        self.history = (self.history + [words])[-self.agreement :]
+        if len(self.history) < self.agreement:
+            return 0
+        n = min(common_prefix(self.history[0], h) for h in self.history[1:])
+        identical = all(h == words for h in self.history)
+        if n and any(len(h) <= n for h in self.history) and not identical:
+            n -= 1
+        return n
+
+    def _hard_cut(self, t: int) -> None:
+        restart = t - int(self.keep * SR)
+        head = self.audio[self.cut - self.offset : restart - self.offset]
+        words, _ = self.model.hypothesis(head, self.prompt, False)
+        self.final += words
+        self.in_window, self.history, self.partial = [], [], []
+        self.cut = restart
+
+    def _trim(self, alignment, t: int, window_s: float) -> None:
+        if not self.in_window:
+            self.cut = t - int(self.keep * SR)
+            return
+        spans = self._spans(alignment)
+        if spans is None:
+            return
+        following = [ids for _, ids in self.in_window[1:]] + [[]]
+        ends_word = [not self._continues(ids) for ids in following]
+        cut = best_cut(spans, ends_word, window_s, self.keep)
+        if cut is None:
+            return
+        k, gap = cut
+        self.cut += int((spans[k][1] + max(gap, 0) / 2) * SR)
+        self.in_window = self.in_window[k + 1 :]
+        self.history = []
+
+    def _spans(self, alignment):
+        units = self.in_window
+        groups = self._word_groups(units)
+        texts = ["".join(units[i][0] for i in g) for g in groups]
+        timed = [k for k, text in enumerate(texts) if any(c.isalnum() for c in text)]
+        if not timed:
+            return None
+        times = self.model.align([texts[k] for k in timed], alignment, self.lang)
+        if times is None:
+            return None
+        by_word = dict(zip(timed, times))
+        spans, previous = [None] * len(units), (0.0, 0.0)
+        for k, group in enumerate(groups):
+            previous = by_word.get(k, (previous[1], previous[1]))
+            for i in group:
+                spans[i] = previous
+        return spans
+
+    def _drop_read_audio(self) -> None:
+        unused = self.cut - self.offset
+        if unused > 30 * SR:
+            self.audio = self.audio[unused:]
+            self.offset += unused
+
+
+async def serve(model: CohereModel, host: str, port: int) -> None:
+    gpu = ThreadPoolExecutor(max_workers=1)
+
+    async def session(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        loop = asyncio.get_running_loop()
+
+        async def reply(**fields) -> None:
+            writer.write(json.dumps(fields, ensure_ascii=False).encode() + b"\n")
+            await writer.drain()
+
+        await reply(model=model.model_id, device=model.device)
+        stream = None
+        try:
+            while True:
+                op, size = HEADER.unpack(await reader.readexactly(HEADER.size))
+                payload = await reader.readexactly(size)
+                if op == b"S":
+                    start = json.loads(payload)
+                    stream = LocalAgreementStream(model, start["language"], **start["policy"])
+                    await reply(final="", pending="")
+                elif op == b"A":
+                    pcm = np.frombuffer(payload, np.int16).astype(np.float32) / 32768.0
+                    final = await loop.run_in_executor(gpu, stream.feed, pcm)
+                    await reply(final=final, pending=stream.partial_text())
+                elif op == b"F":
+                    final = await loop.run_in_executor(gpu, stream.close)
+                    stream = None
+                    await reply(final=final, pending="")
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+    server = await asyncio.start_server(session, host, port)
+    print(f"serving {model.model_id} on {model.device} at {host}:{port}", flush=True)
+    async with server:
+        await server.serve_forever()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--device")
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, required=True)
+    args = ap.parse_args()
+    asyncio.run(serve(CohereModel(args.model, args.device), args.host, args.port))
+
+
+if __name__ == "__main__":
+    main()
