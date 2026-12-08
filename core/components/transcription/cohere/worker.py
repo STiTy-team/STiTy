@@ -2,6 +2,8 @@ import argparse
 import asyncio
 import json
 import struct
+import sys
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -9,6 +11,8 @@ import numpy as np
 SR = 16000
 WORD_START = "▁"
 MIN_FEATURE_FRAMES = 16
+MAX_TOKENS_PER_SEC = 15
+MIN_NEW_TOKENS = 16
 HEADER = struct.Struct(">cI")
 
 
@@ -63,6 +67,8 @@ class CohereModel:
             .eval()
         )
         self.special = set(self.tok.all_special_ids)
+        self.eos = self.tok.eos_token_id
+        self.model.generation_config.max_length = None
 
     def prompt(self, lang: str | None) -> list[int]:
         tokens = [
@@ -97,16 +103,30 @@ class CohereModel:
         if feats.input_features.shape[1] < MIN_FEATURE_FRAMES:
             return [], None
         mask = feats.attention_mask.to(self.device)
+        max_new_tokens = int(len(audio) / SR * MAX_TOKENS_PER_SEC) + MIN_NEW_TOKENS
+        output = (
+            {"return_word_timestamp_logits": True}
+            if want_alignment
+            else {"return_dict_in_generate": True}
+        )
         out = self.model.generate(
             input_features=feats.input_features.to(self.device, self.model.dtype),
             attention_mask=mask,
             decoder_input_ids=self.torch.tensor([prefix], device=self.device),
             do_sample=False,
-            return_dict_in_generate=True,
-            return_word_timestamp_logits=want_alignment,
+            max_new_tokens=max_new_tokens,
+            **output,
         )
-        words = self.words(out.sequences[0, len(prefix) :].tolist())
-        return words, (out.alignment_logits, mask.cpu()) if want_alignment else None
+        ids = out.sequences[0, len(prefix) :].tolist()
+        if self.eos not in ids:
+            print(
+                f"[DEGENERATE] {len(ids)} tokens for {len(audio) / SR:.1f}s of audio without an end; "
+                f"dropped: {self.tok.decode(ids[-24:])!r}",
+                file=sys.stderr,
+                flush=True,
+            )
+            return [], None
+        return self.words(ids), (out.alignment_logits, mask.cpu()) if want_alignment else None
 
     def align(self, texts: list[str], alignment, lang: str | None):
         logits, mask = alignment
@@ -310,6 +330,9 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                     await reply(final=final, pending="")
         except (asyncio.IncompleteReadError, ConnectionError):
             pass
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            await reply(error=f"{type(e).__name__}: {e}")
         finally:
             writer.close()
 

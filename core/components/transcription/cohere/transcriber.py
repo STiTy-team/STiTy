@@ -2,6 +2,7 @@ import asyncio
 import json
 import re
 import struct
+import tempfile
 from pathlib import Path
 
 from core.errors import ConfigError, ProcessError
@@ -19,6 +20,8 @@ WORKER_PROJECT = Path(__file__).parent
 DEFAULT_MODEL = "CohereLabs/cohere-transcribe-2.0-nano"
 DEFAULT_PORT = 8767
 HOST = "127.0.0.1"
+WORKER_NAME = "cohere-worker"
+WORKER_LOG = Path(tempfile.gettempdir()) / f"{WORKER_NAME}.log"
 STREAMING_LANGUAGES = frozenset(
     {"ar", "de", "el", "en", "es", "fr", "it", "ko", "nl", "pl", "pt", "vi"}
 )
@@ -129,7 +132,7 @@ class CohereTranscriber(Transcriber):
             port=kw["port"],
         )
         worker = ManagedProcess(
-            "cohere-worker",
+            WORKER_NAME,
             command,
             ready=self._worker_is_up,
             startup_timeout_sec=kw.get("startup_timeout_sec", 900.0),
@@ -167,8 +170,11 @@ class CohereTranscriber(Transcriber):
         await self.writer.drain()
         line = await self.reader.readline()
         if not line:
-            raise ProcessError("cohere worker closed the connection")
-        return json.loads(line)
+            raise ProcessError(f"cohere worker closed the connection; see {WORKER_LOG}")
+        reply = json.loads(line)
+        if "error" in reply:
+            raise ProcessError(f"cohere worker failed: {reply['error']}; see {WORKER_LOG}")
+        return reply
 
     def _take(self, reply: dict) -> None:
         self.confirmed = " ".join(f"{self.confirmed} {reply['final']}".split())
