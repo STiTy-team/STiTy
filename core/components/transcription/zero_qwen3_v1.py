@@ -12,6 +12,7 @@ from core.utils import cache, langs, stream, timing
 
 from . import transcribers
 from ..registry import Speech, Transcribed
+from ..vad import speech_check
 from .base import Transcriber
 from .qwen3 import MAX_MODEL_LEN, resolve_model
 
@@ -26,8 +27,9 @@ SEG_MIN_TAIL_WORDS = 1
 # switch_snap_to_seg 에서 자른 문장이 디코딩의 마지막 단어로 끝나면, 그 단어가 끝난 뒤 이만큼 지나서 슬롯을 새로 시작한다.
 HELD_SEG_GAP_SEC = 0.1
 
-# flush_trim_tail 에서 VAD 끝에 남은 슬롯을 새 VAD 로 다시 들을 때, 한 프레임이라도 이 확률을 넘어야 말이 있다고 보고 디코딩한다.
-FLUSH_SPEECH_PROB = 0.5
+# switch_speech_check 에서 언어 전환 앞 글이 놓인 구간을 새 VAD 로 다시 들을 때, 그 구간 앞뒤로 이만큼 더 듣는다.
+# silero 는 512 샘플(32ms) 단위로 보므로, 짧은 단어 하나만으로는 판정이 서지 않는다.
+SWITCH_SPEECH_PAD_SEC = 0.1
 
 # align_drop_loop 에서 슬롯 글을 오디오에 맞춰 반복 환각을 찾는 기준. 길이가 LOOP_ZERO_SEC 보다 짧은 단어가
 # LOOP_ZERO_RUN 개 이어지거나, 단어가 슬롯 끝 너머에 놓이거나, 한 단어에 글자가 초당 LOOP_CHARS_PER_SEC 넘게 몰리면
@@ -46,12 +48,6 @@ TAIL_ALONE_MIN_SAMPLES = int(0.5 * audio_mod.SAMPLING_RATE)
 
 # 슬롯 오디오 길이가 이 길이를 넘을 경우에는 강제로 커밋하고 비우기
 MAX_SLOT_SAMPLES = 30 * audio_mod.SAMPLING_RATE # Whisper 창 길이 30초 기준
-
-
-async def load_flush_vad():
-    from silero_vad import load_silero_vad
-
-    return load_silero_vad()
 
 
 async def load_model(path: str, gpu_memory_utilization: float) -> tuple:
@@ -109,6 +105,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "seg_cut_tail_lid": ("seg_cut_tail_lid", float),
         "seg_cut_tail_alone": ("seg_cut_tail_alone", bool),
         "seg_cut_tail_min_sec": ("seg_cut_tail_min_sec", float),
+        "switch_speech_check": ("switch_speech_check", bool),
     }
 
     async def load(self) -> None:
@@ -117,8 +114,8 @@ class ZeroQwen3V1Transcription(Transcriber):
         key = ("zero-qwen3-v1", path, gpu)
         self.engine, self.prompt, self.params = await cache.load(key, lambda: load_model(path, gpu))
         self.silence_check = None
-        if self.settings.get("flush_trim_tail"):
-            self.silence_check = await cache.load("zero-flush-vad", load_flush_vad)
+        if self.settings.get("flush_trim_tail") or self.settings.get("switch_speech_check"):
+            self.silence_check = await speech_check.load()
         self.aligner = None
         if self.settings.get("aligner"):
             name = self.settings["aligner"]
@@ -155,7 +152,8 @@ class ZeroQwen3V1Transcription(Transcriber):
             if switched is not None:
                 self._switch_hold = None
                 return switched
-            if held is not None:
+            # _commit_at_switch drops the hold when the held text has no speech under it.
+            if held is not None and self._switch_hold is not None:
                 waited = (self._heard - held[2]) / audio_mod.SAMPLING_RATE
                 if waited < self.settings.get("lid_hold_sec", 4.0):
                     return []
@@ -393,6 +391,20 @@ class ZeroQwen3V1Transcription(Transcriber):
                 kept, snapped = units[: ends[closed[-1]] + 1], True
         if not kept:
             return None
+        if self.settings.get("switch_speech_check") and self.silence_check is not None:
+            lo = max(0, int((kept[0].start_time - SWITCH_SPEECH_PAD_SEC) * audio_mod.SAMPLING_RATE))
+            hi = min(length, int((kept[-1].end_time + SWITCH_SPEECH_PAD_SEC) * audio_mod.SAMPLING_RATE))
+            prob = self.silence_check.max_prob(audio[lo:hi])
+            heard = prob >= speech_check.SPEECH_PROB
+            if self.settings.get("record_decodes"):
+                stream.record("switch_speech_check", slot_start=self._slot_start(), at=at, old=old, new=new,
+                              text=" ".join(u.text for u in kept)[:40], start=round(kept[0].start_time, 3),
+                              end=round(kept[-1].end_time, 3), max_prob=round(prob, 3), kept=heard)
+            if not heard:
+                # The old-language text sits on no speech: it was made up from silence, and the decode
+                # in the new language corrected it. Drop the hold; the usual rules take the slot.
+                self._switch_hold = None
+                return None
         k = len(kept) - 1
         if snapped:
             cut = (units[k].end_time + units[k + 1].start_time) / 2 if k + 1 < len(units) \
@@ -567,7 +579,8 @@ class ZeroQwen3V1Transcription(Transcriber):
 
     async def flush(self, reason: str, speech: Speech | None = None) -> list:
         carry = self._trim_tail(speech) if reason == "vad" else None
-        if reason == "vad" and self.silence_check is not None and not self._slot_has_speech():
+        if reason == "vad" and self.settings.get("flush_trim_tail") and self.silence_check is not None \
+                and not self._slot_has_speech():
             out = []
         else:
             out = await self.finish(reason, speech)
@@ -580,19 +593,11 @@ class ZeroQwen3V1Transcription(Transcriber):
         """Whether a fresh VAD, with no memory of what came before, hears speech anywhere in the slot.
         Run before a VAD end decodes what is left: right after a loud non-speech sound the streaming
         VAD still scores its fading tail near 0.5, and decoding such a slot only yields made-up text."""
-        import torch
-
-        model = self.silence_check
-        model.reset_states()
-        window = 512
-        best = 0.0
-        with torch.no_grad():
-            for i in range(0, len(self._audio) - window + 1, window):
-                best = max(best, model(torch.from_numpy(self._audio[i : i + window]), audio_mod.SAMPLING_RATE).item())
+        best = self.silence_check.max_prob(self._audio)
         if self.settings.get("record_decodes"):
             stream.record("flush_speech_check", slot_start=self._slot_start(),
-                          samples=len(self._audio), max_prob=round(best, 3), kept=best >= FLUSH_SPEECH_PROB)
-        return best >= FLUSH_SPEECH_PROB
+                          samples=len(self._audio), max_prob=round(best, 3), kept=best >= speech_check.SPEECH_PROB)
+        return best >= speech_check.SPEECH_PROB
 
     def _trim_tail(self, speech: Speech | None) -> np.ndarray | None:
         """With flush_trim_tail (seconds), a VAD end decodes the slot only up to where the speech
