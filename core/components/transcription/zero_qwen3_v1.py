@@ -671,6 +671,11 @@ class ZeroQwen3V1Transcription(Transcriber):
         if self._undecoded:
             await self._decode()
         through, _ = await self._drop_loop(self._decoded)
+        if reason != "finish":
+            # A VAD end (flush) is checked over the whole slot by flush_trim_tail. Words placed by
+            # the aligner are too narrow a span there: a soft "안녕" peaked at 0.18 under its words
+            # and 0.375 over the slot.
+            return self._commit(through, reason)
         return await self._commit_heard(through, reason)
 
     def resume_after_vad_end(self, heard: np.ndarray, speech: Speech) -> None:
