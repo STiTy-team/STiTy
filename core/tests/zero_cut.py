@@ -120,7 +120,10 @@ def cut(run_dir: Path, item: str, name: str, start: float | None, stop: float | 
     dataset, version = dataset.split("@")[0], int(version or 1)
 
     kept = [d for d in decodes if offset <= d["slot_start"] and d["slot_start"] + d["slot_samples"] <= end]
-    inside = [c for c in commits if c["audio"] is not None and offset / SR < c["audio"] <= end / SR]
+    # Commit times are rounded to the millisecond: one at the very end (finish) can read past `end`.
+    # A cut that runs to the item's end takes every commit after the start, finish included.
+    inside = [c for c in commits if c["audio"] is not None and offset / SR < c["audio"]
+              and (stop is None or c["audio"] <= end / SR)]
     fixture = HERE / "fixtures" / f"{name}.jsonl"
     fixture.parent.mkdir(exist_ok=True)
     with fixture.open("w") as f:
