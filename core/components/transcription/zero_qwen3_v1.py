@@ -275,18 +275,19 @@ class ZeroQwen3V1Transcription(Transcriber):
         self._held = pending
         return out
 
-    async def _commit_heard(self, through: str) -> list:
-        """Commits through a <SEG> (reason "seg"), unless seg_speech_check finds no speech under
-        the new words: then they are passed over - written over nothing, as when the context
-        sentences are copied into a slot with little in it - and nothing is emitted."""
+    async def _commit_heard(self, through: str, reason: str = "seg") -> list:
+        """Commits through `through` (a <SEG>, or the whole slot at the stream end), unless
+        seg_speech_check finds no speech under the new words: then they are passed over - written
+        over nothing, as when the context sentences are copied into a slot with little in it -
+        and nothing is emitted."""
         if await self._seg_heard(through):
-            return self._commit(through, "seg")
+            return self._commit(through, reason)
         self._committed = through
         return []
 
     async def _seg_heard(self, through: str) -> bool:
-        """With seg_speech_check, whether the text about to be committed through a <SEG>
-        (`through` past what is committed) sits on speech. The decoded slot is aligned to its
+        """With seg_speech_check, whether the text about to be committed through a <SEG> or at
+        the stream end (`through` past what is committed) sits on speech. The decoded slot is aligned to its
         audio and the span of the new words (plus SEG_SPEECH_PAD_SEC each side) is heard again
         by a fresh VAD; no 32 ms frame reaching SPEECH_PROB means the model wrote it from
         nothing, as when it copies its context sentences into a slot that holds only a filler."""
@@ -670,7 +671,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         if self._undecoded:
             await self._decode()
         through, _ = await self._drop_loop(self._decoded)
-        return self._commit(through, reason)
+        return await self._commit_heard(through, reason)
 
     def resume_after_vad_end(self, heard: np.ndarray, speech: Speech) -> None:
         """Start as right after the VAD end `speech`, given the stream `heard` up to it: the slot
