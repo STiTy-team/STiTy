@@ -212,7 +212,7 @@ class ZeroQwen3V1Transcription(Transcriber):
                 and len(_words(pending[cut:])) <= hold:
             if self._held is not None and _words(self._held) == _words(pending):
                 through, _ = await self._drop_loop(self._committed + pending)
-                out = self._commit(through, "seg")
+                out = await self._commit_heard(through)
                 self._reset()
                 return out
             if not waited and self.settings.get("seg_tail_parallel") and self.aligner is not None:
@@ -239,12 +239,7 @@ class ZeroQwen3V1Transcription(Transcriber):
             else:
                 found = await self._pause_at(through) if self.aligner is not None else None
             header = re.match(r"language \S*" + re.escape(ASR_TEXT), self._decoded)
-            if await self._seg_heard(through):
-                out = self._commit(through, "seg")
-            else:
-                # Written over no speech (the context sentences copied into a slot with little
-                # in it): pass over it without committing, and the slot is cut as usual.
-                self._committed = through
+            out = await self._commit_heard(through)
             pending = pending[cut:]
             if found is not None:
                 at, sentence_at = found
@@ -274,11 +269,20 @@ class ZeroQwen3V1Transcription(Transcriber):
             return out
         if self._held is not None and _words(self._held) == _words(pending):
             through, _ = await self._drop_loop(self._committed + pending)
-            out += self._commit(through, "seg")
+            out += await self._commit_heard(through)
             self._reset()
             return out
         self._held = pending
         return out
+
+    async def _commit_heard(self, through: str) -> list:
+        """Commits through a <SEG> (reason "seg"), unless seg_speech_check finds no speech under
+        the new words: then they are passed over - written over nothing, as when the context
+        sentences are copied into a slot with little in it - and nothing is emitted."""
+        if await self._seg_heard(through):
+            return self._commit(through, "seg")
+        self._committed = through
+        return []
 
     async def _seg_heard(self, through: str) -> bool:
         """With seg_speech_check, whether the text about to be committed through a <SEG>
