@@ -30,6 +30,8 @@ HELD_SEG_GAP_SEC = 0.1
 # switch_speech_check 에서 언어 전환 앞 글이 놓인 구간을 새 VAD 로 다시 들을 때, 그 구간 앞뒤로 이만큼 더 듣는다.
 # silero 는 512 샘플(32ms) 단위로 보므로, 짧은 단어 하나만으로는 판정이 서지 않는다.
 SWITCH_SPEECH_PAD_SEC = 0.1
+# seg_speech_check 도 같은 여유로 듣는다.
+SEG_SPEECH_PAD_SEC = SWITCH_SPEECH_PAD_SEC
 
 # align_drop_loop 에서 슬롯 글을 오디오에 맞춰 반복 환각을 찾는 기준. 길이가 LOOP_ZERO_SEC 보다 짧은 단어가
 # LOOP_ZERO_RUN 개 이어지거나, 단어가 슬롯 끝 너머에 놓이거나, 한 단어에 글자가 초당 LOOP_CHARS_PER_SEC 넘게 몰리면
@@ -106,6 +108,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "seg_cut_tail_alone": ("seg_cut_tail_alone", bool),
         "seg_cut_tail_min_sec": ("seg_cut_tail_min_sec", float),
         "switch_speech_check": ("switch_speech_check", bool),
+        "seg_speech_check": ("seg_speech_check", bool),
     }
 
     async def load(self) -> None:
@@ -114,7 +117,8 @@ class ZeroQwen3V1Transcription(Transcriber):
         key = ("zero-qwen3-v1", path, gpu)
         self.engine, self.prompt, self.params = await cache.load(key, lambda: load_model(path, gpu))
         self.silence_check = None
-        if self.settings.get("flush_trim_tail") or self.settings.get("switch_speech_check"):
+        if self.settings.get("flush_trim_tail") or self.settings.get("switch_speech_check") \
+                or self.settings.get("seg_speech_check"):
             self.silence_check = await speech_check.load()
         self.aligner = None
         if self.settings.get("aligner"):
@@ -235,7 +239,12 @@ class ZeroQwen3V1Transcription(Transcriber):
             else:
                 found = await self._pause_at(through) if self.aligner is not None else None
             header = re.match(r"language \S*" + re.escape(ASR_TEXT), self._decoded)
-            out = self._commit(through, "seg")
+            if await self._seg_heard(through):
+                out = self._commit(through, "seg")
+            else:
+                # Written over no speech (the context sentences copied into a slot with little
+                # in it): pass over it without committing, and the slot is cut as usual.
+                self._committed = through
             pending = pending[cut:]
             if found is not None:
                 at, sentence_at = found
@@ -270,6 +279,35 @@ class ZeroQwen3V1Transcription(Transcriber):
             return out
         self._held = pending
         return out
+
+    async def _seg_heard(self, through: str) -> bool:
+        """With seg_speech_check, whether the text about to be committed through a <SEG>
+        (`through` past what is committed) sits on speech. The decoded slot is aligned to its
+        audio and the span of the new words (plus SEG_SPEECH_PAD_SEC each side) is heard again
+        by a fresh VAD; no 32 ms frame reaching SPEECH_PROB means the model wrote it from
+        nothing, as when it copies its context sentences into a slot that holds only a filler."""
+        if not self.settings.get("seg_speech_check") or self.silence_check is None or self.aligner is None:
+            return True
+        units = await self._align_slot()
+        done = _kept_chars(self._committed.rpartition(ASR_TEXT)[2].replace(SEG, " "))
+        upto = _kept_chars(through.rpartition(ASR_TEXT)[2].replace(SEG, " "))
+        new, count = [], 0
+        for u in units:
+            start, count = count, count + _kept_chars(u.text)
+            if start >= done and count <= upto:
+                new.append(u)
+        if not new:
+            return True
+        sr = audio_mod.SAMPLING_RATE
+        lo = max(0, int((new[0].start_time - SEG_SPEECH_PAD_SEC) * sr))
+        hi = min(len(self._audio), int((new[-1].end_time + SEG_SPEECH_PAD_SEC) * sr))
+        prob = await asyncio.to_thread(self.silence_check.max_prob, self._audio[lo:hi])
+        heard = prob >= speech_check.SPEECH_PROB
+        if self.settings.get("record_decodes"):
+            stream.record("seg_speech_check", slot_start=self._slot_start(),
+                          text=" ".join(u.text for u in new)[:40], start=round(new[0].start_time, 3),
+                          end=round(new[-1].end_time, 3), max_prob=round(prob, 3), kept=heard)
+        return heard
 
     async def _tail_alone(self, pending: str, cut: int) -> tuple[tuple[int, int | None], str] | None:
         """Decodes the audio after the cut at `cut` alone, as a new slot would, and returns the
