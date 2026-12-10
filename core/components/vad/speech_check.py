@@ -23,8 +23,11 @@ import numpy as np
 from core.utils import audio as audio_mod
 
 SR = audio_mod.SAMPLING_RATE
-# A stretch counts as speech when one frame reaches this probability (silero's own default threshold).
-SPEECH_PROB = 0.5
+# A stretch counts as speech when one frame reaches this probability. Below silero's own 0.5: on
+# northstar the stretches these checks rightly drop (silence, a faded sigh, text written over nothing)
+# peak at 0.012-0.09, while quiet real words reach 0.25-0.5 (a soft sign-off "안녕" at 0.375). Loud
+# non-speech (laughter, sighs) mostly peaks above 0.9 and is not told apart at either threshold.
+SPEECH_PROB = 0.25
 # silero scores 512-sample frames at 16 kHz.
 FRAME_SAMPLES = 512
 # speech_spans gives no spans for audio shorter than this (0.1 s).
