@@ -1,0 +1,17 @@
+what: "scene2 80.4s — 79.0s VAD 끝 뒤 새 슬롯(2.07초, 실제로는 \"음\" 뿐)에서 모델이 문맥으로 받은 직전 두 문장을 그대로 베껴 써서 \"네. 450명이면\" 을 다시 커밋한다. aligner 는 그 단어들을 슬롯 끝 2.0초에 길이 없이 몰아 놓는다"
+why: "기준 설정(speechcheck) northstar bench 정답 대조에서 찾음 (2026-12-10). 문맥 없는 mock_v2-tailalone05 에는 없고 ctx2 설정에만 있다. align_drop_loop 는 슬롯 안 반복만 보므로 문맥을 베낀 글은 못 거른다"
+found_in: 809cd9d7
+introduced_in: {"commit": "d85c2b1a", "by": "새 슬롯에 직전에 확정한 문장을 문맥으로 준다 (context_sentences)"}
+applies_when: {"context_sentences": "set"}
+pipeline: configs/pipelines/zero.asr.koen+mt.mock_v2-tailalone05-ctx2-speechcheck_seglabel-v3e4w-ko84k.yml
+pipeline_version: 1
+dataset: configs/datasets/northstar_ko+en-ko.yml
+item: scene2
+span_sec: [61.2, 82.4]
+span_samples: [979200, 1318400]
+run: bench/runs/northstar_ko+en-ko@v4/zero.asr.koen+mt.mock_v2-tailalone05-ctx2-speechcheck_seglabel-v3e4w-ko84k
+baseline: fixtures/context-echo-recommit.jsonl
+checks:
+  - must-say: {"texts": ["450명이면 활성 비율이 한 37% 정도네요"]}
+known_issues:
+  - never-says: {"texts": ["정도네요 네 450명이면", "정도네요 450명이면"]}
