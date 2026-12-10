@@ -27,7 +27,7 @@ import librosa  # noqa: E402
 import numpy as np  # noqa: E402
 
 from core.components.langid.audio.scorers import build_scorer  # noqa: E402
-from core.components.langid.audio.vad import speech_only  # noqa: E402
+from core.components.vad.speech_check import speech_only  # noqa: E402
 
 LANGS = ["ko", "en", "ja", "es", "zh", "fr", "de"]
 FLEURS_DIRS = {

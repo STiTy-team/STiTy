@@ -14,7 +14,7 @@ from .decide import combine, decide, lag_span, normalise, smooth, span_mass, wit
 from .scorers import SCORERS, build_scorer
 from .script import text_language
 from .span import AlignerSpan
-from .vad import speech_only, speech_spans
+from core.components.vad.speech_check import speech_only, speech_spans
 
 log = logging.getLogger(__name__)
 

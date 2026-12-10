@@ -171,7 +171,7 @@ MIN_PAUSE_SEC = 0.15
 def pause_near(audio: np.ndarray, at: float) -> float:
     """Seconds into `audio` to cut near `at`: the middle of the pause (VAD) closest to `at`
     within [at - 3.0, at + 0.5] s, or `at` itself when there is none."""
-    from core.components.langid.audio.vad import speech_spans
+    from core.components.vad.speech_check import speech_spans
 
     sr = audio_mod.SAMPLING_RATE
     spans = speech_spans(audio)

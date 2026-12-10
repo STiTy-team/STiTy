@@ -1,6 +1,6 @@
 import numpy as np
 
-from core.components.langid.audio import vad
+from core.components.vad import speech_check as vad
 from core.components.transcription.qwen3_seg import pause_near
 
 SR = 16000

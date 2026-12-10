@@ -31,7 +31,7 @@ import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
 from huggingface_hub import HfFileSystem, hf_hub_download  # noqa: E402
 
-from core.components.langid.audio.vad import speech_only  # noqa: E402
+from core.components.vad.speech_check import speech_only  # noqa: E402
 
 SR = 16000
 BUCKETS = [((0.3, 0.6), 0.3), ((0.6, 1.0), 0.3), ((1.0, 1.5), 0.2), ((1.5, 4.0), 0.2)]
