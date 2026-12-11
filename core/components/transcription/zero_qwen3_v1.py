@@ -113,6 +113,8 @@ class ZeroQwen3V1Transcription(Transcriber):
         "switch_carried_head": ("switch_carried_head", bool),
         "loop_cut_at_seg": ("loop_cut_at_seg", bool),
         "seg_tail_alone_each": ("seg_tail_alone_each", bool),
+        "switch_keep_straddling": ("switch_keep_straddling", bool),
+        "switch_decode_to_change": ("switch_decode_to_change", bool),
         "seg_cut_tail_min_sec": ("seg_cut_tail_min_sec", float),
         "switch_speech_check": ("switch_speech_check", bool),
         "seg_speech_check": ("seg_speech_check", bool),
@@ -411,6 +413,11 @@ class ZeroQwen3V1Transcription(Transcriber):
         split, and the slot restarts in the pause after that sentence. With no <SEG> before the
         change, the words before it are committed as usual. With switch_snap_always as well, every
         language change is committed this way, not only those met while waiting.
+
+        With switch_keep_straddling, the first word that starts before the change but ends after
+        it is kept too, and the slot restarts no later than SWITCH_HEAD_PAD_SEC past the change.
+        With switch_decode_to_change, a source decode that stopped short of the change is first
+        continued up to it (_decoded_to_change).
         """
         found = self._switch_at()
         if found is None:
@@ -427,6 +434,7 @@ class ZeroQwen3V1Transcription(Transcriber):
                 return None
             decoded, length = head
             named = re.match(r"language (\S+?)" + re.escape(ASR_TEXT), decoded)
+        decoded, length = await self._decoded_to_change(decoded, length, at)
         header, body = named.group(), decoded[named.end() :]
         text = " ".join(body.replace(SEG, " ").split())
         if not text:
@@ -442,6 +450,12 @@ class ZeroQwen3V1Transcription(Transcriber):
                 self._record_loop("lang", units, loop)
                 units = units[:loop]
         kept = [u for u in units if u.end_time <= at + 0.15]
+        straddled = False
+        if self.settings.get("switch_keep_straddling") and len(kept) < len(units) \
+                and units[len(kept)].start_time < at:
+            # A word that starts before the change but that the aligner stretched past it (the
+            # last word before a pause often is) was said in the old language: keep it.
+            kept, straddled = units[: len(kept) + 1], True
         snapped = False
         if kept and self.settings.get("switch_snap_to_seg") \
                 and (self._tail_waited or self.settings.get("switch_snap_always")):
@@ -475,6 +489,9 @@ class ZeroQwen3V1Transcription(Transcriber):
         else:
             cut = (units[k].end_time + units[k + 1].start_time) / 2 if k + 1 < len(units) else at
             cut = min(cut, at + 0.3)
+        if straddled:
+            # The stretched word's end is not where the new language starts: the change is.
+            cut = min(cut, at + 0.3)
         through = header + _prefix_kept(body, sum(_kept_chars(u.text) for u in kept))
         sample = int(cut * audio_mod.SAMPLING_RATE)
         # Everything before the change may be committed already: with seg_cut_min_gap a <SEG>
@@ -486,12 +503,36 @@ class ZeroQwen3V1Transcription(Transcriber):
         if self.settings.get("record_decodes"):
             stream.record("lang_switch", slot_start=self._slot_start(), at=at, old=old,
                           new=new, cut=sample, last=units[k].text, snapped=snapped,
-                          already_committed=done)
+                          straddled=straddled, already_committed=done)
         out = [] if done else self._commit(through, "lang")
         carry = self._audio[sample:]
         self._reset()
         self._audio, self._undecoded = carry, len(carry)
         return out
+
+    async def _decoded_to_change(self, decoded: str, length: int, at: float) -> tuple[str, int]:
+        """With switch_decode_to_change: when the old-language decode the switch takes its text
+        from was made before the slot's audio reached the change, the old-language words said
+        between its end and the change are in no decode. The audio up to the change (plus
+        SWITCH_HEAD_PAD_SEC) is decoded once more with that decode as a fixed prefix, so the model
+        only continues it in the old language, and that longer text is used instead."""
+        if not self.settings.get("switch_decode_to_change"):
+            return decoded, length
+        sr = audio_mod.SAMPLING_RATE
+        upto = min(len(self._audio), int((at + SWITCH_HEAD_PAD_SEC) * sr))
+        if upto - length < int(SWITCH_HEAD_PAD_SEC * sr):
+            return decoded, length
+        request = {
+            "prompt": self.prompt(self._context) + decoded,
+            "multi_modal_data": {"audio": [self._audio[:upto]]},
+        }
+        async for out in self.engine.generate(request, self.params, request_id=str(uuid.uuid4())):
+            pass
+        added = out.outputs[0].text
+        if self.settings.get("record_decodes"):
+            stream.record("switch_decode_to_change", slot_start=self._slot_start(), at=at,
+                          before=length, after=upto, added=added[:60])
+        return decoded + added, upto
 
     async def _pause_at(self, through: str) -> tuple[int, int | None] | None:
         """The sample in the slot halfway between the last word of `through` and the next one,
