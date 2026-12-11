@@ -2,7 +2,7 @@ what: "scene6 106~110s — 끝인사 \"아이고 안녕\" 이 든 VAD 끝 슬롯
 why: "기준 설정 bench(2026-12-02)에서 scene6 마지막 \"아이고 안녕\" 이 통째로 빠졌다. 108.4s 디코딩은 같은 슬롯을 \"안녕.\" 으로 읽었는데, 109.8s VAD 끝에서 flush_trim_tail 의 말소리 확인이 2.88s 슬롯 전체에서 최대 0.184 로 기준 0.5 에 못 미쳐 버렸다. 작게 말한 끝인사라 앞뒤 기억 없는 silero 가 놓친다"
 found_in: 1d357124
 introduced_in: {"commit": "?", "by": "flush_trim_tail 의 말소리 확인(_slot_has_speech, d5a4ba19): 한숨을 버리려 넣은 기준 0.5 가 작은 실제 말도 버린다"}
-fixed_in: {"commit": "58359fb2", "pipeline": "configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop-gapcut_seglabel-v3e4w-ko84k.yml", "by": "직접 고친 것이 아니다: seg_cut_min_gap 으로 슬롯 경계가 달라져 \"안녕\" 이 VAD 끝 전에 SEG 로 확정된다. 말소리 확인이 작은 말을 버리는 성질은 그대로다", "checked": "2026-12-03 시나리오 21개 replay와 북극성 bench, 코드 58359fb2"}
+fixed_in: {"commit": "8c8734c8", "pipeline": "configs/pipelines/zero.asr.koen+mt.mock_v2-tailalone05-ctx2-speechcheck-segcheck_seglabel-v3e4w-ko84k.yml", "by": "말소리 확인 기준(speech_check.SPEECH_PROB)을 0.5 에서 0.25 로 내렸다. 이 설정에서 109.8s VAD 끝 슬롯(1.92s)은 최대 0.375 라 이제 디코딩해 \"안녕.\" 을 커밋한다. 58359fb2 에서 통과한 것은 슬롯 경계가 달라져 확인을 비껴간 것이었다. 이 시나리오 자기 설정(mock_v1-snap-trim-alignloop)에서는 아직 버린다: 슬롯이 2.88s 로 길고, 앞 소리부터 새 VAD 를 돌리면 같은 \"안녕\" 이 최대 0.184 로 나온다 (새 VAD 의 값이 어디서부터 듣느냐에 따라 달라진다)", "checked": "2026-12-10 시나리오 25개 replay와 북극성 bench, 코드 0a1e8223; 자기 설정 --gate 2026-12-11"}
 pipeline: configs/pipelines/zero.asr.koen+mt.mock_v1-snap-trim-alignloop_seglabel-v3e4w-ko84k.yml
 pipeline_version: 1
 dataset: configs/datasets/northstar_ko+en-ko.yml
