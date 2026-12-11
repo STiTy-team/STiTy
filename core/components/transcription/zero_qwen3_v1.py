@@ -15,6 +15,7 @@ from ..registry import Speech, Transcribed
 from ..vad import speech_check
 from .base import Transcriber
 from .qwen3 import MAX_MODEL_LEN, resolve_model
+from .tail_language import TailLanguage, header_code as _header_code
 
 SEG = "<SEG>"
 ASR_TEXT = "<asr_text>"
@@ -122,6 +123,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         gpu = self.cfg.stity.gpu_memory_utilization
         key = ("zero-qwen3-v1", path, gpu)
         self.engine, self.prompt, self.params = await cache.load(key, lambda: load_model(path, gpu))
+        self.tails = TailLanguage(self.engine, self.prompt, self.params)
         self.silence_check = None
         if self.settings.get("flush_trim_tail") or self.settings.get("switch_speech_check") \
                 or self.settings.get("seg_speech_check"):
@@ -563,6 +565,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         for i, unit in enumerate(units):
             done += _kept_chars(unit.text)
             ends[done] = i
+        segs, samples = [], []
         for found in re.finditer(re.escape(SEG), pending[:cut]):
             if found.end() >= cut:
                 break
@@ -570,14 +573,19 @@ class ZeroQwen3V1Transcription(Transcriber):
             i = ends.get(_kept_chars(before.replace(SEG, " ")))
             if i is None or i + 1 >= len(units):
                 continue
-            sample = int((units[i].end_time + units[i + 1].start_time) / 2 * audio_mod.SAMPLING_RATE)
-            if await self._tail_in_other_language(self._audio[sample:], header) is not None:
-                if self.settings.get("record_decodes"):
-                    stream.record("seg_tail_switch", slot_start=self._slot_start(),
-                                  before=before.strip()[-40:],
-                                  after=pending[found.end() : cut].strip()[:40], cut=sample)
-                return found.end()
-        return None
+            segs.append((found, before))
+            samples.append(int((units[i].end_time + units[i + 1].start_time) / 2 * audio_mod.SAMPLING_RATE))
+        hit = await self.tails.first_other(self._audio, samples, header, self._allowed,
+                                           self._tail_min_samples(), self._context,
+                                           self._slot_start(), bool(self.settings.get("record_decodes")))
+        if hit is None:
+            return None
+        found, before = segs[hit[0]]
+        if self.settings.get("record_decodes"):
+            stream.record("seg_tail_switch", slot_start=self._slot_start(),
+                          before=before.strip()[-40:],
+                          after=pending[found.end() : cut].strip()[:40], cut=samples[hit[0]])
+        return found.end()
 
     async def _tail_other_language(self, tail: np.ndarray, header: str) -> float | None:
         """With seg_cut_tail_lid, how sure the langid's scorer is that the audio after a <SEG> the
@@ -628,26 +636,12 @@ class ZeroQwen3V1Transcription(Transcriber):
 
     async def _tail_in_other_language(self, tail: np.ndarray, header: str) -> str | None:
         """With seg_cut_tail_alone, the audio after a <SEG> the slot would go on through, decoded
-        alone as a new slot would hear it; returned when the model names another of the
-        session's languages than the slot's, so the slot is cut there and this decode becomes the
-        new slot's first. Decoded alone, the model picked the right language at 12 of 13 language
-        switches on the zero v2 northstar bench, and another language at 2 of 68 points where
-        the language went on (one of them Chinese, which is not a session language)."""
-        if len(tail) < self._tail_min_samples() or not self._allowed:
-            return None
-        slot = langs.norm_code(header.split()[-1]) if header.strip() else ""
-        started = time.perf_counter()
-        request = {"prompt": self.prompt(self._context), "multi_modal_data": {"audio": [tail]}}
-        async for out in self.engine.generate(request, self.params, request_id=str(uuid.uuid4())):
-            pass
-        text = out.outputs[0].text
-        alone = _header_code(text)
-        switched = bool(alone) and alone in self._allowed and alone != slot
-        if self.settings.get("record_decodes"):
-            stream.record("tail_language", slot_start=self._slot_start(), slot_language=slot,
-                          tail_samples=len(tail), output=text, switched=switched,
-                          dur=round(time.perf_counter() - started, 4))
-        return text if switched else None
+        alone as a new slot would hear it (tail_language.TailLanguage); returned when the model
+        names another of the session's languages than the slot's, so the slot is cut there and
+        this decode becomes the new slot's first."""
+        return await self.tails.other(tail, header, self._allowed, self._tail_min_samples(),
+                                      self._context, self._slot_start(),
+                                      bool(self.settings.get("record_decodes")))
 
     async def _align_slot(self) -> list:
         """The whole decoded slot aligned to the slot's audio, once per decode."""
@@ -905,12 +899,6 @@ def _loop_start(units: list, slot_sec: float) -> int | None:
         if run >= LOOP_ZERO_RUN:
             return i - run + 1
     return None
-
-
-def _header_code(decoded: str) -> str:
-    """The language code a decode's header names ("" for none, or "None")."""
-    named = re.match(r"language (\S+?)" + re.escape(ASR_TEXT), decoded or "")
-    return langs.norm_code(named.group(1)) if named else ""
 
 
 def _prefix_kept(body: str, n: int) -> str:
