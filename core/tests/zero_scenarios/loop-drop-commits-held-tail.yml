@@ -2,6 +2,7 @@ what: "scene6 46.0s — 한국어 슬롯 디코드가 \"보입니까? <SEG> 네�
 why: "switch_carried_head bench(2a1e3990) 를 기준 설정(4d7985c1) 과 커밋 대조해 찾음 (2026-12-11). 기준 실행에서는 같은 \"네네네. <SEG>\" 가 끝 SEG 로 보류되고 슬롯이 \"보입니까\" 뒤에서 잘려, 새 슬롯이 \"No, no, no, no.\" 를 영어로 들었다. 이번에는 \"insist.\" 커밋으로 슬롯 시작이 0.66 s 늦어져 디코드 시점이 0.2 s 밀렸고, 반복이 생긴 디코드에서 반복 제거 커밋 경로를 탔다"
 found_in: 2a1e3990
 introduced_in: {"commit": "e131d6cb", "by": "align_drop_loop 이 커밋하려던 글 안에서 반복을 찾으면 오디오가 있는 부분을 모두 커밋한다. 커밋하려던 글이 확정된 SEG 까지가 아니라 슬롯 전체라, 확정 안 된 끝 문장도 함께 커밋된다"}
+fixed_in: {"commit": "2b10675a", "pipeline": "configs/pipelines/zero.asr.koen+mt.mock_v2-tailalone05-speechcheck-segcheck-carryhead-loopseg_seglabel-v3e4w-ko84k.yml", "by": "loop_cut_at_seg: 반복을 뗀 글 안에서 확정 규칙을 다시 적용해 뒤에 단어가 있는 마지막 SEG 까지만 커밋하고, 확정 안 된 \"네네네.\" 는 새 슬롯이 다시 듣는다", "checked": "2026-12-11 전체 시나리오 replay, 코드 2b10675a"}
 applies_when: {"align_drop_loop": true}
 pipeline: configs/pipelines/zero.asr.koen+mt.mock_v2-tailalone05-speechcheck-segcheck-carryhead_seglabel-v3e4w-ko84k.yml
 pipeline_version: 1
@@ -15,3 +16,10 @@ checks: []
 known_issues:
   - never-commits: {"texts": ["네네네"]}
   - must-commit: {"texts": ["no no no"]}
+# 반복을 뗀 뒤 확정된 SEG 까지만 커밋하면 끝 문장을 새 슬롯이 영어로 다시 듣는다 (2026-12-11 replay 기준)
+when:
+  - if: {"loop_cut_at_seg": true}
+    checks:
+      - never-commits: {"texts": ["네네네"]}
+      - must-commit: {"texts": ["no no no"]}
+    known_issues: []
