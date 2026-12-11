@@ -110,6 +110,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "seg_cut_tail_lid": ("seg_cut_tail_lid", float),
         "seg_cut_tail_alone": ("seg_cut_tail_alone", bool),
         "switch_carried_head": ("switch_carried_head", bool),
+        "loop_cut_at_seg": ("loop_cut_at_seg", bool),
         "seg_cut_tail_min_sec": ("seg_cut_tail_min_sec", float),
         "switch_speech_check": ("switch_speech_check", bool),
         "seg_speech_check": ("seg_speech_check", bool),
@@ -233,6 +234,8 @@ class ZeroQwen3V1Transcription(Transcriber):
             if end is not None:
                 # The model looped inside what it was about to commit: commit what has audio
                 # under it and hear the rest again in a new slot.
+                if self.settings.get("loop_cut_at_seg"):
+                    kept, end = await self._confirmed_before_loop(kept, end)
                 out = self._commit(kept, "seg")
                 carry = self._audio[end:]
                 self._reset()
@@ -648,6 +651,43 @@ class ZeroQwen3V1Transcription(Transcriber):
             cut = self._committed
         end = int(units[loop - 1].end_time * audio_mod.SAMPLING_RATE) if loop else 0
         return cut, min(end, len(self._audio))
+
+    async def _confirmed_before_loop(self, kept: str, end: int) -> tuple[str, int]:
+        """With loop_cut_at_seg, what is kept before a loop cut back to its last confirmed <SEG>,
+        and the sample halfway between that <SEG>'s word and the next one.
+
+        The loop's words came after the last sentence the model closed before it, so that
+        <SEG> looked confirmed (seg_min_tail_words) only because of words with no audio under
+        them. Without them it is the slot's unconfirmed end, and it is heard again in the new
+        slot like any other: "보입니까? <SEG> 네네네. <SEG> 네. <SEG> 네. …" over English
+        "No, no, no" committed the "네네네." with the Korean slot. Unchanged when no <SEG>
+        past what is committed has words after it."""
+        header, tag, body = kept.rpartition(ASR_TEXT)
+        need = self.settings.get("seg_min_tail_words", SEG_MIN_TAIL_WORDS)
+        cut = None
+        for found in re.finditer(re.escape(SEG), body):
+            if len(_words(body[found.end() :])) >= need:
+                cut = found.end()
+        through = header + tag + body[:cut] if cut is not None else ""
+        if len(through) <= len(self._committed) or not through.startswith(self._committed):
+            return kept, end
+        units = await self._align_slot()
+        done = _kept_chars(body[:cut].replace(SEG, " "))
+        count = 0
+        for i, u in enumerate(units):
+            count += _kept_chars(u.text)
+            if count >= done:
+                break
+        else:
+            return kept, end
+        if i + 1 >= len(units):
+            return kept, end
+        sample = int((units[i].end_time + units[i + 1].start_time) / 2 * audio_mod.SAMPLING_RATE)
+        if self.settings.get("record_decodes"):
+            stream.record("loop_cut_at_seg", slot_start=self._slot_start(),
+                          committed=body[:cut].rpartition(SEG)[0][-40:], held=body[cut:].strip()[:40],
+                          cut=sample)
+        return through, min(sample, end)
 
     def _record_loop(self, where: str, units: list, loop: int) -> None:
         if self.settings.get("record_decodes"):
