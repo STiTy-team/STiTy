@@ -111,6 +111,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "seg_cut_tail_alone": ("seg_cut_tail_alone", bool),
         "switch_carried_head": ("switch_carried_head", bool),
         "loop_cut_at_seg": ("loop_cut_at_seg", bool),
+        "seg_tail_alone_each": ("seg_tail_alone_each", bool),
         "seg_cut_tail_min_sec": ("seg_cut_tail_min_sec", float),
         "switch_speech_check": ("switch_speech_check", bool),
         "seg_speech_check": ("seg_speech_check", bool),
@@ -210,6 +211,8 @@ class ZeroQwen3V1Transcription(Transcriber):
         for found in re.finditer(re.escape(SEG), pending):
             if len(_words(pending[found.end() :])) >= need:
                 cut = found.end()
+        if cut is not None and self.settings.get("seg_tail_alone_each"):
+            cut = await self._first_switch_seg(pending, cut) or cut
         out, alone = [], None
         waited, self._tail_waited = self._tail_waited, False
         hold = self.settings.get("seg_hold_tail_words", 0)
@@ -539,6 +542,41 @@ class ZeroQwen3V1Transcription(Transcriber):
                 return (sample, sentence_at) if 0 < sample < len(audio) else None
             if done > before:
                 return None
+        return None
+
+    async def _first_switch_seg(self, pending: str, cut: int) -> int | None:
+        """With seg_tail_alone_each, the end of the first <SEG> in pending[:cut] (before the last
+        one) whose following audio, decoded alone, the model writes in another session language.
+
+        A decode can run several sentences past a language change before any <SEG> is cut, and the
+        model keeps the slot's header over them: "got lunch. <SEG> 아, 됐어요. <SEG> 됐어요. <SEG>
+        다시" under "language English". seg_cut_tail_alone only hears the audio after the <SEG>
+        the slot would be cut at, so the Korean before it is committed as English, and when the
+        timeline sees the change later the slot restarts there and hears it again. Each earlier
+        <SEG> is checked the same way, first to last; the slot is then cut at the first that
+        changes language, as seg_cut_tail_alone cuts at the last."""
+        header = self._decoded.rpartition(ASR_TEXT)[0]
+        if not header.strip() or self.aligner is None:
+            return None
+        units = await self._align_slot()
+        ends, done = {}, 0
+        for i, unit in enumerate(units):
+            done += _kept_chars(unit.text)
+            ends[done] = i
+        for found in re.finditer(re.escape(SEG), pending[:cut]):
+            if found.end() >= cut:
+                break
+            before = (self._committed + pending[: found.start()]).rpartition(ASR_TEXT)[2]
+            i = ends.get(_kept_chars(before.replace(SEG, " ")))
+            if i is None or i + 1 >= len(units):
+                continue
+            sample = int((units[i].end_time + units[i + 1].start_time) / 2 * audio_mod.SAMPLING_RATE)
+            if await self._tail_in_other_language(self._audio[sample:], header) is not None:
+                if self.settings.get("record_decodes"):
+                    stream.record("seg_tail_switch", slot_start=self._slot_start(),
+                                  before=before.strip()[-40:],
+                                  after=pending[found.end() : cut].strip()[:40], cut=sample)
+                return found.end()
         return None
 
     async def _tail_other_language(self, tail: np.ndarray, header: str) -> float | None:
