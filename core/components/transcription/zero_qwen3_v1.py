@@ -32,6 +32,9 @@ HELD_SEG_GAP_SEC = 0.1
 SWITCH_SPEECH_PAD_SEC = 0.1
 # seg_speech_check 도 같은 여유로 듣는다.
 SEG_SPEECH_PAD_SEC = SWITCH_SPEECH_PAD_SEC
+# switch_carried_head aligns the carried sentence to the slot's audio this far past the change
+# the timeline places, which sits halfway between two 0.5 s steps, so its last word is not cut off.
+SWITCH_HEAD_PAD_SEC = 0.3
 
 # align_drop_loop 에서 슬롯 글을 오디오에 맞춰 반복 환각을 찾는 기준. 길이가 LOOP_ZERO_SEC 보다 짧은 단어가
 # LOOP_ZERO_RUN 개 이어지거나, 단어가 슬롯 끝 너머에 놓이거나, 한 단어에 글자가 초당 LOOP_CHARS_PER_SEC 넘게 몰리면
@@ -106,6 +109,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         "seg_cut_min_gap": ("seg_cut_min_gap", float),
         "seg_cut_tail_lid": ("seg_cut_tail_lid", float),
         "seg_cut_tail_alone": ("seg_cut_tail_alone", bool),
+        "switch_carried_head": ("switch_carried_head", bool),
         "seg_cut_tail_min_sec": ("seg_cut_tail_min_sec", float),
         "switch_speech_check": ("switch_speech_check", bool),
         "seg_speech_check": ("seg_speech_check", bool),
@@ -254,6 +258,10 @@ class ZeroQwen3V1Transcription(Transcriber):
                     carry = self._audio[at:]
                     first = self._alone_first
                     self._reset()
+                    if header and pending.rstrip().endswith(SEG) and _words(pending):
+                        # The sentence after the cut, as this decode wrote it, with its header:
+                        # the new slot starts with its audio (switch_carried_head).
+                        self._carried = header.group() + pending.strip()
                     if first is not None and first[0] == len(carry):
                         # seg_cut_tail_alone already decoded exactly this audio as a new slot.
                         self._audio = carry
@@ -406,7 +414,11 @@ class ZeroQwen3V1Transcription(Transcriber):
             if named and langs.norm_code(named.group(1)) == old and decoded.startswith(self._committed):
                 break
         else:
-            return None
+            head = self._carried_in_language(at, old)
+            if head is None:
+                return None
+            decoded, length = head
+            named = re.match(r"language (\S+?)" + re.escape(ASR_TEXT), decoded)
         header, body = named.group(), decoded[named.end() :]
         text = " ".join(body.replace(SEG, " ").split())
         if not text:
@@ -548,6 +560,30 @@ class ZeroQwen3V1Transcription(Transcriber):
         (seg_cut_tail_min_sec, else TAIL_LID_MIN_SAMPLES); shorter, the slot goes on."""
         sec = self.settings.get("seg_cut_tail_min_sec")
         return int(sec * audio_mod.SAMPLING_RATE) if sec else TAIL_LID_MIN_SAMPLES
+
+    def _carried_in_language(self, at: float, old: str) -> tuple[str, int] | None:
+        """With switch_carried_head, when the timeline sees the language change inside the slot
+        but no decode of the slot was written in the old language: the sentence the slot before
+        wrote after the <SEG> it was cut at, when it is in the old language, and the length of
+        audio up to the change (plus SWITCH_HEAD_PAD_SEC).
+
+        A slot cut at a <SEG> starts with the audio of the sentence after it. When that sentence
+        is the last one before a language change, the new slot's first decode often already hears
+        the new language and writes the whole slot in it, so the old sentence comes out misheard
+        ("Mild is my friend" as "마늘은 my friend"). The slot before heard the sentence with the
+        audio leading up to it and wrote it in its own language. Only for a slot with nothing
+        committed yet, so the sentence stands for the slot's start."""
+        if not self.settings.get("switch_carried_head") or self._committed or self._carried is None:
+            return None
+        if _header_code(self._carried) != old:
+            return None
+        length = min(len(self._audio), int((at + SWITCH_HEAD_PAD_SEC) * audio_mod.SAMPLING_RATE))
+        if length <= 0:
+            return None
+        if self.settings.get("record_decodes"):
+            stream.record("carried_head", slot_start=self._slot_start(), old=old,
+                          head_samples=length, text=self._carried)
+        return self._carried, length
 
     async def _tail_in_other_language(self, tail: np.ndarray, header: str) -> str | None:
         """With seg_cut_tail_alone, the audio after a <SEG> the slot would go on through, decoded
@@ -706,6 +742,7 @@ class ZeroQwen3V1Transcription(Transcriber):
         self._switch_hold = None
         self._aligned = None
         self._alone_first = None
+        self._carried = None
         # A new slot starts with the last committed sentences as context (context_sentences).
         keep = self.settings.get("context_sentences", 0)
         self._context = " ".join(self._recent[-keep:]) if keep else ""
