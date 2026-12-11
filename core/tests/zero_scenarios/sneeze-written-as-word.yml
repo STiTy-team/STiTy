@@ -1,0 +1,15 @@
+what: "scene6 88.4s — VAD 끝 커밋이 \"Cheers. Cheers. Chew.\" 로, 정답 \"Cheers. Cheers\" 뒤의 재채기 소리를 \"Chew.\" 로 받아 적는다 (다음 슬롯이 \"Bless you.\" 를 듣는다)"
+why: "zero v3 bench(e643e5a5, 20261211T064531-gpu2) 를 정답과 대조해 찾음 (2026-12-11). 처음엔 seg_speech_check 가 VAD 끝 커밋을 안 봐서로 짐작했으나, 모든 시나리오를 v3 로 다시 돌려 VAD 끝마다 단어 아래 말소리 확률을 재 보니 \"Chew\" 구간이 0.841 이었다. speech check 를 VAD 끝에 걸어도 통과하므로 파이프라인으로는 못 막는다"
+found_in: e643e5a5
+introduced_in: {"commit": "?", "by": "코드가 아니라 모델 성질: w 모델이 재채기 같은 말 아닌 소리를 영어 단어로 받아 적고, speech check 의 VAD 도 그 소리를 말로 본다"}
+pipeline: configs/pipelines/zero.asr.koen+mt.mock_v2-tailalone05-speechcheck-segcheck-carryhead-loopseg-tailall_seglabel-v3e4w-ko84k.yml
+pipeline_version: 1
+dataset: configs/datasets/northstar_ko+en-ko.yml
+item: scene6
+span_sec: [71.2, 88.4]
+span_samples: [1139200, 1414400]
+run: bench/runs/northstar_ko+en-ko@v4/zero.asr.koen+mt.mock_v3_seglabel-v3e4w-ko84k
+baseline: fixtures/sneeze-written-as-word.jsonl
+checks: []
+known_issues:
+  - never-commits: {"texts": ["chew"]}
