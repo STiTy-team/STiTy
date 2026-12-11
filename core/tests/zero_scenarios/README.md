@@ -23,13 +23,19 @@ bench manager 웹의 "Replay"(저장된 실행을 휴대폰 화면으로 다시 
 
 ```bash
 # 코드를 바꿔 효과를 볼 때: 지금 기준 설정으로 전부
-python -m core.tests.zero_replay --pipeline configs/pipelines/zero.asr.koen+mt.mock_v2-tailalone05-speechcheck-segcheck_seglabel-v3e4w-ko84k.yml
+python -m core.tests.zero_replay --pipeline configs/pipelines/zero.asr.koen+mt.mock_v3_seglabel-v3e4w-ko84k.yml
 
 python -m core.tests.zero_replay                          # 시나리오마다 자기 설정(pipeline)으로
 python -m core.tests.zero_replay limit-cut-mid-switch     # 이름으로 골라서
 ```
 
-지금 기준 설정은 `zero.asr.koen+mt.mock_v2-tailalone05-speechcheck-segcheck_seglabel-v3e4w-ko84k` 다. zero v2 에 아래 셋을 더한 것이다 — SEG 뒤 쉼 없이 이어 갈 슬롯은 SEG 뒤 소리(0.5초 이상)만 따로 디코딩해 다른 세션 언어가 나오면 자르고(`seg_cut_tail_alone`, `seg_cut_tail_min_sec: 0.5`), 언어 전환 커밋 전에 앞 언어 글이 놓인 구간을 새 VAD 로 다시 들어 말소리가 없으면 그 글을 버린다(`switch_speech_check`), <SEG> 로 확정한 글과 스트림 끝(finish)에서 커밋하는 글도 커밋 전에 그 단어들이 놓인 구간을 새 VAD 로 다시 들어 말소리가 없으면 커밋하지 않고 넘어간다(`seg_speech_check`). 새 슬롯에 앞 문장을 문맥으로 주지 않는다(`context_sentences` 없음).
+지금 기준 설정은 zero v3, `zero.asr.koen+mt.mock_v3_seglabel-v3e4w-ko84k` 다. zero v2 에 아래를 더한 것이다.
+
+- SEG 뒤 쉼 없이 이어 갈 슬롯은 SEG 뒤 소리(0.5초 이상)만 따로 디코딩해 다른 세션 언어가 나오면 자른다(`seg_cut_tail_alone`, `seg_cut_tail_min_sec: 0.5`). 커밋할 구간 안의 앞쪽 SEG 들도 앞에서부터 같은 방식으로 확인해, 다른 세션 언어가 처음 나오는 SEG 에서 자른다(`seg_tail_alone_each`).
+- 언어 전환 커밋 전에 앞 언어 글이 놓인 구간을 새 VAD 로 다시 들어 말소리가 없으면 그 글을 버린다(`switch_speech_check`). <SEG> 로 확정한 글과 스트림 끝(finish)에서 커밋하는 글도 같은 방식으로 다시 들어, 말소리가 없으면 커밋하지 않고 넘어간다(`seg_speech_check`).
+- 언어가 바뀐 슬롯에 옛 언어로 쓴 디코드가 없으면, 앞 슬롯이 자른 SEG 뒤에 써 둔 문장을 옛 언어 부분으로 커밋한다(`switch_carried_head`).
+- 반복을 떼고 커밋할 때, 남은 글 안에서 뒤에 단어가 있는 마지막 SEG 까지만 커밋하고 그 뒤는 새 슬롯이 다시 듣는다(`loop_cut_at_seg`).
+- 새 슬롯에 앞 문장을 문맥으로 주지 않는다(`context_sentences` 없음).
 
 zero v2 는 `zero.asr.koen+mt.mock_v2_seglabel-v3e4w-ko84k` 다(`…mock_v1-snap-trim-alignloop-gapcut_seglabel-v3e4w-ko84k` 와 같은 설정, 전사기 `zero-qwen3-v1`, 모델은
 새 SEG 라벨로 학습한 w 모델 `models/segv3e4w_ko84k/merged`). SEG 뒤에 단어 하나가 붙으면 확정하고 aligner 로 슬롯을 자르며,
