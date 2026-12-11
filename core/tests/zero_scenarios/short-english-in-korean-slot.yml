@@ -18,6 +18,12 @@ checks:
 known_issues: []
 # w 모델(기준 설정 v2)에서는 보고된 문제다
 when:
+  # w SEG 모델에서도 SEG 뒤 꼬리를 따로 디코드해 언어가 바뀌면 자르면(seg_cut_tail_alone) 영어로 커밋된다 (2026-12-11 replay 기준)
+  - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged", "seg_cut_tail_alone": true}
+    checks:
+      - must-commit: {"texts": ["come on"]}
+      - never-commits: {"texts": ["컴온"]}
+    known_issues: []
   - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged"}
     checks: []
     known_issues:
