@@ -1,0 +1,16 @@
+what: "scene1 69.4s — 영어 질문 \"Is she your aunt?\" 끝에서 한국어로 넘어갈 때, 언어 전환 커밋이 \"Is she your\" 까지만 영어로 커밋하고 \"aunt\" 는 새 한국어 슬롯이 버린다"
+why: "zero v3 bench(e643e5a5, 20261211T064531-gpu2) 를 정답과 대조해 찾음 (2026-12-11). 타임라인이 잡은 전환 지점(슬롯 65.35 s 기준 1.396 s)이 \"aunt\" 가운데에 떨어졌다. _commit_at_switch 는 전환 지점 +0.15 s 안에 끝나는 단어만 남기고, 전환 앞에 SEG 가 없어 SEG 로 붙지도 못했다. 새 한국어 슬롯은 0.68 s 부터 시작해 \"aunt\" 를 듣지 않았다"
+found_in: e643e5a5
+introduced_in: {"commit": "391750b1", "by": "언어 타임라인이 바뀐 지점에서 슬롯을 자른다. 전환 지점이 단어 가운데에 오면 그 단어는 어느 슬롯에도 온전히 남지 않는다"}
+applies_when: {"part.langid": "set"}
+pipeline: configs/pipelines/zero.asr.koen+mt.mock_v2-tailalone05-speechcheck-segcheck-carryhead-loopseg-tailall_seglabel-v3e4w-ko84k.yml
+pipeline_version: 1
+dataset: configs/datasets/northstar_ko+en-ko.yml
+item: scene1
+span_sec: [60.4, 71.6]
+span_samples: [966400, 1145600]
+run: bench/runs/northstar_ko+en-ko@v4/zero.asr.koen+mt.mock_v3_seglabel-v3e4w-ko84k
+baseline: fixtures/switch-cut-drops-last-word.jsonl
+checks: []
+known_issues:
+  - must-commit: {"texts": ["is she your aunt"]}
