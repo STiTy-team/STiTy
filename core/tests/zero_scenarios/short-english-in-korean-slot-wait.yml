@@ -18,6 +18,12 @@ checks:
 known_issues: []
 # w 모델(기준 설정 v2)에서는 보고된 문제다
 when:
+  # w 모델에서도 앞쪽 SEG 뒤 오디오를 따로 들어 언어가 바뀌면 자르면(seg_tail_alone_each) "Wait" 가 영어로 커밋된다 (2026-12-11 replay 기준)
+  - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged", "seg_tail_alone_each": true}
+    checks:
+      - never-commits: {"texts": ["왜 이모"]}
+      - must-commit: {"texts": ["Wait"]}
+    known_issues: []
   - if: {"model_path": "/home/mobility/STiTy-team/STiTy/models/segv3e4w_ko84k/merged"}
     checks: []
     known_issues:
