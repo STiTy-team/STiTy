@@ -1,6 +1,6 @@
 meta:
-  version: 1
-  description: Cohere Transcribe 2.0 Nano with sliding-window agreement and dot commits, then Hy-MT2 1.8B through Hugging Face; local stand-in for B0 in the improvement loop
+  version: 2
+  description: Cohere Transcribe 2.0 Nano with sliding-window agreement and dot commits, then Hy-MT2 1.8B through Hugging Face; local stand-in for B0 in the improvement loop; Hy-MT2 unquantised (bf16)
   tags: [cascade, cohere, local-mt, proxy, agent]
 pipeline:
   name: cascade
