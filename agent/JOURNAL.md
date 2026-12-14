@@ -1,5 +1,49 @@
 # Agent journal (newest on top)
 
+## 2026-12-14 — v0-full, B0-P dev30 x2, AS-01 audit
+
+Preflight: GPU idle (137 MiB) before each job; one GPU job at a time; $0 spent.
+
+v0-full (`agent/runs/1214-201530-v0-full-B0-P-items-en`, 120 items): status ok, COMET 0.707 (ko items
+only; en→en is skipped), WER 0.199 (en 0.131, ko 0.268). diagnose.py and compare.py ran as written; I
+added `--ids` to diagnose.py so the held-out items never reach its output (`agent/diag/v0-full-items-en.json`
+is dev only). make_report.py gained an optional `tables` list.
+
+B0-P dev30 (`agent/runs/1214-202158-B0-P-dev30-en`, r2 `agent/runs/1214-202643-B0-P-dev30-en-r2`): COMET
+0.7354, WER 0.238 (ko 0.306, en 0.170), CER 0.123, 1.77 segments per item, commits dot 88.7% / vad 11.3% /
+finish 0, laal_ca_ms 3612, RTF 0.17, peak 4.66 GB, wall 287 s per run. Noise floor: the two runs are
+text-identical (greedy decoding); laal_ca_ms +3 ms [-4, +10]. compare.py calls avg_fsl_sec (+3 ms) and
+token_emission_ca_ms (+6 ms) "worse" between identical runs, so wall-clock deltas under ~20 ms are noise.
+
+AS-01 (`reports/AS-01.html`): offline Nano decode of every dev item span (`agent/offline_cohere.py`,
+`agent/as01/offline_dev.jsonl`) plus a replay of the worker's LocalAgreementStream at the run's VAD flush
+times; the replay equals the bench transcript on 89/89 items, so the replay's step log stands in for the
+missing worker events. What I believed: words are lost between confirmations. What came out: they are
+not, at item level. Streaming vs offline: 4 of 979 words differ as losses, none from agreement; trims,
+hard cuts and [DEGENERATE] drops never fire (items < 20 s). The real problems:
+- `<|unklang|>` decoding also hits item-level runs: bench passes [ko, en] to every item, so
+  `start()` sets language "". 6 of 50 ko items come out in Japanese, Chinese or Vietnamese script
+  (16 words), and the translator turns them into content never said ("Ah, it's a tail."). Decoding
+  with the item's language fixes all 6 offline. (Correction to my earlier note that this only shows
+  in longform runs.)
+- Item spans: ns_030 starts inside 사백오십 (aligned at 0.00 s); with 1 s of earlier audio Nano hears
+  "450명이면". 7 words over 6 items lost to item boundaries, plus 2 items carrying the previous item's
+  tail. A dataset issue; it disappears in longform.
+- Leading fillers (음, 아, oh, um) dropped in 17 items, offline too: model, low harm.
+- Not loss but splitting: 24 of 86 dot-commit boundaries are not sentence ends in the offline decode,
+  21 of them from endpoint steps, which accept every word (half of all words skip agreement) including
+  a period the model writes at a pause. Fragments ("부정님 이거 절대 안." | "지세요.") are mistranslated
+  or replaced by a repeat of the previous sentence (ASK #1).
+- Nano returns nothing for a 10.5 s span that opens with 2.8 s of silence (ns_001, offline). The stream
+  avoided it but misheard the first word; offline from VAD start gets it right.
+
+Missing log fields: the worker reports no per-step events (endpoint firing, trim, hard cut, degenerate
+drop) and /tmp/cohere-worker.log has no timestamps or item ids, so none of these can be attributed from
+a bench run alone; the replay script is the workaround.
+
+Next: AS-02, language-constrained decoding when several languages are configured (6 items / 16 words on
+dev). Then endpoint false breaks (21). A longform audit for trim and hard-cut paths.
+
 ## 2026-12-14 — T0 smoke
 
 Run `agent/runs/1214-195558-t0-B0-P-smoke` (pipeline `asr.cohere-nano+mt.hy-mt2-1.8b@v2`; v1 failed: the

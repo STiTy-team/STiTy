@@ -1,0 +1,7213 @@
+{
+ "offline": "agent/as01/offline_dev.jsonl",
+ "runs": {
+  "agent/runs/1214-201530-v0-full-B0-P-items-en": {
+   "items": 89,
+   "words_offline": 979,
+   "words_stream": 995,
+   "words_ref": 997,
+   "lost": 4,
+   "added": 20,
+   "duplicated": 1,
+   "substituted": 60,
+   "ref_first_word_missing_stream": 25,
+   "ref_first_word_missing_both": 23,
+   "items_with_leading_loss": 1,
+   "lost_by_mechanism": {
+    "decode": 2,
+    "leading": 1,
+    "endpoint": 1
+   },
+   "lost_runs_by_mechanism": {
+    "decode": 2,
+    "leading": 1,
+    "endpoint": 1
+   },
+   "commit_reasons": {
+    "dot": 169,
+    "vad": 11
+   },
+   "endpoint_steps": 153,
+   "endpoint_commits": 136,
+   "hard_cuts": 0,
+   "trims": 0,
+   "degenerate_drops": 0,
+   "offline_degenerate": 0,
+   "flushes": 101,
+   "replay_matches_run": 89,
+   "mean_wer_stream": 0.2432355463689546,
+   "offline_full_empty": 1,
+   "mean_wer_offline_vad": 0.21363742028302868,
+   "mean_wer_offline_unk": 0.23060534081714362,
+   "mean_wer_offline_lang": 0.21677647305569162,
+   "worst": [
+    {
+     "id": "ns_016",
+     "src_lang": "ko",
+     "n_off": 16,
+     "n_stream": 17,
+     "n_ref": 19,
+     "lost": 1,
+     "added": 2,
+     "duplicated": 0,
+     "substituted": 3,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [
+      {
+       "n": 1,
+       "at": 0,
+       "time": 1.6,
+       "words": [
+        "네",
+        "어디일까요"
+       ],
+       "got": [
+        "眠ってるかよ"
+       ],
+       "mech": "leading"
+      }
+     ],
+     "wer_stream": 0.47368421052631576,
+     "wer_offline_vad": 0.3157894736842105,
+     "wer_offline_unk": 0.3157894736842105,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.3157894736842105,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "vad": 1,
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "네, 어디일까요? 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이색, 참이슬로.",
+     "offline_lang": "네 어디일까요? 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이색, 참이슬로.",
+     "stream": "眠ってるかよ。 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이 쎄? 참이 쎄로.",
+     "replay": "眠ってるかよ。 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이 쎄? 참이 쎄로.",
+     "reference": "네 뭐 드릴까요? 삼겹 셋, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이슬? 참이슬로 주세요.",
+     "commits": [
+      [
+       "vad",
+       "眠ってるかよ。",
+       3.4
+      ],
+      [
+       "dot",
+       "삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요.",
+       10.4
+      ],
+      [
+       "dot",
+       "소주는 참이 쎄? 참이 쎄로.",
+       11.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_033",
+     "src_lang": "en",
+     "n_off": 15,
+     "n_stream": 16,
+     "n_ref": 14,
+     "lost": 1,
+     "added": 2,
+     "duplicated": 0,
+     "substituted": 3,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [
+      {
+       "n": 1,
+       "at": 4,
+       "time": 1.76,
+       "words": [
+        "s",
+        "twenty",
+        "one"
+       ],
+       "got": [
+        "us",
+        "21"
+       ],
+       "mech": "decode"
+      }
+     ],
+     "wer_stream": 0.35714285714285715,
+     "wer_offline_vad": 0.35714285714285715,
+     "wer_offline_unk": 0.35714285714285715,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.35714285714285715,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Yes, exactly. Most of S twenty one and older, and it's the Bluetooth pairing and.",
+     "offline_lang": "Yes, exactly. Most of S twenty one and older, and it's the Bluetooth pairing and.",
+     "stream": "Yes, exactly. Most of us 21 and older. And it's the Bluetooth pairing at that time.",
+     "replay": "Yes, exactly. Most of us 21 and older. And it's the Bluetooth pairing at that time.",
+     "reference": "Yes! Exactly. Most the S21 and older, and it's the Bluetooth pairing and that —",
+     "commits": [
+      [
+       "dot",
+       "Yes, exactly.",
+       3.0
+      ],
+      [
+       "dot",
+       "Most of us 21 and older.",
+       4.4
+      ],
+      [
+       "dot",
+       "And it's the Bluetooth pairing at that time.",
+       7.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_103",
+     "src_lang": "ko",
+     "n_off": 9,
+     "n_stream": 8,
+     "n_ref": 9,
+     "lost": 1,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [
+      {
+       "n": 1,
+       "at": 1,
+       "time": 0.56,
+       "words": [
+        "물냉",
+        "셋"
+       ],
+       "got": [
+        "물냉셋"
+       ],
+       "mech": "decode"
+      }
+     ],
+     "wer_stream": 0.3333333333333333,
+     "wer_offline_vad": 0.1111111111111111,
+     "wer_offline_unk": 0.1111111111111111,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.1111111111111111,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "그럼 물냉 셋 비냉 둘로 할게요. 부담님은 비냉 드시죠?",
+     "offline_lang": "그럼 물냉 셋 비냉 둘로 할게요. 부담님은 비냉 드시죠?",
+     "stream": "그럼 물냉셋 비냉 둘로 할게요. 부담님은 비냉 드시죠?",
+     "replay": "그럼 물냉셋 비냉 둘로 할게요. 부담님은 비냉 드시죠?",
+     "reference": "그럼 물냉 셋, 비냉 둘로 할게요. 부장님은 비냉 드시죠?",
+     "commits": [
+      [
+       "dot",
+       "그럼 물냉셋 비냉 둘로 할게요. 부담님은 비냉 드시죠?",
+       4.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_123",
+     "src_lang": "ko",
+     "n_off": 7,
+     "n_stream": 6,
+     "n_ref": 7,
+     "lost": 1,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [
+      {
+       "n": 1,
+       "at": 5,
+       "time": 1.6,
+       "words": [
+        "아이고",
+        "안녕"
+       ],
+       "got": [
+        "やるわ"
+       ],
+       "mech": "endpoint"
+      }
+     ],
+     "wer_stream": 0.2857142857142857,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1,
+      "vad": 1
+     },
+     "endpoint_steps": 4,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "아 택시 왔어요. 빨리 오세요. 아이고 안녕.",
+     "offline_lang": "아 택시 왔어요. 빨리 오세요. 아이고 안녕.",
+     "stream": "아, 택시 왔어요. 빨리 오세요. やるわ。",
+     "replay": "아, 택시 왔어요. 빨리 오세요. やるわ。",
+     "reference": "아 택시 왔어요! 빨리 오세요! 아이고 .. 안녕",
+     "commits": [
+      [
+       "dot",
+       "아, 택시 왔어요. 빨리 오세요.",
+       2.8
+      ],
+      [
+       "vad",
+       "やるわ。",
+       4.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_001",
+     "src_lang": "ko",
+     "n_off": 11,
+     "n_stream": 11,
+     "n_ref": 10,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 2,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.2,
+     "wer_offline_vad": 0.2,
+     "wer_offline_unk": 1.0,
+     "offline_full_empty": true,
+     "wer_offline_lang": 1.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 5,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "어서 오세요. 몇 분이세요? 다섯 명이요. 김태호로 예약했습니다. 네, 이쪽으로 앉으세요.",
+     "offline_lang": "",
+     "stream": "어 재우세요 몇 분이세요? 다섯 명이요. 김태호로 예약했습니다. 네, 이쪽으로 앉으세요.",
+     "replay": "어 재우세요 몇 분이세요? 다섯 명이요. 김태호로 예약했습니다. 네, 이쪽으로 앉으세요.",
+     "reference": "어서오세요. 몇 분이세요? 다섯 명이요. 김태호로 예약했습니다. 네 이쪽으로 앉으세요.",
+     "commits": [
+      [
+       "dot",
+       "어 재우세요 몇 분이세요? 다섯 명이요. 김태호로 예약했습니다.",
+       9.0
+      ],
+      [
+       "dot",
+       "네, 이쪽으로 앉으세요.",
+       10.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_002",
+     "src_lang": "en",
+     "n_off": 14,
+     "n_stream": 14,
+     "n_ref": 14,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Wow, okay, this place is packed. Is it always like this on a Thursday?",
+     "offline_lang": "Wow, okay, this place is packed. Is it always like this on a Thursday?",
+     "stream": "Wow, okay, this place is packed. Is it always like this on a Thursday?",
+     "replay": "Wow, okay, this place is packed. Is it always like this on a Thursday?",
+     "reference": "Wow, okay, this place is packed. Is it always like this on a Thursday?",
+     "commits": [
+      [
+       "dot",
+       "Wow, okay, this place is packed. Is it always like this on a Thursday?",
+       3.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_003",
+     "src_lang": "ko",
+     "n_off": 10,
+     "n_stream": 10,
+     "n_ref": 10,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "offline_lang": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "stream": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "replay": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "reference": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "commits": [
+      [
+       "dot",
+       "여기가 을지로에서 제일 유명한 집이라서요.",
+       5.0
+      ],
+      [
+       "dot",
+       "목요일은 거의 항상 웨이팅 있어요.",
+       5.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_004",
+     "src_lang": "en",
+     "n_off": 12,
+     "n_stream": 12,
+     "n_ref": 12,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "offline_lang": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "stream": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "replay": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "reference": "Well, we didn't have to queue, so… someone clearly pulled some strings.",
+     "commits": [
+      [
+       "dot",
+       "Well, we didn't have to queue, so someone clearly pulled some strings.",
+       5.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_005",
+     "src_lang": "ko",
+     "n_off": 9,
+     "n_stream": 10,
+     "n_ref": 11,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.2727272727272727,
+     "wer_offline_vad": 0.2727272727272727,
+     "wer_offline_unk": 0.2727272727272727,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.2727272727272727,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 3,
+     "endpoint_commits": 3,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "offline_lang": "제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "stream": "ははは。 제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "replay": "ははは。 제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "reference": "하하하. 제가 여기 이십 년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "commits": [
+      [
+       "dot",
+       "ははは。 제가 여기 20년 단골이거든요.",
+       4.0
+      ],
+      [
+       "dot",
+       "사장님이랑은 형 동생 하는 사이고요.",
+       6.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_006",
+     "src_lang": "ko",
+     "n_off": 6,
+     "n_stream": 6,
+     "n_ref": 6,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.16666666666666666,
+     "wer_offline_vad": 0.16666666666666666,
+     "wer_offline_unk": 0.8333333333333334,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.5,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아, 또 부담님, 또 그 얘기.",
+     "offline_lang": "아 또 부담님 또 계획이.",
+     "stream": "아, 또 부당님, 또 그 얘기.",
+     "replay": "아, 또 부당님, 또 그 얘기.",
+     "reference": "아, 또 부장님 또 그 얘기…",
+     "commits": [
+      [
+       "dot",
+       "아, 또 부당님, 또 그 얘기.",
+       3.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_007",
+     "src_lang": "ko",
+     "n_off": 2,
+     "n_stream": 2,
+     "n_ref": 2,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "준서야 뭐라고?",
+     "offline_lang": "준서야 뭐라고?",
+     "stream": "준서야! 뭐라고?",
+     "replay": "준서야! 뭐라고?",
+     "reference": "준서야, 뭐라고?",
+     "commits": [
+      [
+       "dot",
+       "준서야! 뭐라고?",
+       2.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_008",
+     "src_lang": "ko",
+     "n_off": 5,
+     "n_stream": 5,
+     "n_ref": 5,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아 아닙니다. 고기는 제가 굽겠습니다.",
+     "offline_lang": "아 아닙니다. 고기는 제가 굽겠습니다.",
+     "stream": "아 , 아닙니다. 고기는 제가 굽겠습니다.",
+     "replay": "아 , 아닙니다. 고기는 제가 굽겠습니다.",
+     "reference": "아, 아닙니다! 고기는 제가 굽겠습니다.",
+     "commits": [
+      [
+       "dot",
+       "아 , 아닙니다. 고기는 제가 굽겠습니다.",
+       3.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_009",
+     "src_lang": "en",
+     "n_off": 11,
+     "n_stream": 12,
+     "n_ref": 11,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.2727272727272727,
+     "wer_offline_vad": 0.36363636363636365,
+     "wer_offline_unk": 0.36363636363636365,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.36363636363636365,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "So what's good here? Heads up, Amazon upgrade with spicy food.",
+     "offline_lang": "So what's good here? Heads up, Amazon upgrade with spicy food.",
+     "stream": "So what's good here? Heads up, Amazon not great with spicy food.",
+     "replay": "So what's good here? Heads up, Amazon not great with spicy food.",
+     "reference": "So what's good here? Heads-up, Emma's not great with spicy food.",
+     "commits": [
+      [
+       "dot",
+       "So what's good here?",
+       3.0
+      ],
+      [
+       "dot",
+       "Heads up, Amazon not great with spicy food.",
+       3.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_010",
+     "src_lang": "en",
+     "n_off": 12,
+     "n_stream": 12,
+     "n_ref": 12,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "I'm really not. Mild is, mild is good. Mild is my friend.",
+     "offline_lang": "I'm really not. Mild is, mild is good. Mild is my friend.",
+     "stream": "I'm really not. Mild is... mild is good. Mild is my friend.",
+     "replay": "I'm really not. Mild is... mild is good. Mild is my friend.",
+     "reference": "I'm really not. Mild is— mild is good. Mild is my friend.",
+     "commits": [
+      [
+       "dot",
+       "I'm really not.",
+       3.0
+      ],
+      [
+       "dot",
+       "Mild is... mild is good.",
+       3.6
+      ],
+      [
+       "dot",
+       "Mild is my friend.",
+       5.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_011",
+     "src_lang": "ko",
+     "n_off": 14,
+     "n_stream": 14,
+     "n_ref": 14,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.14285714285714285,
+     "wer_offline_vad": 0.14285714285714285,
+     "wer_offline_unk": 0.14285714285714285,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.14285714285714285,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분에 목살 삼인분 할까요?",
+     "offline_lang": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분에 목살 삼인분 할까요?",
+     "stream": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분은. 목살 삼인분 할까요?",
+     "replay": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분은. 목살 삼인분 할까요?",
+     "reference": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님, 일단 삼겹 2인분에 목살 3인분 할까요?",
+     "commits": [
+      [
+       "dot",
+       "걱정 마세요.",
+       3.0
+      ],
+      [
+       "dot",
+       "삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분은.",
+       4.8
+      ],
+      [
+       "dot",
+       "목살 삼인분 할까요?",
+       6.8
+      ]
+     ]
+    }
+   ],
+   "rows": [
+    {
+     "id": "ns_001",
+     "src_lang": "ko",
+     "n_off": 11,
+     "n_stream": 11,
+     "n_ref": 10,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 2,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.2,
+     "wer_offline_vad": 0.2,
+     "wer_offline_unk": 1.0,
+     "offline_full_empty": true,
+     "wer_offline_lang": 1.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 5,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "어서 오세요. 몇 분이세요? 다섯 명이요. 김태호로 예약했습니다. 네, 이쪽으로 앉으세요.",
+     "offline_lang": "",
+     "stream": "어 재우세요 몇 분이세요? 다섯 명이요. 김태호로 예약했습니다. 네, 이쪽으로 앉으세요.",
+     "replay": "어 재우세요 몇 분이세요? 다섯 명이요. 김태호로 예약했습니다. 네, 이쪽으로 앉으세요.",
+     "reference": "어서오세요. 몇 분이세요? 다섯 명이요. 김태호로 예약했습니다. 네 이쪽으로 앉으세요.",
+     "commits": [
+      [
+       "dot",
+       "어 재우세요 몇 분이세요? 다섯 명이요. 김태호로 예약했습니다.",
+       9.0
+      ],
+      [
+       "dot",
+       "네, 이쪽으로 앉으세요.",
+       10.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_002",
+     "src_lang": "en",
+     "n_off": 14,
+     "n_stream": 14,
+     "n_ref": 14,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Wow, okay, this place is packed. Is it always like this on a Thursday?",
+     "offline_lang": "Wow, okay, this place is packed. Is it always like this on a Thursday?",
+     "stream": "Wow, okay, this place is packed. Is it always like this on a Thursday?",
+     "replay": "Wow, okay, this place is packed. Is it always like this on a Thursday?",
+     "reference": "Wow, okay, this place is packed. Is it always like this on a Thursday?",
+     "commits": [
+      [
+       "dot",
+       "Wow, okay, this place is packed. Is it always like this on a Thursday?",
+       3.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_003",
+     "src_lang": "ko",
+     "n_off": 10,
+     "n_stream": 10,
+     "n_ref": 10,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "offline_lang": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "stream": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "replay": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "reference": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "commits": [
+      [
+       "dot",
+       "여기가 을지로에서 제일 유명한 집이라서요.",
+       5.0
+      ],
+      [
+       "dot",
+       "목요일은 거의 항상 웨이팅 있어요.",
+       5.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_004",
+     "src_lang": "en",
+     "n_off": 12,
+     "n_stream": 12,
+     "n_ref": 12,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "offline_lang": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "stream": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "replay": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "reference": "Well, we didn't have to queue, so… someone clearly pulled some strings.",
+     "commits": [
+      [
+       "dot",
+       "Well, we didn't have to queue, so someone clearly pulled some strings.",
+       5.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_005",
+     "src_lang": "ko",
+     "n_off": 9,
+     "n_stream": 10,
+     "n_ref": 11,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.2727272727272727,
+     "wer_offline_vad": 0.2727272727272727,
+     "wer_offline_unk": 0.2727272727272727,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.2727272727272727,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 3,
+     "endpoint_commits": 3,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "offline_lang": "제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "stream": "ははは。 제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "replay": "ははは。 제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "reference": "하하하. 제가 여기 이십 년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "commits": [
+      [
+       "dot",
+       "ははは。 제가 여기 20년 단골이거든요.",
+       4.0
+      ],
+      [
+       "dot",
+       "사장님이랑은 형 동생 하는 사이고요.",
+       6.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_006",
+     "src_lang": "ko",
+     "n_off": 6,
+     "n_stream": 6,
+     "n_ref": 6,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.16666666666666666,
+     "wer_offline_vad": 0.16666666666666666,
+     "wer_offline_unk": 0.8333333333333334,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.5,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아, 또 부담님, 또 그 얘기.",
+     "offline_lang": "아 또 부담님 또 계획이.",
+     "stream": "아, 또 부당님, 또 그 얘기.",
+     "replay": "아, 또 부당님, 또 그 얘기.",
+     "reference": "아, 또 부장님 또 그 얘기…",
+     "commits": [
+      [
+       "dot",
+       "아, 또 부당님, 또 그 얘기.",
+       3.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_007",
+     "src_lang": "ko",
+     "n_off": 2,
+     "n_stream": 2,
+     "n_ref": 2,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "준서야 뭐라고?",
+     "offline_lang": "준서야 뭐라고?",
+     "stream": "준서야! 뭐라고?",
+     "replay": "준서야! 뭐라고?",
+     "reference": "준서야, 뭐라고?",
+     "commits": [
+      [
+       "dot",
+       "준서야! 뭐라고?",
+       2.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_008",
+     "src_lang": "ko",
+     "n_off": 5,
+     "n_stream": 5,
+     "n_ref": 5,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아 아닙니다. 고기는 제가 굽겠습니다.",
+     "offline_lang": "아 아닙니다. 고기는 제가 굽겠습니다.",
+     "stream": "아 , 아닙니다. 고기는 제가 굽겠습니다.",
+     "replay": "아 , 아닙니다. 고기는 제가 굽겠습니다.",
+     "reference": "아, 아닙니다! 고기는 제가 굽겠습니다.",
+     "commits": [
+      [
+       "dot",
+       "아 , 아닙니다. 고기는 제가 굽겠습니다.",
+       3.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_009",
+     "src_lang": "en",
+     "n_off": 11,
+     "n_stream": 12,
+     "n_ref": 11,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.2727272727272727,
+     "wer_offline_vad": 0.36363636363636365,
+     "wer_offline_unk": 0.36363636363636365,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.36363636363636365,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "So what's good here? Heads up, Amazon upgrade with spicy food.",
+     "offline_lang": "So what's good here? Heads up, Amazon upgrade with spicy food.",
+     "stream": "So what's good here? Heads up, Amazon not great with spicy food.",
+     "replay": "So what's good here? Heads up, Amazon not great with spicy food.",
+     "reference": "So what's good here? Heads-up, Emma's not great with spicy food.",
+     "commits": [
+      [
+       "dot",
+       "So what's good here?",
+       3.0
+      ],
+      [
+       "dot",
+       "Heads up, Amazon not great with spicy food.",
+       3.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_010",
+     "src_lang": "en",
+     "n_off": 12,
+     "n_stream": 12,
+     "n_ref": 12,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "I'm really not. Mild is, mild is good. Mild is my friend.",
+     "offline_lang": "I'm really not. Mild is, mild is good. Mild is my friend.",
+     "stream": "I'm really not. Mild is... mild is good. Mild is my friend.",
+     "replay": "I'm really not. Mild is... mild is good. Mild is my friend.",
+     "reference": "I'm really not. Mild is— mild is good. Mild is my friend.",
+     "commits": [
+      [
+       "dot",
+       "I'm really not.",
+       3.0
+      ],
+      [
+       "dot",
+       "Mild is... mild is good.",
+       3.6
+      ],
+      [
+       "dot",
+       "Mild is my friend.",
+       5.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_011",
+     "src_lang": "ko",
+     "n_off": 14,
+     "n_stream": 14,
+     "n_ref": 14,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.14285714285714285,
+     "wer_offline_vad": 0.14285714285714285,
+     "wer_offline_unk": 0.14285714285714285,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.14285714285714285,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분에 목살 삼인분 할까요?",
+     "offline_lang": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분에 목살 삼인분 할까요?",
+     "stream": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분은. 목살 삼인분 할까요?",
+     "replay": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분은. 목살 삼인분 할까요?",
+     "reference": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님, 일단 삼겹 2인분에 목살 3인분 할까요?",
+     "commits": [
+      [
+       "dot",
+       "걱정 마세요.",
+       3.0
+      ],
+      [
+       "dot",
+       "삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분은.",
+       4.8
+      ],
+      [
+       "dot",
+       "목살 삼인분 할까요?",
+       6.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_012",
+     "src_lang": "ko",
+     "n_off": 13,
+     "n_stream": 13,
+     "n_ref": 13,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 2,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.15384615384615385,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "그래요. 그렇게 하고 소주 두 병에 맥주 두 병. 아 계란찜도 하나 시키고.",
+     "offline_lang": "그래요. 그렇게 하고 소주 두 병에 맥주 두 병. 아 계란찜도 하나 시키고.",
+     "stream": "그래요. 그렇게 하고 소주 두 병에 맥주 두 병. 아, 계란찜도 하나씩 키고.",
+     "replay": "그래요. 그렇게 하고 소주 두 병에 맥주 두 병. 아, 계란찜도 하나씩 키고.",
+     "reference": "그래요, 그렇게 하고. 소주 두 병에 맥주 두 병. 아, 계란찜도 하나 시키고.",
+     "commits": [
+      [
+       "dot",
+       "그래요.",
+       2.0
+      ],
+      [
+       "dot",
+       "그렇게 하고 소주 두 병에 맥주 두 병.",
+       3.6
+      ],
+      [
+       "dot",
+       "아, 계란찜도 하나씩 키고.",
+       5.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_013",
+     "src_lang": "ko",
+     "n_off": 4,
+     "n_stream": 4,
+     "n_ref": 4,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 0,
+     "endpoint_commits": 0,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "띵동. 이모님 여기 주문할게요.",
+     "offline_lang": "띵동 이모님 여기 주문할게요.",
+     "stream": "띵동. 이모님 여기 주문할게요.",
+     "replay": "띵동. 이모님 여기 주문할게요.",
+     "reference": "띵동, 이모님! 여기 주문할게요!",
+     "commits": [
+      [
+       "dot",
+       "띵동. 이모님 여기 주문할게요.",
+       4.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_014",
+     "src_lang": "en",
+     "n_off": 6,
+     "n_stream": 6,
+     "n_ref": 6,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.16666666666666666,
+     "wer_offline_vad": 0.16666666666666666,
+     "wer_offline_unk": 0.16666666666666666,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.16666666666666666,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Wait, Emo? Is she your aunt?",
+     "offline_lang": "Wait, Emo? Is she your aunt?",
+     "stream": "Wait, Emo? Is she your aunt?",
+     "replay": "Wait, Emo? Is she your aunt?",
+     "reference": "Wait — \"imo\"? Is she your aunt?",
+     "commits": [
+      [
+       "dot",
+       "Wait, Emo? Is she your aunt?",
+       3.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_015",
+     "src_lang": "ko",
+     "n_off": 7,
+     "n_stream": 7,
+     "n_ref": 7,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아니요 아니요 식당에서는 그냥 그렇게 불러요 친근하게.",
+     "offline_lang": "아니요 아니요 식당에서는 그냥 그렇게 불러요 친근하게.",
+     "stream": "아니요, 아니요. 식당에서는 그냥 그렇게 불러요. 친근하게.",
+     "replay": "아니요, 아니요. 식당에서는 그냥 그렇게 불러요. 친근하게.",
+     "reference": "아니요, 아니요. 식당에서는 그냥 그렇게 불러요. 친근하게.",
+     "commits": [
+      [
+       "dot",
+       "아니요, 아니요.",
+       3.0
+      ],
+      [
+       "dot",
+       "식당에서는 그냥 그렇게 불러요. 친근하게.",
+       4.4
+      ]
+     ]
+    },
+    {
+     "id": "ns_016",
+     "src_lang": "ko",
+     "n_off": 16,
+     "n_stream": 17,
+     "n_ref": 19,
+     "lost": 1,
+     "added": 2,
+     "duplicated": 0,
+     "substituted": 3,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [
+      {
+       "n": 1,
+       "at": 0,
+       "time": 1.6,
+       "words": [
+        "네",
+        "어디일까요"
+       ],
+       "got": [
+        "眠ってるかよ"
+       ],
+       "mech": "leading"
+      }
+     ],
+     "wer_stream": 0.47368421052631576,
+     "wer_offline_vad": 0.3157894736842105,
+     "wer_offline_unk": 0.3157894736842105,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.3157894736842105,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "vad": 1,
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "네, 어디일까요? 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이색, 참이슬로.",
+     "offline_lang": "네 어디일까요? 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이색, 참이슬로.",
+     "stream": "眠ってるかよ。 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이 쎄? 참이 쎄로.",
+     "replay": "眠ってるかよ。 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이 쎄? 참이 쎄로.",
+     "reference": "네 뭐 드릴까요? 삼겹 셋, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이슬? 참이슬로 주세요.",
+     "commits": [
+      [
+       "vad",
+       "眠ってるかよ。",
+       3.4
+      ],
+      [
+       "dot",
+       "삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요.",
+       10.4
+      ],
+      [
+       "dot",
+       "소주는 참이 쎄? 참이 쎄로.",
+       11.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_017",
+     "src_lang": "en",
+     "n_off": 12,
+     "n_stream": 12,
+     "n_ref": 12,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Did she just order like four bottles of booze on a Thursday?",
+     "offline_lang": "Did she just order like four bottles of booze on a Thursday?",
+     "stream": "Did she just order like four bottles of booze? On a Thursday?",
+     "replay": "Did she just order like four bottles of booze? On a Thursday?",
+     "reference": "Did she just order, like, four bottles of booze? On a Thursday?",
+     "commits": [
+      [
+       "dot",
+       "Did she just order like four bottles of booze?",
+       3.4
+      ],
+      [
+       "dot",
+       "On a Thursday?",
+       4.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_018",
+     "src_lang": "en",
+     "n_off": 4,
+     "n_stream": 4,
+     "n_ref": 4,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.25,
+     "wer_offline_vad": 0.25,
+     "wer_offline_unk": 0.25,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.25,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Haha, when in Rome.",
+     "offline_lang": "Haha, when in Rome.",
+     "stream": "Haha, when in Rome.",
+     "replay": "Haha, when in Rome.",
+     "reference": "hahaha, When in Rome.",
+     "commits": [
+      [
+       "dot",
+       "Haha, when in Rome.",
+       3.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_019",
+     "src_lang": "ko",
+     "n_off": 15,
+     "n_stream": 15,
+     "n_ref": 15,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "자 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "offline_lang": "자 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "stream": "자. 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "replay": "자. 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "reference": "자, 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "commits": [
+      [
+       "dot",
+       "자.",
+       1.2
+      ],
+      [
+       "dot",
+       "오늘 미팅 하시느라 정말 수고 많으셨습니다.",
+       4.2
+      ],
+      [
+       "dot",
+       "덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+       7.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_020",
+     "src_lang": "en",
+     "n_off": 20,
+     "n_stream": 20,
+     "n_ref": 20,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Yeah, no, it was a good session. Honestly, we covered more ground today than in the last three calls combined.",
+     "offline_lang": "Yeah, no, it was a good session. Honestly, we covered more ground today than in the last three calls combined.",
+     "stream": "Yeah, no, it was a good session. Honestly, we covered more ground today than in the last three calls combined.",
+     "replay": "Yeah, no, it was a good session. Honestly, we covered more ground today than in the last three calls combined.",
+     "reference": "Yeah, no, it was a good session. Honestly, we covered more ground today than in the last three calls combined.",
+     "commits": [
+      [
+       "dot",
+       "Yeah, no, it was a good session.",
+       3.8
+      ],
+      [
+       "dot",
+       "Honestly, we covered more ground today than in the last three calls combined.",
+       5.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_021",
+     "src_lang": "en",
+     "n_off": 10,
+     "n_stream": 10,
+     "n_ref": 8,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.5,
+     "wer_offline_vad": 0.5,
+     "wer_offline_unk": 0.5,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.5,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Mostly there is still the, um, the launch day thing.",
+     "offline_lang": "Mostly there is still the, um, the launch day thing.",
+     "stream": "Mostly there is still the, um, the launch day thing.",
+     "replay": "Mostly there is still the, um, the launch day thing.",
+     "reference": "Mostly. There's still the, um… the launch-date thing.",
+     "commits": [
+      [
+       "dot",
+       "Mostly there is still the, um, the launch day thing.",
+       5.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_022",
+     "src_lang": "ko",
+     "n_off": 22,
+     "n_stream": 22,
+     "n_ref": 22,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.09090909090909091,
+     "wer_offline_vad": 0.09090909090909091,
+     "wer_offline_unk": 0.09090909090909091,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.09090909090909091,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아, 네, 그거 제가 정리해서 드릴게요. 원래 론칭이 10월 15일이었잖아요. 근데 아 앱스토어 심사에 현지와 검수까지 하면 보통 일주일에서 한 여름 걸리니까.",
+     "offline_lang": "아, 네, 그거 제가 정리해서 드릴게요. 원래 론칭이 10월 15일이었잖아요. 근데 아 앱스토어 심사에 현지와 검수까지 하면 보통 일주일에서 한 여름 걸리니까.",
+     "stream": "아 네 그거 제가 정리해서 드릴게요. 원래 론칭이 10월 15일이었잖아요. 근데 아 앱스토어 심사에 현지와 검수까지 하면 보통 일주일에서 한 여름 걸리니까.",
+     "replay": "아 네 그거 제가 정리해서 드릴게요. 원래 론칭이 10월 15일이었잖아요. 근데 아 앱스토어 심사에 현지와 검수까지 하면 보통 일주일에서 한 여름 걸리니까.",
+     "reference": "아, 네. 그거 제가 정리해서 드릴게요. 원래 론칭이 10월 15일이었잖아요? 근데 아 앱스토어 심사에 현지화 검수까지 하면 보통 일주일에서 한 열흘은 걸리니까…",
+     "commits": [
+      [
+       "dot",
+       "아 네 그거 제가 정리해서 드릴게요. 원래 론칭이 10월 15일이었잖아요.",
+       6.0
+      ],
+      [
+       "dot",
+       "근데 아 앱스토어 심사에 현지와 검수까지 하면 보통 일주일에서 한 여름 걸리니까.",
+       11.4
+      ]
+     ]
+    },
+    {
+     "id": "ns_023",
+     "src_lang": "en",
+     "n_off": 6,
+     "n_stream": 6,
+     "n_ref": 6,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Right, right, and the fifteenth is...",
+     "offline_lang": "Right, right, and the fifteenth is...",
+     "stream": "Right, right, and the fifteenth is...",
+     "replay": "Right, right, and the fifteenth is...",
+     "reference": "Right right, and the fifteenth is—",
+     "commits": [
+      [
+       "dot",
+       "Right, right, and the fifteenth is...",
+       2.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_024",
+     "src_lang": "ko",
+     "n_off": 21,
+     "n_stream": 21,
+     "n_ref": 19,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.21052631578947367,
+     "wer_offline_vad": 0.21052631578947367,
+     "wer_offline_unk": 0.21052631578947367,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.21052631578947367,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "예, 그래서 11월 3일 그 정도에 미루는 게 맞을 것 같아요. 아, 3일 말고 한 4일, 4일, 3일 맞네요. 3일 화요일.",
+     "offline_lang": "예, 그래서 11월 3일 그 정도에 미루는 게 맞을 것 같아요. 아, 3일 말고 한 4일, 4일, 3일 맞네요. 3일 화요일.",
+     "stream": "예, 그래서 11월 3일 그 정도에 미루는 게 맞을 것 같아요. 아, 3일 말고. 한 4일, 4일, 3일 맞네요. 3일 화요일.",
+     "replay": "예, 그래서 11월 3일 그 정도에 미루는 게 맞을 것 같아요. 아, 3일 말고. 한 4일, 4일, 3일 맞네요. 3일 화요일.",
+     "reference": "—예 그래서 11월 3일 그정도로 미루는 게 맞을 것 같아요. 아, 3일 말고 한4일 4일? 3일 맞네요. 3일 화요일.",
+     "commits": [
+      [
+       "dot",
+       "예, 그래서 11월 3일 그 정도에 미루는 게 맞을 것 같아요. 아, 3일 말고.",
+       4.6
+      ],
+      [
+       "dot",
+       "한 4일, 4일, 3일 맞네요.",
+       7.6
+      ],
+      [
+       "dot",
+       "3일 화요일.",
+       7.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_025",
+     "src_lang": "en",
+     "n_off": 11,
+     "n_stream": 11,
+     "n_ref": 12,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.16666666666666666,
+     "wer_offline_vad": 0.16666666666666666,
+     "wer_offline_unk": 0.16666666666666666,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.16666666666666666,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Alright, another date change. My favorite thing in the whole world.",
+     "offline_lang": "Alright, another date change. My favorite thing in the whole world.",
+     "stream": "Alright, another date change. My favorite thing in the whole world.",
+     "replay": "Alright, another date change. My favorite thing in the whole world.",
+     "reference": "Oh, really. Another date change. My favorite thing in the whole world.",
+     "commits": [
+      [
+       "dot",
+       "Alright, another date change. My favorite thing in the whole world.",
+       3.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_026",
+     "src_lang": "en",
+     "n_off": 3,
+     "n_stream": 3,
+     "n_ref": 3,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "He's joking mostly.",
+     "offline_lang": "He's joking mostly.",
+     "stream": "He's joking, mostly.",
+     "replay": "He's joking, mostly.",
+     "reference": "He's joking. Mostly.",
+     "commits": [
+      [
+       "dot",
+       "He's joking, mostly.",
+       2.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_027",
+     "src_lang": "ko",
+     "n_off": 10,
+     "n_stream": 11,
+     "n_ref": 10,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.2,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "마이크 씨 마음 충분히 이해합니다. 저희도 지금 발등에 불 떨어졌거든요.",
+     "offline_lang": "마이크 씨 마음 충분히 이해합니다. 저희도 지금 발등에 불 떨어졌거든요.",
+     "stream": "마이크 씨 마음 충분히 해. 합니다. 저희도 지금 발등에 불 떨어졌거든요.",
+     "replay": "마이크 씨 마음 충분히 해. 합니다. 저희도 지금 발등에 불 떨어졌거든요.",
+     "reference": "마이크 씨 마음 충분히 이해합니다. 저희도 지금 발등에 불 떨어졌거든요.",
+     "commits": [
+      [
+       "dot",
+       "마이크 씨 마음 충분히 해.",
+       1.6
+      ],
+      [
+       "dot",
+       "합니다. 저희도 지금 발등에 불 떨어졌거든요.",
+       4.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_028",
+     "src_lang": "en",
+     "n_off": 33,
+     "n_stream": 33,
+     "n_ref": 35,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.2,
+     "wer_offline_vad": 0.2,
+     "wer_offline_unk": 0.2,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.2,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 4
+     },
+     "endpoint_steps": 4,
+     "endpoint_commits": 4,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "So on our side, the beta numbers, crash rates down to 3.2%, from, uh, just over seven. We had twelve hundred testers, but only about four fifty were active in the last fortnight.",
+     "offline_lang": "So on our side, the beta numbers, crash rates down to 3.2%, from, uh, just over seven. We had twelve hundred testers, but only about four fifty were active in the last fortnight.",
+     "stream": "So on our side, the beta numbers. Crash rates down to 3.2%. From, uh, just over seven. We had twelve hundred testers, but only about four fifty were active in the last fortnight.",
+     "replay": "So on our side, the beta numbers. Crash rates down to 3.2%. From, uh, just over seven. We had twelve hundred testers, but only about four fifty were active in the last fortnight.",
+     "reference": "So, on our side, the beta numbers — crash rate's down to three point two percent, from, er, just over seven. We had twelve hundred testers, but only about four-fifty were active in the last fortnight.",
+     "commits": [
+      [
+       "dot",
+       "So on our side, the beta numbers.",
+       3.6
+      ],
+      [
+       "dot",
+       "Crash rates down to 3.2%.",
+       6.8
+      ],
+      [
+       "dot",
+       "From, uh, just over seven.",
+       10.8
+      ],
+      [
+       "dot",
+       "We had twelve hundred testers, but only about four fifty were active in the last fortnight.",
+       18.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_029",
+     "src_lang": "ko",
+     "n_off": 2,
+     "n_stream": 2,
+     "n_ref": 2,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 2,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 1.0,
+     "wer_offline_vad": 0.5,
+     "wer_offline_unk": 0.5,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "vad": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "嗯, 네.",
+     "offline_lang": "음, 네.",
+     "stream": "うん。 Để",
+     "replay": "うん。 Để",
+     "reference": "음, … 네.",
+     "commits": [
+      [
+       "vad",
+       "うん。",
+       2.0
+      ],
+      [
+       "vad",
+       "Để",
+       5.4
+      ]
+     ]
+    },
+    {
+     "id": "ns_030",
+     "src_lang": "ko",
+     "n_off": 6,
+     "n_stream": 6,
+     "n_ref": 8,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.5,
+     "wer_offline_vad": 0.5,
+     "wer_offline_unk": 0.5,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.5,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "이면 활성 비율이 한 37% 정도네요.",
+     "offline_lang": "이면 활성 비율이 한 37% 정도네요.",
+     "stream": "이면 활성 비율이 한 37% 정도네요.",
+     "replay": "이면 활성 비율이 한 37% 정도네요.",
+     "reference": "사백오십 명이면… 활성 비율이 한 삼십칠 퍼센트? 정도네요.",
+     "commits": [
+      [
+       "dot",
+       "이면 활성 비율이 한 37% 정도네요.",
+       4.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_031",
+     "src_lang": "ko",
+     "n_off": 4,
+     "n_stream": 4,
+     "n_ref": 9,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.6666666666666666,
+     "wer_offline_vad": 0.6666666666666666,
+     "wer_offline_unk": 0.6666666666666666,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.6666666666666666,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 0,
+     "endpoint_commits": 0,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "이대리 먹으면서 말하지 마요.",
+     "offline_lang": "이대리 먹으면서 말하지 마요.",
+     "stream": "이대리 먹으면서 말하지 마요.",
+     "replay": "이대리 먹으면서 말하지 마요.",
+     "reference": "음 아 음 이 대리, 먹으면서 말하지 마요. hahahaha",
+     "commits": [
+      [
+       "dot",
+       "이대리 먹으면서 말하지 마요.",
+       3.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_032",
+     "src_lang": "ko",
+     "n_off": 11,
+     "n_stream": 11,
+     "n_ref": 11,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "죄송합니다. 근데 그 크래시 대부분 갤럭시 구형 모델에서 나는 거 아니에요?",
+     "offline_lang": "죄송합니다. 근데 그 크래시 대부분 갤럭시 구형 모델에서 나는 거 아니에요?",
+     "stream": "죄송합니다. 근데 그 크래시 대부분 갤럭시 구형 모델에서 나는 거 아니에요?",
+     "replay": "죄송합니다. 근데 그 크래시 대부분 갤럭시 구형 모델에서 나는 거 아니에요?",
+     "reference": "죄송합니다… 근데 그 크래시, 대부분 갤럭시 구형 모델에서 나는 거 아니에요?",
+     "commits": [
+      [
+       "dot",
+       "죄송합니다.",
+       4.0
+      ],
+      [
+       "dot",
+       "근데 그 크래시 대부분 갤럭시 구형 모델에서 나는 거 아니에요?",
+       4.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_033",
+     "src_lang": "en",
+     "n_off": 15,
+     "n_stream": 16,
+     "n_ref": 14,
+     "lost": 1,
+     "added": 2,
+     "duplicated": 0,
+     "substituted": 3,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [
+      {
+       "n": 1,
+       "at": 4,
+       "time": 1.76,
+       "words": [
+        "s",
+        "twenty",
+        "one"
+       ],
+       "got": [
+        "us",
+        "21"
+       ],
+       "mech": "decode"
+      }
+     ],
+     "wer_stream": 0.35714285714285715,
+     "wer_offline_vad": 0.35714285714285715,
+     "wer_offline_unk": 0.35714285714285715,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.35714285714285715,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Yes, exactly. Most of S twenty one and older, and it's the Bluetooth pairing and.",
+     "offline_lang": "Yes, exactly. Most of S twenty one and older, and it's the Bluetooth pairing and.",
+     "stream": "Yes, exactly. Most of us 21 and older. And it's the Bluetooth pairing at that time.",
+     "replay": "Yes, exactly. Most of us 21 and older. And it's the Bluetooth pairing at that time.",
+     "reference": "Yes! Exactly. Most the S21 and older, and it's the Bluetooth pairing and that —",
+     "commits": [
+      [
+       "dot",
+       "Yes, exactly.",
+       3.0
+      ],
+      [
+       "dot",
+       "Most of us 21 and older.",
+       4.4
+      ],
+      [
+       "dot",
+       "And it's the Bluetooth pairing at that time.",
+       7.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_034",
+     "src_lang": "ko",
+     "n_off": 1,
+     "n_stream": 1,
+     "n_ref": 3,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 1.0,
+     "wer_offline_vad": 1.0,
+     "wer_offline_unk": 1.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.6666666666666666,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "vad": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "あったか、あったか、あったか。",
+     "offline_lang": "아, 뜨거, 뜨거, 뜨거.",
+     "stream": "あったこったこったこ。",
+     "replay": "あったこったこったこ。",
+     "reference": "아 뜨거, 뜨거뜨거…",
+     "commits": [
+      [
+       "vad",
+       "あったこったこったこ。",
+       2.4
+      ]
+     ]
+    },
+    {
+     "id": "ns_035",
+     "src_lang": "en",
+     "n_off": 9,
+     "n_stream": 9,
+     "n_ref": 8,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.375,
+     "wer_offline_vad": 0.375,
+     "wer_offline_unk": 0.375,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.375,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Sorry, the Bluetooth pairing drops the heart rate zinc.",
+     "offline_lang": "Sorry, the Bluetooth pairing drops the heart rate zinc.",
+     "stream": "Sorry, the Bluetooth pairing drops the heart rate zinc.",
+     "replay": "Sorry, the Bluetooth pairing drops the heart rate zinc.",
+     "reference": "—sorry. The Bluetooth pairing drops the heart-rate sync.",
+     "commits": [
+      [
+       "dot",
+       "Sorry, the Bluetooth pairing drops the heart rate zinc.",
+       4.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_036",
+     "src_lang": "en",
+     "n_off": 23,
+     "n_stream": 23,
+     "n_ref": 23,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 4,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.21739130434782608,
+     "wer_offline_vad": 0.13043478260869565,
+     "wer_offline_unk": 0.13043478260869565,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.13043478260869565,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2,
+      "vad": 1
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "So ballpark, ball, I'm sorry, so ballpark, ball, ballpark, what does that do to the budget? Because if you're adding another QA cycle.",
+     "offline_lang": "So ballpark, ball, I'm sorry, so ballpark, ball, ballpark, what does that do to the budget? Because if you're adding another QA cycle.",
+     "stream": "The ballpark box. I'm sorry. The ballpark box. ballpark, what does that do to the budget? Because if you're adding another QA cycle,",
+     "replay": "The ballpark box. I'm sorry. The ballpark box. ballpark, what does that do to the budget? Because if you're adding another QA cycle,",
+     "reference": "So, ballpark — bark, I’m sorry. so ballpark bark. ballpark what does that do to the budget? Because if we're adding another QA cycle…",
+     "commits": [
+      [
+       "dot",
+       "The ballpark box. I'm sorry. The ballpark box.",
+       4.0
+      ],
+      [
+       "dot",
+       "ballpark, what does that do to the budget?",
+       8.4
+      ],
+      [
+       "vad",
+       "Because if you're adding another QA cycle,",
+       9.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_037",
+     "src_lang": "ko",
+     "n_off": 19,
+     "n_stream": 19,
+     "n_ref": 19,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.3684210526315789,
+     "wer_offline_vad": 0.42105263157894735,
+     "wer_offline_unk": 0.42105263157894735,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.42105263157894735,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "사이트 더 돌리면 되니까 뭐 한 2,300만 원 정도 추가 되겠죠. 예산이 어차피 2억 3천이니까 한 10% 늘어나는 거죠.",
+     "offline_lang": "사이트 더 돌리면 되니까 뭐 한 2,300만 원 정도 추가 되겠죠. 예산이 어차피 2억 3천이니까 한 10% 늘어나는 거죠.",
+     "stream": "사이클 더 돌리면 되니까 뭐 한 2,300만 원 정도 추가 되겠죠. 예산이 어차피 2억 3천이니까 한 10% 늘어나는 거죠.",
+     "replay": "사이클 더 돌리면 되니까 뭐 한 2,300만 원 정도 추가 되겠죠. 예산이 어차피 2억 3천이니까 한 10% 늘어나는 거죠.",
+     "reference": "QA 한 사이클 더 돌리면 되니까.. 뭐 한 이천삼백만원 정도 추가되겠죠. 예산이 어차피 2억 3천이니까, 한 10퍼센트 늘어나는 거죠.",
+     "commits": [
+      [
+       "dot",
+       "사이클 더 돌리면 되니까 뭐 한 2,300만 원 정도 추가 되겠죠.",
+       6.0
+      ],
+      [
+       "dot",
+       "예산이 어차피 2억 3천이니까 한 10% 늘어나는 거죠.",
+       7.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_038",
+     "src_lang": "en",
+     "n_off": 14,
+     "n_stream": 14,
+     "n_ref": 16,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.3125,
+     "wer_offline_vad": 0.3125,
+     "wer_offline_unk": 0.3125,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.3125,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Wait, wait, 230 million. That's one, right? Not dollars. Please tell me that's one.",
+     "offline_lang": "Wait, wait, 230 million. That's one, right? Not dollars. Please tell me that's one.",
+     "stream": "Wait, wait! 230 million. That's one, right? Not dollars. Please tell me that's one.",
+     "replay": "Wait, wait! 230 million. That's one, right? Not dollars. Please tell me that's one.",
+     "reference": "Wait wait — two hundred thirty million… that's won, right? Not dollars. Please tell me that's won.",
+     "commits": [
+      [
+       "dot",
+       "Wait, wait! 230 million.",
+       4.0
+      ],
+      [
+       "dot",
+       "That's one, right?",
+       5.0
+      ],
+      [
+       "dot",
+       "Not dollars. Please tell me that's one.",
+       6.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_039",
+     "src_lang": "ko",
+     "n_off": 6,
+     "n_stream": 7,
+     "n_ref": 6,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.3333333333333333,
+     "wer_offline_vad": 0.16666666666666666,
+     "wer_offline_unk": 0.16666666666666666,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.3333333333333333,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "원이요 원. 다르면 저희 회사 망해요.",
+     "offline_lang": "원이에요 원. 다르면 저희 회사 망해요.",
+     "stream": "원이요 원. 다들 그러면 저희 회사 망해요.",
+     "replay": "원이요 원. 다들 그러면 저희 회사 망해요.",
+     "reference": "원이요, 원. 달러면 저희 회사 망해요.",
+     "commits": [
+      [
+       "dot",
+       "원이요 원. 다들 그러면 저희 회사 망해요.",
+       4.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_040",
+     "src_lang": "ko",
+     "n_off": 13,
+     "n_stream": 13,
+     "n_ref": 13,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "배보다 배꼽이 더 커지면 안 되니까 테스트는 꼭 필요한 기종만 하는 걸로 합시다.",
+     "offline_lang": "배보다 배꼽이 더 커지면 안 되니까 테스트는 꼭 필요한 기종만 하는 걸로 합시다.",
+     "stream": "배보다 배꼽이 더 커지면 안 되니까 테스트는 꼭 필요한 기종만 하는 걸로 합시다.",
+     "replay": "배보다 배꼽이 더 커지면 안 되니까 테스트는 꼭 필요한 기종만 하는 걸로 합시다.",
+     "reference": "배보다 배꼽이 더 커지면 안 되니까, 테스트는 꼭 필요한 기종만 하는 걸로 합시다.",
+     "commits": [
+      [
+       "dot",
+       "배보다 배꼽이 더 커지면 안 되니까 테스트는 꼭 필요한 기종만 하는 걸로 합시다.",
+       5.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_041",
+     "src_lang": "en",
+     "n_off": 15,
+     "n_stream": 15,
+     "n_ref": 15,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.06666666666666667,
+     "wer_offline_vad": 0.06666666666666667,
+     "wer_offline_unk": 0.06666666666666667,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.06666666666666667,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Makes sense. I can get a device list over to GN by half three tomorrow.",
+     "offline_lang": "Makes sense. I can get a device list over to GN by half three tomorrow.",
+     "stream": "Makes sense. I can get a device list over to GN by half three tomorrow.",
+     "replay": "Makes sense. I can get a device list over to GN by half three tomorrow.",
+     "reference": "Makes sense. I can get a device list over to Ji-eun by… half three tomorrow?",
+     "commits": [
+      [
+       "dot",
+       "Makes sense.",
+       3.0
+      ],
+      [
+       "dot",
+       "I can get a device list over to GN by half three tomorrow.",
+       7.4
+      ]
+     ]
+    },
+    {
+     "id": "ns_042",
+     "src_lang": "ko",
+     "n_off": 14,
+     "n_stream": 14,
+     "n_ref": 17,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 2,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.4117647058823529,
+     "wer_offline_vad": 0.4117647058823529,
+     "wer_offline_unk": 0.4117647058823529,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.4117647058823529,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "세시 반이요? 좋아요. 제가 내부 컴펌 받고 금요일 이오디까지 스케줄 픽스해서 팔로우 메일 드리도록.",
+     "offline_lang": "세시 반이요? 좋아요. 제가 내부 컴펌 받고 금요일 이오디까지 스케줄 픽스해서 팔로우 메일 드리도록.",
+     "stream": "세시 반이요? 좋아요. 제가 내부 컴퍼니 받고 금요일 리오디까지 스케줄 픽스해서 팔로우 메일 드리도록.",
+     "replay": "세시 반이요? 좋아요. 제가 내부 컴퍼니 받고 금요일 리오디까지 스케줄 픽스해서 팔로우 메일 드리도록.",
+     "reference": "세 시 반이요? 좋아요. 제가 내부 컨펌 받고, 금요일 음 EOD까지 스케줄 픽스해서 팔로업 메일 드리도록 하겠습니다.",
+     "commits": [
+      [
+       "dot",
+       "세시 반이요? 좋아요.",
+       3.0
+      ],
+      [
+       "dot",
+       "제가 내부 컴퍼니 받고 금요일 리오디까지 스케줄 픽스해서 팔로우 메일 드리도록.",
+       9.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_043",
+     "src_lang": "en",
+     "n_off": 16,
+     "n_stream": 16,
+     "n_ref": 15,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.13333333333333333,
+     "wer_offline_vad": 0.13333333333333333,
+     "wer_offline_unk": 0.13333333333333333,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.13333333333333333,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Perfect, perfect. Then the balls in our court for the, uh, the blue, blue Bluetooth fix.",
+     "offline_lang": "Perfect, perfect. Then the balls in our court for the, uh, the blue, blue Bluetooth fix.",
+     "stream": "Perfect, perfect. Then the balls in our court for the, uh, the blue, blue Bluetooth fix.",
+     "replay": "Perfect, perfect. Then the balls in our court for the, uh, the blue, blue Bluetooth fix.",
+     "reference": "Perfect perfect. Then the ball's in our court for the, uh— the blueth Bluetooth fix.",
+     "commits": [
+      [
+       "dot",
+       "Perfect, perfect.",
+       4.0
+      ],
+      [
+       "dot",
+       "Then the balls in our court for the, uh, the blue, blue Bluetooth fix.",
+       5.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_044",
+     "src_lang": "en",
+     "n_off": 13,
+     "n_stream": 13,
+     "n_ref": 13,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.15384615384615385,
+     "wer_offline_vad": 0.15384615384615385,
+     "wer_offline_unk": 0.15384615384615385,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.15384615384615385,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Oh, and Jian, you didn't get the update deck I sent this morning?",
+     "offline_lang": "Oh, and Jian, you didn't get the update deck I sent this morning?",
+     "stream": "Oh, and Jian, you didn't get the update deck I sent this morning?",
+     "replay": "Oh, and Jian, you didn't get the update deck I sent this morning?",
+     "reference": "Oh — and Ji-eun, you didn't get the updated deck I sent this morning?",
+     "commits": [
+      [
+       "dot",
+       "Oh, and Jian, you didn't get the update deck I sent this morning?",
+       4.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_045",
+     "src_lang": "ko",
+     "n_off": 10,
+     "n_stream": 10,
+     "n_ref": 11,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.18181818181818182,
+     "wer_offline_vad": 0.18181818181818182,
+     "wer_offline_unk": 0.18181818181818182,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.18181818181818182,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "네? 아, 그러니까 못 받았죠. PPT 다시 한 번만 보내주시겠어요?",
+     "offline_lang": "네? 아, 그러니까 못 받았죠. PPT 다시 한 번만 보내주시겠어요?",
+     "stream": "네? 아, 그러니까 못 받았죠. PPT 다시 한 번만 보내주시겠어요?",
+     "replay": "네? 아, 그러니까 못 받았죠. PPT 다시 한 번만 보내주시겠어요?",
+     "reference": "네. 아, 그러니까… 못 받았죠. PPT 다시 한 번만 보내 주시겠어요?",
+     "commits": [
+      [
+       "dot",
+       "네?",
+       2.0
+      ],
+      [
+       "dot",
+       "아, 그러니까 못 받았죠.",
+       4.0
+      ],
+      [
+       "dot",
+       "PPT 다시 한 번만 보내주시겠어요?",
+       4.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_046",
+     "src_lang": "en",
+     "n_off": 5,
+     "n_stream": 5,
+     "n_ref": 6,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.3333333333333333,
+     "wer_offline_vad": 0.3333333333333333,
+     "wer_offline_unk": 0.3333333333333333,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.3333333333333333,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Okay, I'll send it tonight.",
+     "offline_lang": "Okay, I'll send it tonight.",
+     "stream": "Okay, I'll send it tonight.",
+     "replay": "Okay, I'll send it tonight.",
+     "reference": "Huh. Okay, I'll resend it tonight.",
+     "commits": [
+      [
+       "dot",
+       "Okay, I'll send it tonight.",
+       3.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_047",
+     "src_lang": "ko",
+     "n_off": 3,
+     "n_stream": 3,
+     "n_ref": 3,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아 뭐야 단톡방.",
+     "offline_lang": "아 뭐야 단톡방.",
+     "stream": "아 뭐야 단톡방.",
+     "replay": "아 뭐야 단톡방.",
+     "reference": "아 뭐야, 단톡방…",
+     "commits": [
+      [
+       "dot",
+       "아 뭐야 단톡방.",
+       1.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_081",
+     "src_lang": "ko",
+     "n_off": 13,
+     "n_stream": 14,
+     "n_ref": 9,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 2,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 1.2222222222222223,
+     "wer_offline_vad": 1.1111111111111112,
+     "wer_offline_unk": 1.1111111111111112,
+     "offline_full_empty": false,
+     "wer_offline_lang": 1.1111111111111112,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "vad": 1,
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "오, 너무 건너? 아 넘어갔지. 아 이거 막 롯데 올해는 진짜 되는가 보다.",
+     "offline_lang": "오, 너무 건너? 아 넘어갔지. 아 이거 막 롯데 올해는 진짜 되는가 보다.",
+     "stream": "오. 너무 건너? 아 넘어갔지. 아 이거 막 롯데 올해는 진짜 되는 것 같다.",
+     "replay": "오. 너무 건너? 아 넘어갔지. 아 이거 막 롯데 올해는 진짜 되는 것 같다.",
+     "reference": "어어어! 넘어갔나? 넘어갔제! 아이고 마, 롯데 올해는 진짜 되는갑다!",
+     "commits": [
+      [
+       "vad",
+       "오.",
+       1.8
+      ],
+      [
+       "dot",
+       "너무 건너? 아 넘어갔지.",
+       6.8
+      ],
+      [
+       "dot",
+       "아 이거 막 롯데 올해는 진짜 되는 것 같다.",
+       7.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_082",
+     "src_lang": "en",
+     "n_off": 9,
+     "n_stream": 9,
+     "n_ref": 9,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Whoa, Mr. Kim, I've never seen you this excited.",
+     "offline_lang": "Whoa, Mr. Kim, I've never seen you this excited.",
+     "stream": "Whoa, Mr. Kim, I've never seen you this excited.",
+     "replay": "Whoa, Mr. Kim, I've never seen you this excited.",
+     "reference": "Whoa, Mr. Kim! I've never seen you this excited.",
+     "commits": [
+      [
+       "dot",
+       "Whoa, Mr.",
+       2.0
+      ],
+      [
+       "dot",
+       "Kim, I've never seen you this excited.",
+       3.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_083",
+     "src_lang": "ko",
+     "n_off": 9,
+     "n_stream": 9,
+     "n_ref": 9,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.1111111111111111,
+     "wer_offline_vad": 0.1111111111111111,
+     "wer_offline_unk": 0.1111111111111111,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.1111111111111111,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "부장님 고양이 부산이세요. 그래서 야구만 보면 저렇게 사투리가 나오세요.",
+     "offline_lang": "부장님 고양이 부산이세요. 그래서 야구만 보면 저렇게 사투리가 나오세요.",
+     "stream": "부장님 고양이 부산이세요. 그래서 야구만 보면 저렇게. 사투리가 나오세요.",
+     "replay": "부장님 고양이 부산이세요. 그래서 야구만 보면 저렇게. 사투리가 나오세요.",
+     "reference": "부장님 고향이 부산이세요. 그래서 야구만 보면 저렇게 사투리가 나오세요.",
+     "commits": [
+      [
+       "dot",
+       "부장님 고양이 부산이세요. 그래서 야구만 보면 저렇게.",
+       4.0
+      ],
+      [
+       "dot",
+       "사투리가 나오세요.",
+       5.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_084",
+     "src_lang": "en",
+     "n_off": 17,
+     "n_stream": 17,
+     "n_ref": 17,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 2,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.11764705882352941,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Oh, speaking of Busan, Mike and I have the weekend here free. We were thinking Busan or...",
+     "offline_lang": "Oh, speaking of Busan, Mike and I have the weekend here free. We were thinking Busan or...",
+     "stream": "Oh, speaking of Busan, why can't I have the weekend here? Free. We were thinking Busan or...",
+     "replay": "Oh, speaking of Busan, why can't I have the weekend here? Free. We were thinking Busan or...",
+     "reference": "Oh — speaking of Busan? Mike and I have the weekend here free. We were thinking Busan, or …",
+     "commits": [
+      [
+       "dot",
+       "Oh, speaking of Busan, why can't I have the weekend here?",
+       5.0
+      ],
+      [
+       "dot",
+       "Free.",
+       7.0
+      ],
+      [
+       "dot",
+       "We were thinking Busan or...",
+       8.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_085",
+     "src_lang": "en",
+     "n_off": 9,
+     "n_stream": 9,
+     "n_ref": 9,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.1111111111111111,
+     "wer_offline_vad": 0.1111111111111111,
+     "wer_offline_unk": 0.1111111111111111,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.1111111111111111,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Or Jeju. Is, uh, Jeju doable in two days?",
+     "offline_lang": "Or Jeju. Is, uh, Jeju doable in two days?",
+     "stream": "Or Jeju is, uh, Jeju doable in two days?",
+     "replay": "Or Jeju is, uh, Jeju doable in two days?",
+     "reference": "—or Jeju! Is a Jeju doable in two days?",
+     "commits": [
+      [
+       "dot",
+       "Or Jeju is, uh, Jeju doable in two days?",
+       4.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_086",
+     "src_lang": "ko",
+     "n_off": 13,
+     "n_stream": 13,
+     "n_ref": 14,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.07142857142857142,
+     "wer_offline_vad": 0.07142857142857142,
+     "wer_offline_unk": 0.07142857142857142,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.07142857142857142,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "제주도는 비행기로 한 시간이라서 이틀이면 충분해요. 부산도 KTX로 두 시간 반 정도 걸리고요.",
+     "offline_lang": "제주도는 비행기로 한 시간이라서 이틀이면 충분해요. 부산도 KTX로 두 시간 반 정도 걸리고요.",
+     "stream": "제주도는 비행기로 한 시간이라서 이틀이면 충분해요. 부산도 KTX로 두 시간 반 정도 걸리고요.",
+     "replay": "제주도는 비행기로 한 시간이라서 이틀이면 충분해요. 부산도 KTX로 두 시간 반 정도 걸리고요.",
+     "reference": "아 제주도는 비행기로 한 시간이라서 이틀이면 충분해요. 부산도 KTX로 두 시간 반? 정도 걸리고요.",
+     "commits": [
+      [
+       "dot",
+       "제주도는 비행기로 한 시간이라서 이틀이면 충분해요.",
+       3.0
+      ],
+      [
+       "dot",
+       "부산도 KTX로 두 시간 반 정도 걸리고요.",
+       7.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_087",
+     "src_lang": "ko",
+     "n_off": 11,
+     "n_stream": 11,
+     "n_ref": 12,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 3,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.5,
+     "wer_offline_vad": 0.4166666666666667,
+     "wer_offline_unk": 0.4166666666666667,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.4166666666666667,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 3,
+     "endpoint_commits": 3,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "부산 가시면 해운대라가 회 접시 한 접시 드이소 광안의 야경도 찍입니다.",
+     "offline_lang": "부산 가시면 해운대라가 회 접시 한 접시 드이소 광안의 야경도 찍입니다.",
+     "stream": "부산 가시면 해운대 가서. 해접시 한 접시 드이소. 광안의 야경도 찍입니다.",
+     "replay": "부산 가시면 해운대 가서. 해접시 한 접시 드이소. 광안의 야경도 찍입니다.",
+     "reference": "부산 가시믄 해운대 가가 회 접시 한 접시 드이소. 광안리 야경도 직입니더.",
+     "commits": [
+      [
+       "dot",
+       "부산 가시면 해운대 가서.",
+       1.8
+      ],
+      [
+       "dot",
+       "해접시 한 접시 드이소.",
+       4.4
+      ],
+      [
+       "dot",
+       "광안의 야경도 찍입니다.",
+       7.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_088",
+     "src_lang": "en",
+     "n_off": 25,
+     "n_stream": 25,
+     "n_ref": 25,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Raw fish, love it. Is the, is the fish like alive? Because I saw a video where the octopus was still moving on the plate.",
+     "offline_lang": "Raw fish, love it. Is the, is the fish like alive? Because I saw a video where the octopus was still moving on the plate.",
+     "stream": "Raw fish. Love it. Is the, is the fish like alive? Because I saw a video where the octopus was still moving on the plate.",
+     "replay": "Raw fish. Love it. Is the, is the fish like alive? Because I saw a video where the octopus was still moving on the plate.",
+     "reference": "Raw fish, love it. Is the— is the fish, like, alive? Because I saw a video where the octopus was still moving on the plate.",
+     "commits": [
+      [
+       "dot",
+       "Raw fish. Love it.",
+       4.0
+      ],
+      [
+       "dot",
+       "Is the, is the fish like alive?",
+       6.0
+      ],
+      [
+       "dot",
+       "Because I saw a video where the octopus was still moving on the plate.",
+       7.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_089",
+     "src_lang": "ko",
+     "n_off": 11,
+     "n_stream": 11,
+     "n_ref": 11,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.09090909090909091,
+     "wer_offline_vad": 0.09090909090909091,
+     "wer_offline_unk": 0.09090909090909091,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.09090909090909091,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아 상납지. 그건 회랑은 좀 달라요. 기름장에 찍어 먹으면 진짜 꿀맛이에요.",
+     "offline_lang": "아 상납지. 그건 회랑은 좀 달라요. 기름장에 찍어 먹으면 진짜 꿀맛이에요.",
+     "stream": "아 , 상납지. 그건 회랑은 좀 달라요. 기름장에 찍어 먹으면 진짜 꿀맛이에요.",
+     "replay": "아 , 상납지. 그건 회랑은 좀 달라요. 기름장에 찍어 먹으면 진짜 꿀맛이에요.",
+     "reference": "아, 산낙지! 그건 회랑은 좀 달라요. 기름장에 찍어 먹으면 진짜 꿀맛이에요.",
+     "commits": [
+      [
+       "dot",
+       "아 , 상납지. 그건 회랑은 좀 달라요. 기름장에 찍어 먹으면 진짜 꿀맛이에요.",
+       6.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_090",
+     "src_lang": "en",
+     "n_off": 11,
+     "n_stream": 11,
+     "n_ref": 11,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.09090909090909091,
+     "wer_offline_vad": 0.09090909090909091,
+     "wer_offline_unk": 0.09090909090909091,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.09090909090909091,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Uh, I think I'll pass on anything that's still moving. Thanks.",
+     "offline_lang": "Uh, I think I'll pass on anything that's still moving. Thanks.",
+     "stream": "Uh, I think I'll pass on anything that's still moving. Thanks.",
+     "replay": "Uh, I think I'll pass on anything that's still moving. Thanks.",
+     "reference": "ah I think I'll pass on anything that's still moving, thanks.",
+     "commits": [
+      [
+       "dot",
+       "Uh, I think I'll pass on anything that's still moving. Thanks.",
+       4.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_091",
+     "src_lang": "ko",
+     "n_off": 22,
+     "n_stream": 22,
+     "n_ref": 23,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.08695652173913043,
+     "wer_offline_vad": 0.08695652173913043,
+     "wer_offline_unk": 0.08695652173913043,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.08695652173913043,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "그리고 부산 가시면 SRT도 있거든요. 수서역에서 출발하는 거고 SRT 앱 그걸로 하시면 되는데 아 해외 카드라서 될라나? 아니다 그냥 제가 예매해 드릴게요.",
+     "offline_lang": "그리고 부산 가시면 SRT도 있거든요. 수서역에서 출발하는 거고 SRT 앱 그걸로 하시면 되는데 아 해외 카드라서 될라나? 아니다 그냥 제가 예매해 드릴게요.",
+     "stream": "그리고 부산 가시면 SRT도 있거든요. 수서역에서 출발하는 거고 SRT 앱 그걸로 하시면 되는데 아 해외 카드라서 될라나? 아니다 그냥 제가 예매해 드릴게요.",
+     "replay": "그리고 부산 가시면 SRT도 있거든요. 수서역에서 출발하는 거고 SRT 앱 그걸로 하시면 되는데 아 해외 카드라서 될라나? 아니다 그냥 제가 예매해 드릴게요.",
+     "reference": "그리고 부산 가시면 SRT도 있거든요. 수서역에서 출발하는 거고. SRT아브, SRT 앱? 그걸로 하시면 되는데, 아 해외 카드라서 되려나?… 아니다. 그냥 제가 예매해 드릴게요.",
+     "commits": [
+      [
+       "dot",
+       "그리고 부산 가시면 SRT도 있거든요.",
+       4.0
+      ],
+      [
+       "dot",
+       "수서역에서 출발하는 거고 SRT 앱 그걸로 하시면 되는데 아 해외 카드라서 될라나?",
+       11.0
+      ],
+      [
+       "dot",
+       "아니다 그냥 제가 예매해 드릴게요.",
+       11.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_092",
+     "src_lang": "en",
+     "n_off": 7,
+     "n_stream": 7,
+     "n_ref": 7,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.14285714285714285,
+     "wer_offline_vad": 0.14285714285714285,
+     "wer_offline_unk": 0.14285714285714285,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.14285714285714285,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Wow, Jin, you're such a lifesaver. Seriously.",
+     "offline_lang": "Wow, Jin, you're such a lifesaver. Seriously.",
+     "stream": "Wow, Jin, you're such a lifesaver. Seriously.",
+     "replay": "Wow, Jin, you're such a lifesaver. Seriously.",
+     "reference": "wow Ji-eun, you're such a lifesaver. Seriously.",
+     "commits": [
+      [
+       "dot",
+       "Wow, Jin, you're such a lifesaver. Seriously.",
+       3.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_093",
+     "src_lang": "ko",
+     "n_off": 14,
+     "n_stream": 16,
+     "n_ref": 16,
+     "lost": 0,
+     "added": 2,
+     "duplicated": 0,
+     "substituted": 2,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.1875,
+     "wer_offline_vad": 0.1875,
+     "wer_offline_unk": 0.1875,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.1875,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 4
+     },
+     "endpoint_steps": 4,
+     "endpoint_commits": 4,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아, 제가 야고보느라 좀 흥분했네요. 자, 퀴즈 하나 낼까요? 세상에서 가장 가난한 왕은 누구게요?",
+     "offline_lang": "아, 제가 야고보느라 좀 흥분했네요. 자, 퀴즈 하나 낼까요? 세상에서 가장 가난한 왕은 누구게요?",
+     "stream": "아, 제가 야구 보느라 좀 흥분. 했네요. 자, 퀴즈 하나 낼까요? 세상에서 가장 가난한 왕은 누구게요?",
+     "replay": "아, 제가 야구 보느라 좀 흥분. 했네요. 자, 퀴즈 하나 낼까요? 세상에서 가장 가난한 왕은 누구게요?",
+     "reference": "아, 흠흠. 제가 야구 보느라 좀 흥분했네요. 자, 퀴즈 하나 낼까요? 세상에서 가장 가난한 왕은 누구게요?",
+     "commits": [
+      [
+       "dot",
+       "아, 제가 야구 보느라 좀 흥분.",
+       2.4
+      ],
+      [
+       "dot",
+       "했네요.",
+       3.4
+      ],
+      [
+       "dot",
+       "자, 퀴즈 하나 낼까요?",
+       5.4
+      ],
+      [
+       "dot",
+       "세상에서 가장 가난한 왕은 누구게요?",
+       9.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_094",
+     "src_lang": "ko",
+     "n_off": 4,
+     "n_stream": 4,
+     "n_ref": 4,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.75,
+     "wer_offline_vad": 0.75,
+     "wer_offline_unk": 0.75,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.75,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아 부장님도 아직의 그.",
+     "offline_lang": "아 부장님도 아직의 그.",
+     "stream": "아, 부장님도 아직의 그.",
+     "replay": "아, 부장님도 아직의 그.",
+     "reference": "아, 부장님 또 아재개그…",
+     "commits": [
+      [
+       "dot",
+       "아, 부장님도 아직의 그.",
+       2.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_095",
+     "src_lang": "ko",
+     "n_off": 4,
+     "n_stream": 5,
+     "n_ref": 6,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 1,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.5,
+     "wer_offline_vad": 0.3333333333333333,
+     "wer_offline_unk": 0.3333333333333333,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.3333333333333333,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "최저임금 임금이 왕이잖아요. 그래서.",
+     "offline_lang": "최저임금 임금이 왕이잖아요. 그래서.",
+     "stream": "최저임금. 임금이 아니잖아요. 그래서 최저임금.",
+     "replay": "최저임금. 임금이 아니잖아요. 그래서 최저임금.",
+     "reference": "최저임금! 임금이 왕이잖아요. 그래서 최저 임금!",
+     "commits": [
+      [
+       "dot",
+       "최저임금.",
+       2.0
+      ],
+      [
+       "dot",
+       "임금이 아니잖아요.",
+       3.6
+      ],
+      [
+       "dot",
+       "그래서 최저임금.",
+       5.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_096",
+     "src_lang": "en",
+     "n_off": 12,
+     "n_stream": 14,
+     "n_ref": 13,
+     "lost": 0,
+     "added": 2,
+     "duplicated": 0,
+     "substituted": 2,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.23076923076923078,
+     "wer_offline_vad": 0.23076923076923078,
+     "wer_offline_unk": 0.23076923076923078,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.07692307692307693,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "制造英文。Oh, ha! I, I think something got lost in translation translation here.",
+     "offline_lang": "Oh, ha! I, I think something got lost in translate translation here.",
+     "stream": "최저 임금. Oh, ha. I, I think something got lost in translate translation here.",
+     "replay": "최저 임금. Oh, ha. I, I think something got lost in translate translation here.",
+     "reference": "Oh… ha. I— I think something got lost in translate translation on here.",
+     "commits": [
+      [
+       "dot",
+       "최저 임금.",
+       1.8
+      ],
+      [
+       "dot",
+       "Oh, ha.",
+       6.2
+      ],
+      [
+       "dot",
+       "I, I think something got lost in translate translation here.",
+       9.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_097",
+     "src_lang": "en",
+     "n_off": 17,
+     "n_stream": 18,
+     "n_ref": 17,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.11764705882352941,
+     "wer_offline_vad": 0.23529411764705882,
+     "wer_offline_unk": 0.23529411764705882,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.23529411764705882,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "Okay, okay, I, I got one. I'm on a seafood diet. I seafood and I eat it.",
+     "offline_lang": "Okay, okay, I, I got one. I'm on a seafood diet. I seafood and I eat it.",
+     "stream": "Okay, okay, I, I got one. I'm on a seafood diet. I see food and I eat it.",
+     "replay": "Okay, okay, I, I got one. I'm on a seafood diet. I see food and I eat it.",
+     "reference": "Okay, okay, I've got one. I'm on a seafood diet. I see food, and I eat it.",
+     "commits": [
+      [
+       "dot",
+       "Okay, okay, I, I got one. I'm on a seafood diet.",
+       3.6
+      ],
+      [
+       "dot",
+       "I see food and I eat it.",
+       6.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_098",
+     "src_lang": "ko",
+     "n_off": 7,
+     "n_stream": 7,
+     "n_ref": 9,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.7777777777777778,
+     "wer_offline_vad": 0.7777777777777778,
+     "wer_offline_unk": 0.7777777777777778,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.7777777777777778,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "vad": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "응 시푸드 시푸드 뭐야 부장님이야 똑같네 뭐야?",
+     "offline_lang": "응 시푸드 시푸드 뭐야 부장님이야 똑같네 뭐야?",
+     "stream": "응 시푸드 시푸드 뭐야 부장님이야 똑같네 뭐야",
+     "replay": "응 시푸드 시푸드 뭐야 부장님이야 똑같네 뭐야",
+     "reference": "음?, 씨푸드… 씨 푸드! 하하하 뭐야, 부장님이랑 똑같네. 뭐에요",
+     "commits": [
+      [
+       "vad",
+       "응 시푸드 시푸드 뭐야 부장님이야 똑같네 뭐야",
+       6.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_099",
+     "src_lang": "ko",
+     "n_off": 2,
+     "n_stream": 2,
+     "n_ref": 4,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 2,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 1.0,
+     "wer_offline_vad": 0.75,
+     "wer_offline_unk": 0.75,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.75,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "vad": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "ああ尻尾도 아하",
+     "offline_lang": "왜요? 아, 싶어도 아하.",
+     "stream": "哟요 ああ尻尾だな。",
+     "replay": "哟요 ああ尻尾だな。",
+     "reference": "아… 씨 푸드. 아하.",
+     "commits": [
+      [
+       "vad",
+       "哟요",
+       1.6
+      ],
+      [
+       "vad",
+       "ああ尻尾だな。",
+       5.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_100",
+     "src_lang": "en",
+     "n_off": 3,
+     "n_stream": 3,
+     "n_ref": 3,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Man, I'm stuffed.",
+     "offline_lang": "Man, I'm stuffed.",
+     "stream": "Man, I'm stuffed.",
+     "replay": "Man, I'm stuffed.",
+     "reference": "Man, I'm stuffed.",
+     "commits": [
+      [
+       "dot",
+       "Man, I'm stuffed.",
+       1.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_101",
+     "src_lang": "ko",
+     "n_off": 15,
+     "n_stream": 15,
+     "n_ref": 15,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.06666666666666667,
+     "wer_offline_vad": 0.06666666666666667,
+     "wer_offline_unk": 0.06666666666666667,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.06666666666666667,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 3,
+     "endpoint_commits": 3,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "에이 무슨 소리예요? 한국에서는 고기 먹고 나면 냉면으로 마무리해야 됩니다. 물냉 비냉 중에 뭘로 하실래요?",
+     "offline_lang": "에이 무슨 소리예요? 한국에서는 고기 먹고 나면 냉면으로 마무리해야 됩니다. 물냉 비냉 중에 뭘로 하실래요?",
+     "stream": "에이 무슨 소리예요? 한국에서는 고기 먹고 나면 냉면으로 마무리해야 됩니다. 물냉 비냉 중에 뭘로 하실래요?",
+     "replay": "에이 무슨 소리예요? 한국에서는 고기 먹고 나면 냉면으로 마무리해야 됩니다. 물냉 비냉 중에 뭘로 하실래요?",
+     "reference": "에이, 무슨 소리예요. 한국에서는 고기 먹고 나면 냉면으로 마무리해야 됩니다. 물냉, 비냉 중에 뭐로 하실래요?",
+     "commits": [
+      [
+       "dot",
+       "에이 무슨 소리예요?",
+       2.2
+      ],
+      [
+       "dot",
+       "한국에서는 고기 먹고 나면 냉면으로 마무리해야 됩니다.",
+       5.6
+      ],
+      [
+       "dot",
+       "물냉 비냉 중에 뭘로 하실래요?",
+       8.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_102",
+     "src_lang": "en",
+     "n_off": 10,
+     "n_stream": 10,
+     "n_ref": 9,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.2222222222222222,
+     "wer_offline_vad": 0.2222222222222222,
+     "wer_offline_unk": 0.2222222222222222,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.2222222222222222,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Oh, not spicy. Whichever one is the not spicy one.",
+     "offline_lang": "Oh, not spicy. Whichever one is the not spicy one.",
+     "stream": "Oh, not spicy. Whichever one is the not spicy one.",
+     "replay": "Oh, not spicy. Whichever one is the not spicy one.",
+     "reference": "Oh — not spicy. Whichever one is the… not-spicy one.",
+     "commits": [
+      [
+       "dot",
+       "Oh, not spicy.",
+       4.0
+      ],
+      [
+       "dot",
+       "Whichever one is the not spicy one.",
+       4.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_103",
+     "src_lang": "ko",
+     "n_off": 9,
+     "n_stream": 8,
+     "n_ref": 9,
+     "lost": 1,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [
+      {
+       "n": 1,
+       "at": 1,
+       "time": 0.56,
+       "words": [
+        "물냉",
+        "셋"
+       ],
+       "got": [
+        "물냉셋"
+       ],
+       "mech": "decode"
+      }
+     ],
+     "wer_stream": 0.3333333333333333,
+     "wer_offline_vad": 0.1111111111111111,
+     "wer_offline_unk": 0.1111111111111111,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.1111111111111111,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "그럼 물냉 셋 비냉 둘로 할게요. 부담님은 비냉 드시죠?",
+     "offline_lang": "그럼 물냉 셋 비냉 둘로 할게요. 부담님은 비냉 드시죠?",
+     "stream": "그럼 물냉셋 비냉 둘로 할게요. 부담님은 비냉 드시죠?",
+     "replay": "그럼 물냉셋 비냉 둘로 할게요. 부담님은 비냉 드시죠?",
+     "reference": "그럼 물냉 셋, 비냉 둘로 할게요. 부장님은 비냉 드시죠?",
+     "commits": [
+      [
+       "dot",
+       "그럼 물냉셋 비냉 둘로 할게요. 부담님은 비냉 드시죠?",
+       4.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_104",
+     "src_lang": "ko",
+     "n_off": 2,
+     "n_stream": 2,
+     "n_ref": 2,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "그럼 당연하지.",
+     "offline_lang": "그럼 당연하지.",
+     "stream": "그럼 당연하지.",
+     "replay": "그럼 당연하지.",
+     "reference": "그럼, 당연하지.",
+     "commits": [
+      [
+       "dot",
+       "그럼 당연하지.",
+       1.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_105",
+     "src_lang": "en",
+     "n_off": 18,
+     "n_stream": 18,
+     "n_ref": 18,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.1111111111111111,
+     "wer_offline_vad": 0.16666666666666666,
+     "wer_offline_unk": 0.16666666666666666,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.16666666666666666,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Oh, before I forget, GN, could I grab your number or the device list in case email slow?",
+     "offline_lang": "Oh, before I forget, GN, could I grab your number or the device list in case email slow?",
+     "stream": "Oh, before I forget, GN, could I grab your number for the device list in case? Email slow.",
+     "replay": "Oh, before I forget, GN, could I grab your number for the device list in case? Email slow.",
+     "reference": "Oh, before I forget — Ji-eun, could I grab your number? For the device list, in case email's slow.",
+     "commits": [
+      [
+       "dot",
+       "Oh, before I forget, GN, could I grab your number for the device list in case?",
+       5.2
+      ],
+      [
+       "dot",
+       "Email slow.",
+       7.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_106",
+     "src_lang": "ko",
+     "n_off": 8,
+     "n_stream": 10,
+     "n_ref": 13,
+     "lost": 0,
+     "added": 2,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.5384615384615384,
+     "wer_offline_vad": 0.5384615384615384,
+     "wer_offline_unk": 0.5384615384615384,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.46153846153846156,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "네, 01012345678이요. 탑톡도 어차피 번호라서 보실 수 있어요.",
+     "offline_lang": "그럼요, 네, 01012345678이요. 탑톡도 어차피 번호라서 보실 수 있어요.",
+     "stream": "네, 010 1234 5678이요. 탑톡도 어차피 번호라서 보실 수 있어요.",
+     "replay": "네, 010 1234 5678이요. 탑톡도 어차피 번호라서 보실 수 있어요.",
+     "reference": "아 그럼요. 네, 공일공, 일이삼사, 오육칠팔이요. 카톡도 어차피 이 번호라서 보실 수 있어요.",
+     "commits": [
+      [
+       "dot",
+       "네, 010 1234 5678이요.",
+       6.0
+      ],
+      [
+       "dot",
+       "탑톡도 어차피 번호라서 보실 수 있어요.",
+       6.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_107",
+     "src_lang": "en",
+     "n_off": 32,
+     "n_stream": 32,
+     "n_ref": 24,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.875,
+     "wer_offline_vad": 0.8333333333333334,
+     "wer_offline_unk": 0.8333333333333334,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.8333333333333334,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 8
+     },
+     "endpoint_steps": 8,
+     "endpoint_commits": 8,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "One zero one two three four five six seven eight. Brilliant. Mine's on my card, but the email is Emma dot Whitfield. That's W H I T F I E L D.",
+     "offline_lang": "One zero one two three four five six seven eight. Brilliant. Mine's on my card, but the email is Emma dot Whitfield. That's W H I T F I E L D.",
+     "stream": "One zero. One, two, three. Four. Five, six. Seven, eight. Brilliant. Mine's on my card, but the email is M. Dot Whitfield. That's. W H I T F I E L D.",
+     "replay": "One zero. One, two, three. Four. Five, six. Seven, eight. Brilliant. Mine's on my card, but the email is M. Dot Whitfield. That's. W H I T F I E L D.",
+     "reference": "um.. Zero-one-zero, one-two-three-four, 그쵸그쵸 five-six-seven-eight. Brilliant. Mine's on my card, but the email is emma dot whitfield — 아 that's W-H-I-T-F-I-E-L-D — at brightline dot io.",
+     "commits": [
+      [
+       "dot",
+       "One zero.",
+       1.2
+      ],
+      [
+       "dot",
+       "One, two, three.",
+       2.2
+      ],
+      [
+       "dot",
+       "Four. Five, six.",
+       3.2
+      ],
+      [
+       "dot",
+       "Seven, eight.",
+       4.2
+      ],
+      [
+       "dot",
+       "Brilliant.",
+       5.2
+      ],
+      [
+       "dot",
+       "Mine's on my card, but the email is M.",
+       8.4
+      ],
+      [
+       "dot",
+       "Dot Whitfield. That's.",
+       12.0
+      ],
+      [
+       "dot",
+       "W H I T F I E L D.",
+       16.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_108",
+     "src_lang": "en",
+     "n_off": 11,
+     "n_stream": 11,
+     "n_ref": 9,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.2222222222222222,
+     "wer_offline_vad": 0.2222222222222222,
+     "wer_offline_unk": 0.2222222222222222,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.2222222222222222,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 4
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "At brightline.io. Okay, Mr. Kim, tonight's on us. Seriously, I insist.",
+     "offline_lang": "At brightline.io. Okay, Mr. Kim, tonight's on us. Seriously, I insist.",
+     "stream": "At brightline.io. Okay, Mr. Kim, tonight's on us. Seriously, I insist.",
+     "replay": "At brightline.io. Okay, Mr. Kim, tonight's on us. Seriously, I insist.",
+     "reference": "Okay, Mr. Kim, tonight's on us. Seriously, I insist.",
+     "commits": [
+      [
+       "dot",
+       "At brightline.io.",
+       3.2
+      ],
+      [
+       "dot",
+       "Okay, Mr.",
+       6.2
+      ],
+      [
+       "dot",
+       "Kim, tonight's on us.",
+       7.2
+      ],
+      [
+       "dot",
+       "Seriously, I insist.",
+       7.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_109",
+     "src_lang": "ko",
+     "n_off": 14,
+     "n_stream": 15,
+     "n_ref": 14,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 3,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.35714285714285715,
+     "wer_offline_vad": 0.21428571428571427,
+     "wer_offline_unk": 0.21428571428571427,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.21428571428571427,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 4,
+     "endpoint_commits": 3,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아, 무슨 말씀이세요? 여기는 저희 나아바인데 손님한테 계산하게 하면 제가 사장님 얼굴 어떻게 봅니까?",
+     "offline_lang": "아, 무슨 말씀이세요? 여기는 저희 나아바인데 손님한테 계산하게 하면 제가 사장님 얼굴 어떻게 봅니까?",
+     "stream": "아예 무슨 말씀이? 세요. 여기는 저희 나와봐인데. 손님한테 계산하게 하면 제가 사장님 얼굴 어떻게 봅니까?",
+     "replay": "아예 무슨 말씀이? 세요. 여기는 저희 나와봐인데. 손님한테 계산하게 하면 제가 사장님 얼굴 어떻게 봅니까?",
+     "reference": "아이, 무슨 말씀이세요! 여기는 저희 나와바리인데. 손님한테 계산하게 하면 제가 사장님 얼굴을 어떻게 봅니까.",
+     "commits": [
+      [
+       "dot",
+       "아예 무슨 말씀이?",
+       1.2
+      ],
+      [
+       "dot",
+       "세요. 여기는 저희 나와봐인데.",
+       3.2
+      ],
+      [
+       "dot",
+       "손님한테 계산하게 하면 제가 사장님 얼굴 어떻게 봅니까?",
+       6.4
+      ]
+     ]
+    },
+    {
+     "id": "ns_110",
+     "src_lang": "en",
+     "n_off": 9,
+     "n_stream": 9,
+     "n_ref": 8,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.125,
+     "wer_offline_vad": 0.125,
+     "wer_offline_unk": 0.125,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.125,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "No, no, no, no. Come on. You got lunch.",
+     "offline_lang": "No, no, no, no. Come on. You got lunch.",
+     "stream": "No, no, no, no. Come on. You got lunch.",
+     "replay": "No, no, no, no. Come on. You got lunch.",
+     "reference": "No, no, no, come on — you got lunch—",
+     "commits": [
+      [
+       "dot",
+       "No, no, no, no. Come on.",
+       3.0
+      ],
+      [
+       "dot",
+       "You got lunch.",
+       3.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_111",
+     "src_lang": "ko",
+     "n_off": 11,
+     "n_stream": 12,
+     "n_ref": 11,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 3,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.45454545454545453,
+     "wer_offline_vad": 0.18181818181818182,
+     "wer_offline_unk": 0.18181818181818182,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.18181818181818182,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 3,
+     "endpoint_commits": 3,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아, 됐어요, 됐어요. 다시 다음에 누구 가면 그때 마이크 씨가 사세요.",
+     "offline_lang": "아, 됐어요, 됐어요. 다시 다음에 누구 가면 그때 마이크 씨가 사세요.",
+     "stream": "아, 됐어요, 됐어요. 다시 다음에 이곳 가면 그때 마이크 씨. 가서 하세요.",
+     "replay": "아, 됐어요, 됐어요. 다시 다음에 이곳 가면 그때 마이크 씨. 가서 하세요.",
+     "reference": "아이 됐어요, 됐어요! 다시 다음에 미국 가면 그때 마이크 씨가 사세요!",
+     "commits": [
+      [
+       "dot",
+       "아, 됐어요, 됐어요.",
+       1.6
+      ],
+      [
+       "dot",
+       "다시 다음에 이곳 가면 그때 마이크 씨.",
+       3.4
+      ],
+      [
+       "dot",
+       "가서 하세요.",
+       4.4
+      ]
+     ]
+    },
+    {
+     "id": "ns_112",
+     "src_lang": "ko",
+     "n_off": 8,
+     "n_stream": 8,
+     "n_ref": 8,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 3,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.375,
+     "wer_offline_vad": 0.25,
+     "wer_offline_unk": 0.25,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.25,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 3,
+     "endpoint_commits": 3,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "네, 그냥 두세요. 부장님 이건 절대 안 드세요.",
+     "offline_lang": "예, 그냥 두세요. 부장님 이건 절대 안 드세요.",
+     "stream": "네, 그냥 두세요. 부정님 이거 절대 안. 지세요.",
+     "replay": "네, 그냥 두세요. 부정님 이거 절대 안. 지세요.",
+     "reference": "에휴 그냥 두세요. 부장님 이건 절대 안 지세요.",
+     "commits": [
+      [
+       "dot",
+       "네, 그냥 두세요.",
+       2.0
+      ],
+      [
+       "dot",
+       "부정님 이거 절대 안.",
+       3.0
+      ],
+      [
+       "dot",
+       "지세요.",
+       4.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_113",
+     "src_lang": "en",
+     "n_off": 8,
+     "n_stream": 8,
+     "n_ref": 8,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Is that, is that like a respect thing?",
+     "offline_lang": "Is that, is that like a respect thing?",
+     "stream": "Is that, is that like a respect thing?",
+     "replay": "Is that, is that like a respect thing?",
+     "reference": "Is that, is that like, a respect thing?",
+     "commits": [
+      [
+       "dot",
+       "Is that, is that like a respect thing?",
+       2.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_114",
+     "src_lang": "ko",
+     "n_off": 7,
+     "n_stream": 7,
+     "n_ref": 8,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.25,
+     "wer_offline_vad": 0.25,
+     "wer_offline_unk": 0.25,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.25,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "네 보통 윗사람이 좀 내죠 대신 이.",
+     "offline_lang": "네 보통 윗사람이 좀 내죠 대신 이.",
+     "stream": "네 보통 윗사람이 좀 내죠 대신 이쪽.",
+     "replay": "네 보통 윗사람이 좀 내죠 대신 이쪽.",
+     "reference": "네, 보통 윗사람이 좀 내죠. 대신 2차는 아마 …",
+     "commits": [
+      [
+       "dot",
+       "네 보통 윗사람이 좀 내죠 대신 이쪽.",
+       3.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_115",
+     "src_lang": "ko",
+     "n_off": 11,
+     "n_stream": 11,
+     "n_ref": 8,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.75,
+     "wer_offline_vad": 0.75,
+     "wer_offline_unk": 0.75,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.75,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아 이 차 이 차 이 차 없습니다. 내일 출근해야 돼요.",
+     "offline_lang": "아 이 차 이 차 이 차 없습니다. 내일 출근해야 돼요.",
+     "stream": "아 이 차 이 차 이 차 없습니다. 내일 출근해야 돼요.",
+     "replay": "아 이 차 이 차 이 차 없습니다. 내일 출근해야 돼요.",
+     "reference": "아 2차 2차 2차 없습니다! 내일 출근해야 돼요!",
+     "commits": [
+      [
+       "dot",
+       "아 이 차 이 차 이 차 없습니다. 내일 출근해야 돼요.",
+       4.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_116",
+     "src_lang": "ko",
+     "n_off": 19,
+     "n_stream": 20,
+     "n_ref": 23,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.2608695652173913,
+     "wer_offline_vad": 0.2608695652173913,
+     "wer_offline_unk": 0.30434782608695654,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.30434782608695654,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 5
+     },
+     "endpoint_steps": 4,
+     "endpoint_commits": 3,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "총 18만 7,500원입니다. 자 됐습니다. 오늘 정말 즐거웠습니다. 엠마 씨, 마이크 씨 조심히 들어가세요. 조심히 들어가세요. 호텔까지 택시 잡아드릴게요.",
+     "offline_lang": "총 18만 7,500원입니다. 자 됐습니다. 오늘 정말 즐거웠습니다. 엠마 씨, 마리크 씨 조심히 들어가세요. 조심히 들어가세요. 호텔까지 택시 잡아드릴게요.",
+     "stream": "총 18만 7,500원입니다. 자 됐습니다. 아 오늘 정말 즐거웠습니다. 엠마 씨, 마이클 씨 조심히 들어가세요. 조심히 들어가세요. 호텔까지 택시 잡아드릴게요.",
+     "replay": "총 18만 7,500원입니다. 자 됐습니다. 아 오늘 정말 즐거웠습니다. 엠마 씨, 마이클 씨 조심히 들어가세요. 조심히 들어가세요. 호텔까지 택시 잡아드릴게요.",
+     "reference": "총 18만 7천 500원입니다 후 자, 됐습니다. 아 오늘 정말 즐거웠습니다. 엠마 씨, 마이크 씨, 조심히 들어가세요. 조심히 들어가세요 호텔까지 택시 잡아 드릴게요.",
+     "commits": [
+      [
+       "dot",
+       "총 18만 7,500원입니다.",
+       3.4
+      ],
+      [
+       "dot",
+       "자 됐습니다.",
+       8.4
+      ],
+      [
+       "dot",
+       "아 오늘 정말 즐거웠습니다.",
+       8.6
+      ],
+      [
+       "dot",
+       "엠마 씨, 마이클 씨 조심히 들어가세요. 조심히 들어가세요.",
+       12.6
+      ],
+      [
+       "dot",
+       "호텔까지 택시 잡아드릴게요.",
+       14.4
+      ]
+     ]
+    },
+    {
+     "id": "ns_117",
+     "src_lang": "en",
+     "n_off": 16,
+     "n_stream": 16,
+     "n_ref": 15,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.06666666666666667,
+     "wer_offline_vad": 0.06666666666666667,
+     "wer_offline_unk": 0.06666666666666667,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.06666666666666667,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2,
+      "vad": 1
+     },
+     "endpoint_steps": 5,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "Oh, thank you so much, Mr. Kim. Honestly, this was, this was lovely. Cheers. Cheers. Cheers.",
+     "offline_lang": "Oh, thank you so much, Mr. Kim. Honestly, this was, this was lovely. Cheers. Cheers. Cheers.",
+     "stream": "Oh, thank you so much, Mr. Kim. Honestly, this was, this was lovely. Cheers. Cheers. Two.",
+     "replay": "Oh, thank you so much, Mr. Kim. Honestly, this was, this was lovely. Cheers. Cheers. Two.",
+     "reference": "oh, Thank you so much, Mr. Kim. Honestly, this was— this was lovely. Cheers. Cheers",
+     "commits": [
+      [
+       "dot",
+       "Oh, thank you so much, Mr. Kim.",
+       4.0
+      ],
+      [
+       "vad",
+       "Honestly, this was, this was lovely. Cheers. Cheers.",
+       7.2
+      ],
+      [
+       "dot",
+       "Two.",
+       8.4
+      ]
+     ]
+    },
+    {
+     "id": "ns_119",
+     "src_lang": "en",
+     "n_off": 2,
+     "n_stream": 2,
+     "n_ref": 2,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Bless you.",
+     "offline_lang": "Bless you.",
+     "stream": "Bless you.",
+     "replay": "Bless you.",
+     "reference": "Bless you.",
+     "commits": [
+      [
+       "dot",
+       "Bless you.",
+       1.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_120",
+     "src_lang": "ko",
+     "n_off": 3,
+     "n_stream": 3,
+     "n_ref": 3,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "괜찮으세요? 에어컨 때문인가?",
+     "offline_lang": "괜찮으세요? 에어컨 때문인가?",
+     "stream": "괜찮으세요? 에어컨 때문인가?",
+     "replay": "괜찮으세요? 에어컨 때문인가?",
+     "reference": "괜찮으세요? 에어컨 때문인가…",
+     "commits": [
+      [
+       "dot",
+       "괜찮으세요? 에어컨 때문인가?",
+       3.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_121",
+     "src_lang": "en",
+     "n_off": 16,
+     "n_stream": 16,
+     "n_ref": 15,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 3,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.2,
+     "wer_offline_vad": 0.3333333333333333,
+     "wer_offline_unk": 0.3333333333333333,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.3333333333333333,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Uh, uh, I'm good, I'm good. Okay, uh, Gamsa Hamnida, everyone. Did I say that right?",
+     "offline_lang": "Uh, uh, I'm good, I'm good. Okay, uh, Gamsa Hamnida, everyone. Did I say that right?",
+     "stream": "Oh, oh, I'm good, I'm good. Okay, uh, kamsa hamnida, everyone. Did I say that right?",
+     "replay": "Oh, oh, I'm good, I'm good. Okay, uh, kamsa hamnida, everyone. Did I say that right?",
+     "reference": "oh.. oh I'm good, I'm good. Okay ah — kamsahamnida, everyone! Did I say that right?",
+     "commits": [
+      [
+       "dot",
+       "Oh, oh, I'm good, I'm good.",
+       3.0
+      ],
+      [
+       "dot",
+       "Okay, uh, kamsa hamnida, everyone. Did I say that right?",
+       7.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_122",
+     "src_lang": "ko",
+     "n_off": 5,
+     "n_stream": 5,
+     "n_ref": 6,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.16666666666666666,
+     "wer_offline_vad": 0.16666666666666666,
+     "wer_offline_unk": 0.16666666666666666,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.16666666666666666,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "완전 완전 완벽합니다. 한국어 천재.",
+     "offline_lang": "완전 완전 완벽합니다. 한국어 천재.",
+     "stream": "완전 완전 완벽합니다. 한국어 천재.",
+     "replay": "완전 완전 완벽합니다. 한국어 천재.",
+     "reference": "완전! 완전 완벽합니다. 아주 한국어 천재",
+     "commits": [
+      [
+       "dot",
+       "완전 완전 완벽합니다.",
+       2.0
+      ],
+      [
+       "dot",
+       "한국어 천재.",
+       3.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_123",
+     "src_lang": "ko",
+     "n_off": 7,
+     "n_stream": 6,
+     "n_ref": 7,
+     "lost": 1,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [
+      {
+       "n": 1,
+       "at": 5,
+       "time": 1.6,
+       "words": [
+        "아이고",
+        "안녕"
+       ],
+       "got": [
+        "やるわ"
+       ],
+       "mech": "endpoint"
+      }
+     ],
+     "wer_stream": 0.2857142857142857,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1,
+      "vad": 1
+     },
+     "endpoint_steps": 4,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "아 택시 왔어요. 빨리 오세요. 아이고 안녕.",
+     "offline_lang": "아 택시 왔어요. 빨리 오세요. 아이고 안녕.",
+     "stream": "아, 택시 왔어요. 빨리 오세요. やるわ。",
+     "replay": "아, 택시 왔어요. 빨리 오세요. やるわ。",
+     "reference": "아 택시 왔어요! 빨리 오세요! 아이고 .. 안녕",
+     "commits": [
+      [
+       "dot",
+       "아, 택시 왔어요. 빨리 오세요.",
+       2.8
+      ],
+      [
+       "vad",
+       "やるわ。",
+       4.6
+      ]
+     ]
+    }
+   ]
+  },
+  "agent/runs/1214-202158-B0-P-dev30-en": {
+   "items": 30,
+   "words_offline": 293,
+   "words_stream": 298,
+   "words_ref": 298,
+   "lost": 1,
+   "added": 6,
+   "duplicated": 0,
+   "substituted": 22,
+   "ref_first_word_missing_stream": 10,
+   "ref_first_word_missing_both": 9,
+   "items_with_leading_loss": 1,
+   "lost_by_mechanism": {
+    "leading": 1
+   },
+   "lost_runs_by_mechanism": {
+    "leading": 1
+   },
+   "commit_reasons": {
+    "dot": 47,
+    "vad": 6
+   },
+   "endpoint_steps": 46,
+   "endpoint_commits": 43,
+   "hard_cuts": 0,
+   "trims": 0,
+   "degenerate_drops": 0,
+   "offline_degenerate": 0,
+   "flushes": 34,
+   "replay_matches_run": 30,
+   "mean_wer_stream": 0.26790265036260463,
+   "offline_full_empty": 0,
+   "mean_wer_offline_vad": 0.2452885422908306,
+   "mean_wer_offline_unk": 0.2452885422908306,
+   "mean_wer_offline_lang": 0.2452885422908306,
+   "worst": [
+    {
+     "id": "ns_016",
+     "src_lang": "ko",
+     "n_off": 16,
+     "n_stream": 17,
+     "n_ref": 19,
+     "lost": 1,
+     "added": 2,
+     "duplicated": 0,
+     "substituted": 3,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [
+      {
+       "n": 1,
+       "at": 0,
+       "time": 1.6,
+       "words": [
+        "네",
+        "어디일까요"
+       ],
+       "got": [
+        "眠ってるかよ"
+       ],
+       "mech": "leading"
+      }
+     ],
+     "wer_stream": 0.47368421052631576,
+     "wer_offline_vad": 0.3157894736842105,
+     "wer_offline_unk": 0.3157894736842105,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.3157894736842105,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "vad": 1,
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "네, 어디일까요? 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이색, 참이슬로.",
+     "offline_lang": "네 어디일까요? 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이색, 참이슬로.",
+     "stream": "眠ってるかよ。 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이 쎄? 참이 쎄로.",
+     "replay": "眠ってるかよ。 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이 쎄? 참이 쎄로.",
+     "reference": "네 뭐 드릴까요? 삼겹 셋, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이슬? 참이슬로 주세요.",
+     "commits": [
+      [
+       "vad",
+       "眠ってるかよ。",
+       3.4
+      ],
+      [
+       "dot",
+       "삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요.",
+       10.4
+      ],
+      [
+       "dot",
+       "소주는 참이 쎄? 참이 쎄로.",
+       11.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_003",
+     "src_lang": "ko",
+     "n_off": 10,
+     "n_stream": 10,
+     "n_ref": 10,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "offline_lang": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "stream": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "replay": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "reference": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "commits": [
+      [
+       "dot",
+       "여기가 을지로에서 제일 유명한 집이라서요.",
+       5.0
+      ],
+      [
+       "dot",
+       "목요일은 거의 항상 웨이팅 있어요.",
+       5.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_004",
+     "src_lang": "en",
+     "n_off": 12,
+     "n_stream": 12,
+     "n_ref": 12,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "offline_lang": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "stream": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "replay": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "reference": "Well, we didn't have to queue, so… someone clearly pulled some strings.",
+     "commits": [
+      [
+       "dot",
+       "Well, we didn't have to queue, so someone clearly pulled some strings.",
+       5.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_005",
+     "src_lang": "ko",
+     "n_off": 9,
+     "n_stream": 10,
+     "n_ref": 11,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.2727272727272727,
+     "wer_offline_vad": 0.2727272727272727,
+     "wer_offline_unk": 0.2727272727272727,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.2727272727272727,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 3,
+     "endpoint_commits": 3,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "offline_lang": "제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "stream": "ははは。 제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "replay": "ははは。 제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "reference": "하하하. 제가 여기 이십 년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "commits": [
+      [
+       "dot",
+       "ははは。 제가 여기 20년 단골이거든요.",
+       4.0
+      ],
+      [
+       "dot",
+       "사장님이랑은 형 동생 하는 사이고요.",
+       6.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_007",
+     "src_lang": "ko",
+     "n_off": 2,
+     "n_stream": 2,
+     "n_ref": 2,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "준서야 뭐라고?",
+     "offline_lang": "준서야 뭐라고?",
+     "stream": "준서야! 뭐라고?",
+     "replay": "준서야! 뭐라고?",
+     "reference": "준서야, 뭐라고?",
+     "commits": [
+      [
+       "dot",
+       "준서야! 뭐라고?",
+       2.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_009",
+     "src_lang": "en",
+     "n_off": 11,
+     "n_stream": 12,
+     "n_ref": 11,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.2727272727272727,
+     "wer_offline_vad": 0.36363636363636365,
+     "wer_offline_unk": 0.36363636363636365,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.36363636363636365,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "So what's good here? Heads up, Amazon upgrade with spicy food.",
+     "offline_lang": "So what's good here? Heads up, Amazon upgrade with spicy food.",
+     "stream": "So what's good here? Heads up, Amazon not great with spicy food.",
+     "replay": "So what's good here? Heads up, Amazon not great with spicy food.",
+     "reference": "So what's good here? Heads-up, Emma's not great with spicy food.",
+     "commits": [
+      [
+       "dot",
+       "So what's good here?",
+       3.0
+      ],
+      [
+       "dot",
+       "Heads up, Amazon not great with spicy food.",
+       3.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_011",
+     "src_lang": "ko",
+     "n_off": 14,
+     "n_stream": 14,
+     "n_ref": 14,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.14285714285714285,
+     "wer_offline_vad": 0.14285714285714285,
+     "wer_offline_unk": 0.14285714285714285,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.14285714285714285,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분에 목살 삼인분 할까요?",
+     "offline_lang": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분에 목살 삼인분 할까요?",
+     "stream": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분은. 목살 삼인분 할까요?",
+     "replay": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분은. 목살 삼인분 할까요?",
+     "reference": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님, 일단 삼겹 2인분에 목살 3인분 할까요?",
+     "commits": [
+      [
+       "dot",
+       "걱정 마세요.",
+       3.0
+      ],
+      [
+       "dot",
+       "삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분은.",
+       4.8
+      ],
+      [
+       "dot",
+       "목살 삼인분 할까요?",
+       6.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_012",
+     "src_lang": "ko",
+     "n_off": 13,
+     "n_stream": 13,
+     "n_ref": 13,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 2,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.15384615384615385,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "그래요. 그렇게 하고 소주 두 병에 맥주 두 병. 아 계란찜도 하나 시키고.",
+     "offline_lang": "그래요. 그렇게 하고 소주 두 병에 맥주 두 병. 아 계란찜도 하나 시키고.",
+     "stream": "그래요. 그렇게 하고 소주 두 병에 맥주 두 병. 아, 계란찜도 하나씩 키고.",
+     "replay": "그래요. 그렇게 하고 소주 두 병에 맥주 두 병. 아, 계란찜도 하나씩 키고.",
+     "reference": "그래요, 그렇게 하고. 소주 두 병에 맥주 두 병. 아, 계란찜도 하나 시키고.",
+     "commits": [
+      [
+       "dot",
+       "그래요.",
+       2.0
+      ],
+      [
+       "dot",
+       "그렇게 하고 소주 두 병에 맥주 두 병.",
+       3.6
+      ],
+      [
+       "dot",
+       "아, 계란찜도 하나씩 키고.",
+       5.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_014",
+     "src_lang": "en",
+     "n_off": 6,
+     "n_stream": 6,
+     "n_ref": 6,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.16666666666666666,
+     "wer_offline_vad": 0.16666666666666666,
+     "wer_offline_unk": 0.16666666666666666,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.16666666666666666,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Wait, Emo? Is she your aunt?",
+     "offline_lang": "Wait, Emo? Is she your aunt?",
+     "stream": "Wait, Emo? Is she your aunt?",
+     "replay": "Wait, Emo? Is she your aunt?",
+     "reference": "Wait — \"imo\"? Is she your aunt?",
+     "commits": [
+      [
+       "dot",
+       "Wait, Emo? Is she your aunt?",
+       3.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_017",
+     "src_lang": "en",
+     "n_off": 12,
+     "n_stream": 12,
+     "n_ref": 12,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Did she just order like four bottles of booze on a Thursday?",
+     "offline_lang": "Did she just order like four bottles of booze on a Thursday?",
+     "stream": "Did she just order like four bottles of booze? On a Thursday?",
+     "replay": "Did she just order like four bottles of booze? On a Thursday?",
+     "reference": "Did she just order, like, four bottles of booze? On a Thursday?",
+     "commits": [
+      [
+       "dot",
+       "Did she just order like four bottles of booze?",
+       3.4
+      ],
+      [
+       "dot",
+       "On a Thursday?",
+       4.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_019",
+     "src_lang": "ko",
+     "n_off": 15,
+     "n_stream": 15,
+     "n_ref": 15,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "자 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "offline_lang": "자 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "stream": "자. 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "replay": "자. 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "reference": "자, 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "commits": [
+      [
+       "dot",
+       "자.",
+       1.2
+      ],
+      [
+       "dot",
+       "오늘 미팅 하시느라 정말 수고 많으셨습니다.",
+       4.2
+      ],
+      [
+       "dot",
+       "덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+       7.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_023",
+     "src_lang": "en",
+     "n_off": 6,
+     "n_stream": 6,
+     "n_ref": 6,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Right, right, and the fifteenth is...",
+     "offline_lang": "Right, right, and the fifteenth is...",
+     "stream": "Right, right, and the fifteenth is...",
+     "replay": "Right, right, and the fifteenth is...",
+     "reference": "Right right, and the fifteenth is—",
+     "commits": [
+      [
+       "dot",
+       "Right, right, and the fifteenth is...",
+       2.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_025",
+     "src_lang": "en",
+     "n_off": 11,
+     "n_stream": 11,
+     "n_ref": 12,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.16666666666666666,
+     "wer_offline_vad": 0.16666666666666666,
+     "wer_offline_unk": 0.16666666666666666,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.16666666666666666,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Alright, another date change. My favorite thing in the whole world.",
+     "offline_lang": "Alright, another date change. My favorite thing in the whole world.",
+     "stream": "Alright, another date change. My favorite thing in the whole world.",
+     "replay": "Alright, another date change. My favorite thing in the whole world.",
+     "reference": "Oh, really. Another date change. My favorite thing in the whole world.",
+     "commits": [
+      [
+       "dot",
+       "Alright, another date change. My favorite thing in the whole world.",
+       3.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_036",
+     "src_lang": "en",
+     "n_off": 23,
+     "n_stream": 23,
+     "n_ref": 23,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 4,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.21739130434782608,
+     "wer_offline_vad": 0.13043478260869565,
+     "wer_offline_unk": 0.13043478260869565,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.13043478260869565,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2,
+      "vad": 1
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "So ballpark, ball, I'm sorry, so ballpark, ball, ballpark, what does that do to the budget? Because if you're adding another QA cycle.",
+     "offline_lang": "So ballpark, ball, I'm sorry, so ballpark, ball, ballpark, what does that do to the budget? Because if you're adding another QA cycle.",
+     "stream": "The ballpark box. I'm sorry. The ballpark box. ballpark, what does that do to the budget? Because if you're adding another QA cycle,",
+     "replay": "The ballpark box. I'm sorry. The ballpark box. ballpark, what does that do to the budget? Because if you're adding another QA cycle,",
+     "reference": "So, ballpark — bark, I’m sorry. so ballpark bark. ballpark what does that do to the budget? Because if we're adding another QA cycle…",
+     "commits": [
+      [
+       "dot",
+       "The ballpark box. I'm sorry. The ballpark box.",
+       4.0
+      ],
+      [
+       "dot",
+       "ballpark, what does that do to the budget?",
+       8.4
+      ],
+      [
+       "vad",
+       "Because if you're adding another QA cycle,",
+       9.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_041",
+     "src_lang": "en",
+     "n_off": 15,
+     "n_stream": 15,
+     "n_ref": 15,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.06666666666666667,
+     "wer_offline_vad": 0.06666666666666667,
+     "wer_offline_unk": 0.06666666666666667,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.06666666666666667,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Makes sense. I can get a device list over to GN by half three tomorrow.",
+     "offline_lang": "Makes sense. I can get a device list over to GN by half three tomorrow.",
+     "stream": "Makes sense. I can get a device list over to GN by half three tomorrow.",
+     "replay": "Makes sense. I can get a device list over to GN by half three tomorrow.",
+     "reference": "Makes sense. I can get a device list over to Ji-eun by… half three tomorrow?",
+     "commits": [
+      [
+       "dot",
+       "Makes sense.",
+       3.0
+      ],
+      [
+       "dot",
+       "I can get a device list over to GN by half three tomorrow.",
+       7.4
+      ]
+     ]
+    }
+   ],
+   "rows": [
+    {
+     "id": "ns_003",
+     "src_lang": "ko",
+     "n_off": 10,
+     "n_stream": 10,
+     "n_ref": 10,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "offline_lang": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "stream": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "replay": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "reference": "여기가 을지로에서 제일 유명한 집이라서요. 목요일은 거의 항상 웨이팅 있어요.",
+     "commits": [
+      [
+       "dot",
+       "여기가 을지로에서 제일 유명한 집이라서요.",
+       5.0
+      ],
+      [
+       "dot",
+       "목요일은 거의 항상 웨이팅 있어요.",
+       5.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_004",
+     "src_lang": "en",
+     "n_off": 12,
+     "n_stream": 12,
+     "n_ref": 12,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "offline_lang": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "stream": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "replay": "Well, we didn't have to queue, so someone clearly pulled some strings.",
+     "reference": "Well, we didn't have to queue, so… someone clearly pulled some strings.",
+     "commits": [
+      [
+       "dot",
+       "Well, we didn't have to queue, so someone clearly pulled some strings.",
+       5.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_005",
+     "src_lang": "ko",
+     "n_off": 9,
+     "n_stream": 10,
+     "n_ref": 11,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.2727272727272727,
+     "wer_offline_vad": 0.2727272727272727,
+     "wer_offline_unk": 0.2727272727272727,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.2727272727272727,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 3,
+     "endpoint_commits": 3,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "offline_lang": "제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "stream": "ははは。 제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "replay": "ははは。 제가 여기 20년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "reference": "하하하. 제가 여기 이십 년 단골이거든요. 사장님이랑은 형 동생 하는 사이고요.",
+     "commits": [
+      [
+       "dot",
+       "ははは。 제가 여기 20년 단골이거든요.",
+       4.0
+      ],
+      [
+       "dot",
+       "사장님이랑은 형 동생 하는 사이고요.",
+       6.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_007",
+     "src_lang": "ko",
+     "n_off": 2,
+     "n_stream": 2,
+     "n_ref": 2,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "준서야 뭐라고?",
+     "offline_lang": "준서야 뭐라고?",
+     "stream": "준서야! 뭐라고?",
+     "replay": "준서야! 뭐라고?",
+     "reference": "준서야, 뭐라고?",
+     "commits": [
+      [
+       "dot",
+       "준서야! 뭐라고?",
+       2.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_009",
+     "src_lang": "en",
+     "n_off": 11,
+     "n_stream": 12,
+     "n_ref": 11,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.2727272727272727,
+     "wer_offline_vad": 0.36363636363636365,
+     "wer_offline_unk": 0.36363636363636365,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.36363636363636365,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "So what's good here? Heads up, Amazon upgrade with spicy food.",
+     "offline_lang": "So what's good here? Heads up, Amazon upgrade with spicy food.",
+     "stream": "So what's good here? Heads up, Amazon not great with spicy food.",
+     "replay": "So what's good here? Heads up, Amazon not great with spicy food.",
+     "reference": "So what's good here? Heads-up, Emma's not great with spicy food.",
+     "commits": [
+      [
+       "dot",
+       "So what's good here?",
+       3.0
+      ],
+      [
+       "dot",
+       "Heads up, Amazon not great with spicy food.",
+       3.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_011",
+     "src_lang": "ko",
+     "n_off": 14,
+     "n_stream": 14,
+     "n_ref": 14,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.14285714285714285,
+     "wer_offline_vad": 0.14285714285714285,
+     "wer_offline_unk": 0.14285714285714285,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.14285714285714285,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분에 목살 삼인분 할까요?",
+     "offline_lang": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분에 목살 삼인분 할까요?",
+     "stream": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분은. 목살 삼인분 할까요?",
+     "replay": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분은. 목살 삼인분 할까요?",
+     "reference": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님, 일단 삼겹 2인분에 목살 3인분 할까요?",
+     "commits": [
+      [
+       "dot",
+       "걱정 마세요.",
+       3.0
+      ],
+      [
+       "dot",
+       "삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분은.",
+       4.8
+      ],
+      [
+       "dot",
+       "목살 삼인분 할까요?",
+       6.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_012",
+     "src_lang": "ko",
+     "n_off": 13,
+     "n_stream": 13,
+     "n_ref": 13,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 2,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.15384615384615385,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "그래요. 그렇게 하고 소주 두 병에 맥주 두 병. 아 계란찜도 하나 시키고.",
+     "offline_lang": "그래요. 그렇게 하고 소주 두 병에 맥주 두 병. 아 계란찜도 하나 시키고.",
+     "stream": "그래요. 그렇게 하고 소주 두 병에 맥주 두 병. 아, 계란찜도 하나씩 키고.",
+     "replay": "그래요. 그렇게 하고 소주 두 병에 맥주 두 병. 아, 계란찜도 하나씩 키고.",
+     "reference": "그래요, 그렇게 하고. 소주 두 병에 맥주 두 병. 아, 계란찜도 하나 시키고.",
+     "commits": [
+      [
+       "dot",
+       "그래요.",
+       2.0
+      ],
+      [
+       "dot",
+       "그렇게 하고 소주 두 병에 맥주 두 병.",
+       3.6
+      ],
+      [
+       "dot",
+       "아, 계란찜도 하나씩 키고.",
+       5.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_014",
+     "src_lang": "en",
+     "n_off": 6,
+     "n_stream": 6,
+     "n_ref": 6,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.16666666666666666,
+     "wer_offline_vad": 0.16666666666666666,
+     "wer_offline_unk": 0.16666666666666666,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.16666666666666666,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Wait, Emo? Is she your aunt?",
+     "offline_lang": "Wait, Emo? Is she your aunt?",
+     "stream": "Wait, Emo? Is she your aunt?",
+     "replay": "Wait, Emo? Is she your aunt?",
+     "reference": "Wait — \"imo\"? Is she your aunt?",
+     "commits": [
+      [
+       "dot",
+       "Wait, Emo? Is she your aunt?",
+       3.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_016",
+     "src_lang": "ko",
+     "n_off": 16,
+     "n_stream": 17,
+     "n_ref": 19,
+     "lost": 1,
+     "added": 2,
+     "duplicated": 0,
+     "substituted": 3,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [
+      {
+       "n": 1,
+       "at": 0,
+       "time": 1.6,
+       "words": [
+        "네",
+        "어디일까요"
+       ],
+       "got": [
+        "眠ってるかよ"
+       ],
+       "mech": "leading"
+      }
+     ],
+     "wer_stream": 0.47368421052631576,
+     "wer_offline_vad": 0.3157894736842105,
+     "wer_offline_unk": 0.3157894736842105,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.3157894736842105,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "vad": 1,
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "네, 어디일까요? 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이색, 참이슬로.",
+     "offline_lang": "네 어디일까요? 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이색, 참이슬로.",
+     "stream": "眠ってるかよ。 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이 쎄? 참이 쎄로.",
+     "replay": "眠ってるかよ。 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이 쎄? 참이 쎄로.",
+     "reference": "네 뭐 드릴까요? 삼겹 셋, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이슬? 참이슬로 주세요.",
+     "commits": [
+      [
+       "vad",
+       "眠ってるかよ。",
+       3.4
+      ],
+      [
+       "dot",
+       "삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요.",
+       10.4
+      ],
+      [
+       "dot",
+       "소주는 참이 쎄? 참이 쎄로.",
+       11.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_017",
+     "src_lang": "en",
+     "n_off": 12,
+     "n_stream": 12,
+     "n_ref": 12,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Did she just order like four bottles of booze on a Thursday?",
+     "offline_lang": "Did she just order like four bottles of booze on a Thursday?",
+     "stream": "Did she just order like four bottles of booze? On a Thursday?",
+     "replay": "Did she just order like four bottles of booze? On a Thursday?",
+     "reference": "Did she just order, like, four bottles of booze? On a Thursday?",
+     "commits": [
+      [
+       "dot",
+       "Did she just order like four bottles of booze?",
+       3.4
+      ],
+      [
+       "dot",
+       "On a Thursday?",
+       4.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_019",
+     "src_lang": "ko",
+     "n_off": 15,
+     "n_stream": 15,
+     "n_ref": 15,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "자 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "offline_lang": "자 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "stream": "자. 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "replay": "자. 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "reference": "자, 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+     "commits": [
+      [
+       "dot",
+       "자.",
+       1.2
+      ],
+      [
+       "dot",
+       "오늘 미팅 하시느라 정말 수고 많으셨습니다.",
+       4.2
+      ],
+      [
+       "dot",
+       "덕분에 큰 틀은 거의 다 잡힌 것 같아요.",
+       7.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_023",
+     "src_lang": "en",
+     "n_off": 6,
+     "n_stream": 6,
+     "n_ref": 6,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Right, right, and the fifteenth is...",
+     "offline_lang": "Right, right, and the fifteenth is...",
+     "stream": "Right, right, and the fifteenth is...",
+     "replay": "Right, right, and the fifteenth is...",
+     "reference": "Right right, and the fifteenth is—",
+     "commits": [
+      [
+       "dot",
+       "Right, right, and the fifteenth is...",
+       2.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_025",
+     "src_lang": "en",
+     "n_off": 11,
+     "n_stream": 11,
+     "n_ref": 12,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.16666666666666666,
+     "wer_offline_vad": 0.16666666666666666,
+     "wer_offline_unk": 0.16666666666666666,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.16666666666666666,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Alright, another date change. My favorite thing in the whole world.",
+     "offline_lang": "Alright, another date change. My favorite thing in the whole world.",
+     "stream": "Alright, another date change. My favorite thing in the whole world.",
+     "replay": "Alright, another date change. My favorite thing in the whole world.",
+     "reference": "Oh, really. Another date change. My favorite thing in the whole world.",
+     "commits": [
+      [
+       "dot",
+       "Alright, another date change. My favorite thing in the whole world.",
+       3.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_036",
+     "src_lang": "en",
+     "n_off": 23,
+     "n_stream": 23,
+     "n_ref": 23,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 4,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.21739130434782608,
+     "wer_offline_vad": 0.13043478260869565,
+     "wer_offline_unk": 0.13043478260869565,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.13043478260869565,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2,
+      "vad": 1
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "So ballpark, ball, I'm sorry, so ballpark, ball, ballpark, what does that do to the budget? Because if you're adding another QA cycle.",
+     "offline_lang": "So ballpark, ball, I'm sorry, so ballpark, ball, ballpark, what does that do to the budget? Because if you're adding another QA cycle.",
+     "stream": "The ballpark box. I'm sorry. The ballpark box. ballpark, what does that do to the budget? Because if you're adding another QA cycle,",
+     "replay": "The ballpark box. I'm sorry. The ballpark box. ballpark, what does that do to the budget? Because if you're adding another QA cycle,",
+     "reference": "So, ballpark — bark, I’m sorry. so ballpark bark. ballpark what does that do to the budget? Because if we're adding another QA cycle…",
+     "commits": [
+      [
+       "dot",
+       "The ballpark box. I'm sorry. The ballpark box.",
+       4.0
+      ],
+      [
+       "dot",
+       "ballpark, what does that do to the budget?",
+       8.4
+      ],
+      [
+       "vad",
+       "Because if you're adding another QA cycle,",
+       9.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_041",
+     "src_lang": "en",
+     "n_off": 15,
+     "n_stream": 15,
+     "n_ref": 15,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.06666666666666667,
+     "wer_offline_vad": 0.06666666666666667,
+     "wer_offline_unk": 0.06666666666666667,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.06666666666666667,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Makes sense. I can get a device list over to GN by half three tomorrow.",
+     "offline_lang": "Makes sense. I can get a device list over to GN by half three tomorrow.",
+     "stream": "Makes sense. I can get a device list over to GN by half three tomorrow.",
+     "replay": "Makes sense. I can get a device list over to GN by half three tomorrow.",
+     "reference": "Makes sense. I can get a device list over to Ji-eun by… half three tomorrow?",
+     "commits": [
+      [
+       "dot",
+       "Makes sense.",
+       3.0
+      ],
+      [
+       "dot",
+       "I can get a device list over to GN by half three tomorrow.",
+       7.4
+      ]
+     ]
+    },
+    {
+     "id": "ns_044",
+     "src_lang": "en",
+     "n_off": 13,
+     "n_stream": 13,
+     "n_ref": 13,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.15384615384615385,
+     "wer_offline_vad": 0.15384615384615385,
+     "wer_offline_unk": 0.15384615384615385,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.15384615384615385,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Oh, and Jian, you didn't get the update deck I sent this morning?",
+     "offline_lang": "Oh, and Jian, you didn't get the update deck I sent this morning?",
+     "stream": "Oh, and Jian, you didn't get the update deck I sent this morning?",
+     "replay": "Oh, and Jian, you didn't get the update deck I sent this morning?",
+     "reference": "Oh — and Ji-eun, you didn't get the updated deck I sent this morning?",
+     "commits": [
+      [
+       "dot",
+       "Oh, and Jian, you didn't get the update deck I sent this morning?",
+       4.8
+      ]
+     ]
+    },
+    {
+     "id": "ns_046",
+     "src_lang": "en",
+     "n_off": 5,
+     "n_stream": 5,
+     "n_ref": 6,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.3333333333333333,
+     "wer_offline_vad": 0.3333333333333333,
+     "wer_offline_unk": 0.3333333333333333,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.3333333333333333,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Okay, I'll send it tonight.",
+     "offline_lang": "Okay, I'll send it tonight.",
+     "stream": "Okay, I'll send it tonight.",
+     "replay": "Okay, I'll send it tonight.",
+     "reference": "Huh. Okay, I'll resend it tonight.",
+     "commits": [
+      [
+       "dot",
+       "Okay, I'll send it tonight.",
+       3.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_081",
+     "src_lang": "ko",
+     "n_off": 13,
+     "n_stream": 14,
+     "n_ref": 9,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 2,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 1.2222222222222223,
+     "wer_offline_vad": 1.1111111111111112,
+     "wer_offline_unk": 1.1111111111111112,
+     "offline_full_empty": false,
+     "wer_offline_lang": 1.1111111111111112,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "vad": 1,
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "오, 너무 건너? 아 넘어갔지. 아 이거 막 롯데 올해는 진짜 되는가 보다.",
+     "offline_lang": "오, 너무 건너? 아 넘어갔지. 아 이거 막 롯데 올해는 진짜 되는가 보다.",
+     "stream": "오. 너무 건너? 아 넘어갔지. 아 이거 막 롯데 올해는 진짜 되는 것 같다.",
+     "replay": "오. 너무 건너? 아 넘어갔지. 아 이거 막 롯데 올해는 진짜 되는 것 같다.",
+     "reference": "어어어! 넘어갔나? 넘어갔제! 아이고 마, 롯데 올해는 진짜 되는갑다!",
+     "commits": [
+      [
+       "vad",
+       "오.",
+       1.8
+      ],
+      [
+       "dot",
+       "너무 건너? 아 넘어갔지.",
+       6.8
+      ],
+      [
+       "dot",
+       "아 이거 막 롯데 올해는 진짜 되는 것 같다.",
+       7.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_082",
+     "src_lang": "en",
+     "n_off": 9,
+     "n_stream": 9,
+     "n_ref": 9,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Whoa, Mr. Kim, I've never seen you this excited.",
+     "offline_lang": "Whoa, Mr. Kim, I've never seen you this excited.",
+     "stream": "Whoa, Mr. Kim, I've never seen you this excited.",
+     "replay": "Whoa, Mr. Kim, I've never seen you this excited.",
+     "reference": "Whoa, Mr. Kim! I've never seen you this excited.",
+     "commits": [
+      [
+       "dot",
+       "Whoa, Mr.",
+       2.0
+      ],
+      [
+       "dot",
+       "Kim, I've never seen you this excited.",
+       3.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_092",
+     "src_lang": "en",
+     "n_off": 7,
+     "n_stream": 7,
+     "n_ref": 7,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.14285714285714285,
+     "wer_offline_vad": 0.14285714285714285,
+     "wer_offline_unk": 0.14285714285714285,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.14285714285714285,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Wow, Jin, you're such a lifesaver. Seriously.",
+     "offline_lang": "Wow, Jin, you're such a lifesaver. Seriously.",
+     "stream": "Wow, Jin, you're such a lifesaver. Seriously.",
+     "replay": "Wow, Jin, you're such a lifesaver. Seriously.",
+     "reference": "wow Ji-eun, you're such a lifesaver. Seriously.",
+     "commits": [
+      [
+       "dot",
+       "Wow, Jin, you're such a lifesaver. Seriously.",
+       3.2
+      ]
+     ]
+    },
+    {
+     "id": "ns_094",
+     "src_lang": "ko",
+     "n_off": 4,
+     "n_stream": 4,
+     "n_ref": 4,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.75,
+     "wer_offline_vad": 0.75,
+     "wer_offline_unk": 0.75,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.75,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아 부장님도 아직의 그.",
+     "offline_lang": "아 부장님도 아직의 그.",
+     "stream": "아, 부장님도 아직의 그.",
+     "replay": "아, 부장님도 아직의 그.",
+     "reference": "아, 부장님 또 아재개그…",
+     "commits": [
+      [
+       "dot",
+       "아, 부장님도 아직의 그.",
+       2.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_098",
+     "src_lang": "ko",
+     "n_off": 7,
+     "n_stream": 7,
+     "n_ref": 9,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.7777777777777778,
+     "wer_offline_vad": 0.7777777777777778,
+     "wer_offline_unk": 0.7777777777777778,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.7777777777777778,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "vad": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "응 시푸드 시푸드 뭐야 부장님이야 똑같네 뭐야?",
+     "offline_lang": "응 시푸드 시푸드 뭐야 부장님이야 똑같네 뭐야?",
+     "stream": "응 시푸드 시푸드 뭐야 부장님이야 똑같네 뭐야",
+     "replay": "응 시푸드 시푸드 뭐야 부장님이야 똑같네 뭐야",
+     "reference": "음?, 씨푸드… 씨 푸드! 하하하 뭐야, 부장님이랑 똑같네. 뭐에요",
+     "commits": [
+      [
+       "vad",
+       "응 시푸드 시푸드 뭐야 부장님이야 똑같네 뭐야",
+       6.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_099",
+     "src_lang": "ko",
+     "n_off": 2,
+     "n_stream": 2,
+     "n_ref": 4,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 2,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 1.0,
+     "wer_offline_vad": 0.75,
+     "wer_offline_unk": 0.75,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.75,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "vad": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 2,
+     "offline": "ああ尻尾도 아하",
+     "offline_lang": "왜요? 아, 싶어도 아하.",
+     "stream": "哟요 ああ尻尾だな。",
+     "replay": "哟요 ああ尻尾だな。",
+     "reference": "아… 씨 푸드. 아하.",
+     "commits": [
+      [
+       "vad",
+       "哟요",
+       1.6
+      ],
+      [
+       "vad",
+       "ああ尻尾だな。",
+       5.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_104",
+     "src_lang": "ko",
+     "n_off": 2,
+     "n_stream": 2,
+     "n_ref": 2,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "그럼 당연하지.",
+     "offline_lang": "그럼 당연하지.",
+     "stream": "그럼 당연하지.",
+     "replay": "그럼 당연하지.",
+     "reference": "그럼, 당연하지.",
+     "commits": [
+      [
+       "dot",
+       "그럼 당연하지.",
+       1.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_109",
+     "src_lang": "ko",
+     "n_off": 14,
+     "n_stream": 15,
+     "n_ref": 14,
+     "lost": 0,
+     "added": 1,
+     "duplicated": 0,
+     "substituted": 3,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.35714285714285715,
+     "wer_offline_vad": 0.21428571428571427,
+     "wer_offline_unk": 0.21428571428571427,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.21428571428571427,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 3
+     },
+     "endpoint_steps": 4,
+     "endpoint_commits": 3,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아, 무슨 말씀이세요? 여기는 저희 나아바인데 손님한테 계산하게 하면 제가 사장님 얼굴 어떻게 봅니까?",
+     "offline_lang": "아, 무슨 말씀이세요? 여기는 저희 나아바인데 손님한테 계산하게 하면 제가 사장님 얼굴 어떻게 봅니까?",
+     "stream": "아예 무슨 말씀이? 세요. 여기는 저희 나와봐인데. 손님한테 계산하게 하면 제가 사장님 얼굴 어떻게 봅니까?",
+     "replay": "아예 무슨 말씀이? 세요. 여기는 저희 나와봐인데. 손님한테 계산하게 하면 제가 사장님 얼굴 어떻게 봅니까?",
+     "reference": "아이, 무슨 말씀이세요! 여기는 저희 나와바리인데. 손님한테 계산하게 하면 제가 사장님 얼굴을 어떻게 봅니까.",
+     "commits": [
+      [
+       "dot",
+       "아예 무슨 말씀이?",
+       1.2
+      ],
+      [
+       "dot",
+       "세요. 여기는 저희 나와봐인데.",
+       3.2
+      ],
+      [
+       "dot",
+       "손님한테 계산하게 하면 제가 사장님 얼굴 어떻게 봅니까?",
+       6.4
+      ]
+     ]
+    },
+    {
+     "id": "ns_114",
+     "src_lang": "ko",
+     "n_off": 7,
+     "n_stream": 7,
+     "n_ref": 8,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 1,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.25,
+     "wer_offline_vad": 0.25,
+     "wer_offline_unk": 0.25,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.25,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "네 보통 윗사람이 좀 내죠 대신 이.",
+     "offline_lang": "네 보통 윗사람이 좀 내죠 대신 이.",
+     "stream": "네 보통 윗사람이 좀 내죠 대신 이쪽.",
+     "replay": "네 보통 윗사람이 좀 내죠 대신 이쪽.",
+     "reference": "네, 보통 윗사람이 좀 내죠. 대신 2차는 아마 …",
+     "commits": [
+      [
+       "dot",
+       "네 보통 윗사람이 좀 내죠 대신 이쪽.",
+       3.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_115",
+     "src_lang": "ko",
+     "n_off": 11,
+     "n_stream": 11,
+     "n_ref": 8,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": true,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.75,
+     "wer_offline_vad": 0.75,
+     "wer_offline_unk": 0.75,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.75,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "아 이 차 이 차 이 차 없습니다. 내일 출근해야 돼요.",
+     "offline_lang": "아 이 차 이 차 이 차 없습니다. 내일 출근해야 돼요.",
+     "stream": "아 이 차 이 차 이 차 없습니다. 내일 출근해야 돼요.",
+     "replay": "아 이 차 이 차 이 차 없습니다. 내일 출근해야 돼요.",
+     "reference": "아 2차 2차 2차 없습니다! 내일 출근해야 돼요!",
+     "commits": [
+      [
+       "dot",
+       "아 이 차 이 차 이 차 없습니다. 내일 출근해야 돼요.",
+       4.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_120",
+     "src_lang": "ko",
+     "n_off": 3,
+     "n_stream": 3,
+     "n_ref": 3,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.0,
+     "wer_offline_vad": 0.0,
+     "wer_offline_unk": 0.0,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.0,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 1
+     },
+     "endpoint_steps": 1,
+     "endpoint_commits": 1,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "괜찮으세요? 에어컨 때문인가?",
+     "offline_lang": "괜찮으세요? 에어컨 때문인가?",
+     "stream": "괜찮으세요? 에어컨 때문인가?",
+     "replay": "괜찮으세요? 에어컨 때문인가?",
+     "reference": "괜찮으세요? 에어컨 때문인가…",
+     "commits": [
+      [
+       "dot",
+       "괜찮으세요? 에어컨 때문인가?",
+       3.0
+      ]
+     ]
+    },
+    {
+     "id": "ns_121",
+     "src_lang": "en",
+     "n_off": 16,
+     "n_stream": 16,
+     "n_ref": 15,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 3,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": true,
+     "lost_runs": [],
+     "wer_stream": 0.2,
+     "wer_offline_vad": 0.3333333333333333,
+     "wer_offline_unk": 0.3333333333333333,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.3333333333333333,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "Uh, uh, I'm good, I'm good. Okay, uh, Gamsa Hamnida, everyone. Did I say that right?",
+     "offline_lang": "Uh, uh, I'm good, I'm good. Okay, uh, Gamsa Hamnida, everyone. Did I say that right?",
+     "stream": "Oh, oh, I'm good, I'm good. Okay, uh, kamsa hamnida, everyone. Did I say that right?",
+     "replay": "Oh, oh, I'm good, I'm good. Okay, uh, kamsa hamnida, everyone. Did I say that right?",
+     "reference": "oh.. oh I'm good, I'm good. Okay ah — kamsahamnida, everyone! Did I say that right?",
+     "commits": [
+      [
+       "dot",
+       "Oh, oh, I'm good, I'm good.",
+       3.0
+      ],
+      [
+       "dot",
+       "Okay, uh, kamsa hamnida, everyone. Did I say that right?",
+       7.6
+      ]
+     ]
+    },
+    {
+     "id": "ns_122",
+     "src_lang": "ko",
+     "n_off": 5,
+     "n_stream": 5,
+     "n_ref": 6,
+     "lost": 0,
+     "added": 0,
+     "duplicated": 0,
+     "substituted": 0,
+     "ref_first_word_missing_stream": false,
+     "ref_first_word_missing_offline": false,
+     "lost_runs": [],
+     "wer_stream": 0.16666666666666666,
+     "wer_offline_vad": 0.16666666666666666,
+     "wer_offline_unk": 0.16666666666666666,
+     "offline_full_empty": false,
+     "wer_offline_lang": 0.16666666666666666,
+     "replay_matches_run": true,
+     "commit_reasons": {
+      "dot": 2
+     },
+     "endpoint_steps": 2,
+     "endpoint_commits": 2,
+     "hard_cuts": 0,
+     "trims": 0,
+     "degenerate": 0,
+     "offline_degenerate": 0,
+     "flushes": 1,
+     "offline": "완전 완전 완벽합니다. 한국어 천재.",
+     "offline_lang": "완전 완전 완벽합니다. 한국어 천재.",
+     "stream": "완전 완전 완벽합니다. 한국어 천재.",
+     "replay": "완전 완전 완벽합니다. 한국어 천재.",
+     "reference": "완전! 완전 완벽합니다. 아주 한국어 천재",
+     "commits": [
+      [
+       "dot",
+       "완전 완전 완벽합니다.",
+       2.0
+      ],
+      [
+       "dot",
+       "한국어 천재.",
+       3.6
+      ]
+     ]
+    }
+   ]
+  }
+ }
+}

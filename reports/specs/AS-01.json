@@ -1,0 +1,53 @@
+{
+ "id": "AS-01",
+ "title": "Audit of Cohere Nano streaming against offline decodes of the same audio",
+ "date": "2026-12-14",
+ "status": "done",
+ "parent": "agent/main@485a5cc3 (B0-P, asr.cohere-nano+mt.hy-mt2-1.8b@v2)",
+ "changes": [
+  {"what": "Nothing in the system. Measurement only: offline Cohere decodes of each dev item span and an instrumented replay of the worker's LocalAgreementStream at the run's VAD flush times", "where": "agent/offline_cohere.py, agent/as01_audit.py, agent/as01_boundaries.py"},
+  {"what": "B0-P screening baseline on the dev30 sample, run twice for the noise floor", "where": "configs/datasets/northstar_ko+en-en_dev30.yml"}
+ ],
+ "why": "T0 showed leading words lost (ns_030) and a misheard first word (ns_001). Before changing the streaming transcriber we need to know which of its mechanisms (agreement, endpoint, trim, hard cut, degenerate drops, language) actually loses words, and how many, against what the same model hears in one offline pass.",
+ "targets": [
+  {"category": "words lost by streaming vs offline (dev, 89 items)", "count_before": 4, "examples": ["ns_016", "ns_123", "ns_033", "ns_103"]},
+  {"category": "items decoded in the wrong script (unklang)", "count_before": 6, "examples": ["ns_016", "ns_029", "ns_034", "ns_099", "ns_123", "ns_005"]},
+  {"category": "false sentence breaks at dot commits", "count_before": 21, "examples": ["ns_112", "ns_111", "ns_109", "ns_087", "ns_011"]}
+ ],
+ "expected": "Expected losses at window trims and hard cuts. Not observed: every dev item is under 20 s, so the trim and hard-cut code never runs at item level; a longform audit is needed for those.",
+ "pipeline_before": ["Silero VAD (flush 800 ms)", "Cohere Nano streaming (unklang, agreement 2, endpoint 0.6 s)", "dot / vad commit", "Hy-MT2 1.8B"],
+ "pipeline_after": ["Silero VAD (flush 800 ms)", "Cohere Nano streaming (unklang, agreement 2, endpoint 0.6 s)", "dot / vad commit", "Hy-MT2 1.8B"],
+ "compare": "agent/compare/B0-P-dev30-en_r1-vs-r2.json",
+ "failures_before": "agent/as01/mechanisms.json",
+ "diag_before": "agent/diag/B0-P-dev30-en.json",
+ "tables": [
+  {"title": "B0-P on northstar dev30 (30 items, en target), two identical runs",
+   "header": ["Metric", "run 1", "run 2"],
+   "rows": [["COMET (17 ko items)", "0.7354", "0.7354"], ["WER all / ko / en", "0.238 / 0.306 / 0.170", "same"], ["CER", "0.123", "0.123"], ["segments per item", "1.77", "1.77"], ["commit reasons", "dot 88.7%, vad 11.3%, finish 0", "same"], ["laal_ms / laal_ca_ms", "2828 / 3612", "2828 / 3615"], ["yaal_ca_ms", "2552", "2560"], ["realtime factor", "0.167", "0.170"], ["GPU peak (other procs)", "4656 MiB (2)", "4656 MiB (2)"], ["wall time", "287 s", "285 s"]]},
+  {"title": "Noise floor (run 1 vs run 2)",
+   "header": ["What", "Finding"],
+   "rows": [["Text, WER, COMET, BLEU, audio-clock latency", "identical: greedy decoding is deterministic"], ["laal_ca_ms", "+3 ms [-4, +10]"], ["yaal_ca_ms", "+9 ms [0, +18]"], ["avg_fsl_sec, token_emission_ca_ms", "+3 ms and +6 ms, verdict 'worse' with zero real change: wall-clock jitter. Treat _ca and first-output deltas under ~20 ms as noise"]]},
+  {"title": "Word-loss mechanisms on dev (89 items, v0-full run), ranked by words lost",
+   "header": ["Mechanism", "Stage", "Words lost", "Items", "Same in offline decode?"],
+   "rows": [
+    ["Leading filler dropped (음, 아, oh, um, huh)", "ASR model", "~17", "17", "yes (model, not streaming); low harm"],
+    ["Wrong-language decode: worker runs with <|unklang|> because start() sets language '' for ko+en; Korean comes out as Japanese, Chinese or Vietnamese", "ASR decode (transcriber language)", "16", "6 of 50 ko items", "3 of 6 also offline with unklang; 0 of 6 with the item language"],
+    ["Item clip boundary: item offset cuts into the first word (ns_030 사백오십 명) or carries the previous item's tail (ns_108, ns_096)", "dataset item spans (item-level runs only)", "7 (+2 items with extra words)", "8", "yes"],
+    ["Streaming-only loss (agreement, endpoint, flush restarts)", "agreement and endpoint", "0 content words (4 diff words: 2 are the wrong-script cases above, 2 spacing/number variants)", "4", "-"],
+    ["Hard cut, window trim, [DEGENERATE] drop", "worker window", "0 (never fired: items < 20 s)", "0", "-"],
+    ["Duplicated words", "agreement", "0", "0", "-"]]},
+  {"title": "Other streaming counts (dev, 89 items)",
+   "header": ["Count", "Value"],
+   "rows": [["Commits", "dot 169, vad 11, finish 0"], ["Endpoint steps / steps that committed words", "153 / 136"], ["Words accepted by endpoint vs by agreement", "514 vs 478 (half of all words skip agreement)"], ["Dot-commit boundaries where the offline decode has no sentence end", "24 of 86 (21 from endpoint steps, 3 from agreement)"], ["Replay of the worker equals the bench transcript", "89 of 89 items"], ["Full-span offline decode empty (2.8 s leading silence, ns_001)", "1"], ["Mean WER vs reference: stream / offline from VAD start / offline with item language", "0.243 / 0.214 / 0.217"]]}
+ ],
+ "cases": [
+  {"id": "ns_034", "time": "0-1.4 s", "heard": "아 뜨거, 뜨거뜨거", "asr": "あったこったこったこ。 (offline with ko: 아, 뜨거, 뜨거, 뜨거.)", "mt": "There it is, there it is.", "should": "Ow, hot, hot-hot", "after": "wrong-language decode, ASR stage"},
+  {"id": "ns_099", "time": "0-4.0 s", "heard": "아… 씨 푸드. 아하.", "asr": "哟요 | ああ尻尾だな。", "mt": "Yo yo | Ah, it's a tail.", "should": "Ah... see food. Aha.", "after": "wrong-language decode, spoken content never said"},
+  {"id": "ns_112", "time": "2.0-4.2 s", "heard": "부장님 이건 절대 안 지세요.", "asr": "부정님 이거 절대 안. | 지세요.", "mt": "Yes, leave it as it is. | Okay.", "should": "The Director never loses this one.", "after": "endpoint accepted a pause-period mid-sentence; the fragment's translation repeated the previous sentence (agent/ASK.md #1)"},
+  {"id": "ns_111", "time": "1.6-4.4 s", "heard": "다시 다음에 미국 가면 그때 마이크 씨가 사세요", "asr": "...그때 마이크 씨. | 가서 하세요.", "mt": "Okay, okay, that's fine. | Go ahead and do it.", "should": "Next time I'm in the US, you can pay then, Mike!", "after": "endpoint false break"},
+  {"id": "ns_030", "time": "0-3.8 s", "heard": "사백오십 명이면 활성 비율이 한 37%", "asr": "이면 활성 비율이 한 37% 정도네요.", "mt": "The active ratio is about 37%.", "should": "If it's 450, that's about a 37% active rate", "after": "item offset starts inside 사백오십 (aligned at 0.00 s); with 1 s earlier audio Nano hears 450명이면. Dataset, not streaming"}
+ ],
+ "result": "Negative result for the planned target: at item level, Cohere streaming loses essentially no words compared with one offline decode of the same span (4 of 979, none attributable to agreement, trims, hard cuts or degenerate drops; those paths never ran). Real losses come from (1) <|unklang|> decoding, which also affects item-level runs because the bench passes [ko, en] to every item (6 ko items in the wrong script, 16 words, spoken as invented content), (2) item spans that cut words (dataset), (3) dropped fillers (model, low harm). The largest streaming-specific harm is not loss but splitting: the endpoint path accepts a model-inserted period at a pause, so 21 of 86 dot-commit boundaries fall mid-sentence and the fragments get mistranslated or replaced by a repeat of the previous sentence. Noise floor: runs are text-identical; wall-clock metrics move by under 20 ms.",
+ "decision": "inconclusive",
+ "next": "AS-02: constrain the decode language when several are configured (redecode with each configured language when the unklang hypothesis has a script outside them), targeting the 6 wrong-script items / 16 words. Then the endpoint false-break experiment (21 boundaries). Trim, hard-cut and degenerate paths need a longform audit (scenes over 20 s)."
+}
