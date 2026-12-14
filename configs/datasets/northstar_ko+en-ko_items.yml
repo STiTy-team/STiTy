@@ -1,0 +1,8 @@
+meta:
+  version: 1
+  description: northstar-260928 r1, five speakers, Korean and English mixed, item level (one script line per item), ko target
+  tags: [northstar, conversation, agent]
+dataset:
+  name: northstar-260928
+  r2norm: all
+target: ko

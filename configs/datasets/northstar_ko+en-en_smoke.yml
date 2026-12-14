@@ -1,0 +1,9 @@
+meta:
+  version: 1
+  description: northstar-260928 r1 T0 smoke, three items (two Korean, one English), English target
+  tags: [northstar, smoke, agent]
+dataset:
+  name: northstar-260928
+  r2norm: all
+  ids: [ns_001, ns_002, ns_030]
+target: en
