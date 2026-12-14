@@ -134,6 +134,15 @@ instead of `Yo voy a menudo` (+0.28), `In English, we say cake` → `케이크�
 source the model imitated the context line's `원문 → 번역` shape (`Eso primero, besaki? → 어서, 좋아해요?`),
 so `_translate_sync` keeps only what follows the last `→`.
 
+**In a pipeline config the depth is `context_turns` on the `local` translation component** (unset keeps
+the translator's default of one turn). The cascade hands it every earlier committed original in the
+session, whoever spoke. With Hy-MT2 1.8B behind Cohere Nano on northstar dev, one turn of
+`[Background Information]` made the model translate the background as well — `네, 이쪽으로 앉으세요.` came
+out as `Yes, please sit here. How many people are there? ...`, repeating the previous unit — and
+`context_turns: 0` removed every such unit (6 → 0 on 89 items, 5 → 0 on the four scenes streamed whole)
+while COMET rose (+0.011 items, +0.028 longform; 2 and 3 turns did not help). Details in
+`reports/TR-CTX.html` on the agent branch.
+
 **Score context experiments with reference-based COMET, not CometKiwi.** Kiwi sees only source and
 translation, so information pulled from a previous turn reads as invented — the same runs scored
 +0.0066 on COMET-DA and −0.0009 on CometKiwi.

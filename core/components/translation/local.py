@@ -9,9 +9,21 @@ log = logging.getLogger(__name__)
 DEFAULT_MODEL = "google/madlad400-3b-mt"
 
 
+def _context_turns(value) -> int:
+    turns = int(value)
+    if turns < 0:
+        raise ValueError(f"context_turns must not be negative, got {turns}")
+    return turns
+
+
 @translators.register("local")
 class LocalTranslation(Translator):
-    SETTINGS = {"model": ("model", str), "device": ("device", str), "quant": ("quant", str)}
+    SETTINGS = {
+        "model": ("model", str),
+        "device": ("device", str),
+        "quant": ("quant", str),
+        "context_turns": ("context_turns", _context_turns),
+    }
 
     translator = None
     calls = 0
@@ -21,7 +33,8 @@ class LocalTranslation(Translator):
         self.model = self.settings.get("model", DEFAULT_MODEL)
         self.device = self.settings.get("device")
         self.quant = self.settings.get("quant")
-        cache_key = ("local-translator", self.model, self.device, self.quant)
+        self.context_turns = self.settings.get("context_turns")
+        cache_key = ("local-translator", self.model, self.device, self.quant, self.context_turns)
         log.info("[LOAD] translation model %s", self.model)
         self.translator = await cache.load(cache_key, self._build_translator)
 
@@ -29,6 +42,8 @@ class LocalTranslation(Translator):
         from core.translator.local_translator import make_translator
 
         extra = {} if self.quant is None else {"quant": self.quant}
+        if self.context_turns is not None:
+            extra["context_window"] = self.context_turns
         translator = make_translator(model_name=self.model, device=self.device, **extra)
         translator.load()
         return translator

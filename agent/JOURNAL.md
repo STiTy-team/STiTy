@@ -1,5 +1,14 @@
 # Agent journal (newest on top)
 
+## 2026-12-14 — TR-CTX kept by the user's call (main thread)
+
+TR-CTX (`context_turns: 0` for the local Hy-MT2 translator) came back inconclusive under 6.4.4: duplicates
+6->0 (items) and 5->0 (longform) on dev, COMET better on dev items (+0.011) and dev longform (+0.028), test
+longform +0.034 (n.s.), but test items -0.0076 [-0.015, -0.001] on 22 sentences. The user said to do whatever
+gives the highest performance on this question, so it is kept: longform is the decision mode and improved on
+both sides, a spoken repeat is the worse harm, and scenes 3-4 were already contaminated. Mainline config is now
+`asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0`. Must be re-checked on fresh v3 held-out videos.
+
 ## 2026-12-14 — TR-CTX how many earlier turns the local translator sees (inconclusive, not merged)
 
 Preflight: GPU idle (137 MiB) before the sweep, one job at a time, $0.
