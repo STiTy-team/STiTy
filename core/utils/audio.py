@@ -72,13 +72,13 @@ def silence_bytes(ms: int) -> bytes:
     return np.zeros(int(SAMPLING_RATE * ms / 1000), dtype=np.int16).tobytes()
 
 
-async def stream_realtime(pcm: bytes, *, chunk_ms: int) -> AsyncIterator[bytes]:
+async def stream_realtime(pcm: bytes, *, chunk_ms: int, paced: bool = True) -> AsyncIterator[bytes]:
     step = SAMPLING_RATE * chunk_ms // 1000 * 2
     origin = clock.monotonic()
     for start in range(0, len(pcm), step):
         end = min(start + step, len(pcm))
         delay = end / 2 / SAMPLING_RATE - clock.elapsed_since(origin)
-        if delay > 0:
+        if paced and delay > 0:
             await asyncio.sleep(delay)
         yield pcm[start:end]
 

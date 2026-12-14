@@ -1,0 +1,15 @@
+{
+ "base": "agent/runs/1214-202158-B0-P-dev30-en",
+ "cand": "agent/runs/1214-210135-DS-06-asrcpu-dev30-fast",
+ "items": 30,
+ "items_differing": 0,
+ "segments_base": 53,
+ "segments_cand": 53,
+ "comet_sentences": [
+  17,
+  17
+ ],
+ "comet_sentences_differing": 0,
+ "summary_text_metric_diffs": {},
+ "diffs": []
+}

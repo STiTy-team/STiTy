@@ -1,5 +1,27 @@
 # Agent journal (newest on top)
 
+## 2026-12-14 — DS-06 fast screening pacing
+
+Preflight: GPU idle (137 MiB), one job at a time, $0.
+
+Looked at: bench/__main__.py, core/utils/audio.py, core/pipeline/cascade.py + stages.py, the Cohere transcriber
+and worker, silero VAD, the local Hy-MT2 translator. Believed: the real-time sleep only adds waiting. Found:
+the bench awaits each 200 ms chunk (VAD, Cohere request/reply, inline translation) before the next; Cohere's
+hop/poll/endpoint and silero's windows count samples; no timeouts or time-based polling in the path. Only
+`timing.elapsed` (committed/translated_elapsed_sec) reads the wall clock, so only `*_ca_ms`, `avg_fsl_sec`
+and wall time depend on pacing.
+
+Change: `STITY_BENCH_PACE=fast` (default `realtime`) skips the sleep; `summary.json` `pacing.pace` records
+it; bench_local.sh appends `-fast` to the tag. Unit test core/utils/test_audio.py.
+
+Ran: `agent/runs/1214-205902-DS-06-gpu-dev30-fast` vs `1214-202158-B0-P-dev30-en`: 0/30 items differ
+(originals, translations, commit reasons, decision audio times, 53 segments, per-item WER/CER, 17 COMET
+sentences). laal_ms/yaal_ms/token_emission_ms identical; laal_ca_ms -1105 (meaningless). Wall 287 s -> 59 s.
+Device variants (fast): Cohere CPU fp32 + Hy-MT2 GPU 135 s, both CPU 282 s, both also 0/30 differing.
+GPU for both is fastest; the CPU configs are timing records, not baselines.
+
+Now believe: quality screens can run fast; latency claims need real-time runs on both sides. Next: AS-02.
+
 ## 2026-12-14 — v0-full, B0-P dev30 x2, AS-01 audit
 
 Preflight: GPU idle (137 MiB) before each job; one GPU job at a time; $0 spent.

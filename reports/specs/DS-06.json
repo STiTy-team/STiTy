@@ -1,0 +1,196 @@
+{
+ "id": "DS-06",
+ "title": "Fast screening pacing: feed bench audio as fast as the pipeline takes it",
+ "date": "2026-12-14",
+ "status": "done",
+ "parent": "agent/main@f368d74e (AS-01, B0-P dev30 baseline)",
+ "changes": [
+  {
+   "what": "stream_realtime gains paced=True; paced=False skips the sleep, same chunks",
+   "where": "core/utils/audio.py"
+  },
+  {
+   "what": "STITY_BENCH_PACE env var (realtime default | fast), recorded as summary.json pacing.pace",
+   "where": "bench/settings.py, bench/__main__.py"
+  },
+  {
+   "what": "bench_local.sh appends -fast to the tag when STITY_BENCH_PACE=fast",
+   "where": "agent/bench_local.sh"
+  },
+  {
+   "what": "device variant configs, timing only, not baselines (Cohere on CPU; both on CPU)",
+   "where": "configs/pipelines/asr.cohere-nano+mt.hy-mt2-1.8b_asrcpu.yml, _cpu.yml"
+  }
+ ],
+ "why": "A 30-item dev30 screening run takes ~287 s of wall time while compute is RTF 0.17: the bench sleeps to keep audio at real time. Every decision in Cohere, silero VAD and the cascade is made on the sample clock and the bench awaits each chunk in turn, so the sleep should change nothing but the latency numbers.",
+ "targets": [
+  {
+   "category": "screening wall time",
+   "count_before": 287,
+   "examples": []
+  }
+ ],
+ "expected": "Identical committed text, translations, commit reasons, segment counts, COMET and WER on dev30; wall time about RTF x audio (~50-80 s). It could fail if a component reads wall time (timeouts, polling on time, translation overlapping audio) or if GPU kernels are not deterministic between runs.",
+ "pipeline_before": [
+  "WAV item",
+  "sleep to real time (200 ms chunks)",
+  "silero VAD",
+  "Cohere Nano (sample clock)",
+  "Hy-MT2 1.8B",
+  "scores"
+ ],
+ "pipeline_after": [
+  "WAV item",
+  "no sleep when STITY_BENCH_PACE=fast",
+  "silero VAD",
+  "Cohere Nano (sample clock)",
+  "Hy-MT2 1.8B",
+  "scores"
+ ],
+ "tables": [
+  {
+   "title": "Wall-clock dependence, read from code (step 1)",
+   "header": [
+    "Place",
+    "Clock",
+    "Effect of no sleep"
+   ],
+   "rows": [
+    [
+     "bench/__main__.py _stream_item",
+     "awaits pipeline.listen per 200 ms chunk, translation inline",
+     "none: chunks identical, order identical"
+    ],
+    [
+     "core/utils/audio.py stream_realtime",
+     "sleeps only; chunk boundaries fixed by samples",
+     "only the waiting goes away"
+    ],
+    [
+     "Cohere worker LocalAgreementStream",
+     "hop/poll/endpoint counted in samples; one request, one reply",
+     "none"
+    ],
+    [
+     "silero VAD",
+     "512-sample windows, min_silence in samples",
+     "none"
+    ],
+    [
+     "cascade / local Hy-MT2",
+     "greedy generate, awaited before next chunk; no timeouts",
+     "none"
+    ],
+    [
+     "timing.elapsed (committed/translated_elapsed_sec)",
+     "wall clock",
+     "*_ca_ms, avg_fsl_sec, wall_sec invalid in fast mode"
+    ]
+   ]
+  },
+  {
+   "title": "B0-P dev30, real time vs fast and device variants (all vs agent/runs/1214-202158-B0-P-dev30-en)",
+   "header": [
+    "Run",
+    "Pace / devices",
+    "Items differing",
+    "Segments",
+    "COMET",
+    "WER",
+    "bench wall_sec",
+    "chain wall (bench+COMET)",
+    "RTF"
+   ],
+   "rows": [
+    [
+     "1214-202158-B0-P-dev30-en",
+     "realtime, GPU+GPU",
+     "-",
+     "53",
+     "0.7354",
+     "0.238",
+     "~270",
+     "287 s",
+     "0.167"
+    ],
+    [
+     "1214-205902-DS-06-gpu-dev30-fast",
+     "fast, GPU+GPU",
+     "0 / 30",
+     "53",
+     "0.7354",
+     "0.238",
+     "43",
+     "59 s",
+     "0.114"
+    ],
+    [
+     "1214-210135-DS-06-asrcpu-dev30-fast",
+     "fast, Cohere CPU fp32 + Hy-MT2 GPU",
+     "0 / 30",
+     "53",
+     "0.7354",
+     "0.238",
+     "118",
+     "135 s",
+     "0.409"
+    ],
+    [
+     "1214-210617-DS-06-cpu-dev30-fast",
+     "fast, both CPU fp32",
+     "0 / 30",
+     "53",
+     "0.7354",
+     "0.238",
+     "266",
+     "282 s",
+     "0.995"
+    ]
+   ]
+  },
+  {
+   "title": "Latency metrics in the fast run",
+   "header": [
+    "Metric",
+    "real time",
+    "fast",
+    "Valid in fast?"
+   ],
+   "rows": [
+    [
+     "laal_ms / yaal_ms",
+     "2828 / 2718",
+     "2828 / 2718",
+     "yes (audio clock)"
+    ],
+    [
+     "token_emission_ms",
+     "684",
+     "684",
+     "yes"
+    ],
+    [
+     "laal_ca_ms",
+     "3612",
+     "-1105",
+     "no"
+    ],
+    [
+     "token_emission_ca_ms",
+     "857",
+     "-2535",
+     "no"
+    ],
+    [
+     "avg_fsl_sec",
+     "0.138",
+     "-3.88",
+     "no"
+    ]
+   ]
+  }
+ ],
+ "result": "Fast pacing gives identical committed originals, translations, commit reasons, decision audio times, segment counts, per-item WER/CER and per-sentence COMET on all 30 dev30 items (agent/ds06/textdiff.py). Chain wall time 287 s -> 59 s (4.9x). Audio-clock latency is identical too; wall-clock latency (*_ca_ms, avg_fsl_sec) becomes negative and meaningless. Device variants are also text-identical but slower: Cohere on CPU 135 s, both on CPU 282 s. GPU for both stays fastest.",
+ "decision": "kept",
+ "next": "Use STITY_BENCH_PACE=fast for all dev30/dev quality screens; run real time only for latency claims. Next experiment per AS-01: AS-02 language-constrained decoding."
+}

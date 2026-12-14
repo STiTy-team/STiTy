@@ -39,7 +39,9 @@ def _row(item, *, status: str, **fields) -> dict:
     }
 
 
-async def _stream_item(pipeline, augmenter, item, cfg, languages: list[str]) -> dict:
+async def _stream_item(
+    pipeline, augmenter, item, cfg, languages: list[str], *, paced: bool
+) -> dict:
     try:
         samples = audio.load_window(item.audio, offset=item.offset, duration=item.duration_sec)
         samples, augmented = augmenter.apply(
@@ -71,7 +73,7 @@ async def _stream_item(pipeline, augmenter, item, cfg, languages: list[str]) -> 
     )
     pipeline.start(languages=languages, target_lang=cfg.target, own_lang=cfg.lang)
     try:
-        async for chunk in audio.stream_realtime(pcm, chunk_ms=CHUNK_SIZE_MS):
+        async for chunk in audio.stream_realtime(pcm, chunk_ms=CHUNK_SIZE_MS, paced=paced):
             silence = heard_sec >= audio_sec
             heard_sec += len(chunk) / 2 / audio.SAMPLING_RATE
             stream.audio_position(heard_sec)
@@ -112,7 +114,7 @@ def write_comet_inputs(rows, cfg, path: Path) -> None:
     write_jsonl(path, translation_sentences(rows, cfg.target))
 
 
-async def _run(cfg, dataset, pipeline, augmenter, writer) -> None:
+async def _run(cfg, dataset, pipeline, augmenter, writer, *, paced: bool) -> None:
     current_group = None
     await pipeline.load()
     for index, item in enumerate(dataset.items, start=1):
@@ -120,7 +122,7 @@ async def _run(cfg, dataset, pipeline, augmenter, writer) -> None:
         if item.group != current_group:
             current_group = item.group
             stream.record("session_open", group=item.group)
-        row = await _stream_item(pipeline, augmenter, item, cfg, dataset.languages)
+        row = await _stream_item(pipeline, augmenter, item, cfg, dataset.languages, paced=paced)
         row = score_item(row, cfg)
         writer.write(row)
         log.info(
@@ -192,9 +194,10 @@ def main(args: Namespace) -> None:
 
     status, failure = "ok", None
     writer = JsonlWriter(run_dir / "items.jsonl")
+    paced = settings.stity_bench_pace == "realtime"
     gpu = GpuSampler(run_dir / store.GPU_TIMELINE).start()
     try:
-        asyncio.run(_run(cfg, dataset, pipeline, augmenter, writer))
+        asyncio.run(_run(cfg, dataset, pipeline, augmenter, writer, paced=paced))
     except KeyboardInterrupt:
         log.warning("[INTERRUPTED] scoring what was written so far")
         status = "degraded"
@@ -219,7 +222,11 @@ def main(args: Namespace) -> None:
         started=started,
         wall_sec=clock.elapsed_since(timer),
         run_dir=run_dir,
-        pacing={"chunk_size_ms": CHUNK_SIZE_MS, "trailing_silence_ms": TRAILING_SILENCE_MS},
+        pacing={
+            "pace": settings.stity_bench_pace,
+            "chunk_size_ms": CHUNK_SIZE_MS,
+            "trailing_silence_ms": TRAILING_SILENCE_MS,
+        },
         failure=None if failure is None else str(failure),
         source=code,
     )

@@ -3,8 +3,11 @@
 # usage: agent/bench_local.sh <pipeline name or .yml path> <dataset name or .yml path> [tag]
 # Writes the bench log to agent/logs/<stamp>_<tag>.log, copies the finished run (bench overwrites its own
 # run dir on the next run of the same pair) to agent/runs/<stamp>-<tag>/ and prints that path last.
+# STITY_BENCH_PACE=fast feeds audio as fast as the pipeline takes it (quality screening only: text, COMET,
+# WER and counts match real time; latency metrics do not) and appends -fast to the tag.
 set -euo pipefail
 config=${1:?pipeline}; dataset=${2:?dataset}; tag=${3:-run}
+[[ ${STITY_BENCH_PACE:-realtime} == fast && $tag != *-fast ]] && tag="$tag-fast"
 root=$(git rev-parse --show-toplevel); cd "$root"
 mkdir -p agent/logs agent/runs
 log="agent/logs/$(date +%Y%m%dT%H%M%S)_${tag}.log"

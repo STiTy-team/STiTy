@@ -32,5 +32,11 @@ Hard rules:
   `northstar_ko+en-en_dev.yml` (89 items) and, for a change accepted on dev, `northstar_ko+en-en_test.yml`.
   Current baseline pipeline: `configs/pipelines/asr.cohere-nano+mt.hy-mt2-1.8b.yml` (@v2). Baseline runs:
   agent/runs/*B0-P-dev30-en* (two identical real-time runs; text identical run to run).
+- Fast screening (DS-06): `STITY_BENCH_PACE=fast agent/bench_local.sh <pipeline> <dataset> <tag>` skips the
+  real-time sleep (dev30 ~60 s instead of ~290 s; tag gets `-fast`; `summary.json` `pacing.pace` = fast).
+  Text, commit reasons, segments, WER, COMET and audio-clock latency (laal_ms, yaal_ms, token_emission_ms)
+  are identical to real time; `*_ca_ms`, `avg_fsl_sec`, wall time are meaningless. Screen quality fast;
+  any latency claim (ca_ms, EVS, TTS backlog, RTF guard) needs a real-time run (variable unset) of both
+  base and candidate. Compare a fast candidate with a fast or real-time base, never latency across paces.
 - Return a short report (under 300 words): numbers with intervals, failure counts before/after, decision,
   anything that needs the user, and the recommended next experiment. No file dumps.

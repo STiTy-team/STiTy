@@ -1,6 +1,6 @@
 import socket
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, Field, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -22,6 +22,7 @@ class BenchSettings(BaseSettings):
     stity_data_root: ExpandedPath
     stity_host: str = Field(default_factory=socket.gethostname)
     stity_job_id: str | None = None
+    stity_bench_pace: Literal["realtime", "fast"] = "realtime"
     stity_s3_bucket: str | None = None
     stity_s3_prefix: str = "stity/"
     discord_webhook_url: str | None = None
