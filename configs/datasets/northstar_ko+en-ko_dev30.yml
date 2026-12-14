@@ -1,0 +1,9 @@
+meta:
+  version: 1
+  description: northstar-260928 r1, fixed 30-item screening sample from the dev scenes (scene1, scene2, scene5, scene6), seed 20261214, stratified by source language, ko target
+  tags: [northstar, agent]
+dataset:
+  name: northstar-260928
+  r2norm: all
+  ids: [ns_003, ns_004, ns_005, ns_007, ns_009, ns_011, ns_012, ns_014, ns_016, ns_017, ns_019, ns_023, ns_025, ns_036, ns_041, ns_044, ns_046, ns_081, ns_082, ns_092, ns_094, ns_098, ns_099, ns_104, ns_109, ns_114, ns_115, ns_120, ns_121, ns_122]
+target: ko

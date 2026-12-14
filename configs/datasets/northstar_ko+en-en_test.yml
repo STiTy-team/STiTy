@@ -1,0 +1,9 @@
+meta:
+  version: 1
+  description: northstar-260928 r1, held-out scenes (scene3, scene4), item level, en target; confirmation only
+  tags: [northstar, agent]
+dataset:
+  name: northstar-260928
+  r2norm: all
+  ids: [ns_048, ns_049, ns_050, ns_051, ns_052, ns_053, ns_054, ns_055, ns_056, ns_057, ns_058, ns_059, ns_060, ns_061, ns_062, ns_065, ns_066, ns_067, ns_068, ns_069, ns_070, ns_071, ns_072, ns_073, ns_074, ns_075, ns_076, ns_077, ns_078, ns_079, ns_080]
+target: en

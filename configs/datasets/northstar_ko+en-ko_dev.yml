@@ -1,0 +1,9 @@
+meta:
+  version: 1
+  description: northstar-260928 r1, all items of the dev scenes (scene1, scene2, scene5, scene6), item level, ko target
+  tags: [northstar, agent]
+dataset:
+  name: northstar-260928
+  r2norm: all
+  ids: [ns_001, ns_002, ns_003, ns_004, ns_005, ns_006, ns_007, ns_008, ns_009, ns_010, ns_011, ns_012, ns_013, ns_014, ns_015, ns_016, ns_017, ns_018, ns_019, ns_020, ns_021, ns_022, ns_023, ns_024, ns_025, ns_026, ns_027, ns_028, ns_029, ns_030, ns_031, ns_032, ns_033, ns_034, ns_035, ns_036, ns_037, ns_038, ns_039, ns_040, ns_041, ns_042, ns_043, ns_044, ns_045, ns_046, ns_047, ns_081, ns_082, ns_083, ns_084, ns_085, ns_086, ns_087, ns_088, ns_089, ns_090, ns_091, ns_092, ns_093, ns_094, ns_095, ns_096, ns_097, ns_098, ns_099, ns_100, ns_101, ns_102, ns_103, ns_104, ns_105, ns_106, ns_107, ns_108, ns_109, ns_110, ns_111, ns_112, ns_113, ns_114, ns_115, ns_116, ns_117, ns_119, ns_120, ns_121, ns_122, ns_123]
+target: ko
