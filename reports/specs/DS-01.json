@@ -1,0 +1,45 @@
+{
+ "id": "DS-01",
+ "title": "northstar v3: real Korean and English conversations from YouTube, first slice (63 min) and a clean held-out set",
+ "date": "2026-12-15",
+ "status": "done",
+ "parent": "agent/main@f3a1a057 (TR-CTX kept by the user's call)",
+ "changes": [
+  {"what": "search printed nothing (yt-dlp format string called a Python method); now reads -j JSON with jq and lists human ko/en tracks", "where": "agent/yt_fetch.sh"},
+  {"what": "get takes the original audio track (YouTube adds machine-dubbed tracks that bestaudio can pick), skips non-public videos, keeps one human track per language, writes sources.jsonl before downloading", "where": "agent/yt_fetch.sh"},
+  {"what": "tracks with both languages in every cue are split by script; translations by largest time overlap; transcript_sub=auto picks the spoken track per sentence from an offline decode; excerpt clips snapped to sentence boundaries; 12 s sentence cap; only fully covered translation languages declared", "where": "agent/templates/convert.py"},
+  {"what": "build, hygiene and config scripts; 8 dataset configs (item level and longform, en and ko targets)", "where": "agent/ds01/, configs/datasets/northstar-v3_*.yml"},
+  {"what": "new clean held-out set (4 test videos)", "where": "agent/HELDOUT.md, agent/DATASETS.md"}
+ ],
+ "why": "Two changes (AS-02, TR-CTX) were kept on northstar-260928, whose held-out scenes 3-4 are contaminated, and the prompt forbids keeping a third change without a clean held-out check. northstar-260928 is also acted and only 10 minutes long.",
+ "targets": [{"category": "clean held-out minutes", "count_before": 0, "examples": []}],
+ "expected": "30-60 min of real conversation with human references in both languages, split by channel. Could fail if too few videos carry uploader-made subtitles in both languages (most Korean channels burn subtitles into the picture), or if subtitles drift from the audio.",
+ "pipeline_before": ["YouTube search", "yt_fetch.sh (broken search, bestaudio)", "convert.py (one transcript track)"],
+ "pipeline_after": ["YouTube search (jq)", "yt_fetch.sh (original audio, human tracks only)", "spans -> offline decode picks spoken track", "convert.py + aligner + verify()", "dev/test by channel"],
+ "tables": [
+  {"title": "northstar-v3 videos", "header": ["Video", "Channel", "Licence", "Spoken", "Split", "Audio min", "Items", "Sync (median sim.)"],
+   "rows": [
+    ["iYlfxC9AubA", "Sean Pablo (street interview)", "standard", "en", "dev", "9.0", "137", "1.00"],
+    ["K4arBf38sHs", "Sean Pablo (street interview)", "standard", "en", "dev", "8.8", "157", "1.00"],
+    ["8oL03cm1kMc", "Didi's Korean Culture Podcast", "CC BY", "ko", "dev", "9.0", "63", "0.93"],
+    ["Ux-TMWnmntM", "Didi's Korean Culture Podcast", "CC BY", "ko", "dev", "8.8", "84", "0.98"],
+    ["2VYaFU_jUQk", "Talk To Me In Korean", "standard", "en", "test", "6.9", "120", "0.99"],
+    ["Fa9WJMrQLvw", "JOLLY", "standard", "en", "test", "6.9", "150", "0.85"],
+    ["UTWFBdPI6m4", "Didi's Korean Culture Podcast", "CC BY", "ko", "test", "6.9", "69", "0.96"],
+    ["hawZXivP9aE", "Didi's Korean Culture Podcast", "CC BY", "ko", "test", "7.0", "72", "0.99"]]},
+  {"title": "Mainline baseline on v3 dev (asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0, fast pacing)", "header": ["Run", "WER", "WER en / ko", "COMET ko-en [95% CI]", "lang_detect", "dup units", "status"],
+   "rows": [
+    ["dev items (441)", "0.145", "0.089 / 0.201", "0.762 [0.745, 0.778], 147 sent.", "0.993", "1 / 840", "ok"],
+    ["dev longform (4 videos)", "0.150", "0.107 / 0.193", "0.764 [0.745, 0.781], 147 sent.", "0.985", "7 / 950", "ok"]]},
+  {"title": "Hygiene", "header": ["Check", "Result"],
+   "rows": [
+    ["items / duration", "852 items; item length max 12.3 s, mean per video 2.6-8.5 s; longest transcript 41 words"],
+    ["subtitle/audio sync", "decode vs human transcript, median similarity 0.85-1.00 per video, <3% of items below 0.3; 3 random dev items per video read by hand: in sync, subtitles lightly cleaned (fillers dropped)"],
+    ["spoken track unclear", "12 short backchannels decoded in another script took their video's language; 1 sentence dropped"],
+    ["missing translations", "2 test items lack an English subtitle (WER only; bench skips their 2 videos in en longform COMET)"],
+    ["degenerate output", "no empty ASR, no translation over 3x the reference, no failed items"]]}
+ ],
+ "result": "63 min, 852 items, 8 videos from 4 channels; dev 441 items / 35.4 min, held-out test 411 items / 27.7 min, both sides with 2 English and 2 Korean videos. All references are uploader-made subtitles in both languages; no model wrote any reference. The mainline runs cleanly on v3 dev: WER 0.145, COMET 0.762 (items), 0.150 / 0.764 (longform). Limits: no in-video code-switching, Korean speech only from one podcast host (different guests per side), subtitles not verbatim.",
+ "decision": "kept",
+ "next": "Re-check AS-02 and TR-CTX on v3 test (the clean held-out check they lack); then grow v3 toward 2 h with more Korean channels; dev longform shows 12 English commits labelled ko and 7 duplicate units on the Korean podcasts, worth a look on dev."
+}

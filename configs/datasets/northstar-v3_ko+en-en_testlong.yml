@@ -1,0 +1,9 @@
+meta:
+  version: 1
+  description: "northstar-v3 test videos streamed whole (longform, one session per video), en target; translation scored only on 2VYaFU_jUQk, UTWFBdPI6m4 (bench skips a video with a sentence lacking a en reference: Fa9WJMrQLvw, hawZXivP9aE) (held-out split: confirm only, never inspect items to tune)"
+  tags: [northstar-v3, youtube, conversation, longform, agent, test]
+dataset:
+  name: northstar-v3
+  longform: true
+  ids: [2VYaFU_jUQk, Fa9WJMrQLvw, UTWFBdPI6m4, hawZXivP9aE]
+target: en

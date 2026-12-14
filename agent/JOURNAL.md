@@ -1,5 +1,29 @@
 # Agent journal (newest on top)
 
+## 2026-12-15 — DS-01 northstar v3 from YouTube, first slice (kept)
+
+Preflight: GPU idle (137 MiB) before each GPU job, one job at a time, $0. Other users' gem5 jobs held ~20 CPU
+cores, which slowed the offline decode (OMP_NUM_THREADS=4 helped).
+
+Looked at: agent/yt_fetch.sh and agent/templates/convert.py (never run before). Search was broken (format string
+called a Python method); bestaudio can pick YouTube's machine-dubbed English track; most Korean channels
+(Asian Boss, Korean Englishman) burn subtitles into the picture, so they have no human track at all. Channels
+with uploader-made ko AND en tracks: Sean Pablo (street interviews), Didi's Korean Culture Podcast (CC BY,
+two-person Korean talk), TTMIK, JOLLY. Learner channels with scripted/slow dialogues were skipped.
+
+Built: 8 videos, one excerpt each (dev ~9 min, test ~7 min), 63 min, 852 items, split by channel before
+conversion (Didi on both sides, different guests). Every reference is a human subtitle; an offline Cohere decode
+only chose which track is the spoken one per sentence. Hygiene: sync median similarity 0.85-1.00 per video;
+3 random dev items per video read: in sync, subtitles drop fillers. 12 backchannels took the video's language,
+1 dropped, 2 test items lack English (WER only; bench then skips 2 test videos in en longform COMET).
+Word alignments by Qwen3-ForcedAligner-0.6B (1.8 GB download, as the contract does).
+
+Ran (mainline `_lid_ctx0`, fast): v3 dev items WER 0.145 (en 0.089, ko 0.201), COMET 0.762 [0.745, 0.778];
+dev longform WER 0.150, COMET 0.764 [0.745, 0.781], lang_detect 0.985, status ok, nothing degenerate.
+
+Now believe: v3 is usable as the clean held-out set; it has no in-video code-switching, so northstar-260928 stays
+the code-switching check. Next: T3 re-check of AS-02 and TR-CTX on v3 test; more Korean channels toward 2 h.
+
 ## 2026-12-14 — TR-CTX kept by the user's call (main thread)
 
 TR-CTX (`context_turns: 0` for the local Hy-MT2 translator) came back inconclusive under 6.4.4: duplicates

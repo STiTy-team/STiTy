@@ -10,7 +10,9 @@ Expects, written by agent/yt_fetch.sh:
   transcript_sub names the track that writes down what is SPOKEN. "auto" is for videos where both
   languages are spoken and each track holds the words of its own language plus a translation of the
   other: the spoken language of each sentence is then read from an offline ASR decode of its span
-  (spans.jsonl -> decode.jsonl), and the track whose text the decode matches is the transcript.
+  (spans.jsonl -> decode.jsonl), and the track whose text the decode matches is the transcript. A sentence
+  the decode matches in no track (a short backchannel decoded in another script) takes the video's language
+  when at least DOMINANT_SHARE of the video's sentences are in it.
   Every other track is a translation, matched to sentences by time overlap.
   An optional "clip": [start, end] (seconds) keeps one excerpt of a long video: audio/<id>.wav is that
   excerpt and only cues wholly inside it are used, shifted to the excerpt's clock.
@@ -44,6 +46,7 @@ MAX_GAP_SEC = 1.0
 MAX_SENTENCE_SEC = 12.0
 PAD_SEC = 0.3
 MIN_MATCH = 0.3
+DOMINANT_SHARE = 0.9
 
 
 def seconds(h, m, s, ms) -> float:
@@ -207,21 +210,32 @@ def main() -> None:
     decoded = {}
     if decode_path.exists():
         decoded = {r["id"]: r["text"] for r in map(json.loads, decode_path.read_text().splitlines()) if r}
-    rows, langs, tgts, dropped = [], set(), set(), []
+    rows, langs, tgts, dropped, fallbacks = [], set(), set(), [], []
     for src in sources:
         vid = src["id"]
         spoken = src["langs"]
-        for item_id, s, e, texts in video_sentences(here, src):
-            if src["transcript_sub"] == "auto":
-                heard = decoded.get(item_id)
-                if heard is None:
+        found_sentences = list(video_sentences(here, src))
+        picks = {}
+        if src["transcript_sub"] == "auto":
+            for item_id, _, _, texts in found_sentences:
+                if item_id not in decoded:
                     raise SystemExit(f"{item_id}: no decode for an auto video; run --spans and the decode step")
-                scores = {lang: similarity(heard, t) for lang, t in texts.items() if t}
+                scores = {lang: similarity(decoded[item_id], t) for lang, t in texts.items() if t}
                 best = max(scores, key=scores.get, default=None)
-                if best is None or scores[best] < MIN_MATCH:
-                    dropped.append((item_id, "no track matches the speech", round(max(scores.values(), default=0), 2)))
+                if best is not None and scores[best] >= MIN_MATCH:
+                    picks[item_id] = best
+            counts = {lang: list(picks.values()).count(lang) for lang in set(picks.values())}
+            main = max(counts, key=counts.get, default=None)
+            settled = main if main and counts[main] >= DOMINANT_SHARE * len(found_sentences) else None
+        for item_id, s, e, texts in found_sentences:
+            if src["transcript_sub"] == "auto":
+                src_lang = picks.get(item_id) or settled
+                if src_lang is None or not texts.get(src_lang):
+                    dropped.append((item_id, "no track matches the speech", 0))
                     continue
-                src_lang, text = best, texts[best]
+                if item_id not in picks:
+                    fallbacks.append(item_id)
+                text = texts[src_lang]
             else:
                 text = texts[src["transcript_sub"]]
                 src_lang = script_lang(text) if len(spoken) > 1 else spoken[0]
@@ -243,6 +257,9 @@ def main() -> None:
                 r["reference"]["translations"].setdefault(lang, text)
                 tgts.add(lang)
     rows.sort(key=lambda r: (r["group"], r["offset"]))
+    if fallbacks:
+        print(f"  {len(fallbacks)} items matched no track (decode empty or in another script) and took their "
+              f"video's language: {fallbacks}", file=sys.stderr)
     for item_id, why, score in dropped:
         print(f"  dropped {item_id}: {why} ({score})", file=sys.stderr)
     contract.report_lengths("transcripts", [r["reference"]["transcript"] for r in rows])

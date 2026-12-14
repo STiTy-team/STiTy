@@ -2,6 +2,7 @@
 
 | Id | Date | Status | Decision | One line |
 |---|---|---|---|---|
+| [DS-01](DS-01.html) | 2026-12-15 | done | kept | northstar-v3: 8 YouTube conversations (4 channels), 63 min, 852 items, human ko+en subtitles; held-out = 4 test videos; mainline on v3 dev WER 0.145, COMET 0.762 [0.745, 0.778]; longform 0.150 / 0.764 |
 | [TR-CTX](TR-CTX.html) | 2026-12-14 | done | inconclusive | Hy-MT2 context_turns sweep 0-3: 0 removes duplicate/background units (dev 6->0, longform 5->0) and raises COMET (+0.011, +0.028, both better); T3 item COMET worse (-0.008 [-0.015, -0.001], 22 sent.), longform +0.034 n.d.; not merged, team decision |
 | [AS-02](AS-02.html) | 2026-12-14 | done | kept | Decode open unless the model's own language pick is unconfigured, else in the best configured one; labels from the last 3 s: wrong-script words dev 7->2, longform 7->2, test 3->0; COMET/WER/RTF unchanged; lang_detect 0.96, 0.81 longform |
 | [AS-01](AS-01.html) | 2026-12-14 | done | inconclusive | Streaming loses ~no words vs offline at item level; real losses are unklang wrong-script decodes (6 items) and item spans; endpoint splits 21 of 86 dot boundaries |

@@ -1,0 +1,9 @@
+meta:
+  version: 1
+  description: "northstar-v3 dev videos streamed whole (longform, one session per video), en target (tuning split: the loop may look at these items)"
+  tags: [northstar-v3, youtube, conversation, longform, agent, dev]
+dataset:
+  name: northstar-v3
+  longform: true
+  ids: [iYlfxC9AubA, K4arBf38sHs, 8oL03cm1kMc, Ux-TMWnmntM]
+target: en
