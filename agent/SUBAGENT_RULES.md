@@ -30,8 +30,12 @@ Hard rules:
   contents anywhere. Use `python3 -I` for agent scripts.
 - Screening data: `configs/datasets/northstar_ko+en-en_dev30.yml` (30 items, fixed). Confirmation:
   `northstar_ko+en-en_dev.yml` (89 items) and, for a change accepted on dev, `northstar_ko+en-en_test.yml`.
-  Current baseline pipeline: `configs/pipelines/asr.cohere-nano+mt.hy-mt2-1.8b.yml` (@v2). Baseline runs:
-  agent/runs/*B0-P-dev30-en* (two identical real-time runs; text identical run to run).
+  Current mainline pipeline (after AS-02): `configs/pipelines/asr.cohere-nano+mt.hy-mt2-1.8b_lid.yml` (@v2).
+  Original B0-P: `asr.cohere-nano+mt.hy-mt2-1.8b.yml` (@v2). Re-run the mainline base yourself (fast) on the
+  same data at the current agent/main commit rather than reusing old run dirs whose code differs.
+- Held-out caveat: northstar scenes 3-4 were contaminated (AS-02 read their failures). Still run them for the
+  T3 check, but never design or justify a change from what they show; every failure you target must be
+  evidenced on dev data. Do not read held-out failure lists at all.
 - Fast screening (DS-06): `STITY_BENCH_PACE=fast agent/bench_local.sh <pipeline> <dataset> <tag>` skips the
   real-time sleep (dev30 ~60 s instead of ~290 s; tag gets `-fast`; `summary.json` `pacing.pace` = fast).
   Text, commit reasons, segments, WER, COMET and audio-clock latency (laal_ms, yaal_ms, token_emission_ms)
