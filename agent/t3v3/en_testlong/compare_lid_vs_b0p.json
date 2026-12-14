@@ -1,0 +1,110 @@
+{
+  "base": "agent/runs/1215-013344-T3V3-B0P-en_testlong-fast",
+  "cand": "agent/runs/1215-014251-T3V3-lid-en_testlong-fast",
+  "metrics": {
+    "comet": {
+      "n": 69,
+      "delta": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "verdict": "no-difference"
+    },
+    "wer": {
+      "n": 4,
+      "delta": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "verdict": "no-difference"
+    },
+    "cer": {
+      "n": 4,
+      "delta": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "verdict": "no-difference"
+    },
+    "avg_fsl_sec": {
+      "n": 4,
+      "delta": 2.574408248879685,
+      "ci95": [
+        -1.637479595982981,
+        6.503725938073991
+      ],
+      "verdict": "no-difference"
+    },
+    "token_emission_ms": {
+      "n": 4,
+      "delta": -2.6041666666666714,
+      "ci95": [
+        -7.812500000000014,
+        0.0
+      ],
+      "verdict": "no-difference"
+    },
+    "token_emission_ca_ms": {
+      "n": 4,
+      "delta": 2536.432801416133,
+      "ci95": [
+        -1789.2818113814174,
+        6152.839458231218
+      ],
+      "verdict": "no-difference"
+    }
+  },
+  "guards": {
+    "empty_transcription_output": [
+      0,
+      0
+    ],
+    "errored": [
+      0,
+      0
+    ],
+    "items": [
+      4,
+      4
+    ],
+    "realtime_factor": [
+      0.261,
+      0.282
+    ],
+    "commit_reasons": [
+      {
+        "vad": 0.011363636363636364,
+        "seg": 0.0,
+        "dot": 0.9886363636363636,
+        "always": 0.0,
+        "finish": 0.0
+      },
+      {
+        "vad": 0.011363636363636364,
+        "seg": 0.0,
+        "dot": 0.9886363636363636,
+        "always": 0.0,
+        "finish": 0.0
+      }
+    ],
+    "lang_detect_accuracy": [
+      null,
+      0.9962121212121212
+    ],
+    "segments_per_item": [
+      132.0,
+      132.0
+    ],
+    "gpu_other_peak_mib": [
+      2,
+      35
+    ],
+    "code_commit": [
+      "84c61625a3505dae6ca55c554a19e0b6fd613125",
+      "84c61625a3505dae6ca55c554a19e0b6fd613125"
+    ]
+  }
+}

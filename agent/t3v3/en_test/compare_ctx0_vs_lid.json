@@ -1,0 +1,155 @@
+{
+  "base": "agent/runs/1215-011246-T3V3-lid-en_test-fast",
+  "cand": "agent/runs/1215-012455-T3V3-ctx0-en_test-fast",
+  "metrics": {
+    "comet": {
+      "n": 140,
+      "delta": 0.0034445475254740033,
+      "ci95": [
+        -0.0023167231253215246,
+        0.009680552354880741
+      ],
+      "verdict": "no-difference"
+    },
+    "wer": {
+      "n": 411,
+      "delta": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "verdict": "no-difference"
+    },
+    "cer": {
+      "n": 411,
+      "delta": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "verdict": "no-difference"
+    },
+    "sentence_bleu": {
+      "n": 140,
+      "delta": 0.43101483420456704,
+      "ci95": [
+        -0.17079996197394445,
+        1.0653826994034534
+      ],
+      "verdict": "no-difference"
+    },
+    "laal_ms": {
+      "n": 140,
+      "delta": -18.433493010470347,
+      "ci95": [
+        -45.507133039112084,
+        4.464524974843308
+      ],
+      "verdict": "no-difference"
+    },
+    "laal_ca_ms": {
+      "n": 140,
+      "delta": -126.4538699556418,
+      "ci95": [
+        -307.5359213141281,
+        36.9111755270548
+      ],
+      "verdict": "no-difference"
+    },
+    "yaal_ms": {
+      "n": 83,
+      "delta": -38.7840030784119,
+      "ci95": [
+        -75.29161651272233,
+        -3.4798777926849156
+      ],
+      "verdict": "better"
+    },
+    "yaal_ca_ms": {
+      "n": 136,
+      "delta": -116.4341308366901,
+      "ci95": [
+        -295.1812032867714,
+        54.6872610922158
+      ],
+      "verdict": "no-difference"
+    },
+    "avg_fsl_sec": {
+      "n": 411,
+      "delta": -0.05933071138917854,
+      "ci95": [
+        -0.11204198065114122,
+        -0.011932926659715005
+      ],
+      "verdict": "better"
+    },
+    "token_emission_ms": {
+      "n": 401,
+      "delta": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "verdict": "no-difference"
+    },
+    "token_emission_ca_ms": {
+      "n": 401,
+      "delta": -38.821164449686435,
+      "ci95": [
+        -75.05147788646588,
+        -1.6394176755499197
+      ],
+      "verdict": "better"
+    }
+  },
+  "guards": {
+    "empty_transcription_output": [
+      0,
+      0
+    ],
+    "errored": [
+      0,
+      0
+    ],
+    "items": [
+      411,
+      411
+    ],
+    "realtime_factor": [
+      0.208,
+      0.196
+    ],
+    "commit_reasons": [
+      {
+        "vad": 0.03739837398373984,
+        "seg": 0.0,
+        "dot": 0.9626016260162602,
+        "always": 0.0,
+        "finish": 0.0
+      },
+      {
+        "vad": 0.03739837398373984,
+        "seg": 0.0,
+        "dot": 0.9626016260162602,
+        "always": 0.0,
+        "finish": 0.0
+      }
+    ],
+    "lang_detect_accuracy": [
+      0.9869918699186991,
+      0.9869918699186991
+    ],
+    "segments_per_item": [
+      1.4963503649635037,
+      1.4963503649635037
+    ],
+    "gpu_other_peak_mib": [
+      2,
+      2
+    ],
+    "code_commit": [
+      "84c61625a3505dae6ca55c554a19e0b6fd613125",
+      "84c61625a3505dae6ca55c554a19e0b6fd613125"
+    ]
+  }
+}

@@ -1,0 +1,227 @@
+{
+ "id": "T3-V3",
+ "title": "Clean held-out check of AS-02 and TR-CTX on northstar v3 test videos",
+ "date": "2026-12-15",
+ "status": "done",
+ "parent": "agent/main@84c61625 (DS-01)",
+ "changes": [
+  {
+   "what": "No code change. Three pipelines on the 4 v3 test videos, items and longform, into English and into Korean (12 fast runs) plus two dev30 behaviour checks",
+   "where": "agent/t3v3/run.sh, agent/t3v3/analyze.py, agent/t3v3/same_text.py"
+  }
+ ],
+ "why": "AS-02 (Cohere language choice + language labels on commits) and TR-CTX (context_turns 0) were kept without a clean held-out check: northstar scenes 3-4 were contaminated, and TR-CTX's item COMET there was 'worse' (-0.0076 on 22 sentences). The v3 test videos (2VYaFU_jUQk, Fa9WJMrQLvw, UTWFBdPI6m4, hawZXivP9aE) have not been read.",
+ "targets": [
+  {
+   "category": "wrong-script words (AS-02 main metric, agent/wrong_lang.py)",
+   "count_before": 9,
+   "examples": []
+  },
+  {
+   "category": "duplicated / background-translated units (TR-CTX main metric, agent/count_dupes.py)",
+   "count_before": 21,
+   "examples": []
+  }
+ ],
+ "expected": "AS-02: fewer wrong-script words, COMET/WER unchanged. TR-CTX: fewer duplicated units; COMET not worse. Could fail if the scene 3-4 item COMET loss of TR-CTX is real.",
+ "pipeline_before": [
+  "silero VAD",
+  "Cohere Nano streaming (open decode)",
+  "dot commit",
+  "Hy-MT2 1.8B + 1 earlier turn"
+ ],
+ "pipeline_after": [
+  "silero VAD",
+  "Cohere Nano streaming (lid)",
+  "dot commit",
+  "Hy-MT2 1.8B, no earlier turn"
+ ],
+ "compare": "agent/t3v3/en_test/compare_ctx0_vs_b0p.json",
+ "extra": [
+  "agent/t3v3/en_test/paired_wrong_script_lid_vs_b0p.json",
+  "agent/t3v3/en_test/paired_dup_ctx0_vs_lid.json",
+  "agent/t3v3/en_testlong/paired_dup_ctx0_vs_lid.json"
+ ],
+ "tables": [
+  {
+   "title": "Paired comparisons on held-out v3 test (COMET over sentences, WER over items: compare.py; counts paired over the 4 videos: paired.py, so intervals are wide)",
+   "header": [
+    "Set",
+    "Pair",
+    "COMET delta [95% CI]",
+    "WER delta [95% CI]",
+    "wrong-script words / video",
+    "duplicated units / video",
+    "other 'worse' verdicts"
+   ],
+   "rows": [
+    [
+     "test items, into English (COMET on 140 ko->en sentences)",
+     "AS-02 vs B0-P",
+     "+0.0003 [-0.0052, +0.0062] no-difference",
+     "+0.0084 [-0.0036, +0.0231] no-difference",
+     "-1.75 [-4.00, -0.25] better",
+     "+0.00 [+0.00, +0.00] no-difference",
+     "none"
+    ],
+    [
+     "test items, into English (COMET on 140 ko->en sentences)",
+     "TR-CTX vs AS-02",
+     "+0.0034 [-0.0023, +0.0097] no-difference",
+     "+0.0000 [+0.0000, +0.0000] no-difference",
+     "+0.00 [+0.00, +0.00] no-difference",
+     "-1.50 [-3.00, +0.00] no-difference",
+     "none"
+    ],
+    [
+     "test items, into English (COMET on 140 ko->en sentences)",
+     "mainline vs B0-P",
+     "+0.0037 [-0.0041, +0.0124] no-difference",
+     "+0.0084 [-0.0038, +0.0237] no-difference",
+     "-1.75 [-4.00, -0.25] better",
+     "-1.50 [-3.00, +0.00] no-difference",
+     "none"
+    ],
+    [
+     "test longform, into English (COMET 69 sentences, 2 videos)",
+     "AS-02 vs B0-P",
+     "+0.0000 [+0.0000, +0.0000] no-difference",
+     "+0.0000 [+0.0000, +0.0000] no-difference",
+     "+0.00 [+0.00, +0.00] no-difference",
+     "+0.00 [+0.00, +0.00] no-difference",
+     "none"
+    ],
+    [
+     "test longform, into English (COMET 69 sentences, 2 videos)",
+     "TR-CTX vs AS-02",
+     "+0.0032 [-0.0212, +0.0270] no-difference",
+     "+0.0000 [+0.0000, +0.0000] no-difference",
+     "+0.00 [+0.00, +0.00] no-difference",
+     "-3.25 [-6.75, +0.00] no-difference",
+     "none"
+    ],
+    [
+     "test longform, into English (COMET 69 sentences, 2 videos)",
+     "mainline vs B0-P",
+     "+0.0032 [-0.0212, +0.0270] no-difference",
+     "+0.0000 [+0.0000, +0.0000] no-difference",
+     "+0.00 [+0.00, +0.00] no-difference",
+     "-3.25 [-6.75, +0.00] no-difference",
+     "none"
+    ],
+    [
+     "test items, into Korean (COMET on 269 en->ko sentences)",
+     "AS-02 vs B0-P",
+     "+0.0012 [-0.0009, +0.0041] no-difference",
+     "+0.0084 [-0.0039, +0.0247] no-difference",
+     "-1.75 [-4.00, -0.25] better",
+     "+0.00 [+0.00, +0.00] no-difference",
+     "none"
+    ],
+    [
+     "test items, into Korean (COMET on 269 en->ko sentences)",
+     "TR-CTX vs AS-02",
+     "+0.0014 [-0.0012, +0.0044] no-difference",
+     "+0.0000 [+0.0000, +0.0000] no-difference",
+     "+0.00 [+0.00, +0.00] no-difference",
+     "-0.25 [-0.75, +0.00] no-difference",
+     "none"
+    ],
+    [
+     "test items, into Korean (COMET on 269 en->ko sentences)",
+     "mainline vs B0-P",
+     "+0.0026 [-0.0009, +0.0069] no-difference",
+     "+0.0084 [-0.0034, +0.0233] no-difference",
+     "-1.75 [-4.00, -0.25] better",
+     "-0.25 [-0.75, +0.00] no-difference",
+     "none"
+    ],
+    [
+     "test longform, into Korean (COMET 269 sentences)",
+     "AS-02 vs B0-P",
+     "+0.0000 [+0.0000, +0.0000] no-difference",
+     "+0.0000 [+0.0000, +0.0000] no-difference",
+     "+0.00 [+0.00, +0.00] no-difference",
+     "+0.00 [+0.00, +0.00] no-difference",
+     "none"
+    ],
+    [
+     "test longform, into Korean (COMET 269 sentences)",
+     "TR-CTX vs AS-02",
+     "+0.0039 [-0.0116, +0.0206] no-difference",
+     "+0.0000 [+0.0000, +0.0000] no-difference",
+     "+0.00 [+0.00, +0.00] no-difference",
+     "-1.00 [-3.00, +0.00] no-difference",
+     "none"
+    ],
+    [
+     "test longform, into Korean (COMET 269 sentences)",
+     "mainline vs B0-P",
+     "+0.0039 [-0.0116, +0.0206] no-difference",
+     "+0.0000 [+0.0000, +0.0000] no-difference",
+     "+0.00 [+0.00, +0.00] no-difference",
+     "-1.00 [-3.00, +0.00] no-difference",
+     "none"
+    ]
+   ]
+  },
+  {
+   "title": "Absolute numbers per run: COMET / WER / wrong-script words / duplicated units / output length ratio",
+   "header": [
+    "Set",
+    "B0-P",
+    "AS-02 (_lid)",
+    "mainline (_lid_ctx0)"
+   ],
+   "rows": [
+    [
+     "test items, into English (COMET on 140 ko->en sentences)",
+     "0.7423 / 0.2480 / 9 / 7 of 613 / 1.1933",
+     "0.7425 / 0.2566 / 2 / 7 of 615 / 1.1964",
+     "0.7460 / 0.2566 / 2 / 1 of 615 / 1.1765"
+    ],
+    [
+     "test longform, into English (COMET 69 sentences, 2 videos)",
+     "0.6804 / 0.2198 / 0 / 14 of 528 / 1.1514",
+     "0.6804 / 0.2198 / 0 / 14 of 528 / 1.1514",
+     "0.6836 / 0.2198 / 0 / 1 of 528 / 1.1462"
+    ],
+    [
+     "test items, into Korean (COMET on 269 en->ko sentences)",
+     "0.7867 / 0.2480 / 9 / 1 of 613 / 1.2118",
+     "0.7879 / 0.2566 / 2 / 1 of 615 / 1.2158",
+     "0.7893 / 0.2566 / 2 / 0 of 615 / 1.2125"
+    ],
+    [
+     "test longform, into Korean (COMET 269 sentences)",
+     "0.7703 / 0.2198 / 0 / 5 of 528 / 1.182",
+     "0.7703 / 0.2198 / 0 / 5 of 528 / 1.182",
+     "0.7742 / 0.2198 / 0 / 1 of 528 / 1.1866"
+    ]
+   ]
+  },
+  {
+   "title": "Behaviour check at this commit (agent/t3v3/same_text.py on dev30)",
+   "header": [
+    "Pipeline",
+    "Earlier run",
+    "Items differing"
+   ],
+   "rows": [
+    [
+     "B0-P",
+     "1214-221424-B0-P-dev30-rt",
+     "0 of 30"
+    ],
+    [
+     "_lid@v2",
+     "1214-225218-TR-CTX-base-dev30-fast",
+     "0 of 30"
+    ]
+   ]
+  }
+ ],
+ "result": "Both kept changes pass rule 6.4.4 on clean held-out data. AS-02: wrong-script words 9 -> 2 on test items (-1.75 per video [-4.0, -0.25], better); longform 0 -> 0 and its output is identical to B0-P; COMET +0.0003 (into en) and +0.0012 (into ko), WER +0.0084 [-0.0036, +0.0231], all no-difference. TR-CTX: duplicated units 7 -> 1 (items, into en), 14 -> 1 (longform, into en), 1 -> 0 and 5 -> 1 into Korean, all pointing down (per-video intervals touch 0 with 4 videos); COMET +0.0034 / +0.0032 into en, +0.0014 / +0.0039 into ko, no-difference, WER identical. The scene 3-4 item COMET loss does not reappear. Only 'worse' verdicts are computation-aware latency (*_ca_ms, avg_fsl_sec), which mean nothing under fast pacing on a machine whose load swung from 17 to 51. Caveats: AS-02's WER point estimate (+0.84 points, ko +1.1) is above the T2 tolerance of 0.3 points though not significant; output length ratio is 1.15-1.21 for all three pipelines (base too: the subtitle references are condensed), so it says nothing about the changes. Reference source: human YouTube subtitles. Held-out transcripts, translations and failure lists were not read.",
+ "decision": "kept",
+ "next": "Nothing to revert. Watch AS-02's item WER (+0.8 points n.s. on test) when more v3 data arrives; then AS-01 endpoint mid-sentence commits, screened on v3 dev."
+}

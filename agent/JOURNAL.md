@@ -1,5 +1,26 @@
 # Agent journal (newest on top)
 
+## 2026-12-15 — T3-V3 clean held-out check of AS-02 and TR-CTX on v3 test (both hold)
+
+Preflight: GPU idle (137 MiB), one job at a time, $0. Other users' gem5/cc1plus jobs pushed the load to 17-51 on
+32 cores, so fast runs took 10-13 min each; computation-aware latency from these runs means nothing.
+
+Looked at: nothing from the test videos but aggregate numbers and counter counts (no transcripts, translations or
+failure lists). Behaviour check at 84c61625: B0-P dev30 and `_lid@v2` dev30 are 0/30 items different from earlier runs.
+
+Ran (fast, 12 runs, `agent/runs/*T3V3-*`): B0-P, `_lid`, `_lid_ctx0` on `northstar-v3_ko+en-{en,ko}_{test,testlong}`.
+Analysis `agent/t3v3/analyze.py` (compare.py + wrong_lang.py + count_dupes.py, paired over the 4 videos).
+AS-02 vs B0-P: wrong-script words items 9 -> 2, -1.75/video [-4.0, -0.25] better; longform 0 -> 0, output identical.
+COMET items +0.0003 [-0.0052, +0.0062] (into en, 140 sent.), +0.0012 [-0.0009, +0.0041] (into ko, 269); WER +0.0084
+[-0.0036, +0.0231] n.d. (en +0.007, ko +0.011). TR-CTX vs AS-02: duplicated units items 7 -> 1 (en) and 1 -> 0 (ko),
+longform 14 -> 1 (en) and 5 -> 1 (ko), per-video intervals touch 0; COMET items +0.0034 [-0.0023, +0.0097] / +0.0014
+[-0.0012, +0.0044], longform +0.0032 [-0.0212, +0.0270] / +0.0039 [-0.0116, +0.0206], WER identical. No 'worse' on any
+quality axis. Output length ratio 1.15-1.21 for all three (subtitle references are condensed), not a change effect.
+
+Now believe: both kept changes hold on clean held-out data; the scene 3-4 item COMET loss of TR-CTX did not reappear.
+AS-02's item WER point estimate (+0.8 points) is above the T2 tolerance but not significant: watch it as v3 grows.
+Next: AS-01 endpoint mid-sentence commits, screened on v3 dev.
+
 ## 2026-12-15 — DS-01 northstar v3 from YouTube, first slice (kept)
 
 Preflight: GPU idle (137 MiB) before each GPU job, one job at a time, $0. Other users' gem5 jobs held ~20 CPU

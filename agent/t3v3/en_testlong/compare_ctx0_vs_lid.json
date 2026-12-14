@@ -1,0 +1,110 @@
+{
+  "base": "agent/runs/1215-014251-T3V3-lid-en_testlong-fast",
+  "cand": "agent/runs/1215-015237-T3V3-ctx0-en_testlong-fast",
+  "metrics": {
+    "comet": {
+      "n": 69,
+      "delta": 0.0032176677731500154,
+      "ci95": [
+        -0.021154868861903316,
+        0.026970612830010014
+      ],
+      "verdict": "no-difference"
+    },
+    "wer": {
+      "n": 4,
+      "delta": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "verdict": "no-difference"
+    },
+    "cer": {
+      "n": 4,
+      "delta": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "verdict": "no-difference"
+    },
+    "avg_fsl_sec": {
+      "n": 4,
+      "delta": 5.302218289667511,
+      "ci95": [
+        -5.694790923543863,
+        16.158664742756667
+      ],
+      "verdict": "no-difference"
+    },
+    "token_emission_ms": {
+      "n": 4,
+      "delta": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "verdict": "no-difference"
+    },
+    "token_emission_ca_ms": {
+      "n": 4,
+      "delta": 5288.732584272479,
+      "ci95": [
+        -5277.544078143619,
+        15530.567262575078
+      ],
+      "verdict": "no-difference"
+    }
+  },
+  "guards": {
+    "empty_transcription_output": [
+      0,
+      0
+    ],
+    "errored": [
+      0,
+      0
+    ],
+    "items": [
+      4,
+      4
+    ],
+    "realtime_factor": [
+      0.282,
+      0.301
+    ],
+    "commit_reasons": [
+      {
+        "vad": 0.011363636363636364,
+        "seg": 0.0,
+        "dot": 0.9886363636363636,
+        "always": 0.0,
+        "finish": 0.0
+      },
+      {
+        "vad": 0.011363636363636364,
+        "seg": 0.0,
+        "dot": 0.9886363636363636,
+        "always": 0.0,
+        "finish": 0.0
+      }
+    ],
+    "lang_detect_accuracy": [
+      0.9962121212121212,
+      0.9962121212121212
+    ],
+    "segments_per_item": [
+      132.0,
+      132.0
+    ],
+    "gpu_other_peak_mib": [
+      35,
+      35
+    ],
+    "code_commit": [
+      "84c61625a3505dae6ca55c554a19e0b6fd613125",
+      "84c61625a3505dae6ca55c554a19e0b6fd613125"
+    ]
+  }
+}

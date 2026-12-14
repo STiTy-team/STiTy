@@ -1,0 +1,13 @@
+{
+ "metric": "dup",
+ "units": 4,
+ "base_mean": 3.5,
+ "cand_mean": 0.25,
+ "delta": -3.25,
+ "ci95": [
+  -6.75,
+  0.0
+ ],
+ "verdict": "no-difference",
+ "direction": "lower is better"
+}
