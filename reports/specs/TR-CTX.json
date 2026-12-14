@@ -1,0 +1,302 @@
+{
+ "id": "TR-CTX",
+ "title": "How many earlier turns the local translator sees (context_turns sweep 0-3)",
+ "date": "2026-12-14",
+ "status": "done",
+ "parent": "agent/main@2d25ddf6 (AS-02)",
+ "changes": [
+  {
+   "what": "New setting context_turns on the local translation component (unset = the translator's own default, 1 turn), passed to LLMTranslator.context_window",
+   "where": "core/components/translation/local.py, test core/components/translation/test_local.py"
+  },
+  {
+   "what": "Sweep configs _lid_ctx0 / _ctx1 / _ctx2 / _ctx3 (mainline _lid@v2 plus context_turns)",
+   "where": "configs/pipelines/asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx{0,1,2,3}.yml"
+  },
+  {
+   "what": "Counter of units that repeat earlier units' translations or translate the background turn",
+   "where": "agent/count_dupes.py"
+  },
+  {
+   "what": "make_report.py draws optional sweep curves (spec field curves)",
+   "where": "agent/make_report.py"
+  }
+ ],
+ "why": "The cascade hands every translate call the earlier committed originals; the local translator keeps the last one and Hy-MT2 gets it in the model card's [Background Information] prompt. Hy-MT2 1.8B sometimes translates the background too, so earlier content is spoken twice (ns_001: '네, 이쪽으로 앉으세요.' -> 'Yes, please sit here. How many people are there? ...'). On the AS-02 dev runs the counter flags 6 of 180 units (items) and 7 of 171 (longform); output cannot be revoked, so each is heard twice.",
+ "targets": [
+  {
+   "category": "duplicated / background-translated units (dev items, counter precision 15/19)",
+   "count_before": 6,
+   "examples": [
+    "ns_001",
+    "ns_005",
+    "ns_024",
+    "ns_086",
+    "ns_093"
+   ]
+  },
+  {
+   "category": "duplicated / background-translated units (dev longform)",
+   "count_before": 5,
+   "examples": [
+    "scene1 10.0 s",
+    "scene1 32.0 s",
+    "scene2 170.4 s",
+    "scene6 14.6 s"
+   ]
+  }
+ ],
+ "expected": "context_turns 0 removes nearly all flagged units; COMET may drop a little where the earlier turn resolves an omitted Korean subject (the team measured +0.0076 for 1 turn with Qwen3-4B on clean dialogue). 2-3 turns should add more background copies. Could fail if the counter's false positives dominate or if COMET loss is large.",
+ "pipeline_before": [
+  "silero VAD",
+  "Cohere Nano streaming (lid)",
+  "dot commit",
+  "Hy-MT2 1.8B + 1 earlier turn as background"
+ ],
+ "pipeline_after": [
+  "silero VAD",
+  "Cohere Nano streaming (lid)",
+  "dot commit",
+  "Hy-MT2 1.8B + context_turns earlier turns (sweep 0-3)"
+ ],
+ "compare": "agent/trctx/devlong/compare_ctx0.json",
+ "extra": [
+  "agent/trctx/devlong/paired_dup_ctx0.json"
+ ],
+ "curves": [
+  {
+   "title": "Flagged duplicate / background units vs context_turns",
+   "x_label": "context_turns",
+   "x": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "series": [
+    {
+     "name": "dev items (180 units)",
+     "y": [
+      0,
+      6,
+      6,
+      6
+     ]
+    },
+    {
+     "name": "dev longform (171 units)",
+     "y": [
+      0,
+      5,
+      7,
+      4
+     ]
+    }
+   ],
+   "note": "1 = the old default (byte-identical to the mainline run). 0 is the only value with no flagged unit; 2-3 do not fall back below 1."
+  },
+  {
+   "title": "COMET (wmt22-da, ko->en) vs context_turns",
+   "x_label": "context_turns",
+   "x": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "series": [
+    {
+     "name": "dev items",
+     "y": [
+      0.7362,
+      0.7248,
+      0.7224,
+      0.7221
+     ]
+    },
+    {
+     "name": "dev longform",
+     "y": [
+      0.7147,
+      0.6867,
+      0.7027,
+      0.7077
+     ]
+    }
+   ],
+   "note": "delta vs 1 turn, per-sentence paired bootstrap: items +0.011 [+0.001, +0.022] / -0.002 [-0.010, +0.002] / -0.003 [-0.010, +0.002]; longform +0.028 [+0.003, +0.061] / +0.016 [-0.014, +0.053] / +0.021 [+0.000, +0.048]. 0 is the endpoint of the knob, not a tuned threshold: no context at all."
+  }
+ ],
+ "tables": [
+  {
+   "title": "Counter validation (agent/count_dupes.py, read by hand)",
+   "header": [
+    "Set",
+    "Read",
+    "Correct",
+    "Note"
+   ],
+   "rows": [
+    [
+     "flagged units, all unique flags across base/ctx2/ctx3 on dev and dev longform",
+     "19",
+     "15 (precision 0.79)",
+     "FPs: '세시 반이요?' -> 'Half three tomorrow?' (legit echo), '아, 그러니까 못 받았죠' -> 'Ah, so you didn't receive it, right?' (correct translation), ns_011 x2 (background-borrowed 'one portion', a mistranslation rather than a repeat)"
+    ],
+    [
+     "random unflagged units, base dev longform (seed 1)",
+     "20",
+     "19",
+     "miss: scene5 '임금이 왕이잖아요.' -> 'Well, the department head is also a traditionalist. Minimum wage, after all.' (paraphrased background, content words below the 60% share)"
+    ]
+   ]
+  },
+  {
+   "title": "Sweep on dev (fast, mainline _lid@v2 base re-run at this commit)",
+   "header": [
+    "context_turns",
+    "dup units items / longform",
+    "COMET items",
+    "COMET longform",
+    "length ratio items / longform",
+    "WER"
+   ],
+   "rows": [
+    [
+     "0",
+     "0 / 0",
+     "0.7362 (+0.011 [+0.001, +0.022] better)",
+     "0.7147 (+0.028 [+0.003, +0.061] better)",
+     "1.058 / 1.032",
+     "unchanged"
+    ],
+    [
+     "1 (old default)",
+     "6 / 5",
+     "0.7248",
+     "0.6867",
+     "1.078 / 1.009",
+     "unchanged"
+    ],
+    [
+     "2",
+     "6 / 7",
+     "0.7224 (-0.002, n.d.)",
+     "0.7027 (+0.016, n.d.)",
+     "1.087 / 1.053",
+     "unchanged"
+    ],
+    [
+     "3",
+     "6 / 4",
+     "0.7221 (-0.003, n.d.)",
+     "0.7077 (+0.021 [+0.000, +0.048])",
+     "1.087 / 1.031",
+     "unchanged"
+    ]
+   ]
+  },
+  {
+   "title": "Acceptance (6.4): base _lid@v2 vs _lid_ctx0",
+   "header": [
+    "Data",
+    "Dup units (paired over scenes)",
+    "COMET delta [95%]",
+    "WER/CER",
+    "Guards / latency"
+   ],
+   "rows": [
+    [
+     "dev 89 items fast (T2)",
+     "6 -> 0, -1.5 [-2.5, -0.5] better",
+     "+0.0113 [+0.0013, +0.0221] better (50 sent.)",
+     "0 / 0",
+     "segments 2.02 = 2.02; finish 0 = 0; empty 0 = 0; laal_ms -15 n.d."
+    ],
+    [
+     "dev longform fast (T2)",
+     "5 -> 0, -1.25 [-2.0, -0.5] better",
+     "+0.0280 [+0.0033, +0.0611] better (50 sent.)",
+     "0 / 0",
+     "segments 42.75 = 42.75; lang_detect 0.813 = 0.813"
+    ],
+    [
+     "dev longform real time",
+     "-",
+     "+0.0280 (same text)",
+     "0 / 0",
+     "longyaal_ca_ms 3705 -> 3574; token_emission_ca_ms -3.5 [-10.1, +0.3] n.d.; avg_fsl better; RTF 0.221 -> 0.214; gpu_other_peak 2 MiB both"
+    ],
+    [
+     "test 31 items fast (T3)",
+     "0 -> 0",
+     "-0.0076 [-0.0150, -0.0010] WORSE (22 sent.)",
+     "0 / 0",
+     "length ratio 1.098 -> 1.080"
+    ],
+    [
+     "test longform fast (T3)",
+     "2 -> 0, -1.0 [-1.0, -1.0]",
+     "+0.0343 [-0.0038, +0.0958] n.d. (22 sent.)",
+     "0 / 0",
+     "length ratio 1.140 -> 1.087"
+    ]
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "id": "ns_001 / scene1",
+   "time": "10.0 s",
+   "asr": "네, 이쪽으로 앉으세요.",
+   "mt": "Yes, please sit here. How many people are there? There are five people. We have made a reservation for Kim Tae-ho.",
+   "after": "Yes, please sit here."
+  },
+  {
+   "id": "ns_024",
+   "time": "7.6 s",
+   "asr": "한 4일, 4일, 3일 맞네요.",
+   "mt": "Okay, so it would be appropriate to post it around November 3rd. Ah, not on the 3rd. (the previous unit, again)",
+   "after": "It's about 4 days, 4 days, 3 days, huh."
+  },
+  {
+   "id": "ns_086",
+   "time": "7.2 s",
+   "asr": "부산도 KTX로 두 시간 반 정도 걸리고요.",
+   "mt": "Jeju Island is only a one-hour flight, so two days are enough. (previous unit; Busan lost)",
+   "after": "It takes about two and a half hours to get to Busan by KTX."
+  },
+  {
+   "id": "ns_093",
+   "time": "3.4 s",
+   "asr": "했네요.",
+   "mt": "Oh, I'm a bit excited because I watch baseball. (previous unit)",
+   "after": "Okay."
+  },
+  {
+   "id": "scene1 (longform)",
+   "time": "32.0 s",
+   "asr": "사장님이랑은 형 동생 하는 사이고요.",
+   "mt": "I'm a regular customer here for 20 years. (background replaced the unit)",
+   "after": "I'm like a younger brother to the boss."
+  },
+  {
+   "id": "scene6 (longform)",
+   "time": "14.6 s",
+   "asr": "탑톡도 어차피 번호라서 보실 수 있어요.",
+   "mt": "Of course, it's 010-1234-5678. (phone number spoken twice)",
+   "after": "TopTalk is also a number anyway, so you can view it."
+  },
+  {
+   "id": "cost of no context (dev longform, worst sentence)",
+   "asr": "그럼 물냉 셋, 비냉 둘로 할게요. 부장님은 비냉 드시죠?",
+   "mt": "Then we'll do two: non-spicy and spicy. Do you drink water with ice?",
+   "after": "Then I'll do it in two stages: water cold, then non-cold. Does Mr. Bu-dam drink Binyang? (-0.09; the earlier turn had named the cold noodles)"
+  }
+ ],
+ "result": "Context 0 removes every flagged duplicate/background unit on dev (items 6 -> 0, longform 5 -> 0, both 'better' paired over scenes) and raises COMET (items +0.011 [+0.001, +0.022], longform +0.028 [+0.003, +0.061]); WER, segmentation, commit reasons, language labels unchanged; real-time longform latency not worse (longyaal_ca 3705 -> 3574 ms). 2 and 3 turns neither remove duplicates nor beat 0 on COMET; 1 turn (the old default) reproduces the mainline byte for byte. Held out (T3): longform duplicates 2 -> 0 and COMET +0.034 (n.d.), but the item-level test COMET is 'worse', -0.0076 [-0.015, -0.001] on 22 sentences. Rule 6.4.4 (no 'worse' on any axis at T3) is not met, so the change is not merged. Held-out failures were not read. Note the held-out scenes are already contaminated (AS-02) and small; the realistic use (continuous conversation, longform) improves on both dev and test.",
+ "decision": "inconclusive",
+ "next": "Ask the team whether to accept context_turns 0 given the held-out item COMET loss (or re-check on a fresh v3 held-out). Principled variants for a later experiment: give context only when the previous unit is a different language/speaker turn, or extend the fragment rule (no context to short units, where the 1.8B model copies the background most). Queued next: AS-01's endpoint mid-sentence commits (21 of 86 dot commits).",
+ "failures_before": "agent/trctx/failures_before.json",
+ "failures_after": "agent/trctx/failures_after.json"
+}

@@ -17,6 +17,7 @@ Spec fields (all text is yours, in plain words):
                                       without them the diagnose.py issue counts are drawn
   diag_before / diag_after: paths to diagnose.py --json output (after the run)
   tables: [{title, header: [str], rows: [[cell]]}]   extra tables (audit counts and the like)
+  curves: [{title, x_label, x: [..], series: [{name, y: [..], lo?: [..], hi?: [..]}], note}]   sweep plots
   cases: [{id, time, heard, asr, mt, should, after}]   failure cases read by hand, before and after
   result: str, decision: kept | reverted | inconclusive, next: str
 """
@@ -123,6 +124,39 @@ def issues_svg(before: dict | None, after: dict | None, tagged: bool = False) ->
     return "".join(parts)
 
 
+def curve_svg(c: dict) -> str:
+    xs, series = c["x"], c["series"]
+    vals = [v for se in series for k in ("y", "lo", "hi") for v in (se.get(k) or []) if v is not None]
+    lo_v, hi_v = min(vals), max(vals)
+    pad = (hi_v - lo_v) * 0.1 or 1
+    lo_v, hi_v = lo_v - pad, hi_v + pad
+    w, h, l, r, t, b = 460, 220, 60, 20, 20, 40
+    px = lambda i: l + (w - l - r) * (i / max(1, len(xs) - 1))
+    py = lambda v: t + (h - t - b) * (1 - (v - lo_v) / (hi_v - lo_v))
+    colors = ["#2a6fdb", "#d9822b", "#0a7d32", "#b3261e"]
+    parts = [f'<svg viewBox="0 0 {w} {h}" width="48%" role="img" aria-label="{esc(c.get("title"))}">',
+             f'<line x1="{l}" y1="{h - b}" x2="{w - r}" y2="{h - b}" stroke="#999"/>',
+             f'<line x1="{l}" y1="{t}" x2="{l}" y2="{h - b}" stroke="#999"/>']
+    for i, x in enumerate(xs):
+        parts.append(f'<text x="{px(i):.0f}" y="{h - b + 16}" font-size="11" text-anchor="middle">{esc(x)}</text>')
+    for v in (lo_v + pad, (lo_v + hi_v) / 2, hi_v - pad):
+        parts.append(f'<text x="{l - 6}" y="{py(v) + 4:.0f}" font-size="10" text-anchor="end">{v:.3g}</text>')
+    parts.append(f'<text x="{(l + w - r) / 2:.0f}" y="{h - 6}" font-size="11" text-anchor="middle">{esc(c.get("x_label"))}</text>')
+    for k, se in enumerate(series):
+        col = colors[k % len(colors)]
+        pts = [(px(i), py(v)) for i, v in enumerate(se["y"]) if v is not None]
+        parts.append(f'<polyline fill="none" stroke="{col}" stroke-width="2" points="{" ".join(f"{a:.0f},{b_:.0f}" for a, b_ in pts)}"/>')
+        for i, v in enumerate(se["y"]):
+            if v is None:
+                continue
+            if se.get("lo") and se["lo"][i] is not None:
+                parts.append(f'<line x1="{px(i):.0f}" y1="{py(se["lo"][i]):.0f}" x2="{px(i):.0f}" y2="{py(se["hi"][i]):.0f}" stroke="{col}" opacity=".5"/>')
+            parts.append(f'<circle cx="{px(i):.0f}" cy="{py(v):.0f}" r="3.5" fill="{col}"/>')
+        parts.append(f'<text x="{w - r}" y="{t + 12 * (k + 1)}" font-size="11" text-anchor="end" fill="{col}">{esc(se["name"])}</text>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
 def main() -> None:
     spec_path = Path(sys.argv[1])
     s = json.loads(spec_path.read_text())
@@ -168,6 +202,9 @@ def main() -> None:
         out.append("<h2>Failure cases by category</h2>" + issues_svg(fb, fa, tagged=True))
     elif db:
         out.append("<h2>Failure cases by category</h2>" + issues_svg(db, da))
+    if s.get("curves"):
+        out.append("<h2>Sweep curves</h2><div>" + "".join(curve_svg(c) for c in s["curves"]) + "</div>"
+                   + "".join(f"<p class='meta'>{esc(c.get('title'))}: {esc(c.get('note', ''))}</p>" for c in s["curves"]))
     for t in s.get("tables", []):
         out.append(f"<h2>{esc(t.get('title'))}</h2><table><tr>"
                    + "".join(f"<th>{esc(h)}</th>" for h in t.get("header", [])) + "</tr>")

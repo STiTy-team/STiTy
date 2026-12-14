@@ -1,0 +1,107 @@
+[
+ {
+  "label": "base",
+  "run": "agent/runs/1214-232354-TR-CTX-base-testlong-fast",
+  "dup": 2,
+  "units": 54,
+  "per_scene": {
+   "scene3": 1,
+   "scene4": 1
+  },
+  "length_ratio": 1.1397,
+  "comet_abs": 0.6735
+ },
+ {
+  "label": "ctx0",
+  "run": "agent/runs/1214-232534-TR-CTX-ctx0-testlong-fast",
+  "dup": 0,
+  "units": 54,
+  "per_scene": {
+   "scene3": 0,
+   "scene4": 0
+  },
+  "dup_paired": {
+   "metric": "dup_units",
+   "units": 2,
+   "base_mean": 1.0,
+   "cand_mean": 0.0,
+   "delta": -1.0,
+   "ci95": [
+    -1.0,
+    -1.0
+   ],
+   "verdict": "better",
+   "direction": "lower is better"
+  },
+  "comet": {
+   "n": 22,
+   "delta": 0.03427282788536765,
+   "ci95": [
+    -0.003807384859431874,
+    0.09583508968353271
+   ],
+   "verdict": "no-difference"
+  },
+  "wer": {
+   "n": 2,
+   "delta": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "verdict": "no-difference"
+  },
+  "length_ratio": 1.0865,
+  "comet_abs": 0.7077,
+  "guards": {
+   "empty_transcription_output": [
+    0,
+    0
+   ],
+   "errored": [
+    0,
+    0
+   ],
+   "items": [
+    2,
+    2
+   ],
+   "realtime_factor": [
+    0.222,
+    0.217
+   ],
+   "commit_reasons": [
+    {
+     "vad": 0.037037037037037035,
+     "seg": 0.0,
+     "dot": 0.9629629629629629,
+     "always": 0.0,
+     "finish": 0.0
+    },
+    {
+     "vad": 0.037037037037037035,
+     "seg": 0.0,
+     "dot": 0.9629629629629629,
+     "always": 0.0,
+     "finish": 0.0
+    }
+   ],
+   "lang_detect_accuracy": [
+    0.8703703703703703,
+    0.8703703703703703
+   ],
+   "segments_per_item": [
+    27.0,
+    27.0
+   ],
+   "gpu_other_peak_mib": [
+    2,
+    2
+   ],
+   "code_commit": [
+    "1e714e3c28081642f439501cc3691ce5079537f2",
+    "1e714e3c28081642f439501cc3691ce5079537f2"
+   ]
+  }
+ }
+]

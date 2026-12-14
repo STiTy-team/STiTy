@@ -1,5 +1,34 @@
 # Agent journal (newest on top)
 
+## 2026-12-14 — TR-CTX how many earlier turns the local translator sees (inconclusive, not merged)
+
+Preflight: GPU idle (137 MiB) before the sweep, one job at a time, $0.
+
+Looked at: cascade `said_so_far` -> `LocalTranslation` -> `LLMTranslator.context_window` (default 1) -> Hy-MT2's
+`[Background Information]` prompt; core/translator/LOCAL_TRANSLATION.md (team: +0.0076 COMET for 1 turn with Qwen3-4B,
+saturating; same-speaker context hurt in the demo). Believed: the 1.8B model copies the background into the output.
+
+Measured first: agent/count_dupes.py flags a unit whose translation shares >= 2 word 3-grams, or >= 3 content words
+making >= 60% of its content, with the previous 3 units' translations, unless its own source repeats theirs. Hand
+check: 15/19 flagged are real repeats/background translations (FPs: an echo question, a correct short reply, a
+background-borrowed mistranslation twice); 19/20 random unflagged correct (one paraphrased background missed).
+
+Change (branch agent/rejected/TR-CTX): `context_turns` setting on `local` (unset = translator default 1), unit tests;
+configs `_lid_ctx{0,1,2,3}`. ctx1 reproduces the mainline byte for byte.
+
+Ran (fast, base `_lid@v2` re-run at this commit): dup units items 6/0/6/6/6, longform 5/0/5/7/4 (base/0/1/2/3).
+COMET ctx0 vs base: dev items +0.0113 [+0.0013, +0.0221] better, dev longform +0.0280 [+0.0033, +0.0611] better;
+ctx2/ctx3 no better than 1 on items, between on longform. WER/segments/commit reasons/lang labels identical; length
+ratio items 1.078 -> 1.058, longform 1.009 -> 1.032. Real-time devlong: longyaal_ca 3705 -> 3574 ms, nothing worse.
+T3 (held-out, numbers only, failures not read): testlong dup 2 -> 0, COMET +0.034 [-0.004, +0.096]; test items dup
+0 -> 0, COMET -0.0076 [-0.015, -0.001] worse on 22 sentences. Rule 6.4.4 fails -> not merged, report on main.
+
+Now believe: for Hy-MT2 1.8B, the background turn costs more than it gives on dev, clearly in continuous conversation.
+The single held-out "worse" is small and on a contaminated set; it needs the team's call or a fresh v3 held-out.
+Where context still helps (물냉/비냉 named in the earlier turn) a selective variant could keep it: context only
+across a speaker/language change, or no context for short units. Next: team decision (ASK #2), then AS-01 endpoint
+mid-sentence commits.
+
 ## 2026-12-14 — held-out contamination note (main thread)
 
 The AS-02 subagent read failure cases from held-out longform runs (scene3, scene4) after AS-02 was accepted,

@@ -17,3 +17,12 @@ content would be spoken twice.
 Recommended answer: add a `context_turns` setting to `local` (default unchanged, so old runs stay
 comparable), run it as its own experiment, and re-check any past `noctx` + Hy-MT2 conclusion. I have not
 changed anything.
+
+## 2. TR-CTX: switch the local translator to no context? (needs your call)
+
+`context_turns: 0` (branch `agent/rejected/TR-CTX`, config `asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0`) removes every
+unit where Hy-MT2 1.8B re-spoke the earlier turn (dev 6 -> 0 items, 5 -> 0 longform; held-out longform 2 -> 0) and
+raises COMET on dev (+0.011 items, +0.028 longform, both significant), no latency or WER cost. It failed the held-out
+rule on one axis: test item COMET -0.008 [-0.015, -0.001] on 22 sentences (held-out longform +0.034, n.s.); scenes 3-4
+are already contaminated. Options: (a) accept 0 now, (b) wait for a fresh v3 held-out, (c) try a selective rule first.
+Report: reports/TR-CTX.html. Past `noctx` + Hy-MT2 conclusions (ASK #1) were in fact 1-turn runs.
