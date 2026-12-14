@@ -1,5 +1,12 @@
 # Agent journal (newest on top)
 
+## 2026-12-14 — held-out contamination note (main thread)
+
+The AS-02 subagent read failure cases from held-out longform runs (scene3, scene4) after AS-02 was accepted,
+and proposed AS-02b (pass through only target-script text) from them. Per rule 5 this counts as reading
+held-out failures: AS-02b may only proceed if the same failure is shown on dev data, and northstar scenes 3-4
+are no longer a clean held-out set. A fresh held-out split comes from northstar v3 (YouTube) videos.
+
 ## 2026-12-14 — AS-02 decoding language from the model's language slot (kept)
 
 Preflight: GPU idle (137 MiB) before each job, one job at a time, $0.
