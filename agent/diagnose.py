@@ -1,6 +1,7 @@
 """Failure taxonomy for one bench run: where quality and latency are lost, with item ids.
 
-usage: python -I agent/diagnose.py RUN_DIR [--top 10] [--json out.json]
+usage: python -I agent/diagnose.py RUN_DIR [--top 10] [--json out.json] [--ids splits.json:dev_ids]
+--ids keeps only those items (and their events), so held-out items never reach the output.
 Reads items.jsonl (records + per-item scores) and events.jsonl (timing lanes, tagged logs).
 failure_ranking orders failure categories by impact (affected items weighted by their BLEU deficit):
 work on the top of that list first, after reading its cases by hand.
@@ -44,9 +45,14 @@ def main() -> None:
     ap.add_argument("run", type=Path)
     ap.add_argument("--top", type=int, default=10)
     ap.add_argument("--json", type=Path)
+    ap.add_argument("--ids", help="file.json:key, a list of item ids to keep")
     args = ap.parse_args()
 
-    rows = list(jsonl(args.run / "items.jsonl"))
+    keep = None
+    if args.ids:
+        path, key = args.ids.rsplit(":", 1)
+        keep = set(json.loads(Path(path).read_text())[key])
+    rows = [r for r in jsonl(args.run / "items.jsonl") if keep is None or r["id"] in keep]
     ok = [r for r in rows if r.get("status") == "ok"]
     out = {"run": str(args.run), "items": len(rows), "errored": len(rows) - len(ok)}
     issues = defaultdict(list)
@@ -120,6 +126,8 @@ def main() -> None:
 
     lanes, log_tags, drop_rules, translate_gap = defaultdict(list), Counter(), Counter(), []
     for e in jsonl(args.run / "events.jsonl"):
+        if keep is not None and e.get("item") not in keep:
+            continue
         if e.get("type") == "timing" and "dur" in e:
             lanes[e["tag"]].append(e["dur"])
         elif e.get("type") == "log" and e.get("tag"):

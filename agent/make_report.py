@@ -16,6 +16,7 @@ Spec fields (all text is yours, in plain words):
   failures_before / failures_after: paths to {category: count} JSON from your failure tagger (DS-04);
                                       without them the diagnose.py issue counts are drawn
   diag_before / diag_after: paths to diagnose.py --json output (after the run)
+  tables: [{title, header: [str], rows: [[cell]]}]   extra tables (audit counts and the like)
   cases: [{id, time, heard, asr, mt, should, after}]   failure cases read by hand, before and after
   result: str, decision: kept | reverted | inconclusive, next: str
 """
@@ -167,6 +168,11 @@ def main() -> None:
         out.append("<h2>Failure cases by category</h2>" + issues_svg(fb, fa, tagged=True))
     elif db:
         out.append("<h2>Failure cases by category</h2>" + issues_svg(db, da))
+    for t in s.get("tables", []):
+        out.append(f"<h2>{esc(t.get('title'))}</h2><table><tr>"
+                   + "".join(f"<th>{esc(h)}</th>" for h in t.get("header", [])) + "</tr>")
+        out += ["<tr>" + "".join(f"<td>{esc(c)}</td>" for c in row) + "</tr>" for row in t.get("rows", [])]
+        out.append("</table>")
     for c in s.get("cases", []):
         out.append("<div class='case'>" + "".join(
             f"<div><b>{label}</b> {esc(c.get(key))}</div>" for label, key in
