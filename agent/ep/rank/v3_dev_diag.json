@@ -1,0 +1,238 @@
+{
+  "run": "agent/runs/1215-033256-EP-base-northstar-v3_ko+en-en_dev-fast",
+  "items": 441,
+  "errored": 0,
+  "tts_backlog_at_last_commit_sec": {
+    "note": "estimate: speech rate constants, not a TTS model",
+    "p50": 3.4444444444444438,
+    "p90": 7.777777777777777,
+    "max": 14.444444444444443
+  },
+  "failure_ranking": [
+    {
+      "category": "overlong_output(dup/hallucination)",
+      "items": 34,
+      "impact": 31.28
+    },
+    {
+      "category": "wer>=0.5",
+      "items": 24,
+      "impact": 23.11
+    },
+    {
+      "category": "short_output(dropped speech)",
+      "items": 14,
+      "impact": 13.72
+    },
+    {
+      "category": "repeated_3gram_not_in_ref",
+      "items": 3,
+      "impact": 2.9
+    }
+  ],
+  "segment_words": {
+    "n": 840,
+    "mean": 6.472619047619047,
+    "p10": 2,
+    "share_<=3_words": 0.2892857142857143
+  },
+  "partial_rewrites_per_output_word": {
+    "mean": 0.13909256565782413,
+    "worst": [
+      "8oL03cm1kMc_0000",
+      "8oL03cm1kMc_0010",
+      "8oL03cm1kMc_0062",
+      "Ux-TMWnmntM_0029",
+      "8oL03cm1kMc_0014",
+      "8oL03cm1kMc_0032",
+      "Ux-TMWnmntM_0036",
+      "8oL03cm1kMc_0015",
+      "8oL03cm1kMc_0025",
+      "8oL03cm1kMc_0034"
+    ]
+  },
+  "commits_by_reason_and_length": {
+    "dot/<=3w": 232,
+    "dot/>3w": 573,
+    "vad/<=3w": 11,
+    "vad/>3w": 24
+  },
+  "timing_lanes_sec": {
+    "finish": {
+      "n": 897,
+      "p50": 0.0008,
+      "p90": 0.1028,
+      "sum": 34.6478
+    },
+    "flush": {
+      "n": 456,
+      "p50": 0.0005,
+      "p90": 0.0008,
+      "sum": 1.9582
+    },
+    "translate": {
+      "n": 247,
+      "p50": 0.4517,
+      "p90": 1.073,
+      "sum": 143.7265
+    }
+  },
+  "commit_to_translation_sec": {
+    "p50": 0.0,
+    "p90": 0.6826000000000001
+  },
+  "log_tags": {
+    "INFO:ITEM": 441,
+    "INFO:LOAD": 3,
+    "INFO:PROCESS": 2,
+    "WARNING:CLOSE-FAILED": 1
+  },
+  "drop_rules": {},
+  "worst_bleu_items": [
+    {
+      "id": "Ux-TMWnmntM_0078",
+      "bleu": 2.0,
+      "wer": 0.5,
+      "asr": "그렇게 알고 나서 아 이거다 싶더라고요. 음 그 저는.",
+      "src_ref": "그렇게 알고 나서 '아 이거다!' 싶더라고요",
+      "mt": "After understanding that, I just figured it out. Oh, I…",
+      "mt_ref": "그렇게 알고 나서 '아 이거다!' 싶더라고요 | After learning about it, I thought, 'This is it!' 저도 Comprehensible Input으로 되게 유명한 영상 있잖아요 I "
+    },
+    {
+      "id": "8oL03cm1kMc_0005",
+      "bleu": 2.6,
+      "wer": 0.25,
+      "asr": "어 완전 초보 생 초보 완전 그래서 총 배운 시간 한 스물 시간 정도밖에 안 돼. 광등어.",
+      "src_ref": "어, 완전 초보 생초보, 완전 그래서 총 배운 시간 한 20시간 정도밖에 안 돼, 광동어",
+      "mt": "I’m a complete beginner. I’ve only spent about twenty hours learning everything. Glowfish.",
+      "mt_ref": "어, 완전 초보 생초보, 완전 그래서 총 배운 시간 한 20시간 정도밖에 안 돼, 광동어 | Yes, an absolute beginner, totally a novice. So, I've only studied C"
+    },
+    {
+      "id": "Ux-TMWnmntM_0026",
+      "bleu": 2.7,
+      "wer": 0.4,
+      "asr": "Ciao. 그 나라는 12. 개월 중에. 한. 11개월이 여름인데. 너무 그래요.",
+      "src_ref": "그리고 그 나라는 12개월 중에 11개월이 여름인데 ㅋㅋㅋ그래요?",
+      "mt": "Ciao. That country is 12. In months. Han: Eleven months is summer, right? That’s really true.",
+      "mt_ref": "그리고 그 나라는 12개월 중에 11개월이 여름인데 ㅋㅋㅋ그래요? | And, there, 11 months out of 12 are like summer. Haha, really?"
+    },
+    {
+      "id": "Ux-TMWnmntM_0008",
+      "bleu": 3.4,
+      "wer": 0.26666666666666666,
+      "asr": "그때 여행. 을 가서 폴란드에서 이모가 어떻게 사는지 봤는데. 어이구 내가 원하는 생활인데 싶은 거예요.",
+      "src_ref": "그때 여행을 가서 폴란드에서 이모가 어떻게 사는지 봤는데 '어, 이거 내가 원하는 생활인데?' 싶은 거예요",
+      "mt": "That time of travel. I went to Poland to see how my aunt lives there. Hey, it’s just what I want to live like.",
+      "mt_ref": "그때 여행을 가서 폴란드에서 이모가 어떻게 사는지 봤는데 '어, 이거 내가 원하는 생활인데?' 싶은 거예요 | When I visited her in Poland and saw her lifestyle, I thou"
+    },
+    {
+      "id": "Ux-TMWnmntM_0031",
+      "bleu": 3.7,
+      "wer": 0.4,
+      "asr": "반팔은 돼요. 아 그래요? 바지가 제 최고.",
+      "src_ref": "반팔은 돼요 아, 그래요? 바지가...",
+      "mt": "It’s a short-sleeved shirt. Oh, really? Pants are my favorite.",
+      "mt_ref": "반팔은 돼요 아, 그래요? 바지가... | Yes, short sleeves are fine."
+    },
+    {
+      "id": "Ux-TMWnmntM_0021",
+      "bleu": 3.8,
+      "wer": 0.14285714285714285,
+      "asr": "다른 문화나. 그런 게. 재밌는 부분도 많지만, 안 맞는 부분. 이. 좀 힘들 때도 있으니까.",
+      "src_ref": "다른 문화나 그런 게 재밌는 부분도 많지만 안 맞는 부분이 좀 힘들 때도 있으니까",
+      "mt": "Other cultures. That’s it. There are many interesting parts, but also some that don’t work. I. It can be tough sometimes",
+      "mt_ref": "다른 문화나 그런 게 재밌는 부분도 많지만 안 맞는 부분이 좀 힘들 때도 있으니까 | Different cultures and such are interesting, but there are times when it"
+    },
+    {
+      "id": "8oL03cm1kMc_0040",
+      "bleu": 3.8,
+      "wer": 0.3888888888888889,
+      "asr": "그냥 안녕하세요도 아니고 그냥 뭐 안녕하시죠 뭐 이렇게 이제 완전 못해도. 오, 너 한 걸음. 간 할 줄 알아?",
+      "src_ref": "그냥 '안녕하세요'도 아니고 그냥 막, '안녕하쉐여' 뭐 이렇게 이제 완전 못해도 \"오, 너 한국어 할 줄 알아?\"",
+      "mt": "It’s not even “Hello”, just something like “Hey, how are you?” – I really am terrible at this. Oh, one step. Do you know",
+      "mt_ref": "그냥 '안녕하세요'도 아니고 그냥 막, '안녕하쉐여' 뭐 이렇게 이제 완전 못해도 \"오, 너 한국어 할 줄 알아?\" | Not even just 'Hello' but like, 'Halloah.' Even if po"
+    },
+    {
+      "id": "8oL03cm1kMc_0034",
+      "bleu": 4.0,
+      "wer": 0.4666666666666667,
+      "asr": "그래서 어 이거 그거 대구가 아닌 가게 그래서 막 인사해보는 거야. 근데 이제 이때는 한국 사람들이 항상 이제 박수를 쳐주고.",
+      "src_ref": "그래서 '이거... 그거 태국어 아닌가?' 그래서 인사해보는 거야 근데 이때는 한국 사람들이 항상 박수를 쳐주고",
+      "mt": "So, this isn’t a Daegu store at all; it’s just a regular shop. So I’m just trying to say hello there. But now, at this t",
+      "mt_ref": "그래서 '이거... 그거 태국어 아닌가?' 그래서 인사해보는 거야 근데 이때는 한국 사람들이 항상 박수를 쳐주고 | So I'd think, 'Is that... Thai?' and I'd go say hello. "
+    },
+    {
+      "id": "Ux-TMWnmntM_0056",
+      "bleu": 4.0,
+      "wer": 0.5,
+      "asr": "칠판의 그림을 그리는거나 뭐 사진을 띄워주고 사진을 뭐 설명해주는 건",
+      "src_ref": "칠판에 그림을 그리는 거나 사진을 띄워주고 사진을 설명해 주는 건",
+      "mt": "Drawing pictures on the blackboard, or putting up photos and explaining what they mean.",
+      "mt_ref": "칠판에 그림을 그리는 거나 사진을 띄워주고 사진을 설명해 주는 건 | Drawing on a blackboard or explaining photos,"
+    },
+    {
+      "id": "Ux-TMWnmntM_0081",
+      "bleu": 4.0,
+      "wer": 0.42857142857142855,
+      "asr": "그거를 보고 저도 아 되게 어 뭐라고 해야 되지 아.",
+      "src_ref": "그거를 보고 저도 되게 뭐라고 해야 되지?",
+      "mt": "Seeing that, I also have to figure out what to say… Hmm.",
+      "mt_ref": "그거를 보고 저도 되게 뭐라고 해야 되지? | I watched that and thought, what should I say?"
+    }
+  ],
+  "issues": {
+    "overlong_output(dup/hallucination)": {
+      "count": 34,
+      "examples": [
+        "8oL03cm1kMc_0008",
+        "8oL03cm1kMc_0029",
+        "8oL03cm1kMc_0032",
+        "8oL03cm1kMc_0034",
+        "8oL03cm1kMc_0037",
+        "8oL03cm1kMc_0039",
+        "8oL03cm1kMc_0059",
+        "8oL03cm1kMc_0060",
+        "8oL03cm1kMc_0061",
+        "K4arBf38sHs_0028"
+      ]
+    },
+    "wer>=0.5": {
+      "count": 24,
+      "examples": [
+        "8oL03cm1kMc_0008",
+        "8oL03cm1kMc_0044",
+        "8oL03cm1kMc_0061",
+        "K4arBf38sHs_0048",
+        "K4arBf38sHs_0060",
+        "K4arBf38sHs_0083",
+        "K4arBf38sHs_0086",
+        "K4arBf38sHs_0089",
+        "K4arBf38sHs_0092",
+        "K4arBf38sHs_0100"
+      ]
+    },
+    "short_output(dropped speech)": {
+      "count": 14,
+      "examples": [
+        "8oL03cm1kMc_0018",
+        "K4arBf38sHs_0027",
+        "K4arBf38sHs_0032",
+        "K4arBf38sHs_0050",
+        "K4arBf38sHs_0052",
+        "K4arBf38sHs_0085",
+        "K4arBf38sHs_0106",
+        "K4arBf38sHs_0125",
+        "Ux-TMWnmntM_0000",
+        "Ux-TMWnmntM_0025"
+      ]
+    },
+    "repeated_3gram_not_in_ref": {
+      "count": 3,
+      "examples": [
+        "K4arBf38sHs_0049",
+        "K4arBf38sHs_0092",
+        "Ux-TMWnmntM_0066"
+      ]
+    }
+  }
+}

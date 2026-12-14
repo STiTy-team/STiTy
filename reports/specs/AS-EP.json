@@ -1,0 +1,383 @@
+{
+ "id": "AS-EP",
+ "title": "Energy endpoint in the Cohere stream: endpoint_silence_sec sweep (0.6 / 0.8 / 1.0 / 1.5 / off)",
+ "date": "2026-12-15",
+ "status": "done",
+ "parent": "agent/main@c9e7ba1e (T3-V3; mainline asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0)",
+ "changes": [
+  {
+   "what": "Sweep configs _lid_ctx0_ep08 / _ep10 / _ep15 / _ep0 (mainline plus endpoint_silence_sec 0.8, 1.0, 1.5 s, and 0 = no energy endpoint: words become final only by agreement, at a VAD flush or at the end). No code change. Candidate confirmed on all dev data: _ep0",
+   "where": "configs/pipelines/asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep{08,10,15,0}.yml"
+  },
+  {
+   "what": "False sentence break counter: a boundary between two commits of one item where neither the reference nor an offline Cohere decode of the item (its own language) ends a sentence; attributes each break to an endpoint step by recomputing the worker's energy test",
+   "where": "agent/ep/rank.py, agent/ep/offline_ends.py (oracle files agent/ep/offline_{ns,v3}_dev.jsonl)"
+  },
+  {
+   "what": "Two-video real-time latency subset of v3 devlong",
+   "where": "configs/datasets/northstar-v3_ko+en-en_devlong2.yml"
+  },
+  {
+   "what": "Real pause (reference word alignment) at true and false commit boundaries",
+   "where": "agent/ep/gaps.py"
+  }
+ ],
+ "why": "On northstar dev (89 items, 7.8 min) 18 of 91 commit boundaries split a sentence (14 items), 17 of them right after an endpoint step; on v3 dev (441 items, 34 min) 308 of 399 boundaries do (142 items, 9 per minute), 285 after an endpoint step. The worker's endpoint takes all words final once the window's tail is 12 dB under its own 10th-percentile energy for 0.6 s; the model writes a period or '...' at the pause and dot commit fires. On street-interview audio the test reports 2.7 s of silence in the middle of speech (iYlfxC9AubA_0054 at 3.4 s: words at 1.9-3.4 s), so 'People are stronger or more... | resilient or... | trying hard to... | create a good life... | for themselves.' goes out as five units. In 11 of 19 northstar items read, the fragment is mistranslated into content never said ('흥분. | 했네요.' -> 'Okay.', '안. | 지세요.' -> 'Please do it.', '이인분은. | 목살 삼인분 할까요?' -> 'How many servings of chicken breast').",
+ "targets": [
+  {
+   "category": "false sentence breaks, northstar dev items (boundaries)",
+   "count_before": 18,
+   "examples": [
+    "ns_011",
+    "ns_027",
+    "ns_083",
+    "ns_093",
+    "ns_111",
+    "ns_112"
+   ]
+  },
+  {
+   "category": "false sentence breaks, v3 dev items (boundaries)",
+   "count_before": 308,
+   "examples": [
+    "iYlfxC9AubA_0054",
+    "K4arBf38sHs_0143",
+    "Ux-TMWnmntM_0026",
+    "8oL03cm1kMc_0040"
+   ]
+  }
+ ],
+ "expected": "Raising the threshold removes breaks only where the energy test reads a short pause; because it misreads speech as silence for seconds, most breaks should go away only when the endpoint is off. Then words become final by agreement (one more hop, ~1 s) or at the VAD flush (silero 800 ms), so the last words of a sentence that ends at a pause commit ~0.2-1 s later. Could fail if agreement then confirms the same pause-periods (the model writes the period in two successive hypotheses), or if latency rises over 150 ms.",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, energy endpoint 0.6 s)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, energy endpoint swept)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "compare": "agent/compare/AS-EP-v3dev-ep0.json",
+ "extra": [
+  "agent/compare/AS-EP-paired-v3dev-video.json",
+  "agent/compare/AS-EP-paired-nsdev-scene.json",
+  "agent/compare/AS-EP-paired-nsdevlong-scene.json",
+  "agent/compare/AS-EP-paired-v3devlong-video.json"
+ ],
+ "diag_before": "agent/ep/rank/v3_dev_diag.json",
+ "curves": [
+  {
+   "title": "False sentence breaks on v3 dev (441 items) vs endpoint_silence_sec",
+   "x_label": "endpoint_silence_sec (99 = off)",
+   "x": [
+    0.6,
+    0.8,
+    1.0,
+    1.5,
+    99
+   ],
+   "series": [
+    {
+     "name": "false breaks (of 399/358/307/246/118 boundaries)",
+     "y": [
+      308,
+      270,
+      216,
+      155,
+      28
+     ]
+    }
+   ],
+   "note": "No plateau: every longer threshold removes more, off removes 91%. The energy test reads seconds of silence inside speech, so no threshold short of off stops it. Off is the end of the knob (the logic removed), not a tuned value."
+  },
+  {
+   "title": "Cost and gain on v3 dev vs endpoint_silence_sec (delta vs 0.6)",
+   "x_label": "endpoint_silence_sec (99 = off)",
+   "x": [
+    0.6,
+    0.8,
+    1.0,
+    1.5,
+    99
+   ],
+   "series": [
+    {
+     "name": "laal_ms delta /1000 (audio clock, s)",
+     "y": [
+      0,
+      0.112,
+      0.301,
+      0.3,
+      0.412
+     ]
+    },
+    {
+     "name": "COMET ko->en delta x10",
+     "y": [
+      0,
+      0.022,
+      0.046,
+      0.044,
+      0.058
+     ]
+    }
+   ],
+   "note": "laal 95% CI: +112 [48, 196], +301 [164, 480], +300 [155, 468], +412 [240, 635] ms. COMET: +0.0022 n.d., +0.0046 [+0.0004, +0.0090], +0.0044 n.d., +0.0058 [+0.0021, +0.0100]."
+  }
+ ],
+ "tables": [
+  {
+   "title": "Ranked failure table on the mainline (dev data, harm order of section 8)",
+   "header": [
+    "Category (how counted)",
+    "northstar dev (89 items, 7.8 min)",
+    "v3 dev (441 items, 34 min)",
+    "Stage and mechanism (cases read)"
+   ],
+   "rows": [
+    [
+     "Never-said content: words in a script neither language uses (wrong_lang.py)",
+     "2 items, 2 words",
+     "0",
+     "ASR decode; also fragment translations that invent content, counted under false breaks"
+    ],
+    [
+     "Meaning errors: sentence COMET < 0.65 (ko->en only)",
+     "12 of 50 (10 with WER > 0.25)",
+     "21 of 147 (14 with WER > 0.25)",
+     "ASR decode: Nano mishears words (부장님->부당님, 참이슬->참이 쎄, 타지->다지) in ~2/3; not a policy mechanism"
+    ],
+    [
+     "Omissions: under 60% of reference letters",
+     "1 (diagnose short_output 4)",
+     "1 (short_output 14)",
+     "-"
+    ],
+    [
+     "Wrong language: wrong-script words; label accuracy",
+     "2; 97.7%",
+     "0; 99.5%",
+     "AS-02 fixed most"
+    ],
+    [
+     "Duplicates (count_dupes.py)",
+     "0 (longform 0)",
+     "1 (longform 7)",
+     "TR-CTX fixed most"
+    ],
+    [
+     "Late speech: TTS backlog estimate p90",
+     "7.4 s",
+     "7.8 s",
+     "estimate only"
+    ],
+    [
+     "Fragmented units: false sentence breaks (rank.py, oracle)",
+     "18 of 91 boundaries, 14 items; 17 at endpoint steps",
+     "308 of 399, 142 items (9/min); 285 at endpoint steps",
+     "agreement/endpoint: energy test fires inside speech; 11 of 19 northstar items read had a fragment translated into wrong or invented content"
+    ]
+   ]
+  },
+  {
+   "title": "Real pause at commit boundaries (agent/ep/gaps.py, forced-aligner word times)",
+   "header": [
+    "Run",
+    "true ends: n, median gap, share >= 0.6 s",
+    "false breaks: n, median gap, share >= 0.6 s"
+   ],
+   "rows": [
+    [
+     "northstar dev, base",
+     "68, 0.16 s, 16%",
+     "18, 0.24 s, 11%"
+    ],
+    [
+     "v3 dev, base",
+     "80, 0.32 s, 22%",
+     "306, 0.00 s, 10%"
+    ],
+    [
+     "v3 dev, off",
+     "80, 0.32 s, 21%",
+     "28, 0.72 s, 57%"
+    ]
+   ]
+  },
+  {
+   "title": "Confirmation of _ep0 (off) against the mainline",
+   "header": [
+    "Data",
+    "False breaks (paired)",
+    "COMET (paired)",
+    "WER",
+    "Latency"
+   ],
+   "rows": [
+    [
+     "northstar dev items, en (fast)",
+     "18 -> 2; per scene -4.0 [-6.75, -1.25] better",
+     "+0.0002 [-0.0077, +0.0083] (50 sent.)",
+     "-0.17 pt n.d.",
+     "laal +497 ms [274, 788] worse (audio clock)"
+    ],
+    [
+     "northstar dev items, ko target (fast)",
+     "-",
+     "+0.0055 [-0.0046, +0.0187] (39)",
+     "same",
+     "laal +420 ms [128, 779] worse"
+    ],
+    [
+     "northstar devlong, en (fast)",
+     "31 -> 19 (ref only); per scene -3.0 [-4.5, -1.5] better",
+     "+0.0092 [-0.0109, +0.0330] (50)",
+     "-0.06 pt n.d.",
+     "longyaal 2940 -> 3585 ms (+645)"
+    ],
+    [
+     "v3 dev items, en (fast)",
+     "308 -> 28; per video -70 [-130, -10], per item -0.63 [-0.77, -0.51] better",
+     "+0.0058 [+0.0021, +0.0100] better (147)",
+     "-0.65 pt n.d.",
+     "laal +412 ms [240, 635] worse"
+    ],
+    [
+     "v3 dev items, ko target (fast)",
+     "-",
+     "+0.0415 [+0.0295, +0.0531] better (294, en->ko)",
+     "same",
+     "laal +1588 ms [1338, 1850] worse"
+    ],
+    [
+     "v3 devlong, en (fast)",
+     "679 -> 167 (ref only); per video -128 [-248, -8] better",
+     "+0.0055 [-0.0004, +0.0121] (147)",
+     "-1.27 pt n.d.",
+     "longyaal 5095 -> 5469 ms (+374)"
+    ],
+    [
+     "dev30, real time",
+     "-",
+     "+0.0044 n.d.",
+     "n.d.",
+     "laal_ca +632 ms [357, 972] worse"
+    ],
+    [
+     "v3 devlong2 (2 videos), real time",
+     "-",
+     "+0.0036 [-0.0006, +0.0088] (84)",
+     "-1.65 pt",
+     "longyaal_ca 6110 -> 6333 ms (+223; 2 videos, no interval)"
+    ]
+   ]
+  },
+  {
+   "title": "Guards (_ep0 vs base)",
+   "header": [
+    "Guard",
+    "Value",
+    "OK?"
+   ],
+   "rows": [
+    [
+     "commit_reasons finish share",
+     "0 -> 0 everywhere; dot share moves to vad (v3 dev 4% -> 58%)",
+     "yes"
+    ],
+    [
+     "segments_per_item",
+     "v3 dev 1.90 -> 1.27 (-34%), ns dev 2.02 -> 1.89; fewer units is the point",
+     "explained"
+    ],
+    [
+     "errored / empty output",
+     "0 / 0 -> 0 / 1 (K4arBf38sHs_0060, 0.5 s 'Right.')",
+     "one item worse"
+    ],
+    [
+     "lang_detect_accuracy",
+     "v3 dev 0.993 -> 0.991, ns devlong 0.813 -> 0.785",
+     "slightly lower"
+    ],
+    [
+     "realtime_factor",
+     "0.186 -> 0.200 (fast), 0.216 -> 0.216 (real time)",
+     "yes"
+    ],
+    [
+     "duplicates / wrong-script",
+     "v3 dev 1 -> 1 / 0 -> 0; ns devlong 0 -> 1 (counter false positive) / 2 -> 3 words",
+     "no worse verdict"
+    ],
+    [
+     "gpu_other_peak_mib (real-time runs)",
+     "9 and 9; load average 9-19 from other users",
+     "latency numbers indicative only"
+    ]
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "id": "ns_112",
+   "time": "2.0-4.4 s",
+   "heard": "부장님 이건 절대 안 지세요.",
+   "asr": "before: 부정님 이거 절대 안. | 지세요. / after: 조장님, 이건 절대 안 지세요.",
+   "mt": "before: Buzheng, I definitely won't do this. | Please do it. / after: Sir, I definitely won't do this.",
+   "should": "The Director never loses this one.",
+   "after": "one unit; the meaning is still wrong (ASR and MT), but no invented 'Please do it.'"
+  },
+  {
+   "id": "ns_093",
+   "time": "0-3.4 s",
+   "heard": "아, 흠흠. 제가 야구 보느라 좀 흥분했네요.",
+   "asr": "before: ...좀 흥분. | 했네요. / after: 아, 제가 야고보느라 좀 흥분했네요.",
+   "mt": "before: ...I'm a little excited while watching baseball. | Okay. / after: Ah, I got a bit excited because I'm Yahoab.",
+   "should": "I got a bit carried away watching the baseball.",
+   "after": "fragment gone; a different decode now mishears 야구 보느라"
+  },
+  {
+   "id": "ns_011",
+   "time": "3.0-6.8 s",
+   "heard": "부장님, 일단 삼겹 2인분에 목살 3인분 할까요?",
+   "asr": "before: 부장님 일단 삼겹 이인분은. | 목살 삼인분 할까요? / after: 부장님 일단 삼겹 이인분에 목살 삼인분 할까요?",
+   "mt": "before: ...one portion of pork belly for the manager. | How many servings of chicken breast do we need? / after: Should I serve three pork belly portions and three ribeye portions for the department head?",
+   "should": "Director, shall we start with two servings of belly and three of neck?",
+   "after": "one question instead of a statement plus an invented question; numbers still mistranslated by Hy-MT2"
+  },
+  {
+   "id": "ns_027",
+   "time": "0-4.8 s",
+   "heard": "마이크 씨 마음 충분히 이해합니다.",
+   "asr": "before: 마이크 씨 마음 충분히 해. | 합니다. 저희도... / after: 마이크 씨 마음 충분히 이해합니다.",
+   "mt": "before: ... | Yes. We're also in a difficult situation / after: I fully understand Mr. Mike's feelings.",
+   "should": "I completely understand how you feel, Mike.",
+   "after": "fixed; first unit 2.4 s later (1.6 -> 4.0 s)"
+  },
+  {
+   "id": "iYlfxC9AubA_0054",
+   "time": "0-7.0 s",
+   "heard": "People are stronger or more resilient or trying hard to create a good life for themselves.",
+   "asr": "before: five units, one per 1 s hop ('People are stronger or more...' | 'resilient or...' | 'trying hard to...' | ...) / after: one unit",
+   "mt": "en->en passthrough; into Korean each fragment was translated alone",
+   "should": "-",
+   "after": "energy test read 2.7 s of silence at 3.4 s while the speaker talked from 1.9 to 3.4 s"
+  },
+  {
+   "id": "ns_111",
+   "time": "0-4.4 s",
+   "heard": "아이 됐어요, 됐어요! 다시 다음에 미국 가면 그때 마이크 씨가 사세요!",
+   "asr": "before: 아, 됐어요, 됐어요. @1.6 | ...그때 마이크 씨. | 가서 하세요. / after: 아, 됐어요, 됐어요. @3.0 | ...그때 마이크 씨가 사세요.",
+   "mt": "after: Next time, when someone comes, then Mr. Mike can buy it.",
+   "should": "Next time I'm in the US, you can pay then, Mike!",
+   "after": "the cost: a true sentence end now waits for agreement, 1.4 s later"
+  }
+ ],
+ "result": "Off (_ep0) removes the targeted failure on every dev set: false breaks 18 -> 2 (northstar dev), 308 -> 28 (v3 dev), 31 -> 19 and 679 -> 167 in longform, all 'better' paired over scenes/videos. Quality goes up or holds: COMET ko->en v3 dev +0.0058 [+0.0021, +0.0100], en->ko v3 dev +0.0415 [+0.0295, +0.0531] (fragments of English street talk were translated alone), others n.d. positive; WER n.d. lower. But latency rises on every set: audio-clock laal +0.4 to +0.5 s (into English), +1.6 s (into Korean, English speech); real time dev30 laal_ca +632 ms [357, 972] worse, v3 devlong2 longyaal_ca +223 ms. The energy endpoint was buying latency by finalizing unagreed words mid-speech: true sentence ends had a real pause >= 0.6 s in only 16-22% of cases, so a VAD-grounded endpoint would remove the false breaks but recover little latency. Rule 6.4.2 (spoken latency +150 ms, no 'worse') fails, so nothing is merged and T3 was not run. Intermediate thresholds pay most of the latency (+300 ms at 1.0 s) for a third of the gain.",
+ "decision": "inconclusive",
+ "next": "Team call on the trade-off (ASK #3). To win back latency without fragments: AS-03 hop sweep with the endpoint off (hop 0.5 s halves the agreement wait), or let the endpoint finalize words but commit a period only when the next hop keeps it (sentence-end agreement)."
+}

@@ -1,5 +1,29 @@
 # Agent journal (newest on top)
 
+## 2026-12-15 — AS-EP energy endpoint sweep: off removes 91% of false sentence breaks, costs latency (inconclusive)
+
+Preflight: GPU idle (82 MiB) before each job, one job at a time, $0. Load average 9-19 from other users' jobs all
+along: real-time latency is indicative only (gpu_other_peak_mib 9 in both real-time pairs).
+
+Ranked (mainline `_lid_ctx0` re-run at c9e7ba1e, fast): new agent/ep/rank.py counts per harm category; a false
+sentence break is a commit boundary where neither the reference nor an offline Cohere decode (item language,
+agent/ep/offline_ends.py) ends a sentence. Northstar dev: wrong-script 2, meaning errors (COMET<0.65) 12 of 50,
+omissions 1, dup 0, false breaks 18 of 91 boundaries. v3 dev: 0, 21 of 147, 1, 1, false breaks 308 of 399 (9/min).
+Read 19 northstar + 21 v3 cases: meaning errors are mostly Nano mishearings (not a policy mechanism); false breaks
+come from endpoint steps (17/18, 285/308) and in 11 of 19 northstar items the fragment was translated into wrong or
+invented content. On street interviews the energy test reads 2.7 s of 'silence' in mid-speech, so English sentences
+go out one hop (1 s) at a time.
+
+Ran: endpoint_silence_sec 0.6/0.8/1.0/1.5/off on v3 dev: breaks 308/270/216/155/28, no plateau; off confirmed on
+northstar dev (18->2), devlong, v3 devlong, both target languages, and real time (dev30, two v3 videos).
+COMET up (v3 ko->en +0.006 better, en->ko +0.042 better, rest n.d.), WER n.d. lower, but latency up everywhere
+(audio-clock laal +0.4-0.5 s, en->ko +1.6 s; real time laal_ca +632 ms worse, longyaal_ca +223 ms). Only 16-22% of
+true sentence ends had a real >= 0.6 s pause (agent/ep/gaps.py), so the endpoint was buying latency by finalizing
+unagreed words; a VAD-grounded endpoint would not win it back. Fails 6.4.2: not merged, T3 not run.
+
+Now believe: fragments are the largest policy-attackable harm on real conversation, and fixing them costs ~0.2-0.6 s
+unless the agreement itself gets faster. Next: team call (ASK #3); AS-03 hop 0.5 s with the endpoint off.
+
 ## 2026-12-15 — T3-V3 clean held-out check of AS-02 and TR-CTX on v3 test (both hold)
 
 Preflight: GPU idle (137 MiB), one job at a time, $0. Other users' gem5/cc1plus jobs pushed the load to 17-51 on

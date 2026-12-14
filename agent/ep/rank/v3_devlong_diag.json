@@ -1,0 +1,85 @@
+{
+  "run": "agent/runs/1215-034420-EP-base-northstar-v3_ko+en-en_devlong-fast",
+  "items": 4,
+  "errored": 0,
+  "tts_backlog_at_last_commit_sec": {
+    "note": "estimate: speech rate constants, not a TTS model",
+    "p50": 134.9999999999999,
+    "p90": 193.99999999999955,
+    "max": 193.99999999999955
+  },
+  "failure_ranking": [],
+  "segment_words": {
+    "n": 950,
+    "mean": 5.877894736842105,
+    "p10": 2,
+    "share_<=3_words": 0.3431578947368421
+  },
+  "partial_rewrites_per_output_word": {
+    "mean": 0.16647196677574203,
+    "worst": [
+      "8oL03cm1kMc",
+      "Ux-TMWnmntM",
+      "K4arBf38sHs",
+      "iYlfxC9AubA"
+    ]
+  },
+  "commits_by_reason_and_length": {
+    "dot/<=3w": 325,
+    "dot/>3w": 617,
+    "vad/<=3w": 1,
+    "vad/>3w": 7
+  },
+  "timing_lanes_sec": {
+    "finish": {
+      "n": 29,
+      "p50": 0.0007,
+      "p90": 0.0933,
+      "sum": 0.6494
+    },
+    "flush": {
+      "n": 25,
+      "p50": 0.0007,
+      "p90": 0.0883,
+      "sum": 0.3724
+    },
+    "translate": {
+      "n": 234,
+      "p50": 0.48875,
+      "p90": 1.3817,
+      "sum": 155.8619
+    }
+  },
+  "commit_to_translation_sec": {
+    "p50": 0.0,
+    "p90": 0.5711999999999993
+  },
+  "log_tags": {
+    "INFO:ITEM": 4,
+    "INFO:LOAD": 3,
+    "INFO:PROCESS": 2,
+    "WARNING:CLOSE-FAILED": 1
+  },
+  "drop_rules": {},
+  "worst_bleu_items": [
+    {
+      "id": "Ux-TMWnmntM",
+      "bleu": 16.8,
+      "wer": 0.171021377672209,
+      "asr": "얼마 안 됐어요. 뭐 옛날부터 한국어 선생님이 되려고 준비했던 사람은 아니고 그냥 어쩌다 보니까 하게 돼서. 유튜브까지 하고 있네요. 어쩌다 보니까가 어떻게 된 거예요? 아, 어 옛날에 20대 중반. 쯤 넘어갈 때 ",
+      "src_ref": "네, 얼마 안 됐어요 뭐 옛날부터 한국어 선생님이 되려고 준비했던 사람은 아니고 그냥 어쩌다 보니까 하게 돼서 유튜브까지 하고 있네요 '어쩌다 보니까'가 어떻게 된 거예요? 옛날에 20대 중반쯤 넘어갈 때 한창 뭐 ",
+      "mt": "It’s not long ago. Well, it’s not that I’ve been preparing to become a Korean teacher since old times; it just happened ",
+      "mt_ref": "Yes, not too long. I wasn't someone who had always planned to become a Korean teacher. It just happened, and now I'm eve"
+    },
+    {
+      "id": "8oL03cm1kMc",
+      "bleu": 20.7,
+      "wer": 0.21295279912184412,
+      "asr": "그 뭐지 유튜브 얘기는 존이랑 같이 많이 했는데 그 진짜 한국어 어떻게 배웠는지 이런 거는 얘기를 한 적이 없어서 나도 되게 지금 재밌을 것 같아. 어 재밌을 것 같아. 그러니까 지금 할 수 있는 언어가 한국어랑 영",
+      "src_ref": "그 뭐지? 유튜브 얘기는 존이랑 같이 많이 했는데 그 진짜 한국어 어떻게 배웠는지 이런 거는 얘기를 한 적이 없어서 나도 되게 지금... 재밌을 것 같아 어, 재밌을 것 같아 그러니까 지금 할 수 있는 언어가 한국어",
+      "mt": "What’s that about YouTube? I’ve talked about it a lot with John. But I never really talked about how he actually learned",
+      "mt_ref": "I talked a lot about YouTube with you, but we've never talked about how you actually learned Korean before, so I'm reall"
+    }
+  ],
+  "issues": {}
+}

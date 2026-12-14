@@ -1,0 +1,155 @@
+{
+  "base": "agent/runs/1215-054819-AS-EP-base-northstar_ko+en-en_dev30-rt",
+  "cand": "agent/runs/1215-055314-AS-EP-ep0-northstar_ko+en-en_dev30-rt",
+  "metrics": {
+    "comet": {
+      "n": 17,
+      "delta": 0.004440777442034553,
+      "ci95": [
+        -0.01241217290653902,
+        0.02018558979034424
+      ],
+      "verdict": "no-difference"
+    },
+    "wer": {
+      "n": 30,
+      "delta": -0.004181235431235431,
+      "ci95": [
+        -0.024313186813186817,
+        0.014285714285714285
+      ],
+      "verdict": "no-difference"
+    },
+    "cer": {
+      "n": 30,
+      "delta": 0.0063634727845254145,
+      "ci95": [
+        -0.008547008547008548,
+        0.02330004498425551
+      ],
+      "verdict": "no-difference"
+    },
+    "sentence_bleu": {
+      "n": 17,
+      "delta": -0.49670821424581996,
+      "ci95": [
+        -2.01965108180653,
+        0.65664256047648
+      ],
+      "verdict": "no-difference"
+    },
+    "laal_ms": {
+      "n": 17,
+      "delta": 333.85783182173736,
+      "ci95": [
+        124.2042250233427,
+        581.1306800934493
+      ],
+      "verdict": "worse"
+    },
+    "laal_ca_ms": {
+      "n": 17,
+      "delta": 632.3243661835629,
+      "ci95": [
+        357.13547874661043,
+        971.7559312466777
+      ],
+      "verdict": "worse"
+    },
+    "yaal_ms": {
+      "n": 9,
+      "delta": 382.33717598392326,
+      "ci95": [
+        56.72849091327349,
+        748.4693542682836
+      ],
+      "verdict": "worse"
+    },
+    "yaal_ca_ms": {
+      "n": 8,
+      "delta": 365.418752950305,
+      "ci95": [
+        -65.6454326923079,
+        955.6399067964587
+      ],
+      "verdict": "no-difference"
+    },
+    "avg_fsl_sec": {
+      "n": 30,
+      "delta": 0.03586333333333341,
+      "ci95": [
+        0.0032200000000002513,
+        0.07245833333333325
+      ],
+      "verdict": "worse"
+    },
+    "token_emission_ms": {
+      "n": 30,
+      "delta": 20.34840714840716,
+      "ci95": [
+        -30.442579642579645,
+        89.47567987567989
+      ],
+      "verdict": "no-difference"
+    },
+    "token_emission_ca_ms": {
+      "n": 30,
+      "delta": 35.289366050615996,
+      "ci95": [
+        -25.509527417027495,
+        110.003707070707
+      ],
+      "verdict": "no-difference"
+    }
+  },
+  "guards": {
+    "empty_transcription_output": [
+      0,
+      0
+    ],
+    "errored": [
+      0,
+      0
+    ],
+    "items": [
+      30,
+      30
+    ],
+    "realtime_factor": [
+      0.182,
+      0.195
+    ],
+    "commit_reasons": [
+      {
+        "vad": 0.07547169811320754,
+        "seg": 0.0,
+        "dot": 0.9245283018867925,
+        "always": 0.0,
+        "finish": 0.0
+      },
+      {
+        "vad": 0.48,
+        "seg": 0.0,
+        "dot": 0.52,
+        "always": 0.0,
+        "finish": 0.0
+      }
+    ],
+    "lang_detect_accuracy": [
+      1.0,
+      1.0
+    ],
+    "segments_per_item": [
+      1.7666666666666666,
+      1.6666666666666667
+    ],
+    "gpu_other_peak_mib": [
+      9,
+      9
+    ],
+    "code_commit": [
+      "18965c8690127bd3228d0a6af4d9908fc50fba17",
+      "18965c8690127bd3228d0a6af4d9908fc50fba17"
+    ]
+  }
+}

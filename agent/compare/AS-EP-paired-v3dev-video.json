@@ -1,0 +1,13 @@
+{
+ "metric": "false_breaks_per_video",
+ "units": 4,
+ "base_mean": 77.0,
+ "cand_mean": 7.0,
+ "delta": -70.0,
+ "ci95": [
+  -130.0,
+  -10.0
+ ],
+ "verdict": "better",
+ "direction": "lower is better"
+}

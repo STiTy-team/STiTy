@@ -2,6 +2,7 @@
 
 | Id | Date | Status | Decision | One line |
 |---|---|---|---|---|
+| [AS-EP](AS-EP.html) | 2026-12-15 | done | inconclusive | Energy endpoint sweep 0.6/0.8/1.0/1.5/off: off cuts false sentence breaks 18->2 (northstar dev), 308->28 (v3 dev), COMET v3 +0.006 ko->en / +0.042 en->ko (better), but latency +0.2-0.6 s real time (fails 6.4.2); not merged, team call |
 | [T3-V3](T3-V3.html) | 2026-12-15 | done | kept | Clean held-out (v3 test, 4 videos) check of AS-02 and TR-CTX: both pass 6.4.4. AS-02 wrong-script words 9->2 (better), COMET/WER n.d.; TR-CTX duplicated units 7->1 items, 14->1 longform (n.d., 4 videos), COMET +0.001..+0.004 n.d. in both directions, no worse |
 | [DS-01](DS-01.html) | 2026-12-15 | done | kept | northstar-v3: 8 YouTube conversations (4 channels), 63 min, 852 items, human ko+en subtitles; held-out = 4 test videos; mainline on v3 dev WER 0.145, COMET 0.762 [0.745, 0.778]; longform 0.150 / 0.764 |
 | [TR-CTX](TR-CTX.html) | 2026-12-14 | done | inconclusive | Hy-MT2 context_turns sweep 0-3: 0 removes duplicate/background units (dev 6->0, longform 5->0) and raises COMET (+0.011, +0.028, both better); T3 item COMET worse (-0.008 [-0.015, -0.001], 22 sent.), longform +0.034 n.d.; not merged, team decision |

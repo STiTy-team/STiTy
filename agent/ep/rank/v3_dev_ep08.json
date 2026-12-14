@@ -1,0 +1,14 @@
+{
+ "run": "agent/runs/1215-041941-AS-EP-ep08-northstar-v3_ko+en-en_dev-fast",
+ "items": 441,
+ "counts": {
+  "meaning_asr": 15,
+  "false_break": 130,
+  "meaning_mt": 6,
+  "omission": 1
+ },
+ "commit_boundaries": 358,
+ "false_breaks": 270,
+ "false_breaks_endpoint": null,
+ "meaning_items_with_false_break": 6
+}

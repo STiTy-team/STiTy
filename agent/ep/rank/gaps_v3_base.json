@@ -1,0 +1,14 @@
+{
+ "true": {
+  "n": 80,
+  "median_gap": 0.32,
+  "share_gap_ge_0.6": 0.225,
+  "share_gap_ge_0.3": 0.562
+ },
+ "false": {
+  "n": 306,
+  "median_gap": 0.0,
+  "share_gap_ge_0.6": 0.095,
+  "share_gap_ge_0.3": 0.229
+ }
+}

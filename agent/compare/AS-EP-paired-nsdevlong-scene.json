@@ -1,0 +1,13 @@
+{
+ "metric": "false_breaks_per_scene_longform",
+ "units": 4,
+ "base_mean": 7.75,
+ "cand_mean": 4.75,
+ "delta": -3.0,
+ "ci95": [
+  -4.5,
+  -1.5
+ ],
+ "verdict": "better",
+ "direction": "lower is better"
+}

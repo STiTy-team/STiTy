@@ -28,3 +28,12 @@ are already contaminated. Options: (a) accept 0 now, (b) wait for a fresh v3 hel
 Report: reports/TR-CTX.html. Past `noctx` + Hy-MT2 conclusions (ASK #1) were in fact 1-turn runs.
 
 Update 2026-12-15 (T3-V3): on the clean v3 held-out videos TR-CTX passes 6.4.4 (no axis worse, duplicates 7->1 items, 14->1 longform, COMET +0.001 to +0.004 n.d. both directions); the keep stands, nothing to decide. Report: reports/T3-V3.html.
+
+## 3. AS-EP: turn off the Cohere energy endpoint? (quality vs latency, needs your call)
+
+`endpoint_silence_sec: 0` (config `asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0`, branch `agent/rejected/AS-EP`) stops the
+stream from cutting sentences into fragments: false sentence breaks 18 -> 2 (northstar dev), 308 -> 28 (v3 dev); COMET
+v3 dev ko->en +0.006 [+0.002, +0.010], en->ko +0.042 [+0.030, +0.053]. It costs latency: real time laal_ca +632 ms
+[357, 972] (dev30), longyaal_ca +223 ms (two v3 videos), so rule 6.4.2 (+150 ms) fails. Options: (a) accept the delay
+for fewer invented fragments, (b) keep 0.6 s and first try to win the latency back (hop 0.5 s with the endpoint off),
+(c) keep as is. Report: reports/AS-EP.html.
