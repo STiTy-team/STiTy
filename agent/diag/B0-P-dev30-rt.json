@@ -1,0 +1,214 @@
+{
+  "run": "agent/runs/1214-221424-B0-P-dev30-rt",
+  "items": 30,
+  "errored": 0,
+  "tts_backlog_at_last_commit_sec": {
+    "note": "estimate: speech rate constants, not a TTS model",
+    "p50": 4.2148148148148135,
+    "p90": 7.4,
+    "max": 10.592592592592592
+  },
+  "failure_ranking": [
+    {
+      "category": "wer>=0.5",
+      "items": 4,
+      "impact": 3.73
+    },
+    {
+      "category": "overlong_output(dup/hallucination)",
+      "items": 2,
+      "impact": 1.88
+    },
+    {
+      "category": "short_output(dropped speech)",
+      "items": 2,
+      "impact": 1.88
+    },
+    {
+      "category": "repeated_3gram_not_in_ref",
+      "items": 1,
+      "impact": 0.93
+    }
+  ],
+  "segment_words": {
+    "n": 53,
+    "mean": 5.811320754716981,
+    "p10": 1,
+    "share_<=3_words": 0.32075471698113206
+  },
+  "partial_rewrites_per_output_word": {
+    "mean": 0.21776416502887092,
+    "worst": [
+      "ns_016",
+      "ns_098",
+      "ns_004",
+      "ns_036",
+      "ns_121",
+      "ns_005",
+      "ns_041",
+      "ns_044",
+      "ns_081",
+      "ns_017"
+    ]
+  },
+  "commits_by_reason_and_length": {
+    "dot/<=3w": 13,
+    "dot/>3w": 34,
+    "vad/<=3w": 4,
+    "vad/>3w": 2
+  },
+  "timing_lanes_sec": {
+    "finish": {
+      "n": 64,
+      "p50": 0.0011,
+      "p90": 0.0538,
+      "sum": 1.2857
+    },
+    "flush": {
+      "n": 34,
+      "p50": 0.00075,
+      "p90": 0.0013,
+      "sum": 0.0883
+    },
+    "translate": {
+      "n": 53,
+      "p50": 0.1771,
+      "p90": 0.6842,
+      "sum": 13.3791
+    }
+  },
+  "commit_to_translation_sec": {
+    "p50": 0.1775000000000002,
+    "p90": 0.6843000000000004
+  },
+  "log_tags": {
+    "INFO:ITEM": 30,
+    "INFO:LOAD": 3,
+    "INFO:PROCESS": 2,
+    "WARNING:CLOSE-FAILED": 1
+  },
+  "drop_rules": {},
+  "worst_bleu_items": [
+    {
+      "id": "ns_114",
+      "bleu": 4.0,
+      "wer": 0.3333333333333333,
+      "asr": "네 보통 윗사람이 좀 내죠 대신 이쪽.",
+      "src_ref": "네, 보통 윗사람이 좀 내죠. 대신 2차는 아마 …",
+      "mt": "Usually, the higher-ups are a bit more demanding, but this way.",
+      "mt_ref": "네, 보통 윗사람이 좀 내죠. 대신 2차는 아마 … | Yes, usually the senior person pays. But the second round, probably…"
+    },
+    {
+      "id": "ns_099",
+      "bleu": 5.5,
+      "wer": 1.0,
+      "asr": "哟요 ああ尻尾だな。",
+      "src_ref": "아… 씨 푸드. 아하.",
+      "mt": "Yo yo Ah, it's a tail.",
+      "mt_ref": "아… 씨 푸드. 아하. | Ah… see food. Aha."
+    },
+    {
+      "id": "ns_081",
+      "bleu": 5.5,
+      "wer": 1.0,
+      "asr": "오. 너무 건너? 아 넘어갔지. 아 이거 막 롯데 올해는 진짜 되는 것 같다.",
+      "src_ref": "어어어! 넘어갔나? 넘어갔제! 아이고 마, 롯데 올해는 진짜 되는갑다!",
+      "mt": "Oh. Too far? I just got past it. Oh, Lotte really seems to be doing well this year.",
+      "mt_ref": "어어어! 넘어갔나? 넘어갔제! 아이고 마, 롯데 올해는 진짜 되는갑다! | Whoa, whoa! Is it gone? It's gone! Oh man, Lotte might really do it this year!"
+    },
+    {
+      "id": "ns_098",
+      "bleu": 6.5,
+      "wer": 0.75,
+      "asr": "응 시푸드 시푸드 뭐야 부장님이야 똑같네 뭐야",
+      "src_ref": "음?, 씨푸드… 씨 푸드! 하하하 뭐야, 부장님이랑 똑같네. 뭐에요",
+      "mt": "Yeah, seafood… seafood, what is it? It’s just like what the director said, right?",
+      "mt_ref": "음?, 씨푸드… 씨 푸드! 하하하 뭐야, 부장님이랑 똑같네. 뭐에요 | Hm? Seafood… see food! Hahaha, what — you're just like the Director. What is tha"
+    },
+    {
+      "id": "ns_016",
+      "bleu": 6.7,
+      "wer": 0.47368421052631576,
+      "asr": "眠ってるかよ。 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이 쎄? 참이 쎄로.",
+      "src_ref": "네 뭐 드릴까요? 삼겹 셋, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이슬? 참이슬로 주세요.",
+      "mt": "Are you asleep? Two tripe steaks and two rib steaks, two bottles of soju, two bottles of beer, and one fried egg. Soju i",
+      "mt_ref": "네 뭐 드릴까요? 삼겹 셋, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이슬? 참이슬로 주세요. | Yes, what can I get you? Three belly, two neck, two "
+    },
+    {
+      "id": "ns_109",
+      "bleu": 6.7,
+      "wer": 0.35714285714285715,
+      "asr": "아예 무슨 말씀이? 세요. 여기는 저희 나와봐인데. 손님한테 계산하게 하면 제가 사장님 얼굴 어떻게 봅니까?",
+      "src_ref": "아이, 무슨 말씀이세요! 여기는 저희 나와바리인데. 손님한테 계산하게 하면 제가 사장님 얼굴을 어떻게 봅니까.",
+      "mt": "What are you talking about? Sure. Here, it says \"our name\". If I handle the payment for the customer, how can I look at ",
+      "mt_ref": "아이, 무슨 말씀이세요! 여기는 저희 나와바리인데. 손님한테 계산하게 하면 제가 사장님 얼굴을 어떻게 봅니까. | Oh, what are you saying! This is our turf. If I let a gu"
+    },
+    {
+      "id": "ns_115",
+      "bleu": 6.9,
+      "wer": 0.2727272727272727,
+      "asr": "아 이 차 이 차 이 차 없습니다. 내일 출근해야 돼요.",
+      "src_ref": "아 2차 2차 2차 없습니다! 내일 출근해야 돼요!",
+      "mt": "Oh, no, nothing. I have to go to work tomorrow.",
+      "mt_ref": "아 2차 2차 2차 없습니다! 내일 출근해야 돼요! | Ah, second round, second round — there's no second round! I have work tomorrow!"
+    },
+    {
+      "id": "ns_094",
+      "bleu": 9.5,
+      "wer": 0.75,
+      "asr": "아, 부장님도 아직의 그.",
+      "src_ref": "아, 부장님 또 아재개그…",
+      "mt": "Ah, the director is still like that.",
+      "mt_ref": "아, 부장님 또 아재개그… | Oh no, the Director's dad jokes again…"
+    },
+    {
+      "id": "ns_007",
+      "bleu": 9.7,
+      "wer": 0.0,
+      "asr": "준서야! 뭐라고?",
+      "src_ref": "준서야, 뭐라고?",
+      "mt": "Junseo! What?",
+      "mt_ref": "준서야, 뭐라고? | Jun-seo, what was that?"
+    },
+    {
+      "id": "ns_011",
+      "bleu": 10.1,
+      "wer": 0.0625,
+      "asr": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님 일단 삼겹 이인분은. 목살 삼인분 할까요?",
+      "src_ref": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님, 일단 삼겹 2인분에 목살 3인분 할까요?",
+      "mt": "Don’t worry. The pork belly and rib meat are not spicy at all. Just order one portion of pork belly for the manager. Sho",
+      "mt_ref": "걱정 마세요. 삼겹살이랑 목살은 하나도 안 매워요. 부장님, 일단 삼겹 2인분에 목살 3인분 할까요? | Don't worry — pork belly and pork neck aren't spicy at all. D"
+    }
+  ],
+  "issues": {
+    "wer>=0.5": {
+      "count": 4,
+      "examples": [
+        "ns_081",
+        "ns_094",
+        "ns_098",
+        "ns_099"
+      ]
+    },
+    "overlong_output(dup/hallucination)": {
+      "count": 2,
+      "examples": [
+        "ns_081",
+        "ns_115"
+      ]
+    },
+    "short_output(dropped speech)": {
+      "count": 2,
+      "examples": [
+        "ns_098",
+        "ns_099"
+      ]
+    },
+    "repeated_3gram_not_in_ref": {
+      "count": 1,
+      "examples": [
+        "ns_115"
+      ]
+    }
+  }
+}

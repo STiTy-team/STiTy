@@ -1,0 +1,27 @@
+{
+ "run": "agent/runs/1214-224533-AS-02v2-testlong-fast",
+ "langs": [
+  "ko",
+  "en"
+ ],
+ "words": 330,
+ "wrong_script_words": 1,
+ "wrong_script_items": 1,
+ "commits": 54,
+ "labelled_commits": 53,
+ "label_accuracy": 0.0,
+ "labels": {
+  "ko+en->en": 14,
+  "ko+en->ko": 39
+ },
+ "target_label_other_script_commits": 0,
+ "items": [
+  {
+   "id": "scene3",
+   "src_lang": "ko+en",
+   "wrong": [
+    "ハハハハ!"
+   ]
+  }
+ ]
+}

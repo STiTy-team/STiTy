@@ -5,6 +5,7 @@ import struct
 import sys
 import traceback
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import numpy as np
 
@@ -37,6 +38,21 @@ def common_prefix(a: list, b: list) -> int:
     return n
 
 
+def most_likely(logprobs: dict[str, float]) -> str:
+    return max(logprobs, key=logprobs.get)
+
+
+def choose_language(logprobs: dict[str, float], configured: list[str]) -> tuple[str, str | None]:
+    heard = most_likely({lang: logprobs[lang] for lang in configured})
+    return heard, None if most_likely(logprobs) in configured else heard
+
+
+def tail_frames(frames: int, seconds: float, tail_sec: float) -> int:
+    if tail_sec <= 0 or seconds <= tail_sec:
+        return frames
+    return max(1, round(frames * tail_sec / seconds))
+
+
 def best_cut(spans, ends_word: list[bool], window_s: float, keep: float):
     best, best_gap = None, -1.0
     for k, (_, end) in enumerate(spans):
@@ -54,6 +70,7 @@ class CohereModel:
     def __init__(self, model_id: str, device: str | None):
         import torch
         from transformers import AutoProcessor, CohereAsrV2ForConditionalGeneration
+        from transformers.utils import cached_file
 
         self.torch = torch
         self.model_id = model_id
@@ -69,6 +86,8 @@ class CohereModel:
         self.special = set(self.tok.all_special_ids)
         self.eos = self.tok.eos_token_id
         self.model.generation_config.max_length = None
+        slots = json.loads(Path(cached_file(model_id, "processor_config.json")).read_text())["prompt_slots"]
+        self.known_languages = slots["language"]["values"]
 
     def prompt(self, lang: str | None) -> list[int]:
         tokens = [
@@ -80,6 +99,12 @@ class CohereModel:
             f"<|{lang or 'unklang'}|>",
         ]
         return [self.tok.convert_tokens_to_ids(t) for t in tokens]
+
+    def language_logprobs(self, encoded, mask, languages: list[str]) -> dict[str, float]:
+        head = self.torch.tensor([self.prompt(None)[:-1]], device=self.device)
+        logits = self.model(encoder_outputs=encoded, attention_mask=mask, decoder_input_ids=head).logits[0, -1]
+        logprobs = self.torch.log_softmax(logits.float(), -1)
+        return {lang: float(logprobs[self.prompt(lang)[-1]]) for lang in languages}
 
     def starts_word(self, token_id: int) -> bool:
         return self.tok.convert_ids_to_tokens(token_id).startswith(WORD_START)
@@ -128,6 +153,62 @@ class CohereModel:
             return [], None
         return self.words(ids), (out.alignment_logits, mask.cpu()) if want_alignment else None
 
+    def hypothesis_in(
+        self,
+        audio: np.ndarray,
+        languages: list[str],
+        forced: list[int],
+        want_alignment: bool,
+        tail_sec: float = 0.0,
+    ):
+        from transformers.models.cohere_asr_v2.modeling_cohere_asr_v2 import CohereAsrV2EncoderModelOutput
+
+        feats = self.processor.feature_extractor(
+            audio, sampling_rate=SR, return_tensors="pt", return_attention_mask=True
+        )
+        if feats.input_features.shape[1] < MIN_FEATURE_FRAMES:
+            return [], None, None
+        features = feats.input_features.to(self.device, self.model.dtype)
+        mask = feats.attention_mask.to(self.device)
+        with self.torch.no_grad():
+            layers = [self.model.config.alignment_head_config.word_timestamp_layer + 1]
+            encoded = self.model.model.encoder(
+                features, attention_mask=mask, output_hidden_states=layers if want_alignment else None
+            )
+            alignment = self.model.get_word_timestamp_logits(encoded) if want_alignment else None
+            encoded = CohereAsrV2EncoderModelOutput(
+                last_hidden_state=encoded.last_hidden_state, attention_mask=encoded.attention_mask
+            )
+            known = sorted(set(self.known_languages) | set(languages))
+            lang, decode_as = choose_language(self.language_logprobs(encoded, mask, known), languages)
+            frames = encoded.last_hidden_state.shape[1]
+            keep = tail_frames(frames, len(audio) / SR, tail_sec)
+            if keep < frames:
+                tail = CohereAsrV2EncoderModelOutput(
+                    last_hidden_state=encoded.last_hidden_state[:, -keep:],
+                    attention_mask=encoded.attention_mask[:, -keep:],
+                )
+                lang = most_likely(self.language_logprobs(tail, mask, languages))
+            prefix = self.prompt(decode_as) + forced
+            out = self.model.generate(
+                attention_mask=mask,
+                encoder_outputs=encoded,
+                decoder_input_ids=self.torch.tensor([prefix], device=self.device),
+                do_sample=False,
+                max_new_tokens=int(len(audio) / SR * MAX_TOKENS_PER_SEC) + MIN_NEW_TOKENS,
+                return_dict_in_generate=True,
+            )
+        ids = out.sequences[0, len(prefix) :].tolist()
+        if self.eos not in ids:
+            print(
+                f"[DEGENERATE] {len(ids)} tokens for {len(audio) / SR:.1f}s of audio without an end; "
+                f"dropped: {self.tok.decode(ids[-24:])!r}",
+                file=sys.stderr,
+                flush=True,
+            )
+            return [], None, lang
+        return self.words(ids), (alignment, mask.cpu()) if want_alignment else None, lang
+
     def align(self, texts: list[str], alignment, lang: str | None):
         logits, mask = alignment
         logits.word_timestamp_logits = logits.word_timestamp_logits.float().cpu()
@@ -152,8 +233,12 @@ class LocalAgreementStream:
         keep: float,
         agreement: int,
         endpoint_silence: float,
+        languages: list[str] | None = None,
+        language_tail: float = 0.0,
     ):
         self.model, self.lang = model, lang
+        self.languages = languages or []
+        self.language_tail = language_tail
         self.hop, self.poll = int(hop * SR), int(poll * SR)
         self.window, self.keep = window, keep
         self.agreement, self.endpoint_silence = agreement, endpoint_silence
@@ -228,7 +313,7 @@ class LocalAgreementStream:
         window_s = len(window) / SR
         need_trim = window_s > self.window
         forced = [i for _, ids in self.in_window for i in ids]
-        words, alignment = self.model.hypothesis(window, self.prompt + forced, need_trim)
+        words, alignment = self._hypothesis(window, forced, need_trim)
         n = len(words) if last or self._at_endpoint(window) else self._agreed(words)
         self.final += words[:n]
         self.in_window += words[:n]
@@ -236,6 +321,15 @@ class LocalAgreementStream:
         self.history = [h[n:] for h in self.history if common_prefix(h, words) >= n]
         if need_trim and not last and alignment is not None:
             self._trim(alignment, t, window_s)
+
+    def _hypothesis(self, audio: np.ndarray, forced: list[int], want_alignment: bool):
+        if not self.languages:
+            return self.model.hypothesis(audio, self.prompt + forced, want_alignment)
+        words, alignment, lang = self.model.hypothesis_in(
+            audio, self.languages, forced, want_alignment, self.language_tail
+        )
+        self.lang = lang or self.lang
+        return words, alignment
 
     def _at_endpoint(self, window: np.ndarray) -> bool:
         return self.endpoint_silence > 0 and trailing_silence(window) >= self.endpoint_silence
@@ -253,7 +347,7 @@ class LocalAgreementStream:
     def _hard_cut(self, t: int) -> None:
         restart = t - int(self.keep * SR)
         head = self.audio[self.cut - self.offset : restart - self.offset]
-        words, _ = self.model.hypothesis(head, self.prompt, False)
+        words, _ = self._hypothesis(head, [], False)
         self.final += words
         self.in_window, self.history, self.partial = [], [], []
         self.cut = restart
@@ -318,16 +412,22 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                 payload = await reader.readexactly(size)
                 if op == b"S":
                     start = json.loads(payload)
-                    stream = LocalAgreementStream(model, start["language"], **start["policy"])
-                    await reply(final="", pending="")
+                    stream = LocalAgreementStream(
+                        model,
+                        start["language"],
+                        languages=start.get("languages"),
+                        language_tail=start.get("language_tail") or 0.0,
+                        **start["policy"],
+                    )
+                    await reply(final="", pending="", language=stream.lang)
                 elif op == b"A":
                     pcm = np.frombuffer(payload, np.int16).astype(np.float32) / 32768.0
                     final = await loop.run_in_executor(gpu, stream.feed, pcm)
-                    await reply(final=final, pending=stream.partial_text())
+                    await reply(final=final, pending=stream.partial_text(), language=stream.lang)
                 elif op == b"F":
                     final = await loop.run_in_executor(gpu, stream.close)
+                    await reply(final=final, pending="", language=stream.lang)
                     stream = None
-                    await reply(final=final, pending="")
         except (asyncio.IncompleteReadError, ConnectionError):
             pass
         except Exception as e:  # noqa: BLE001

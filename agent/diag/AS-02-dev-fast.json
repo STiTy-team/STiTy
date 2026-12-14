@@ -1,0 +1,222 @@
+{
+  "run": "agent/runs/1214-220558-AS-02v2-dev-fast",
+  "items": 89,
+  "errored": 0,
+  "tts_backlog_at_last_commit_sec": {
+    "note": "estimate: speech rate constants, not a TTS model",
+    "p50": 3.925925925925924,
+    "p90": 8.303703703703702,
+    "max": 12.333333333333332
+  },
+  "failure_ranking": [
+    {
+      "category": "wer>=0.5",
+      "items": 9,
+      "impact": 8.42
+    },
+    {
+      "category": "overlong_output(dup/hallucination)",
+      "items": 4,
+      "impact": 3.81
+    },
+    {
+      "category": "short_output(dropped speech)",
+      "items": 4,
+      "impact": 3.76
+    },
+    {
+      "category": "repeated_3gram_not_in_ref",
+      "items": 3,
+      "impact": 2.86
+    }
+  ],
+  "segment_words": {
+    "n": 180,
+    "mean": 5.733333333333333,
+    "p10": 2,
+    "share_<=3_words": 0.32222222222222224
+  },
+  "partial_rewrites_per_output_word": {
+    "mean": 0.1702415857450296,
+    "worst": [
+      "ns_022",
+      "ns_091",
+      "ns_028",
+      "ns_042",
+      "ns_016",
+      "ns_098",
+      "ns_107",
+      "ns_117",
+      "ns_004",
+      "ns_036"
+    ]
+  },
+  "commits_by_reason_and_length": {
+    "dot/<=3w": 54,
+    "dot/>3w": 119,
+    "vad/<=3w": 4,
+    "vad/>3w": 3
+  },
+  "timing_lanes_sec": {
+    "finish": {
+      "n": 190,
+      "p50": 0.0005,
+      "p90": 0.0521,
+      "sum": 3.8621
+    },
+    "flush": {
+      "n": 101,
+      "p50": 0.0004,
+      "p90": 0.0006,
+      "sum": 0.2318
+    },
+    "translate": {
+      "n": 99,
+      "p50": 0.3904,
+      "p90": 0.8418,
+      "sum": 42.6872
+    }
+  },
+  "commit_to_translation_sec": {
+    "p50": 0.16189999999999993,
+    "p90": 0.6166
+  },
+  "log_tags": {
+    "INFO:ITEM": 89
+  },
+  "drop_rules": {},
+  "worst_bleu_items": [
+    {
+      "id": "ns_111",
+      "bleu": 2.5,
+      "wer": 0.45454545454545453,
+      "asr": "아, 됐어요, 됐어요. 다시 다음에 이곳 가면 그때 마이크 씨. 가서 하세요.",
+      "src_ref": "아이 됐어요, 됐어요! 다시 다음에 미국 가면 그때 마이크 씨가 사세요!",
+      "mt": "Ah, okay, okay. Okay, okay, that's fine. Go ahead and do it.",
+      "mt_ref": "아이 됐어요, 됐어요! 다시 다음에 미국 가면 그때 마이크 씨가 사세요! | Oh, it's fine, it's fine! Next time I'm in the US again, you can pay then, Mi"
+    },
+    {
+      "id": "ns_103",
+      "bleu": 3.0,
+      "wer": 0.3333333333333333,
+      "asr": "그럼 물냉셋 비냉 둘로 할게요. 부담님은 비냉 드시죠?",
+      "src_ref": "그럼 물냉 셋, 비냉 둘로 할게요. 부장님은 비냉 드시죠?",
+      "mt": "Then I’ll do it in two stages: water cold and non-cold. Do you prefer non-cold water, brother?",
+      "mt_ref": "그럼 물냉 셋, 비냉 둘로 할게요. 부장님은 비냉 드시죠? | Then three in broth and two spicy. You're having the spicy one, right, sir?"
+    },
+    {
+      "id": "ns_040",
+      "bleu": 4.0,
+      "wer": 0.0,
+      "asr": "배보다 배꼽이 더 커지면 안 되니까 테스트는 꼭 필요한 기종만 하는 걸로 합시다.",
+      "src_ref": "배보다 배꼽이 더 커지면 안 되니까, 테스트는 꼭 필요한 기종만 하는 걸로 합시다.",
+      "mt": "If the belly is bigger than the navel, it shouldn’t happen. So let’s only do tests on those models that are truly necess",
+      "mt_ref": "배보다 배꼽이 더 커지면 안 되니까, 테스트는 꼭 필요한 기종만 하는 걸로 합시다. | We can't let the extras cost more than the main thing, so let's only te"
+    },
+    {
+      "id": "ns_016",
+      "bleu": 4.0,
+      "wer": 0.47368421052631576,
+      "asr": "내 못 들까요? 삼겹살, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이 쎄? 참이 쎄로.",
+      "src_ref": "네 뭐 드릴까요? 삼겹 셋, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이슬? 참이슬로 주세요.",
+      "mt": "Can’t I hear it? 2 steaks, 2 rib steaks, 2 bottles of soju, 2 bottles of beer, and 1 fried egg. Soju is really strong, i",
+      "mt_ref": "네 뭐 드릴까요? 삼겹 셋, 목살 둘, 소주 두 병, 맥주 두 병, 계란찜 하나요. 소주는 참이슬? 참이슬로 주세요. | Yes, what can I get you? Three belly, two neck, two "
+    },
+    {
+      "id": "ns_114",
+      "bleu": 4.0,
+      "wer": 0.3333333333333333,
+      "asr": "네 보통 윗사람이 좀 내죠 대신 이쪽.",
+      "src_ref": "네, 보통 윗사람이 좀 내죠. 대신 2차는 아마 …",
+      "mt": "Usually, the higher-ups are a bit more demanding, but this way.",
+      "mt_ref": "네, 보통 윗사람이 좀 내죠. 대신 2차는 아마 … | Yes, usually the senior person pays. But the second round, probably…"
+    },
+    {
+      "id": "ns_013",
+      "bleu": 4.0,
+      "wer": 0.0,
+      "asr": "띵동. 이모님 여기 주문할게요.",
+      "src_ref": "띵동, 이모님! 여기 주문할게요!",
+      "mt": "Ding-dong. I’ll place an order for it here, Auntie.",
+      "mt_ref": "띵동, 이모님! 여기 주문할게요! | Ding-dong — excuse me! We're ready to order!"
+    },
+    {
+      "id": "ns_095",
+      "bleu": 4.4,
+      "wer": 0.5,
+      "asr": "최저임금. 임금이 아니잖아요. 그래서 최저임금.",
+      "src_ref": "최저임금! 임금이 왕이잖아요. 그래서 최저 임금!",
+      "mt": "Minimum wage. It’s not a salary, right? So, the minimum wage.",
+      "mt_ref": "최저임금! 임금이 왕이잖아요. 그래서 최저 임금! | \"Minimum wage\"! Imgeum means both \"wage\" and \"king\". So: the lowest king!"
+    },
+    {
+      "id": "ns_106",
+      "bleu": 4.6,
+      "wer": 0.6153846153846154,
+      "asr": "네, 010 1234 5678이요. 탑톡도 어차피 번호라서 보실 수 있어요.",
+      "src_ref": "아 그럼요. 네, 공일공, 일이삼사, 오육칠팔이요. 카톡도 어차피 이 번호라서 보실 수 있어요.",
+      "mt": "Yes, it’s 010 1234 5678. Since TopTalk is also a number, you can view it.",
+      "mt_ref": "아 그럼요. 네, 공일공, 일이삼사, 오육칠팔이요. 카톡도 어차피 이 번호라서 보실 수 있어요. | Oh, of course. Sure, it's 010-1234-5678. My KakaoTalk is this nu"
+    },
+    {
+      "id": "ns_099",
+      "bleu": 4.8,
+      "wer": 0.75,
+      "asr": "哟요 아, 십오도 아하.",
+      "src_ref": "아… 씨 푸드. 아하.",
+      "mt": "Yo yo Ah, fifteen kilometers, yes.",
+      "mt_ref": "아… 씨 푸드. 아하. | Ah… see food. Aha."
+    },
+    {
+      "id": "ns_008",
+      "bleu": 4.8,
+      "wer": 0.0,
+      "asr": "아 , 아닙니다. 고기는 제가 굽겠습니다.",
+      "src_ref": "아, 아닙니다! 고기는 제가 굽겠습니다.",
+      "mt": "Oh, no. The meat will be grilled by me.",
+      "mt_ref": "아, 아닙니다! 고기는 제가 굽겠습니다. | Oh — nothing, sir! I'll grill the meat."
+    }
+  ],
+  "issues": {
+    "wer>=0.5": {
+      "count": 9,
+      "examples": [
+        "ns_029",
+        "ns_031",
+        "ns_034",
+        "ns_081",
+        "ns_094",
+        "ns_095",
+        "ns_098",
+        "ns_099",
+        "ns_106"
+      ]
+    },
+    "short_output(dropped speech)": {
+      "count": 4,
+      "examples": [
+        "ns_030",
+        "ns_031",
+        "ns_098",
+        "ns_106"
+      ]
+    },
+    "overlong_output(dup/hallucination)": {
+      "count": 4,
+      "examples": [
+        "ns_034",
+        "ns_081",
+        "ns_108",
+        "ns_115"
+      ]
+    },
+    "repeated_3gram_not_in_ref": {
+      "count": 3,
+      "examples": [
+        "ns_034",
+        "ns_110",
+        "ns_115"
+      ]
+    }
+  }
+}

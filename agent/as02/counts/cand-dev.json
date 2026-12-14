@@ -1,0 +1,36 @@
+{
+ "run": "agent/runs/1214-220558-AS-02v2-dev-fast",
+ "langs": [
+  "ko",
+  "en"
+ ],
+ "words": 1007,
+ "wrong_script_words": 2,
+ "wrong_script_items": 2,
+ "commits": 180,
+ "labelled_commits": 176,
+ "label_accuracy": 0.9772727272727273,
+ "labels": {
+  "en->en": 78,
+  "en->ko": 1,
+  "ko->en": 3,
+  "ko->ko": 94
+ },
+ "target_label_other_script_commits": 0,
+ "items": [
+  {
+   "id": "ns_005",
+   "src_lang": "ko",
+   "wrong": [
+    "ははは。"
+   ]
+  },
+  {
+   "id": "ns_099",
+   "src_lang": "ko",
+   "wrong": [
+    "哟요"
+   ]
+  }
+ ]
+}

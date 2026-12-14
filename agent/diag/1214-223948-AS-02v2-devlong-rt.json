@@ -1,0 +1,102 @@
+{
+  "run": "agent/runs/1214-223948-AS-02v2-devlong-rt",
+  "items": 4,
+  "errored": 0,
+  "tts_backlog_at_last_commit_sec": {
+    "note": "estimate: speech rate constants, not a TTS model",
+    "p50": 10.28888888888892,
+    "p90": 12.125925925925856,
+    "max": 12.125925925925856
+  },
+  "failure_ranking": [],
+  "segment_words": {
+    "n": 171,
+    "mean": 5.824561403508772,
+    "p10": 2,
+    "share_<=3_words": 0.3216374269005848
+  },
+  "partial_rewrites_per_output_word": {
+    "mean": 0.1316974605998148,
+    "worst": [
+      "scene2",
+      "scene5",
+      "scene6",
+      "scene1"
+    ]
+  },
+  "commits_by_reason_and_length": {
+    "dot/<=3w": 54,
+    "dot/>3w": 116,
+    "vad/<=3w": 1
+  },
+  "timing_lanes_sec": {
+    "finish": {
+      "n": 37,
+      "p50": 0.0008,
+      "p90": 0.0499,
+      "sum": 0.2463
+    },
+    "flush": {
+      "n": 33,
+      "p50": 0.0008,
+      "p90": 0.0013,
+      "sum": 0.0264
+    },
+    "translate": {
+      "n": 110,
+      "p50": 0.32284999999999997,
+      "p90": 0.6523,
+      "sum": 40.0263
+    }
+  },
+  "commit_to_translation_sec": {
+    "p50": 0.19849999999999568,
+    "p90": 0.5690000000000026
+  },
+  "log_tags": {
+    "INFO:ITEM": 4,
+    "INFO:LOAD": 3,
+    "INFO:PROCESS": 2,
+    "WARNING:CLOSE-FAILED": 1
+  },
+  "drop_rules": {},
+  "worst_bleu_items": [
+    {
+      "id": "scene6",
+      "bleu": 11.4,
+      "wer": 0.2073732718894009,
+      "asr": "Oh, before I forget, GN, could I grab your number for the device list in case email slow? Oh, 그럼요. 네, 010-1234-5678이요. 탑",
+      "src_ref": "Oh, before I forget — Ji-eun, could I grab your number? For the device list, in case email's slow. 아 그럼요. 네, 공일공, 일이삼사, ",
+      "mt": "Oh, before I forget, GN, could I grab your number for the device list in case email slow? Oh, sure. Yes, it’s 010-1234-5",
+      "mt_ref": "Oh, before I forget — Ji-eun, could I grab your number? For the device list, in case email's slow. Oh, of course. Sure, "
+    },
+    {
+      "id": "scene1",
+      "bleu": 12.8,
+      "wer": 0.2011173184357542,
+      "asr": "어 재우세요 몇 분이세요? 다섯 명이요. 김태호로 예약했습니다. 네, 이쪽으로 앉으세요. Wow, okay, this place is packed. Is it always like this on a Thursday?",
+      "src_ref": "어서오세요. 몇 분이세요? 다섯 명이요. 김태호로 예약했습니다. 네 이쪽으로 앉으세요. Wow, okay, this place is packed. Is it always like this on a Thursday? ",
+      "mt": "How many people are there? Five people. We have booked for Kim Tae-ho. Yes, please sit here. How many people are there? ",
+      "mt_ref": "Welcome. How many of you? Five of us. The reservation's under Kim Tae-ho. Okay, please sit over here. Wow, okay, this pl"
+    },
+    {
+      "id": "scene2",
+      "bleu": 15.9,
+      "wer": 0.15159574468085107,
+      "asr": "자. 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요. Yeah, no, it was a good session. Honestly, we covered more ground to",
+      "src_ref": "자, 오늘 미팅 하시느라 정말 수고 많으셨습니다. 덕분에 큰 틀은 거의 다 잡힌 것 같아요. Yeah, no, it was a good session. Honestly, we covered more ground to",
+      "mt": "Well, Thanks so much for your hard work today with the meeting. Thanks to that, it seems we’ve almost finalized the over",
+      "mt_ref": "Well, thank you all for your hard work in today's meeting. Thanks to you, the big picture is pretty much settled. Yeah, "
+    },
+    {
+      "id": "scene5",
+      "bleu": 18.3,
+      "wer": 0.20220588235294118,
+      "asr": "뭐 먹었노? 아 넘어갔지. 아 이거 막 롯데 올해는 진짜 되는 것 같다. Whoa, Mr. Kim, I've never seen you this excited. 부장님 고향이 부산이세요. 그래서 야구만 보면 저렇게 ",
+      "src_ref": "어어어! 넘어갔나? 넘어갔제! 아이고 마, 롯데 올해는 진짜 되는갑다! Whoa, Mr. Kim! I've never seen you this excited. 부장님 고향이 부산이세요. 그래서 야구만 보면 저렇게 사",
+      "mt": "What did you eat? You just walked away. Hey, this really seems to be a good deal from Lotte this year. Whoa, Mr. Kim, I’",
+      "mt_ref": "Whoa, whoa! Is it gone? It's gone! Oh man, Lotte might really do it this year! Whoa, Mr. Kim! I've never seen you this e"
+    }
+  ],
+  "issues": {}
+}

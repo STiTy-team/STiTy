@@ -1,0 +1,30 @@
+{
+ "run": "agent/runs/1214-220904-AS-02v2-devlong-fast",
+ "langs": [
+  "ko",
+  "en"
+ ],
+ "words": 968,
+ "wrong_script_words": 2,
+ "wrong_script_items": 1,
+ "commits": 171,
+ "labelled_commits": 157,
+ "label_accuracy": 0.0,
+ "labels": {
+  "en+ko->en": 16,
+  "en+ko->ko": 21,
+  "ko+en->en": 45,
+  "ko+en->ko": 75
+ },
+ "target_label_other_script_commits": 0,
+ "items": [
+  {
+   "id": "scene2",
+   "src_lang": "ko+en",
+   "wrong": [
+    "آه.",
+    "Dollarama,我就非常忙이에요."
+   ]
+  }
+ ]
+}

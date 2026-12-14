@@ -1,0 +1,90 @@
+from types import SimpleNamespace
+
+from core.components.transcription.cohere.transcriber import (
+    CohereTranscriber,
+    commit_language,
+    dominant_language,
+)
+from core.components.transcription.cohere.worker import choose_language, most_likely, tail_frames
+
+
+def transcriber(languages, detect=True):
+    t = CohereTranscriber(CohereTranscriber.validate({"detect_language": detect}), cfg=SimpleNamespace())
+    t.start(languages=languages)
+    return t
+
+
+def test_most_likely_picks_highest_logprob():
+    assert most_likely({"ko": -1.4, "en": -4.2}) == "ko"
+    assert most_likely({"ko": -2.6, "en": -1.9, "de": -3.0}) == "en"
+
+
+def test_choose_language_keeps_open_decoding_while_the_model_picks_a_configured_language():
+    scores = {"ko": -0.02, "en": -5.9, "ja": -5.2}
+    assert choose_language(scores, ["ko", "en"]) == ("ko", None)
+
+
+def test_choose_language_constrains_decoding_when_the_model_picks_an_unconfigured_language():
+    scores = {"ja": -0.01, "ko": -5.6, "en": -6.9, "zh": -7.0}
+    assert choose_language(scores, ["ko", "en"]) == ("ko", "ko")
+    assert choose_language(scores, ["en", "zh"]) == ("en", "en")
+
+
+def test_dominant_language_counts_words_and_breaks_ties_by_latest():
+    assert dominant_language(["ko", "ko", "en"], "") == "ko"
+    assert dominant_language(["ko", "en"], "") == "en"
+    assert dominant_language(["", ""], "ko") == "ko"
+    assert dominant_language([], "") == ""
+
+
+def test_commit_written_in_two_configured_alphabets_gets_no_language():
+    mixed = "Because if you're adding another QA cycle, QA 한 사이클 더 돌리면 되니까"
+    assert commit_language(mixed, ["en"] * 12, ["ko", "en"], "") == ""
+    assert commit_language("Oh, 그럼요.", ["en", "en"], ["ko", "en"], "") == ""
+    assert commit_language("네, 그럼요.", ["ko", "ko"], ["ko", "en"], "") == "ko"
+    assert commit_language("Guten Tag, thank you.", ["de"] * 4, ["de", "en"], "") == "de"
+
+
+def test_single_configured_language_is_never_dropped():
+    assert commit_language("PPT 다시 보내주세요.", ["ko"] * 3, [], "ko") == "ko"
+
+
+def test_candidates_only_with_setting_and_several_languages():
+    assert transcriber(["ko", "en"]).candidates == ["ko", "en"]
+    assert transcriber(["ko", "en"], detect=False).candidates == []
+    assert transcriber(["en"]).candidates == []
+    assert transcriber(["en"]).language == "en"
+
+
+def test_commits_carry_the_language_of_their_words():
+    t = transcriber(["ko", "en"])
+    t._take({"final": "Thank", "pending": "you", "language": "ko"})
+    t._take({"final": "you so much.", "pending": "", "language": "en"})
+    t._commit_to_last_sentence_end()
+    assert [(c.original, c.language) for c in t.out] == [("Thank you so much.", "en")]
+    assert t.confirmed == "" and t.confirmed_languages == []
+
+
+def test_dot_commit_splits_word_languages_with_the_words():
+    t = transcriber(["ko", "en"])
+    t._take({"final": "네 알겠습니다.", "pending": "", "language": "ko"})
+    t._take({"final": "Thank you", "pending": "", "language": "en"})
+    t._commit_to_last_sentence_end()
+    assert [(c.original, c.language) for c in t.out] == [("네 알겠습니다.", "ko")]
+    assert t.confirmed == "Thank you" and t.confirmed_languages == ["en", "en"]
+    assert t.heard_language == "en"
+
+
+def test_without_detection_language_stays_empty():
+    t = transcriber(["ko", "en"], detect=False)
+    t._take({"final": "네 알겠습니다.", "pending": "", "language": None})
+    t._commit_to_last_sentence_end()
+    assert [c.language for c in t.out] == [""]
+    assert t.heard_language == ""
+
+
+def test_tail_frames_keeps_the_last_seconds_of_encoder_frames():
+    assert tail_frames(250, 20.0, 4.0) == 50
+    assert tail_frames(250, 20.0, 0.0) == 250
+    assert tail_frames(25, 2.0, 4.0) == 25
+    assert tail_frames(250, 20.0, 0.01) == 1

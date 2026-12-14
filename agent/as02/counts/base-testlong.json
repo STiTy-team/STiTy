@@ -1,0 +1,25 @@
+{
+ "run": "agent/runs/1214-224400-B0-P-testlong-fast",
+ "langs": [
+  "ko",
+  "en"
+ ],
+ "words": 328,
+ "wrong_script_words": 2,
+ "wrong_script_items": 1,
+ "commits": 54,
+ "labelled_commits": 0,
+ "label_accuracy": null,
+ "labels": {},
+ "target_label_other_script_commits": 0,
+ "items": [
+  {
+   "id": "scene3",
+   "src_lang": "ko+en",
+   "wrong": [
+    "ハハハハハハハハハ。",
+    "ああもうフェマしてみよう。"
+   ]
+  }
+ ]
+}

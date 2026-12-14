@@ -1,0 +1,310 @@
+{
+ "id": "AS-02",
+ "title": "Choose the decoding language in the Cohere streaming transcriber from the model's own language slot",
+ "date": "2026-12-14",
+ "status": "done",
+ "parent": "agent/main@670825ca (DS-06; B0-P = asr.cohere-nano+mt.hy-mt2-1.8b@v2)",
+ "changes": [
+  {
+   "what": "worker: hypothesis_in runs the encoder once, reads the decoder's language-slot log-probabilities over the model's 14 prompt languages (one extra decoder step), decodes open (<|unklang|>) while the model's top language is a configured one and in the most likely configured language when it is not; returns that language",
+   "where": "core/components/transcription/cohere/worker.py (choose_language, tail_frames, language_logprobs, hypothesis_in, LocalAgreementStream languages/language_tail)"
+  },
+  {
+   "what": "label: most likely configured language over only the last language_tail_sec (3 s) of encoder frames (same encoder pass); replies carry it",
+   "where": "worker.py"
+  },
+  {
+   "what": "transcriber: settings detect_language (off by default) and language_tail_sec; per-word language bookkeeping; commit language = majority of its words, none when the commit is written in two configured alphabets (langs.alphabet_ratio); partials carry the latest language",
+   "where": "core/components/transcription/cohere/transcriber.py, test_language.py (11 tests)"
+  },
+  {
+   "what": "new pipeline config (detect_language: true, language_tail_sec: 3.0) and tail sweep configs 1/2/3/4/6 s",
+   "where": "configs/pipelines/asr.cohere-nano+mt.hy-mt2-1.8b_lid.yml (v2), _lid-tail{1,2,3,4,6}.yml"
+  },
+  {
+   "what": "dataset configs: dev scenes and test scenes streamed whole (longform; ids are scene names because longform groups before ids filter)",
+   "where": "configs/datasets/northstar_ko+en-en_devlong.yml, _testlong.yml"
+  },
+  {
+   "what": "research tools: LID probe, stream replay, wrong-script counter (generic over configured languages), run diff",
+   "where": "agent/as02/*.py, agent/wrong_lang.py"
+  }
+ ],
+ "why": "AS-01: with ko and en configured, start() leaves the language empty, the worker decodes with <|unklang|>, and Nano writes some Korean turns in Japanese or Chinese script (dev items: 7 words in 6 items by whitespace tokens; AS-01 counted 16 with another tokenisation; longform dev: 7 words). The translator turns them into content never said (ns_034 'あったこったこったこ。' -> 'There it is.'). Every commit also has an empty language, so lang_detect_accuracy is not measurable and the translator gets no source language. The fix may not use the item label: a real conversation switches language inside one stream.",
+ "targets": [
+  {
+   "category": "wrong-script words (dev items, whitespace tokens)",
+   "count_before": 7,
+   "examples": [
+    "ns_005",
+    "ns_016",
+    "ns_029",
+    "ns_034",
+    "ns_099",
+    "ns_123"
+   ]
+  },
+  {
+   "category": "wrong-script words (dev longform)",
+   "count_before": 7,
+   "examples": [
+    "scene1",
+    "scene2",
+    "scene5"
+   ]
+  }
+ ],
+ "expected": "Wrong-script words mostly gone; text elsewhere unchanged (decoding stays open whenever the model already picks a configured language); lang_detect_accuracy measurable; RTF nearly unchanged (one decoder step per hop, encoder shared). Could fail on short or silent windows (language pick noisy), on backchannels and laughter, and on labels in longform where the window holds both languages.",
+ "pipeline_before": [
+  "WAV",
+  "silero VAD",
+  "Cohere Nano, prompt <|unklang|>, language ''",
+  "Hy-MT2 1.8B (guesses source)",
+  "scores"
+ ],
+ "pipeline_after": [
+  "WAV",
+  "silero VAD",
+  "Cohere Nano: language slot -> open decode, or best configured language if the model's pick is unconfigured; label from last 3 s",
+  "Hy-MT2 1.8B (source = label; target-language commits pass through)",
+  "scores"
+ ],
+ "compare": "agent/compare/AS-02-dev.json",
+ "extra": [
+  "agent/compare/AS-02-wrong-dev-scene.json",
+  "agent/compare/AS-02-wrong-devlong-scene.json",
+  "agent/compare/AS-02-wrong-dev-item.json"
+ ],
+ "failures_before": "agent/as02/counts/failures-base.json",
+ "failures_after": "agent/as02/counts/failures-cand.json",
+ "diag_before": "agent/diag/B0-P-dev-fast.json",
+ "diag_after": "agent/diag/AS-02-dev-fast.json",
+ "tables": [
+  {
+   "title": "Offline probe (89 dev items, whole span): is there a usable language signal?",
+   "header": [
+    "Signal",
+    "Correct item language",
+    "Note"
+   ],
+   "rows": [
+    [
+     "language slot, argmax over configured {ko, en}",
+     "88 / 89",
+     "miss: ns_029 '음, … 네.' (backchannel)"
+    ],
+    [
+     "mean token log-prob of one decode per configured language",
+     "77 / 89",
+     "ties when both prompts give the same text"
+    ],
+    [
+     "unrestricted language slot top-1 outside {ko, en}",
+     "3 items (ja/zh)",
+     "ns_006, ns_029, ns_034: exactly the wrong-script decodes"
+    ]
+   ]
+  },
+  {
+   "title": "Design variants on dev (fast, 89 items) and dev longform",
+   "header": [
+    "Variant",
+    "Wrong-script words dev / longform",
+    "Items whose text changed",
+    "COMET dev delta [95%]",
+    "Other"
+   ],
+   "rows": [
+    [
+     "base B0-P (unklang)",
+     "7 / 7",
+     "-",
+     "-",
+     ""
+    ],
+    [
+     "A: always decode in the most likely configured language",
+     "0 / 0",
+     "13",
+     "-0.015 [-0.050, +0.010]",
+     "1 empty output (ns_001: ko prompt on a window opening with 2.8 s silence returns nothing)"
+    ],
+    [
+     "A' (kept): decode open unless the model's own pick is unconfigured",
+     "2 / 2",
+     "6",
+     "+0.0035 [-0.008, +0.017]",
+     "CER better; no empties"
+    ]
+   ]
+  },
+  {
+   "title": "Label window sweep (language_tail_sec) on dev longform, lang_detect_accuracy (text identical across the sweep)",
+   "header": [
+    "tail",
+    "whole window",
+    "6 s",
+    "4 s",
+    "3 s",
+    "2 s",
+    "1 s"
+   ],
+   "rows": [
+    [
+     "accuracy",
+     "0.620",
+     "0.702",
+     "0.760",
+     "0.813",
+     "0.789",
+     "0.719"
+    ],
+    [
+     "en commits labelled ko",
+     "45",
+     "30",
+     "19",
+     "12",
+     "17",
+     "27"
+    ]
+   ]
+  },
+  {
+   "title": "All results (base vs candidate)",
+   "header": [
+    "Data",
+    "Wrong-script words",
+    "lang_detect_accuracy",
+    "COMET delta [95%]",
+    "WER delta [95%]",
+    "RTF",
+    "Notes"
+   ],
+   "rows": [
+    [
+     "dev30 fast",
+     "4 -> 2",
+     "- -> 1.00",
+     "+0.003 [-0.001, +0.013]",
+     "-0.8 pt [-2.5, 0]",
+     "",
+     "segments 1.77 = 1.77"
+    ],
+    [
+     "dev30 real time",
+     "4 -> 2",
+     "- -> 1.00",
+     "+0.003 [-0.001, +0.013]",
+     "-0.8 pt [-2.5, 0]",
+     "0.176 -> 0.180",
+     "laal_ca_ms -81 [-196, +8]; TTS backlog p90 7.4 = 7.4"
+    ],
+    [
+     "dev 89 fast (T2)",
+     "7 -> 2 (scenes: -1.25 [-1.75, -1.0] better)",
+     "- -> 0.956",
+     "+0.0035 [-0.008, +0.017]",
+     "-0.3 pt [-3.7, +3.1]; corpus ko 23.05 -> 23.24",
+     "",
+     "CER -2.9 pt better; laal_ms -26 better; length ratio 1.115 -> 1.100"
+    ],
+    [
+     "dev longform fast",
+     "7 -> 2 (scenes: -1.25 [-2.5, -0.25] better)",
+     "- -> 0.813",
+     "-0.001 [-0.028, +0.022]",
+     "-0.45 pt [-0.9, 0]",
+     "",
+     "sentence_bleu -0.30 [-0.70, -0.02] 'worse' over 4 scenes"
+    ],
+    [
+     "dev longform real time",
+     "7 -> 2",
+     "- -> 0.813",
+     "-0.001",
+     "-0.45 pt",
+     "0.206 -> 0.204",
+     "longyaal_ca_ms 3740 -> 3656; TTS backlog p90 13.4 -> 12.1 s"
+    ],
+    [
+     "test 31 fast (T3)",
+     "3 -> 0",
+     "- -> 0.893",
+     "+0.013 [-0.001, +0.033]",
+     "+1.3 pt [0, +3.9]",
+     "0.139 -> 0.142",
+     "WER up from laughter 'ハハハハ!' -> 'Ha ha ha ha ha!' (insertions)"
+    ],
+    [
+     "test longform fast (T3)",
+     "2 -> 1",
+     "- -> 0.870",
+     "-0.030 [-0.124, +0.006]",
+     "-0.3 pt [-0.5, 0]",
+     "",
+     "one sentence: '위하여!' got an empty MT after resegmentation (0.716 -> 0)"
+    ]
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "id": "ns_034",
+   "heard": "아 뜨거, 뜨거뜨거…",
+   "asr": "before: あったこったこったこ。 / after: 아, 또 거, 또 거, 또 거.",
+   "mt": "before: There it is, there it is. / after: Ah, again, again, again.",
+   "should": "Ow, hot, hot-hot…",
+   "after": "script fixed; Nano still mishears the word"
+  },
+  {
+   "id": "ns_016",
+   "heard": "네 뭐 드릴까요?",
+   "asr": "before: 眠ってるかよ。 / after: 내 못 들까요?",
+   "mt": "before: Are you asleep? / after: Can't I hear it?",
+   "should": "Yes, what can I get you?",
+   "after": "script fixed, words still wrong"
+  },
+  {
+   "id": "ns_099",
+   "heard": "아… 씨 푸드. 아하.",
+   "asr": "before: 哟요 | ああ尻尾だな。 / after: 哟요 | 아, 십오도 아하.",
+   "mt": "before: Yo yo | Ah, it's a tail. / after: Yo yo | Ah, fifteen kilometers, yes.",
+   "should": "Ah… see food. Aha.",
+   "after": "second commit fixed; first (哟요) decoded open because the model's pick on that window was ko"
+  },
+  {
+   "id": "ns_005",
+   "heard": "하하하.",
+   "asr": "ははは。 (before and after)",
+   "should": "Hahaha.",
+   "after": "not fixed: laughter, the model's pick was a configured language so decoding stayed open"
+  },
+  {
+   "id": "ns_029",
+   "heard": "음, … 네.",
+   "asr": "before: うん。 | Để / after: Hmm... | The (labelled en, passed through)",
+   "should": "Mm… yeah.",
+   "after": "script fixed but a backchannel becomes English text"
+  },
+  {
+   "id": "testlong scene",
+   "heard": "laughter around '위하여!'",
+   "asr": "before: ハハハハハハハハハ。 / after: ハハハハ! labelled en",
+   "mt": "before: Hahaha hahaha… / after: passed through untranslated (kana)",
+   "should": "Cheers!",
+   "after": "new failure: a commit labelled with the target language but written in an unconfigured script is passed through"
+  },
+  {
+   "id": "testlong scene",
+   "heard": "Oh, oh my god.",
+   "asr": "same text; label ko (was empty)",
+   "mt": "before: Oh, oh my god. / after: Oh, my god. It's absolutely delicious, but it's a bit bitter, so it might be a bit difficult for Grandpa.",
+   "should": "Oh, oh my god.",
+   "after": "new failure: English labelled ko goes to Hy-MT2, which also translates its one-turn background (ASK #1)"
+  }
+ ],
+ "result": "Kept. Main metric (wrong-script words, paired over scenes) better on dev items (7 -> 2, delta -1.25 per scene [-1.75, -1.0]) and dev longform (7 -> 2, [-2.5, -0.25]); held out points the same way (3 -> 0 items, 2 -> 1 longform; 2 scenes, no verdict possible) with no 'worse' verdict on any axis. COMET, WER and latency show no difference; RTF real time 0.176 -> 0.180 and 0.206 -> 0.204; segments, commit reasons (finish 0), errors, empties unchanged; TTS backlog p90 not up. lang_detect_accuracy becomes measurable: 0.96 item level, 0.81 longform. The language-slot pick is a free signal: one decoder step on the encoder pass already made. Decoding in a fixed configured language every step (variant A) removed all wrong-script words but changed 13 items' text, lost ns_001 entirely and cost COMET, so the kept variant intervenes only when the model's own pick is a language that is not configured. language_tail_sec 3 s sits on a 2-4 s plateau of the 1-6 s sweep (devlong only, 157 labelled commits). Remaining: laughter and backchannels (ns_005 ははは, 哟요) and two new label-driven failures seen in held-out longform (kana passthrough under an en label; English labelled ko sent to Hy-MT2 with background). gpu_other_peak_mib is 2 MiB in every run including all baselines (display), not another job. References: northstar hand transcripts and translations.",
+ "decision": "kept",
+ "next": "AS-02b: pass-through only when the commit is written in the target language's alphabet (otherwise translate); and labels for backchannels/laughter. Then ASK #1 (context_turns for local), which amplifies every mislabel. Then the endpoint false breaks from AS-01 (21 of 86 dot boundaries)."
+}

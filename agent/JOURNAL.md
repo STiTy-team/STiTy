@@ -1,5 +1,35 @@
 # Agent journal (newest on top)
 
+## 2026-12-14 — AS-02 decoding language from the model's language slot (kept)
+
+Preflight: GPU idle (137 MiB) before each job, one job at a time, $0.
+
+Looked at: the worker's prompt (`<|{lang or 'unklang'}|>`), the processor's prompt slots (14 languages), the
+cascade (`item.language == target` passes text through untranslated; empty language -> the translator guesses).
+Probe (agent/as02/probe_lid.py, 89 dev items offline): the decoder's language-slot log-probs, restricted to {ko, en},
+pick the item language 88/89; the unrestricted top-1 is ja/zh on exactly the wrong-script items. Mean log-prob of one
+decode per language: 77/89. So the slot is a free, strong signal (one decoder step on the encoder pass already made).
+
+Variant A (always decode in the best configured language): dev wrong-script words 7 -> 0, but 13 items' text
+changed, ns_001 came out empty (ko prompt on a window that opens with 2.8 s silence), COMET -0.015 [-0.050, +0.010].
+Kept variant A': decode open while the model's own pick is configured, in the best configured language otherwise:
+7 -> 2, 6 items changed, COMET +0.0035 [-0.008, +0.017], CER better. Labels from the whole window were poor in
+longform (lang_detect 0.62: 45 en commits labelled ko, the window still holds the previous speaker); reading the slot
+over only the last N s of encoder frames: sweep 1/2/3/4/6 s -> 0.72/0.79/0.81/0.76/0.70, kept 3 s (plateau 2-4).
+Commits mixing two configured alphabets get no label (else the en label passes Korean through untranslated;
+agent/HACKS.md).
+
+Ran (B0-P vs `asr.cohere-nano+mt.hy-mt2-1.8b_lid@v2`): wrong-script words dev 7 -> 2 (per scene -1.25 [-1.75, -1.0]),
+dev longform 7 -> 2 ([-2.5, -0.25]), test 3 -> 0, test longform 2 -> 1. COMET/WER/latency no difference anywhere;
+RTF real time 0.176 -> 0.180 (dev30), 0.206 -> 0.204 (devlong); longyaal_ca 3740 -> 3656 ms; lang_detect 0.96 item,
+0.81 longform, 0.89/0.87 test. Runs in ledger seq 7.
+
+Now believe: wrong-script decodes are fixed by using the model's own language choice, not by forcing a language.
+New failures from labels (held-out longform): kana laughter labelled en is passed through untranslated; English
+labelled ko goes to Hy-MT2, which then also translates its background turn (ASK #1). Remaining wrong script:
+laughter and backchannels (ははは, 哟요), decoded open because the model's pick there was configured.
+Next: AS-02b (pass through only text in the target alphabet), ASK #1 context_turns, endpoint false breaks.
+
 ## 2026-12-14 — DS-06 fast screening pacing
 
 Preflight: GPU idle (137 MiB), one job at a time, $0.

@@ -1,0 +1,20 @@
+{
+ "run": "agent/runs/1214-224229-AS-02v2-test-fast",
+ "langs": [
+  "ko",
+  "en"
+ ],
+ "words": 333,
+ "wrong_script_words": 0,
+ "wrong_script_items": 0,
+ "commits": 56,
+ "labelled_commits": 56,
+ "label_accuracy": 0.8928571428571429,
+ "labels": {
+  "en->en": 17,
+  "ko->en": 6,
+  "ko->ko": 33
+ },
+ "target_label_other_script_commits": 0,
+ "items": []
+}

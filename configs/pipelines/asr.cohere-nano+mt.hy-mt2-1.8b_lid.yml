@@ -1,0 +1,25 @@
+meta:
+  version: 2
+  description: Cohere Transcribe 2.0 Nano with sliding-window agreement and dot commits, then Hy-MT2 1.8B (bf16); with several languages configured, each decode step reads the language the model picks at its language slot (one decoder step on the shared encoder pass), decodes open (unklang) while that pick is a configured language and in the most likely configured language when it is not; commits and partials carry the most likely configured language over the last 3 s of encoder frames (none for a commit written in two configured alphabets) (AS-02)
+  tags: [cascade, cohere, local-mt, proxy, agent]
+pipeline:
+  name: cascade
+  transcription:
+    name: cohere
+    model: CohereLabs/cohere-transcribe-2.0-nano
+    hop_sec: 1.0
+    window_sec: 20.0
+    keep_sec: 6.0
+    agreement: 2
+    endpoint_silence_sec: 0.6
+    detect_language: true
+    language_tail_sec: 3.0
+  translation:
+    name: local
+    model: tencent/Hy-MT2-1.8B
+    quant: none
+  vad:
+    name: silero
+    min_silence_ms: 800
+commit: punct
+gpu_memory_utilization: 0.30

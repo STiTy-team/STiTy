@@ -1,0 +1,13 @@
+{
+ "metric": "wrong_script_words",
+ "units": 4,
+ "base_mean": 1.75,
+ "cand_mean": 0.5,
+ "delta": -1.25,
+ "ci95": [
+  -1.75,
+  -1.0
+ ],
+ "verdict": "better",
+ "direction": "lower is better"
+}

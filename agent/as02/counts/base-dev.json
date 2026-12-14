@@ -1,0 +1,60 @@
+{
+ "run": "agent/runs/1214-212226-B0-P-dev-fast",
+ "langs": [
+  "ko",
+  "en"
+ ],
+ "words": 997,
+ "wrong_script_words": 7,
+ "wrong_script_items": 6,
+ "commits": 180,
+ "labelled_commits": 0,
+ "label_accuracy": null,
+ "labels": {},
+ "target_label_other_script_commits": 0,
+ "items": [
+  {
+   "id": "ns_005",
+   "src_lang": "ko",
+   "wrong": [
+    "ははは。"
+   ]
+  },
+  {
+   "id": "ns_016",
+   "src_lang": "ko",
+   "wrong": [
+    "眠ってるかよ。"
+   ]
+  },
+  {
+   "id": "ns_029",
+   "src_lang": "ko",
+   "wrong": [
+    "うん。"
+   ]
+  },
+  {
+   "id": "ns_034",
+   "src_lang": "ko",
+   "wrong": [
+    "あったこったこったこ。"
+   ]
+  },
+  {
+   "id": "ns_099",
+   "src_lang": "ko",
+   "wrong": [
+    "哟요",
+    "ああ尻尾だな。"
+   ]
+  },
+  {
+   "id": "ns_123",
+   "src_lang": "ko",
+   "wrong": [
+    "やるわ。"
+   ]
+  }
+ ]
+}

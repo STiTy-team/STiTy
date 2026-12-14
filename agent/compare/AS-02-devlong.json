@@ -1,0 +1,119 @@
+{
+  "base": "agent/runs/1214-213409-B0-P-devlong-fast",
+  "cand": "agent/runs/1214-220904-AS-02v2-devlong-fast",
+  "metrics": {
+    "comet": {
+      "n": 50,
+      "delta": -0.0008630692958831787,
+      "ci95": [
+        -0.02836885929107666,
+        0.02210767686367035
+      ],
+      "verdict": "no-difference"
+    },
+    "wer": {
+      "n": 4,
+      "delta": -0.004497809762202751,
+      "ci95": [
+        -0.008995619524405501,
+        0.0
+      ],
+      "verdict": "no-difference"
+    },
+    "cer": {
+      "n": 4,
+      "delta": -0.0050876666501160454,
+      "ci95": [
+        -0.010729612694710764,
+        -0.0009208103130755041
+      ],
+      "verdict": "better"
+    },
+    "sentence_bleu": {
+      "n": 4,
+      "delta": -0.2988230267475136,
+      "ci95": [
+        -0.6960653278799214,
+        -0.017979355034054123
+      ],
+      "verdict": "worse"
+    },
+    "avg_fsl_sec": {
+      "n": 4,
+      "delta": 2.023948579609451,
+      "ci95": [
+        1.034742230443971,
+        3.783291462929835
+      ],
+      "verdict": "worse"
+    },
+    "token_emission_ms": {
+      "n": 4,
+      "delta": -116.5730664833674,
+      "ci95": [
+        -346.579021548484,
+        0.0
+      ],
+      "verdict": "no-difference"
+    },
+    "token_emission_ca_ms": {
+      "n": 4,
+      "delta": 741.8828315595165,
+      "ci95": [
+        466.23633854335276,
+        1017.5293245756802
+      ],
+      "verdict": "worse"
+    }
+  },
+  "guards": {
+    "empty_transcription_output": [
+      0,
+      0
+    ],
+    "errored": [
+      0,
+      0
+    ],
+    "items": [
+      4,
+      4
+    ],
+    "realtime_factor": [
+      0.17,
+      0.19
+    ],
+    "commit_reasons": [
+      {
+        "vad": 0.03550295857988166,
+        "seg": 0.0,
+        "dot": 0.9644970414201184,
+        "always": 0.0,
+        "finish": 0.0
+      },
+      {
+        "vad": 0.005847953216374269,
+        "seg": 0.0,
+        "dot": 0.9941520467836257,
+        "always": 0.0,
+        "finish": 0.0
+      }
+    ],
+    "lang_detect_accuracy": [
+      null,
+      0.8128654970760234
+    ],
+    "segments_per_item": [
+      42.25,
+      42.75
+    ],
+    "gpu_other_peak_mib": [
+      2,
+      2
+    ],
+    "code_commit": [
+      "e0a722caf63ac9a4c61ba16ec5c1965280e20ffe",
+      "8fb21ca90ef07eb937cd551da9e1a9e404b34949"
+    ]
+  }
+}

@@ -3,6 +3,7 @@ import json
 import re
 import struct
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 from core.errors import ConfigError, ProcessError
@@ -38,6 +39,24 @@ HEADER = struct.Struct(">cI")
 SENTENCE_END = re.compile(r"[.?!]$")
 
 
+def dominant_language(word_languages: list[str], fallback: str) -> str:
+    counts = Counter(lang for lang in word_languages if lang)
+    if not counts:
+        return fallback
+    last = {lang: i for i, lang in enumerate(word_languages)}
+    return max(counts, key=lambda lang: (counts[lang], last[lang]))
+
+
+def written_in_several(text: str, languages: list[str]) -> bool:
+    return sum(langs.alphabet_ratio(text, lang) > 0 for lang in languages) > 1
+
+
+def commit_language(text: str, word_languages: list[str], configured: list[str], fallback: str) -> str:
+    if written_in_several(text, configured):
+        return ""
+    return dominant_language(word_languages, fallback)
+
+
 @transcribers.register("cohere")
 class CohereTranscriber(Transcriber):
     SETTINGS = {
@@ -51,6 +70,8 @@ class CohereTranscriber(Transcriber):
         "keep_sec": ("keep_sec", float),
         "agreement": ("agreement", int),
         "endpoint_silence_sec": ("endpoint_silence_sec", float),
+        "detect_language": ("detect_language", bool),
+        "language_tail_sec": ("language_tail_sec", float),
     }
 
     reader = None
@@ -61,6 +82,8 @@ class CohereTranscriber(Transcriber):
         out = super().validate(options, kind=kind)
         out.setdefault("model", DEFAULT_MODEL)
         out.setdefault("port", DEFAULT_PORT)
+        out.setdefault("detect_language", False)
+        out.setdefault("language_tail_sec", 0.0)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -87,8 +110,11 @@ class CohereTranscriber(Transcriber):
                 f"it finalises whole words, so unspaced scripts (zh, ja) cannot stream"
             )
         self.language = codes[0] if len(codes) == 1 else ""
+        self.candidates = codes if self.settings["detect_language"] and len(codes) > 1 else []
+        self.heard_language = self.language
         self.streaming = False
         self.confirmed = ""
+        self.confirmed_languages: list[str] = []
         self.pending = ""
         self.fed_samples = 0
         self.partial_seq = 0
@@ -112,8 +138,9 @@ class CohereTranscriber(Transcriber):
         if self.streaming:
             self._take(await self._send(b"F", b""))
             self.streaming = False
-        self._commit(self.confirmed, reason)
+        self._commit(self.confirmed, reason, self.confirmed_languages)
         self.confirmed = ""
+        self.confirmed_languages = []
         self._offer_partial()
         return self._drain()
 
@@ -161,7 +188,12 @@ class CohereTranscriber(Transcriber):
 
     async def _open_stream(self) -> None:
         policy = {key.removesuffix("_sec"): self.settings[key] for key in POLICY_DEFAULTS}
-        start = {"language": self.language or None, "policy": policy}
+        start = {
+            "language": self.language or None,
+            "languages": self.candidates,
+            "language_tail": self.settings["language_tail_sec"],
+            "policy": policy,
+        }
         self._take(await self._send(b"S", json.dumps(start).encode()))
         self.streaming = True
 
@@ -177,7 +209,10 @@ class CohereTranscriber(Transcriber):
         return reply
 
     def _take(self, reply: dict) -> None:
-        self.confirmed = " ".join(f"{self.confirmed} {reply['final']}".split())
+        self.heard_language = reply.get("language") or self.language
+        added = reply["final"].split()
+        self.confirmed = " ".join(self.confirmed.split() + added)
+        self.confirmed_languages += [self.heard_language] * len(added)
         self.pending = reply["pending"].strip()
 
     def _commit_to_last_sentence_end(self) -> None:
@@ -185,16 +220,18 @@ class CohereTranscriber(Transcriber):
         ends = [i for i, word in enumerate(words) if SENTENCE_END.search(word)]
         if not ends:
             return
-        self._commit(" ".join(words[: ends[-1] + 1]), "dot")
-        self.confirmed = " ".join(words[ends[-1] + 1 :])
+        cut = ends[-1] + 1
+        self._commit(" ".join(words[:cut]), "dot", self.confirmed_languages[:cut])
+        self.confirmed = " ".join(words[cut:])
+        self.confirmed_languages = self.confirmed_languages[cut:]
 
-    def _commit(self, text: str, reason: str) -> None:
+    def _commit(self, text: str, reason: str, word_languages: list[str]) -> None:
         if not text:
             return
         self.out.append(
             Transcribed(
                 original=text,
-                language=self.language,
+                language=commit_language(text, word_languages, self.candidates, self.language),
                 commit_reason=reason,
                 decision_audio_sec=round(self.fed_samples / audio_mod.SAMPLING_RATE, 3),
                 committed_elapsed_sec=round(timing.elapsed() or 0.0, 4),
@@ -207,7 +244,7 @@ class CohereTranscriber(Transcriber):
             return
         self.partial_text = text
         self.partial_seq += 1
-        self.out.append(Partial(text=text, language=self.language, seq=self.partial_seq))
+        self.out.append(Partial(text=text, language=self.heard_language, seq=self.partial_seq))
 
     def _drain(self) -> list:
         out, self.out = self.out, []

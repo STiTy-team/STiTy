@@ -1,0 +1,42 @@
+{
+ "run": "agent/runs/1214-213409-B0-P-devlong-fast",
+ "langs": [
+  "ko",
+  "en"
+ ],
+ "words": 961,
+ "wrong_script_words": 7,
+ "wrong_script_items": 3,
+ "commits": 169,
+ "labelled_commits": 0,
+ "label_accuracy": null,
+ "labels": {},
+ "target_label_other_script_commits": 0,
+ "items": [
+  {
+   "id": "scene1",
+   "src_lang": "ko+en",
+   "wrong": [
+    "寝ぼうてるかよ"
+   ]
+  },
+  {
+   "id": "scene2",
+   "src_lang": "ko+en",
+   "wrong": [
+    "うん。",
+    "آه.",
+    "あってこってこってこ。",
+    "Dollarama,我就非常忙이에요.",
+    "あっ僕は監督と。"
+   ]
+  },
+  {
+   "id": "scene5",
+   "src_lang": "ko+en",
+   "wrong": [
+    "ああ尻尾だな。"
+   ]
+  }
+ ]
+}

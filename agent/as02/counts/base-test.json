@@ -1,0 +1,38 @@
+{
+ "run": "agent/runs/1214-224119-B0-P-test-fast",
+ "langs": [
+  "ko",
+  "en"
+ ],
+ "words": 327,
+ "wrong_script_words": 3,
+ "wrong_script_items": 3,
+ "commits": 56,
+ "labelled_commits": 0,
+ "label_accuracy": null,
+ "labels": {},
+ "target_label_other_script_commits": 0,
+ "items": [
+  {
+   "id": "ns_053",
+   "src_lang": "ko",
+   "wrong": [
+    "十人"
+   ]
+  },
+  {
+   "id": "ns_055",
+   "src_lang": "ko",
+   "wrong": [
+    "ハハハハ!"
+   ]
+  },
+  {
+   "id": "ns_065",
+   "src_lang": "ko",
+   "wrong": [
+    "我陪我是没有"
+   ]
+  }
+ ]
+}

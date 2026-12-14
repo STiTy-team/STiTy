@@ -1,0 +1,10 @@
+meta:
+  version: 1
+  description: northstar-260928 r1, the test scenes (scene3, scene4, held out) streamed whole (longform, one session per scene, ko and en switching inside a stream), en target
+  tags: [northstar, longform, mixed-language, agent]
+dataset:
+  name: northstar-260928
+  r2norm: all
+  longform: true
+  ids: [scene3, scene4]
+target: en
