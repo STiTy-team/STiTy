@@ -1,0 +1,36 @@
+# Rules for every experiment subagent (read before doing anything)
+
+Repo: /home/hyoungjoojin/Desktop/skkai/STiTy. Mainline: local branch `agent/main`. Operating prompt (long; read
+by line ranges): /home/hyoungjoojin/.claude/projects/-home-hyoungjoojin-Desktop-skkai-STiTy/c8eb0b5c-62fc-4db0-9e97-9bfe28a31388/tool-results/b3fuhql4b.txt
+— sections 1 (rules), 6.3–6.6 (statistics, acceptance, anti-gaming), 7.9 (reports), 8 (failure playbook),
+9.1–9.4 (loop, ladder, code rules, git workflow). Also read agent/SETTINGS.md, the top of agent/JOURNAL.md,
+agent/HELDOUT.md, agent/ASK.md, reports/index.md.
+
+Hard rules:
+- Nothing leaves the machine: no git push, no S3, no `make configs-push`, no Discord, no bench-manager queueing.
+  Every bench run goes through `agent/bench_local.sh` (it blanks STITY_S3_BUCKET and DISCORD_WEBHOOK_URL).
+- $0 API budget, local models only. If something runs out of GPU memory (6 GB card), stop and report.
+- Long jobs run in tmux from a script file:
+  `tmux new-session -d -s <name> -c /home/hyoungjoojin/Desktop/skkai/STiTy "bash <script>"`; inside the script
+  export `STITY_DATA_ROOT=$HOME/Desktop/skkai/datasets` and `PYTHONUNBUFFERED=1`; signal completion with a marker
+  file, never a PID. Wait with the Monitor tool or a `run_in_background` until-loop.
+- One GPU job at a time; check `nvidia-smi` first. Do not kill processes you did not start.
+- Held out: never read transcripts, translations or failure lists of `test_ids` in agent/splits_northstar.json
+  (scene3, scene4) until a change has passed dev; use `diagnose.py --ids` to filter.
+- One change per experiment, on branch `agent/x/<ID>` from `agent/main`; production code follows repo
+  conventions (no comments in components/pipeline, new behaviour as a setting that is off by default, unit tests
+  for pure logic via `uv run --project bench pytest <path>`). The bench refuses uncommitted changes under core/,
+  bench/, Qwen3-ASR/: commit (wip) before each run. configs/ is gitignored: `git add -f` your configs.
+  New config = new name or bumped `meta.version`; never change what an existing config means.
+- Kept change: squash-merge into agent/main with the commit message of prompt section 9.4, branch renamed
+  agent/kept/<ID>. Rejected or inconclusive: branch renamed agent/rejected/<ID>, report copied to agent/main.
+- Every experiment leaves reports/specs/<ID>.json + reports/<ID>.html (agent/make_report.py), a line in
+  reports/index.md, agent/ledger.jsonl lines (append only), a journal entry at the top of agent/JOURNAL.md.
+- Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No API keys or .env
+  contents anywhere. Use `python3 -I` for agent scripts.
+- Screening data: `configs/datasets/northstar_ko+en-en_dev30.yml` (30 items, fixed). Confirmation:
+  `northstar_ko+en-en_dev.yml` (89 items) and, for a change accepted on dev, `northstar_ko+en-en_test.yml`.
+  Current baseline pipeline: `configs/pipelines/asr.cohere-nano+mt.hy-mt2-1.8b.yml` (@v2). Baseline runs:
+  agent/runs/*B0-P-dev30-en* (two identical real-time runs; text identical run to run).
+- Return a short report (under 300 words): numbers with intervals, failure counts before/after, decision,
+  anything that needs the user, and the recommended next experiment. No file dumps.
