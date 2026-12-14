@@ -1,0 +1,14 @@
+# Team settings (section 1.1), answered 2026-12-14
+
+| Setting | Value |
+|---|---|
+| API budget | $0: local models only for now. If a model runs out of GPU memory, stop and ask; the team will give an API key |
+| Final translator | local `tencent/Hy-MT2-1.8B` (no API translator yet) |
+| Machine and GPU | `tp1` laptop, GPU 0 = RTX 1000 Ada 6 GB; Cohere and Hy-MT2 must fit there |
+| Northstar data | `STITY_DATA_ROOT=~/Desktop/skkai/datasets` (clone of STiTy-team/datasets `63c039c`, r1). Scene audio copied from `~/archive/real-final/skkai/datasets/northstar-260928/audio` and installed with `make install NAME=northstar-260928`. New sets (northstar-v3, slices) are built in this directory |
+| YouTube licence | standard licence OK for internal research |
+| Who to ask | Hyoungjoo, in the Claude Code session |
+
+Differences from the prompt: one 6 GB laptop GPU instead of a 4090, so stack L (Qwen3.5-4B on vLLM) and
+Cohere Transcribe 2.0 next to a translator may not fit; stack F has no API. Repo configs are gitignored
+(canonical copies in S3), so agent configs are force-added on the local `agent/main` branch.

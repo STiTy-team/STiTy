@@ -15,6 +15,7 @@ pipeline:
   translation:
     name: local
     model: tencent/Hy-MT2-1.8B
+    quant: none
   vad:
     name: silero
     min_silence_ms: 800
