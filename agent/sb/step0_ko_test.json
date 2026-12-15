@@ -1,0 +1,118 @@
+{
+ "base": "agent/runs/1215-023408-T3V3-ctx0-ko_test-fast",
+ "cand": "agent/runs/1215-164906-SB-ep0-ko_test-fast",
+ "comet": {
+  "n": 269,
+  "delta": 0.0002,
+  "ci95": [
+   -0.0092,
+   0.0089
+  ],
+  "verdict": "no-difference"
+ },
+ "wer": {
+  "n": 411,
+  "delta": -0.0349,
+  "ci95": [
+   -0.0581,
+   -0.0132
+  ],
+  "verdict": "better"
+ },
+ "wer_by_lang": {
+  "en": {
+   "n": 269,
+   "base": 0.4517,
+   "delta": -0.0348,
+   "ci95": [
+    -0.0652,
+    -0.0065
+   ],
+   "verdict": "better"
+  },
+  "ko": {
+   "n": 142,
+   "base": 0.2252,
+   "delta": -0.0352,
+   "ci95": [
+    -0.0699,
+    -0.0068
+   ],
+   "verdict": "better"
+  }
+ },
+ "laal_ms": {
+  "n": 268,
+  "delta": 351.6579,
+  "ci95": [
+   240.8034,
+   478.0817
+  ],
+  "verdict": "worse"
+ },
+ "yaal_ms": {
+  "n": 33,
+  "delta": 462.7237,
+  "ci95": [
+   207.1546,
+   747.3568
+  ],
+  "verdict": "worse"
+ },
+ "counters": {
+  "base": {
+   "wrong_script": 2,
+   "false_breaks": 145,
+   "meaning_asr": 36,
+   "meaning_mt": 6,
+   "omission": 7,
+   "dup_units": 0
+  },
+  "cand": {
+   "wrong_script": 2,
+   "false_breaks": 86,
+   "meaning_asr": 40,
+   "meaning_mt": 5,
+   "omission": 8,
+   "dup_units": 0
+  }
+ },
+ "guards": {
+  "errored": [
+   0,
+   0
+  ],
+  "empty_transcription_output": [
+   0,
+   1
+  ],
+  "segments_per_item": [
+   1.4963503649635037,
+   1.3236009732360097
+  ],
+  "commit_reasons": [
+   {
+    "vad": 0.03739837398373984,
+    "seg": 0.0,
+    "dot": 0.9626016260162602,
+    "always": 0.0,
+    "finish": 0.0
+   },
+   {
+    "vad": 0.4963235294117647,
+    "seg": 0.0,
+    "dot": 0.5018382352941176,
+    "always": 0.0,
+    "finish": 0.001838235294117647
+   }
+  ],
+  "realtime_factor": [
+   0.236,
+   0.128
+  ],
+  "lang_detect_accuracy": [
+   0.9869918699186991,
+   0.9908088235294118
+  ]
+ }
+}

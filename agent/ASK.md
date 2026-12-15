@@ -29,7 +29,7 @@ Report: reports/TR-CTX.html. Past `noctx` + Hy-MT2 conclusions (ASK #1) were in 
 
 Update 2026-12-15 (T3-V3): on the clean v3 held-out videos TR-CTX passes 6.4.4 (no axis worse, duplicates 7->1 items, 14->1 longform, COMET +0.001 to +0.004 n.d. both directions); the keep stands, nothing to decide. Report: reports/T3-V3.html.
 
-## 3. AS-EP: turn off the Cohere energy endpoint? (quality vs latency, needs your call)
+## 3. AS-EP: turn off the Cohere energy endpoint? (answered 2026-12-15: yes, quality first; adopted, see bottom)
 
 `endpoint_silence_sec: 0` (config `asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0`, branch `agent/rejected/AS-EP`) stops the
 stream from cutting sentences into fragments: false sentence breaks 18 -> 2 (northstar dev), 308 -> 28 (v3 dev); COMET
@@ -70,3 +70,8 @@ Given more audio, Nano drops most of its own sentence-final marks, so commits mo
 Where latencies overlap the hold points sit at or below curve B. My recommendation is unchanged: keep (c) for now; if
 you prefer fewer fragments today, (a) endpoint off + hop 1.0 (~+0.55 s) is still the cheapest way. Next I would try a
 bounded hold (AS-05: a held mark becomes final after surviving k more decodes), which spans the line between B and AS-04.
+
+Update 2026-12-15 (user decision, quality first): adopted. T3 on v3 test (fast, items): COMET ko->en +0.019 [+0.010, +0.028]
+better, en->ko +0.000 [-0.009, +0.009] n.d.; WER en -0.035, ko -0.035 (both better); wrong script 2->2, duplicates 1->1,
+false breaks 145->86; audio-clock laal +647 ms (ko->en) / +352 ms (en->ko); one empty item (0->1). Mainline is now
+`asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0`.

@@ -1,5 +1,16 @@
 # Agent journal (newest on top)
 
+## 2026-12-15 — Step 0: AS-EP (endpoint off) adopted under the user's quality-first priority
+
+Preflight: GPU idle (153 MiB), load 0.3, $0. Base = T3V3-ctx0 runs (no core/ bench/ change since TR-CTX, so same code).
+Ran ep0 on v3 test items (fast, en and ko targets; agent/sb/t3ep.sh; runs 1215-164111-SB-ep0-en_test-fast,
+1215-164906-SB-ep0-ko_test-fast). Numbers only, no cases read.
+Came out: COMET ko->en +0.019 [+0.010, +0.028] better, en->ko +0.000 [-0.009, +0.009] n.d.; WER en -0.035 [-0.065, -0.007],
+ko -0.035 [-0.070, -0.007] better; wrong script 2->2, duplicates 1->1, false breaks 145->86; audio-clock laal +647 ms /
++352 ms; one empty item (0->1, same as on v3 dev). No quality axis worse -> squash-merged, branch agent/kept/AS-EP,
+mainline `asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0`.
+Next: screening batch (ASR-CTX, ASR-2B, HYMT-DECODE, FINAL-REDECODE, WPE) against this mainline.
+
 ## 2026-12-15 — AS-04 hold a trailing sentence mark until a later word or a flush (breaks gone, latency not won back; reverted)
 
 Preflight: GPU idle (98 MiB) before each job, one job at a time, $0. Fast runs at load 1-18 (other users); real time

@@ -1,0 +1,9 @@
+meta:
+  version: 1
+  description: "northstar-v3 dev, two videos streamed whole (K4arBf38sHs en street interview, Ux-TMWnmntM ko podcast; 17.6 min), en target; real-time latency subset of _devlong (tuning split)"
+  tags: [northstar-v3, youtube, conversation, longform, agent, dev]
+dataset:
+  name: northstar-v3
+  longform: true
+  ids: [K4arBf38sHs, Ux-TMWnmntM]
+target: en
