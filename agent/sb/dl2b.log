@@ -1,0 +1,4 @@
+Fetching 13 files:   0%|          | 0/13 [00:00<?, ?it/s]Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Fetching 13 files:   8%|▊         | 1/13 [00:00<00:02,  4.39it/s]Fetching 13 files:  54%|█████▍    | 7/13 [00:00<00:00, 25.61it/s]Fetching 13 files:  85%|████████▍ | 11/13 [00:00<00:00, 22.80it/s]Fetching 13 files:  92%|█████████▏| 12/13 [00:20<00:00, 22.80it/s]Fetching 13 files: 100%|██████████| 13/13 [08:39<00:00, 64.26s/it]Fetching 13 files: 100%|██████████| 13/13 [08:39<00:00, 39.97s/it]
+[32m✓ Downloaded[0m
+  path: /mnt/T7/tts/cache/huggingface/hub/models--CohereLabs--cohere-transcribe-2.0/snapshots/e7a14c47621a0b2f905fe22e42f601ac0e218201

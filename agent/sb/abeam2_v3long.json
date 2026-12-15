@@ -1,0 +1,102 @@
+{
+ "base": "agent/runs/1215-051007-AS-EP-ep0-northstar-v3_ko+en-en_devlong-fast",
+ "cand": "agent/runs/1215-194717-SB-abeam2-v3_devlong-fast",
+ "comet": {
+  "n": 147,
+  "delta": -0.0012,
+  "ci95": [
+   -0.0056,
+   0.0029
+  ],
+  "verdict": "no-difference"
+ },
+ "wer": {
+  "n": 4,
+  "delta": -0.0017,
+  "ci95": [
+   -0.0065,
+   0.0015
+  ],
+  "verdict": "no-difference"
+ },
+ "wer_by_lang": {
+  "en": {
+   "n": 2,
+   "base": 0.0834,
+   "delta": 0.0015,
+   "ci95": [
+    0.0005,
+    0.0024
+   ],
+   "verdict": "worse"
+  },
+  "ko": {
+   "n": 2,
+   "base": 0.192,
+   "delta": -0.005,
+   "ci95": [
+    -0.0088,
+    -0.0012
+   ],
+   "verdict": "better"
+  }
+ },
+ "laal_ms": null,
+ "yaal_ms": null,
+ "counters": {
+  "base": {
+   "wrong_script": 0,
+   "false_breaks": 167,
+   "meaning_asr": 0,
+   "meaning_mt": 0,
+   "omission": 0,
+   "dup_units": 6
+  },
+  "cand": {
+   "wrong_script": 0,
+   "false_breaks": 172,
+   "meaning_asr": 0,
+   "meaning_mt": 0,
+   "omission": 0,
+   "dup_units": 6
+  }
+ },
+ "guards": {
+  "errored": [
+   0,
+   0
+  ],
+  "empty_transcription_output": [
+   0,
+   0
+  ],
+  "segments_per_item": [
+   121.0,
+   121.0
+  ],
+  "commit_reasons": [
+   {
+    "vad": 0.04338842975206612,
+    "seg": 0.0,
+    "dot": 0.9566115702479339,
+    "always": 0.0,
+    "finish": 0.0
+   },
+   {
+    "vad": 0.04338842975206612,
+    "seg": 0.0,
+    "dot": 0.9566115702479339,
+    "always": 0.0,
+    "finish": 0.0
+   }
+  ],
+  "realtime_factor": [
+   0.237,
+   0.157
+  ],
+  "lang_detect_accuracy": [
+   0.9752066115702479,
+   0.9752066115702479
+  ]
+ }
+}

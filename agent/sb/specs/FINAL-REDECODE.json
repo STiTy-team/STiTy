@@ -1,0 +1,31 @@
+{
+ "title": "Re-decode a short stream offline at its VAD flush",
+ "changes": [
+  {
+   "what": "Cohere setting redecode_max_sec (0 = off, default). At a flush or the end, if the stream has committed nothing yet (no dot commit) and holds at most N s of audio, the worker decodes the whole stream audio once (same language choice, AS-02) and that text replaces the streamed confirmed words (new worker op R). 3 unit tests",
+   "where": "core/components/transcription/cohere/{worker,transcriber}.py, test_redecode.py; config ..._ep0_rd15"
+  }
+ ],
+ "why": "Streaming words are agreed on partial windows; one decode over the full unit might fix late-context words. AS-01 found streaming ~ offline per item, so a small effect was expected.",
+ "expected": "Small WER/COMET gain on VAD-committed units (58% of commits with the endpoint off). Units with an earlier dot commit in the stream are not covered.",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming, offline re-decode of a stream of at most 15 s at its flush",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "result": "Confirms AS-01: only 4/89 (northstar) and 33/441 (v3) transcripts change, in both directions (광농어 -> 광능어, 원어민 -> 원음인). COMET -0.001 / -0.000, WER +0.001 / -0.001, all no difference.",
+ "decision": "reverted",
+ "next": "none",
+ "rows": [
+  [
+   "northstar dev ko->en, 15 s",
+   "agent/sb/rd15_ns.json"
+  ],
+  [
+   "v3 dev ko->en, 15 s",
+   "agent/sb/rd15_v3.json"
+  ]
+ ],
+ "id": "FINAL-REDECODE"
+}

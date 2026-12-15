@@ -1,0 +1,106 @@
+{
+ "id": "ASR-BEAM",
+ "title": "Cohere Nano decodes each window with beam search (2, 4, 8 beams) instead of greedy",
+ "changes": [
+  {
+   "what": "Cohere setting num_beams (default 1 = greedy, unchanged), passed to both generate calls of the worker; checked on CPU that the encoder_outputs path runs with beams",
+   "where": "core/components/transcription/cohere/{worker,transcriber}.py; configs ..._ep0_abeam2/_abeam4/_abeam8"
+  }
+ ],
+ "why": "Own idea from the dev failures: two thirds of the low-COMET Korean items are single misheard words (부장님 -> 부당님, 스페인어 -> 스페너); greedy decoding commits to the first likely piece, a small beam can keep the better word.",
+ "expected": "Lower WER, a little higher COMET, at a small compute cost (decoder only; the encoder pass is shared).",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming, beam search (2 beams)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "tables": [
+  {
+   "title": "Pooled over northstar dev + v3 dev, ko->en (197 sentences, 530 items; paired bootstrap)",
+   "header": [
+    "beams",
+    "COMET",
+    "WER",
+    "RTF (fast, ns / v3)"
+   ],
+   "rows": [
+    [
+     "2",
+     "+0.0055 [+0.0001, +0.0125] better",
+     "-0.0102 [-0.0193, -0.0030] better",
+     "0.124 / 0.106 (base 0.115 / 0.200)"
+    ],
+    [
+     "4",
+     "+0.0043 [-0.0010, +0.0111]",
+     "-0.0073 [-0.0155, -0.0010] better",
+     "0.126 / 0.113"
+    ],
+    [
+     "8",
+     "+0.0049 [-0.0007, +0.0118]",
+     "-0.0084 [-0.0166, -0.0023] better",
+     "0.196 / 0.189"
+    ]
+   ]
+  }
+ ],
+ "result": "On dev, every direction moved the right way and the three beam widths sit on a plateau (pooled ko->en COMET +0.004 to +0.006, WER -0.007 to -0.010, better); 2 beams chosen (cheapest, RTF unchanged). en->ko no difference (v3 +0.003, northstar +0.001), v3 devlong COMET -0.001 n.d. Omissions 3->0 and empty items 1->0 on v3 dev. Held out (v3 test, fast, numbers only): COMET ko->en -0.005 [-0.019, +0.004], en->ko +0.004 [-0.002, +0.013], both no difference, but English WER worse +0.027 [+0.005, +0.059] (Korean +0.008 n.d.); wrong-script items 2->0. The main metric (WER) points the other way on held-out English, so by rule 6.4.4 the gain did not generalize.",
+ "decision": "reverted",
+ "next": "none on this model; mishearings need a stronger ASR (ASR-2B)",
+ "rows": [
+  [
+   "northstar dev ko->en, 2 beams",
+   "agent/sb/abeam2_ns.json"
+  ],
+  [
+   "v3 dev ko->en, 2 beams",
+   "agent/sb/abeam2_v3.json"
+  ],
+  [
+   "northstar dev en->ko, 2 beams",
+   "agent/sb/abeam2_nsko.json"
+  ],
+  [
+   "v3 dev en->ko, 2 beams",
+   "agent/sb/abeam2_v3ko.json"
+  ],
+  [
+   "v3 devlong ko->en, 2 beams (4 videos)",
+   "agent/sb/abeam2_v3long.json"
+  ],
+  [
+   "v3 dev ko->en, 4 beams",
+   "agent/sb/abeam4_v3.json"
+  ],
+  [
+   "northstar dev ko->en, 4 beams",
+   "agent/sb/abeam4_ns.json"
+  ],
+  [
+   "v3 dev en->ko, 4 beams",
+   "agent/sb/abeam4_v3ko.json"
+  ],
+  [
+   "northstar dev en->ko, 4 beams",
+   "agent/sb/abeam4_nsko.json"
+  ],
+  [
+   "northstar dev ko->en, 8 beams",
+   "agent/sb/abeam8_ns.json"
+  ],
+  [
+   "v3 dev ko->en, 8 beams",
+   "agent/sb/abeam8_v3.json"
+  ],
+  [
+   "T3 v3 test ko->en, 2 beams",
+   "agent/sb/abeam2_t3_en_test.json"
+  ],
+  [
+   "T3 v3 test en->ko, 2 beams",
+   "agent/sb/abeam2_t3_ko_test.json"
+  ]
+ ]
+}

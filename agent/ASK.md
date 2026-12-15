@@ -75,3 +75,13 @@ Update 2026-12-15 (user decision, quality first): adopted. T3 on v3 test (fast, 
 better, en->ko +0.000 [-0.009, +0.009] n.d.; WER en -0.035, ko -0.035 (both better); wrong script 2->2, duplicates 1->1,
 false breaks 145->86; audio-clock laal +647 ms (ko->en) / +352 ms (en->ko); one empty item (0->1). Mainline is now
 `asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0`.
+
+## 4. ASR-2B: Cohere Transcribe 2.0 (2B) needs more GPU or an API (needs your call)
+
+Cohere 2.0 instead of Nano is the clearest quality win of the screening batch: v3 dev COMET ko->en +0.016 [+0.006, +0.027]
+better, Korean WER -0.036 [-0.058, -0.017] (v3) and -0.086 [-0.155, -0.034] (northstar) better, meaning_asr items 12->5,
+fixes 부장님 -> 부당님. On the 6 GB card it only fits with Hy-MT2 on the CPU, where a translation takes 5.0 s median
+(9.1 s p90; GPU 0.29 s), about +4-5 s computation-aware delay. 2.0 on the CPU with Hy-MT2 on the GPU is slower still
+(3.3 s per 20 s window at hop 1.0, cannot keep up). Options: (a) an API key for translation (or ASR) so 2.0 keeps the
+GPU, (b) a larger GPU, (c) keep Nano. Report: reports/ASR-2B.html.
+

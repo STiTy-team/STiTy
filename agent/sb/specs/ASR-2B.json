@@ -1,0 +1,31 @@
+{
+ "id": "ASR-2B",
+ "title": "Cohere Transcribe 2.0 (2B) instead of Nano; Hy-MT2 moved to the CPU to fit the 6 GB card",
+ "changes": [
+  {
+   "what": "Config only: transcription model CohereLabs/cohere-transcribe-2.0 (4.3 GB bf16 weights, downloaded); local translator device: cpu",
+   "where": "configs/pipelines/asr.cohere-2b+mt.hy-mt2-1.8b_lid_ctx0_ep0_mtcpu.yml"
+  }
+ ],
+ "why": "Two thirds of the low-COMET Korean items are Nano mishearing words (부장님 -> 부당님, 한국말 -> 황금을, 스페인어 -> 스페너).",
+ "expected": "Lower Korean WER and fewer meaning_asr items; the 2B model plus Hy-MT2 fp16 (~3.6 GB) does not fit on 6 GB together.",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere 2.0 (2B) streaming on GPU (4.7 GB used)",
+  "dot commit",
+  "Hy-MT2 1.8B on CPU (fp32), no context"
+ ],
+ "result": "Quality clearly better: v3 dev COMET ko->en +0.016 [+0.006, +0.027] better, northstar +0.011 n.d.; Korean WER -0.086 [-0.155, -0.034] (northstar) and -0.036 [-0.058, -0.017] (v3) better; English WER -0.014 better (northstar), +0.025 n.d. (v3, the 2B model also writes overlapping speech beyond the item span); meaning_asr items 9->7 and 12->5; fixes 부장님 (ns_006). But it only runs with Hy-MT2 on the CPU: translation takes 5.0 s median, 9.1 s p90 per unit (GPU: 0.29 s), RTF 0.45-0.67 in fast pacing, v3 dev run 29 min instead of ~5. That adds about 4-5 s of computation-aware delay to every translation, far over the ~1 s limit. The other split was measured too: 2.0 on CPU decodes a 20 s window in 3.3 s (10 s in 1.6 s), so at hop 1.0 it cannot keep up with real time. No bitsandbytes in the bench env for a 4-bit Hy-MT2 next to it. Not adoptable on this card; quality case made.",
+ "decision": "inconclusive",
+ "next": "Needs the user: an API key for translation (or ASR), or a larger GPU, so 2.0 runs on GPU with MT on GPU/API; then re-screen with en->ko and confirm.",
+ "rows": [
+  [
+   "northstar dev ko->en",
+   "agent/sb/2b_ns.json"
+  ],
+  [
+   "v3 dev ko->en",
+   "agent/sb/2b_v3.json"
+  ]
+ ]
+}

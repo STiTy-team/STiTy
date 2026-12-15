@@ -1,0 +1,19 @@
+{
+ "id": "WPE",
+ "title": "WPE dereverberation in front of the ASR (not screened)",
+ "date": "2026-12-15",
+ "status": "done",
+ "parent": "agent/main@1e3b6be3 (mainline asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0)",
+ "changes": [
+  {
+   "what": "none",
+   "where": "-"
+  }
+ ],
+ "why": "Idea from the batch prompt: the existing enhancement: wpe component in front of the ASR.",
+ "expected": "Fewer mishearings on reverberant recordings.",
+ "targets": [],
+ "result": "Not runnable as a config-only change on the mainline: (1) the mainline pipeline `cascade` has no enhancement slot, only `cascade_v2` reads one (core/pipeline/cascade_v2.py), and cascade_v2 also needs a mixer, so it is not a one-change comparison; (2) nara_wpe is not installed in the bench environment; (3) WpeEnhancer runs WPE separately on every 200 ms chunk with no state carried between chunks (core/components/enhancement/wpe.py), so a 10-tap filter over one chunk cannot estimate room reverberation. Northstar is a close-mic studio recording and v3 is YouTube audio; the dev meaning failures read in this batch are word confusions (부장님 -> 부당님, 한국말 -> 황금을), not reverberation. Dropped without a run.",
+ "decision": "reverted",
+ "next": "If wanted: a streaming WPE with state across chunks in `cascade`, as its own experiment, on far-field data."
+}

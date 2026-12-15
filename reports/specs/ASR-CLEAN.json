@@ -1,0 +1,98 @@
+{
+ "date": "2026-12-15",
+ "status": "done",
+ "parent": "agent/main@1e3b6be3 (mainline asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0)",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 1.0 s, endpoint off)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "targets": [],
+ "id": "ASR-CLEAN",
+ "title": "Cohere 'clean' transcript mode instead of 'verbatim'",
+ "changes": [
+  {
+   "what": "Cohere setting transcript_mode (verbatim default, clean): the mode token of the decoder prompt (<|verbatim|> / <|clean|>); validated; 3 unit tests",
+   "where": "core/components/transcription/cohere/{worker,transcriber}.py, test_mode.py; config ..._ep0_clean"
+  }
+ ],
+ "why": "Own idea from dev failures: fillers and restarts ('음, 음, 음', '아, 어.', 'they're, they're') reach Hy-MT2 as their own units or inside sentences; a clean transcript could give the 1.8B translator tidier input.",
+ "expected": "Small COMET gain in both directions, WER roughly unchanged (references are subtitles, already fairly clean). Risk: dropped content.",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming, clean mode",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "result": "Mixed and small: COMET v3 ko->en +0.003 [+0.000, +0.008] (barely better), northstar ko->en -0.005 [-0.015, 0.000], v3 en->ko -0.003 [-0.010, +0.002], northstar en->ko -0.001, the last three no difference; WER no difference; 80/441 v3 transcripts change, often only fillers (음 -> 응) and punctuation; empty items 1->2 on v3. No direction clearly better overall.",
+ "decision": "reverted",
+ "next": "none",
+ "tables": [
+  {
+   "title": "Screen vs the mainline on the same data (fast pacing, item level; paired bootstrap 95% CI; COMET over sentences in the dataset's direction, WER over items per source language; counters: wrong-script items, duplicated units, false sentence breaks, items with sentence COMET < 0.65). References: human (northstar script, v3 subtitles).",
+   "header": [
+    "data / direction",
+    "COMET",
+    "WER en",
+    "WER ko",
+    "laal ms (audio clock)",
+    "wrong script",
+    "dup units",
+    "false breaks",
+    "meaning items",
+    "run"
+   ],
+   "rows": [
+    [
+     "northstar dev ko->en",
+     "-0.0049 [-0.0147, +0.0000] no-difference",
+     "+0.0065 [+0.0000, +0.0167] n.d.",
+     "-0.0200 [-0.0600, +0.0000] n.d.",
+     "+64",
+     "2->1",
+     "0->0",
+     "2->1",
+     "12->13",
+     "1215-175403-SB-clean-ns_dev-fast"
+    ],
+    [
+     "v3 dev ko->en",
+     "+0.0031 [+0.0003, +0.0084] better",
+     "+0.0031 [-0.0053, +0.0125] n.d.",
+     "-0.0051 [-0.0167, +0.0014] n.d.",
+     "+53",
+     "0->0",
+     "1->1",
+     "28->28",
+     "19->18",
+     "1215-180110-SB-clean-v3_dev-fast"
+    ],
+    [
+     "northstar dev en->ko",
+     "-0.0007 [-0.0078, +0.0049] no-difference",
+     "+0.0065 [+0.0000, +0.0167] n.d.",
+     "-0.0200 [-0.0600, +0.0000] n.d.",
+     "+7",
+     "2->1",
+     "0->0",
+     "2->1",
+     "2->2",
+     "1215-185139-SB-clean-ns_kodev-fast"
+    ],
+    [
+     "v3 dev en->ko",
+     "-0.0031 [-0.0100, +0.0017] no-difference",
+     "+0.0031 [-0.0053, +0.0125] n.d.",
+     "-0.0051 [-0.0167, +0.0014] n.d.",
+     "-9",
+     "0->0",
+     "0->0",
+     "28->28",
+     "10->11",
+     "1215-184932-SB-clean-v3_kodev-fast"
+    ]
+   ]
+  }
+ ]
+}

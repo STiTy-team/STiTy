@@ -1,0 +1,39 @@
+{
+ "title": "Cohere decoder context slot gets the previously committed words",
+ "changes": [
+  {
+   "what": "New Cohere setting context_words (0 = off, default): the last N committed words of the session (earlier streams via the transcriber, earlier commits of the same stream in the worker) are tokenized into the prompt between <|startofcontext|> and <|startoftranscript|>; function context_tokens + 6 unit tests",
+   "where": "core/components/transcription/cohere/{worker,transcriber}.py, test_context.py; configs ..._ep0_actx20/_actx50"
+  }
+ ],
+ "why": "Nano mishears recurring names and topic words (northstar dev: 부장님 -> 부당님/부상님/조장님 in ns_006, ns_103, ns_112); the same word was often heard right earlier in the conversation.",
+ "expected": "Carry names across units, fewer meaning_asr items. Risk: the model card says free-form prompting is not supported, so the context slot may be untrained.",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming + last N committed words in the context slot",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "result": "The slot is not trained for this: with context the model sometimes continues the context text past the audio (ns_082 'I've never seen you this excited. You've never seen me before.', ns_088 repeats the last clause, ns_123 adds '안녕하세요.'). English WER worse on v3 dev (+0.019 [+0.011, +0.029] at N=20, +0.030 [+0.017, +0.045] at N=50), COMET no difference anywhere, the target words (부장님) not fixed. The model card (cohere-transcribe-2.0) also states conditioning is limited to language and transcript mode.",
+ "decision": "reverted",
+ "next": "none; names need a stronger ASR (ASR-2B) or a correction pass, not prompting",
+ "rows": [
+  [
+   "northstar dev ko->en, N=20",
+   "agent/sb/actx20_ns.json"
+  ],
+  [
+   "v3 dev ko->en, N=20",
+   "agent/sb/actx20_v3.json"
+  ],
+  [
+   "northstar dev ko->en, N=50",
+   "agent/sb/actx50_ns.json"
+  ],
+  [
+   "v3 dev ko->en, N=50",
+   "agent/sb/actx50_v3.json"
+  ]
+ ],
+ "id": "ASR-CTX"
+}

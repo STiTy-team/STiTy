@@ -1,5 +1,29 @@
 # Agent journal (newest on top)
 
+## 2026-12-15 — Screening batch SB1 on the ep0 mainline (6 ideas + WPE, nothing kept)
+
+Preflight: GPU idle before each queue, one job at a time, $0, fast pacing, item level. Code for all ideas on one branch
+(agent/rejected/SB1), each behind its own setting, off by default, one wip commit per idea; mainline ep0 on northstar dev
+at that code is 0/89 items different from the AS-EP run, so the AS-EP ep0 runs serve as bases for v3 dev / ko targets.
+Tools: agent/sb/screen.py (compare + WER per language + rank/dupe counters), agent/sb/pooled.py, agent/sb/spec.py.
+
+Came out (COMET in the dataset's direction, paired bootstrap):
+- ASR-CTX (context slot, N 20/50): untrained slot, the model continues the context text ("You've never seen me before.");
+  v3 English WER +0.019 / +0.030 worse, COMET n.d. Reverted.
+- ASR-2B (2.0 on GPU, Hy-MT2 on CPU): v3 COMET +0.016 [+0.006, +0.027] better, Korean WER -0.036 / -0.086 better,
+  meaning_asr 12->5; translation on CPU 5.0 s p50, v3 dev run 29 min. 2.0 on CPU: 3.3 s per 20 s window. Blocked by
+  hardware -> ASK #4.
+- HYMT-DECODE (beam 4; current = greedy with repetition_penalty 1.05 from the generation config): all n.d. Reverted.
+- FINAL-REDECODE (15 s): few transcripts change, n.d., as AS-01 predicted. Reverted.
+- ASR-CLEAN (own idea, clean transcript mode): mixed +0.003/-0.005/-0.003/-0.001. Reverted.
+- ASR-BEAM (own idea, Nano beam 2/4/8): dev pooled ko->en COMET +0.006 [+0.000, +0.013], WER -0.010 better, plateau
+  over widths; held-out v3 test English WER +0.027 [+0.005, +0.059] worse, COMET n.d. -> did not generalize. Reverted.
+- WPE: not runnable as one change (no enhancement slot in cascade, nara_wpe missing, per-chunk WPE). Not run.
+
+Now believe: on this card the remaining quality is in the ASR's word errors, and only a bigger ASR moves them
+(prompting, re-decoding and search do not). Mainline unchanged: ep0, northstar dev COMET 0.736, WER 0.175.
+Next: ASR-2B with translation off the GPU (needs the user, ASK #4); a stateful WPE only if far-field data appears.
+
 ## 2026-12-15 — Step 0: AS-EP (endpoint off) adopted under the user's quality-first priority
 
 Preflight: GPU idle (153 MiB), load 0.3, $0. Base = T3V3-ctx0 runs (no core/ bench/ change since TR-CTX, so same code).

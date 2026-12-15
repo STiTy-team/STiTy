@@ -1,0 +1,86 @@
+{
+ "date": "2026-12-15",
+ "status": "done",
+ "parent": "agent/main@1e3b6be3 (mainline asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0)",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 1.0 s, endpoint off)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "targets": [],
+ "title": "Hy-MT2 decoding: beam search (4 beams) instead of greedy",
+ "changes": [
+  {
+   "what": "local translator setting num_beams (default 1 = greedy, unchanged); LLMTranslator now passes it to generate. Current decoding checked: do_sample=False greedy, with the model's generation_config repetition_penalty 1.05 still applied; the card's sampling (top_k 20, top_p 0.6-0.8, temperature 0.7) is not used",
+   "where": "core/translator/local_translator.py, core/components/translation/local.py; config ..._ep0_beam4"
+  }
+ ],
+ "why": "meaning_mt items (sentence COMET < 0.65 with a fine transcript): 3 on northstar dev, 7 on v3 dev en target, 5 on v3 dev ko target; e.g. the idiom 배보다 배꼽 translated literally (ns_040).",
+ "expected": "Small deterministic gain from a better search; sampling not tried (noisy, would need two runs each).",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming",
+  "dot commit",
+  "Hy-MT2 1.8B, no context, 4 beams"
+ ],
+ "result": "No effect: COMET northstar ko->en -0.005 [-0.011, +0.001], v3 ko->en +0.003 [-0.000, +0.007], v3 en->ko +0.001 [-0.001, +0.005], all no difference; meaning items 12->14 / 19->23 / 10->9. Translation slower (beam).",
+ "decision": "reverted",
+ "next": "none; MT quality is capped by the 1.8B model on this card",
+ "id": "HYMT-DECODE",
+ "tables": [
+  {
+   "title": "Screen vs the mainline on the same data (fast pacing, item level; paired bootstrap 95% CI; COMET over sentences in the dataset's direction, WER over items per source language; counters: wrong-script items, duplicated units, false sentence breaks, items with sentence COMET < 0.65). References: human (northstar script, v3 subtitles).",
+   "header": [
+    "data / direction",
+    "COMET",
+    "WER en",
+    "WER ko",
+    "laal ms (audio clock)",
+    "wrong script",
+    "dup units",
+    "false breaks",
+    "meaning items",
+    "run"
+   ],
+   "rows": [
+    [
+     "northstar dev ko->en",
+     "-0.0049 [-0.0112, +0.0012] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "-29",
+     "2->2",
+     "0->0",
+     "2->2",
+     "12->14",
+     "1215-172424-SB-beam4-ns_dev-fast"
+    ],
+    [
+     "v3 dev ko->en",
+     "+0.0032 [-0.0003, +0.0069] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "-12",
+     "0->0",
+     "1->2",
+     "28->28",
+     "19->23",
+     "1215-173217-SB-beam4-v3_dev-fast"
+    ],
+    [
+     "v3 dev en->ko",
+     "+0.0014 [-0.0013, +0.0045] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+1",
+     "0->0",
+     "0->0",
+     "28->28",
+     "10->9",
+     "1215-174159-SB-beam4-v3_kodev-fast"
+    ]
+   ]
+  }
+ ]
+}

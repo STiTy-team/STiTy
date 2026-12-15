@@ -1,0 +1,35 @@
+{
+ "title": "Hy-MT2 decoding: beam search (4 beams) instead of greedy",
+ "changes": [
+  {
+   "what": "local translator setting num_beams (default 1 = greedy, unchanged); LLMTranslator now passes it to generate. Current decoding checked: do_sample=False greedy, with the model's generation_config repetition_penalty 1.05 still applied; the card's sampling (top_k 20, top_p 0.6-0.8, temperature 0.7) is not used",
+   "where": "core/translator/local_translator.py, core/components/translation/local.py; config ..._ep0_beam4"
+  }
+ ],
+ "why": "meaning_mt items (sentence COMET < 0.65 with a fine transcript): 3 on northstar dev, 7 on v3 dev en target, 5 on v3 dev ko target; e.g. the idiom 배보다 배꼽 translated literally (ns_040).",
+ "expected": "Small deterministic gain from a better search; sampling not tried (noisy, would need two runs each).",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming",
+  "dot commit",
+  "Hy-MT2 1.8B, no context, 4 beams"
+ ],
+ "result": "No effect: COMET northstar ko->en -0.005 [-0.011, +0.001], v3 ko->en +0.003 [-0.000, +0.007], v3 en->ko +0.001 [-0.001, +0.005], all no difference; meaning items 12->14 / 19->23 / 10->9. Translation slower (beam).",
+ "decision": "reverted",
+ "next": "none; MT quality is capped by the 1.8B model on this card",
+ "rows": [
+  [
+   "northstar dev ko->en",
+   "agent/sb/beam4_ns.json"
+  ],
+  [
+   "v3 dev ko->en",
+   "agent/sb/beam4_v3.json"
+  ],
+  [
+   "v3 dev en->ko",
+   "agent/sb/beam4_v3ko.json"
+  ]
+ ],
+ "id": "HYMT-DECODE"
+}

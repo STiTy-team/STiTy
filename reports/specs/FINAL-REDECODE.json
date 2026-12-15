@@ -1,0 +1,74 @@
+{
+ "date": "2026-12-15",
+ "status": "done",
+ "parent": "agent/main@1e3b6be3 (mainline asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0)",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 1.0 s, endpoint off)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "targets": [],
+ "title": "Re-decode a short stream offline at its VAD flush",
+ "changes": [
+  {
+   "what": "Cohere setting redecode_max_sec (0 = off, default). At a flush or the end, if the stream has committed nothing yet (no dot commit) and holds at most N s of audio, the worker decodes the whole stream audio once (same language choice, AS-02) and that text replaces the streamed confirmed words (new worker op R). 3 unit tests",
+   "where": "core/components/transcription/cohere/{worker,transcriber}.py, test_redecode.py; config ..._ep0_rd15"
+  }
+ ],
+ "why": "Streaming words are agreed on partial windows; one decode over the full unit might fix late-context words. AS-01 found streaming ~ offline per item, so a small effect was expected.",
+ "expected": "Small WER/COMET gain on VAD-committed units (58% of commits with the endpoint off). Units with an earlier dot commit in the stream are not covered.",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming, offline re-decode of a stream of at most 15 s at its flush",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "result": "Confirms AS-01: only 4/89 (northstar) and 33/441 (v3) transcripts change, in both directions (광농어 -> 광능어, 원어민 -> 원음인). COMET -0.001 / -0.000, WER +0.001 / -0.001, all no difference.",
+ "decision": "reverted",
+ "next": "none",
+ "id": "FINAL-REDECODE",
+ "tables": [
+  {
+   "title": "Screen vs the mainline on the same data (fast pacing, item level; paired bootstrap 95% CI; COMET over sentences in the dataset's direction, WER over items per source language; counters: wrong-script items, duplicated units, false sentence breaks, items with sentence COMET < 0.65). References: human (northstar script, v3 subtitles).",
+   "header": [
+    "data / direction",
+    "COMET",
+    "WER en",
+    "WER ko",
+    "laal ms (audio clock)",
+    "wrong script",
+    "dup units",
+    "false breaks",
+    "meaning items",
+    "run"
+   ],
+   "rows": [
+    [
+     "northstar dev ko->en, 15 s",
+     "-0.0007 [-0.0037, +0.0014] no-difference",
+     "+0.0013 [+0.0000, +0.0038] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0",
+     "2->2",
+     "0->0",
+     "2->2",
+     "12->13",
+     "1215-174416-SB-rd15-ns_dev-fast"
+    ],
+    [
+     "v3 dev ko->en, 15 s",
+     "-0.0002 [-0.0031, +0.0028] no-difference",
+     "-0.0010 [-0.0040, +0.0012] n.d.",
+     "-0.0003 [-0.0064, +0.0044] n.d.",
+     "-6",
+     "0->0",
+     "1->1",
+     "28->28",
+     "19->18",
+     "1215-175149-SB-rd15-v3_dev-fast"
+    ]
+   ]
+  }
+ ]
+}

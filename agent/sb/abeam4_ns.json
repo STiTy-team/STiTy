@@ -1,0 +1,118 @@
+{
+ "base": "agent/runs/1215-165250-SB-base-ns_dev-fast",
+ "cand": "agent/runs/1215-183312-SB-abeam4-ns_dev-fast",
+ "comet": {
+  "n": 50,
+  "delta": 0.0087,
+  "ci95": [
+   -0.0053,
+   0.0317
+  ],
+  "verdict": "no-difference"
+ },
+ "wer": {
+  "n": 89,
+  "delta": -0.0206,
+  "ci95": [
+   -0.0533,
+   0.0001
+  ],
+  "verdict": "no-difference"
+ },
+ "wer_by_lang": {
+  "en": {
+   "n": 39,
+   "base": 0.1322,
+   "delta": -0.0073,
+   "ci95": [
+    -0.022,
+    0.0
+   ],
+   "verdict": "n.d."
+  },
+  "ko": {
+   "n": 50,
+   "base": 0.2835,
+   "delta": -0.031,
+   "ci95": [
+    -0.0909,
+    0.0026
+   ],
+   "verdict": "n.d."
+  }
+ },
+ "laal_ms": {
+  "n": 50,
+  "delta": -5.0378,
+  "ci95": [
+   -116.8344,
+   102.4308
+  ],
+  "verdict": "no-difference"
+ },
+ "yaal_ms": {
+  "n": 29,
+  "delta": -30.6586,
+  "ci95": [
+   -124.9012,
+   51.4997
+  ],
+  "verdict": "no-difference"
+ },
+ "counters": {
+  "base": {
+   "wrong_script": 2,
+   "false_breaks": 2,
+   "meaning_asr": 9,
+   "meaning_mt": 3,
+   "omission": 1,
+   "dup_units": 0
+  },
+  "cand": {
+   "wrong_script": 2,
+   "false_breaks": 3,
+   "meaning_asr": 7,
+   "meaning_mt": 4,
+   "omission": 1,
+   "dup_units": 0
+  }
+ },
+ "guards": {
+  "errored": [
+   0,
+   0
+  ],
+  "empty_transcription_output": [
+   0,
+   0
+  ],
+  "segments_per_item": [
+   1.8876404494382022,
+   1.8876404494382022
+  ],
+  "commit_reasons": [
+   {
+    "vad": 0.39285714285714285,
+    "seg": 0.0,
+    "dot": 0.6071428571428571,
+    "always": 0.0,
+    "finish": 0.0
+   },
+   {
+    "vad": 0.36904761904761907,
+    "seg": 0.0,
+    "dot": 0.6309523809523809,
+    "always": 0.0,
+    "finish": 0.0
+   }
+  ],
+  "realtime_factor": [
+   0.115,
+   0.126
+  ],
+  "lang_detect_accuracy": [
+   0.9523809523809523,
+   0.9523809523809523
+  ]
+ }
+}

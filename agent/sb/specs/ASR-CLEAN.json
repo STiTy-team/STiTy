@@ -1,0 +1,39 @@
+{
+ "id": "ASR-CLEAN",
+ "title": "Cohere 'clean' transcript mode instead of 'verbatim'",
+ "changes": [
+  {
+   "what": "Cohere setting transcript_mode (verbatim default, clean): the mode token of the decoder prompt (<|verbatim|> / <|clean|>); validated; 3 unit tests",
+   "where": "core/components/transcription/cohere/{worker,transcriber}.py, test_mode.py; config ..._ep0_clean"
+  }
+ ],
+ "why": "Own idea from dev failures: fillers and restarts ('음, 음, 음', '아, 어.', 'they're, they're') reach Hy-MT2 as their own units or inside sentences; a clean transcript could give the 1.8B translator tidier input.",
+ "expected": "Small COMET gain in both directions, WER roughly unchanged (references are subtitles, already fairly clean). Risk: dropped content.",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming, clean mode",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "result": "Mixed and small: COMET v3 ko->en +0.003 [+0.000, +0.008] (barely better), northstar ko->en -0.005 [-0.015, 0.000], v3 en->ko -0.003 [-0.010, +0.002], northstar en->ko -0.001, the last three no difference; WER no difference; 80/441 v3 transcripts change, often only fillers (음 -> 응) and punctuation; empty items 1->2 on v3. No direction clearly better overall.",
+ "decision": "reverted",
+ "next": "none",
+ "rows": [
+  [
+   "northstar dev ko->en",
+   "agent/sb/clean_ns.json"
+  ],
+  [
+   "v3 dev ko->en",
+   "agent/sb/clean_v3.json"
+  ],
+  [
+   "northstar dev en->ko",
+   "agent/sb/clean_nsko.json"
+  ],
+  [
+   "v3 dev en->ko",
+   "agent/sb/clean_v3ko.json"
+  ]
+ ]
+}
