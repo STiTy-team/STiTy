@@ -1,0 +1,1056 @@
+{
+ "id": "AS-04",
+ "title": "Hold a sentence-final mark at the hypothesis tail until a later word or a flush",
+ "date": "2026-12-15",
+ "status": "done",
+ "parent": "agent/main@94dee33e (AS-03 report; mainline asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0)",
+ "changes": [
+  {
+   "what": "New Cohere setting hold_sentence_end (off by default): when the last word of the current hypothesis ends in a sentence-final mark (SENTENCE_END, . ? !, now defined once in the worker and imported by the transcriber), it is not finalized by agreement or by the energy endpoint; it stays pending until a later word is decoded after it, or the stream is flushed (VAD) or ends. While only that held word is pending, the endpoint does not trigger extra decodes every poll; the next regular hop decides. Unit tests with a scripted fake model.",
+   "where": "core/components/transcription/cohere/{worker.py,transcriber.py,test_hold.py}"
+  },
+  {
+   "what": "Configs _lid_ctx0_hold (endpoint 0.6, hop 1.0) and _lid_ctx0_hold_ep0{,_hop07,_hop05} (endpoint off, hop 1.0 / 0.7 / 0.5)",
+   "where": "configs/pipelines/asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_hold*.yml"
+  }
+ ],
+ "why": "AS-EP/AS-03: mid-sentence commit breaks (v3 dev 9.1/min, northstar dev 2.3/min, v3 longform 19.2/min on the mainline) come from a period or '...' the model writes at the end of the hypothesis during a pause; the energy endpoint finalizes it (mainline) or two decodes inside the pause agree on it (short hop, endpoint off), and the dot commit fires. Fragments are translated into wrong or invented content. Turning the endpoint off at hop 1.0 removes most breaks but costs ~+0.55 s real-time laal_ca; hop 0.5 wins the latency back but breaks return (5.6/min).",
+ "targets": [
+  {
+   "category": "false sentence breaks, v3 dev (boundaries)",
+   "count_before": 308,
+   "examples": [
+    "iYlfxC9AubA_0054",
+    "K4arBf38sHs_0143"
+   ]
+  },
+  {
+   "category": "false sentence breaks, northstar dev (boundaries)",
+   "count_before": 18,
+   "examples": [
+    "ns_011",
+    "ns_112"
+   ]
+  }
+ ],
+ "expected": "Confirmation of ordinary words stays as fast as the hop allows, but a pause can no longer close a sentence: breaks at hop 0.5-0.7 should fall toward the hop-1.0 endpoint-off level, giving a curve left of AS-03 curve B. Costs: a true sentence end waits for the next word or the VAD flush (800 ms of silence), so the last sentence of a turn commits later; this could push latency up, raise the flush share, or merge true sentences into longer segments.",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 1.0 s, energy endpoint 0.6 s)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 0.5-1.0 s, endpoint 0.6 s or off, trailing sentence mark held)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "curves": [
+  {
+   "title": "v3 dev, ko->en (147 sentences): COMET vs laal (fast, audio clock)",
+   "x_label": "audio-clock latency (s)",
+   "y_label": "COMET",
+   "series": [
+    {
+     "name": "A endpoint on (AS-03)",
+     "x": [
+      4.358,
+      4.47,
+      4.659,
+      4.658
+     ],
+     "y": [
+      0.7618,
+      0.7639,
+      0.7663,
+      0.7662
+     ],
+     "labels": [
+      "0.6 (main)",
+      "0.8",
+      "1.0",
+      "1.5"
+     ]
+    },
+    {
+     "name": "B endpoint off (AS-03)",
+     "x": [
+      1.658,
+      2.638,
+      3.878,
+      4.771
+     ],
+     "y": [
+      0.6925,
+      0.744,
+      0.7599,
+      0.7676
+     ],
+     "labels": [
+      "hop 0.3",
+      "hop 0.5",
+      "hop 0.7",
+      "hop 1.0"
+     ]
+    },
+    {
+     "name": "C hold, endpoint off (AS-04)",
+     "x": [
+      5.093,
+      5.242,
+      5.461
+     ],
+     "y": [
+      0.7714,
+      0.7701,
+      0.7707
+     ],
+     "labels": [
+      "hold hop 0.5",
+      "hold hop 0.7",
+      "hold hop 1.0"
+     ]
+    },
+    {
+     "name": "D hold, endpoint 0.6 (AS-04)",
+     "x": [
+      5.456
+     ],
+     "y": [
+      0.7713
+     ],
+     "labels": [
+      "hold + endpoint 0.6"
+     ]
+    }
+   ],
+   "note": "Every hold point sits right of curve B: 5.09-5.46 s vs the mainline's 4.36 s and B hop 1.0's 4.77 s. Quality is at the top of the plot (0.770-0.771 vs B hop 1.0 0.768) but the hop no longer buys latency: hold at hop 0.5 is 2.45 s later than B at hop 0.5."
+  },
+  {
+   "title": "v3 dev, en->ko (294 sentences): COMET vs laal (fast, audio clock)",
+   "x_label": "audio-clock latency (s)",
+   "y_label": "COMET",
+   "series": [
+    {
+     "name": "A endpoint on (AS-03)",
+     "x": [
+      1.633
+     ],
+     "y": [
+      0.8195
+     ],
+     "labels": [
+      "0.6 (main)"
+     ]
+    },
+    {
+     "name": "B endpoint off (AS-03)",
+     "x": [
+      1.416,
+      2.43,
+      2.918,
+      3.225
+     ],
+     "y": [
+      0.8206,
+      0.8563,
+      0.8628,
+      0.8609
+     ],
+     "labels": [
+      "hop 0.3",
+      "hop 0.5",
+      "hop 0.7",
+      "hop 1.0"
+     ]
+    },
+    {
+     "name": "C hold, endpoint off (AS-04)",
+     "x": [
+      3.116,
+      3.184,
+      3.248
+     ],
+     "y": [
+      0.8626,
+      0.8589,
+      0.86
+     ],
+     "labels": [
+      "hold hop 0.5",
+      "hold hop 0.7",
+      "hold hop 1.0"
+     ]
+    },
+    {
+     "name": "D hold, endpoint 0.6 (AS-04)",
+     "x": [
+      3.109
+     ],
+     "y": [
+      0.8603
+     ],
+     "labels": [
+      "hold + endpoint 0.6"
+     ]
+    }
+   ],
+   "note": "Hold points lie on curve B's plateau (COMET 0.859-0.863) at 3.1-3.25 s; the mainline is 1.63 s."
+  },
+  {
+   "title": "northstar dev, mostly ko->en (50 sentences): COMET vs laal (fast, audio clock)",
+   "x_label": "audio-clock latency (s)",
+   "y_label": "COMET",
+   "series": [
+    {
+     "name": "A endpoint on (AS-03)",
+     "x": [
+      2.821
+     ],
+     "y": [
+      0.7362
+     ],
+     "labels": [
+      "0.6 (main)"
+     ]
+    },
+    {
+     "name": "B endpoint off (AS-03)",
+     "x": [
+      1.82,
+      2.302,
+      2.975,
+      3.318
+     ],
+     "y": [
+      0.7032,
+      0.7015,
+      0.7229,
+      0.7364
+     ],
+     "labels": [
+      "hop 0.3",
+      "hop 0.5",
+      "hop 0.7",
+      "hop 1.0"
+     ]
+    },
+    {
+     "name": "C hold, endpoint off (AS-04)",
+     "x": [
+      2.952,
+      3.155,
+      3.49
+     ],
+     "y": [
+      0.7054,
+      0.7245,
+      0.7321
+     ],
+     "labels": [
+      "hold hop 0.5",
+      "hold hop 0.7",
+      "hold hop 1.0"
+     ]
+    },
+    {
+     "name": "D hold, endpoint 0.6 (AS-04)",
+     "x": [
+      3.493
+     ],
+     "y": [
+      0.7305
+     ],
+     "labels": [
+      "hold + endpoint 0.6"
+     ]
+    }
+   ],
+   "note": "On the code-switching recording hold at hop 0.5 / 0.7 is below both the mainline and curve B (-0.031 worse / -0.012 n.d.); the hop 1.0 holds are 0.67 s later than the mainline with COMET -0.004/-0.006 n.d."
+  },
+  {
+   "title": "v3 devlong (2 Korean videos scored): COMET vs longyaal (fast, audio clock)",
+   "x_label": "audio-clock latency (s)",
+   "y_label": "COMET",
+   "series": [
+    {
+     "name": "A endpoint on (AS-03)",
+     "x": [
+      5.095,
+      5.469
+     ],
+     "y": [
+      0.7637,
+      0.7691
+     ],
+     "labels": [
+      "0.6 (main)",
+      "1.0"
+     ]
+    },
+    {
+     "name": "B endpoint off (AS-03)",
+     "x": [
+      1.4,
+      2.162,
+      3.901,
+      5.469
+     ],
+     "y": [
+      0.6713,
+      0.7272,
+      0.7531,
+      0.7691
+     ],
+     "labels": [
+      "hop 0.3",
+      "hop 0.5",
+      "hop 0.7",
+      "hop 1.0"
+     ]
+    },
+    {
+     "name": "C hold, endpoint off (AS-04)",
+     "x": [
+      6.192,
+      6.51,
+      6.956
+     ],
+     "y": [
+      0.7704,
+      0.7726,
+      0.774
+     ],
+     "labels": [
+      "hold hop 0.5",
+      "hold hop 0.7",
+      "hold hop 1.0"
+     ]
+    },
+    {
+     "name": "D hold, endpoint 0.6 (AS-04)",
+     "x": [
+      7.13
+     ],
+     "y": [
+      0.7738
+     ],
+     "labels": [
+      "hold + endpoint 0.6"
+     ]
+    }
+   ],
+   "note": "Hold buys +0.007 to +0.010 COMET at +1.3 to +2.3 s longyaal; curve B hop 1.0 gets +0.006 at +0.4 s."
+  },
+  {
+   "title": "v3 dev false sentence breaks per minute vs laal (ko->en, fast)",
+   "x_label": "laal (s)",
+   "y_label": "false breaks / min",
+   "series": [
+    {
+     "name": "A endpoint on",
+     "x": [
+      4.358,
+      4.47,
+      4.659,
+      4.658
+     ],
+     "y": [
+      9.05,
+      7.94,
+      6.35,
+      4.56
+     ],
+     "labels": [
+      "0.6 (main)",
+      "0.8",
+      "1.0",
+      "1.5"
+     ]
+    },
+    {
+     "name": "B endpoint off",
+     "x": [
+      1.658,
+      2.638,
+      3.878,
+      4.771
+     ],
+     "y": [
+      16.69,
+      5.61,
+      2.09,
+      0.82
+     ],
+     "labels": [
+      "hop 0.3",
+      "hop 0.5",
+      "hop 0.7",
+      "hop 1.0"
+     ]
+    },
+    {
+     "name": "C hold, endpoint off",
+     "x": [
+      5.093,
+      5.242,
+      5.461
+     ],
+     "y": [
+      0.47,
+      0.41,
+      0.38
+     ],
+     "labels": [
+      "hold hop 0.5",
+      "hold hop 0.7",
+      "hold hop 1.0"
+     ]
+    },
+    {
+     "name": "D hold, endpoint 0.6",
+     "x": [
+      5.456
+     ],
+     "y": [
+      0.5
+     ],
+     "labels": [
+      "hold + endpoint 0.6"
+     ]
+    }
+   ],
+   "note": "The hold does what it was built for: breaks fall to 0.38-0.50 per minute at every hop and with the endpoint on (mainline 9.05, B hop 0.5 5.61), the lowest of any point. It pays in latency, because most true sentence ends now wait for the VAD flush."
+  },
+  {
+   "title": "Real time (northstar dev30): COMET vs laal_ca (computation aware)",
+   "x_label": "laal_ca (s)",
+   "y_label": "COMET",
+   "series": [
+    {
+     "name": "main ko->en",
+     "x": [
+      3.386
+     ],
+     "y": [
+      0.7467
+     ],
+     "labels": [
+      "main"
+     ]
+    },
+    {
+     "name": "hold ko->en",
+     "x": [
+      3.634
+     ],
+     "y": [
+      0.7267
+     ],
+     "labels": [
+      "hold hop 0.5"
+     ]
+    },
+    {
+     "name": "main en->ko",
+     "x": [
+      3.958
+     ],
+     "y": [
+      0.8267
+     ],
+     "labels": [
+      "main"
+     ]
+    },
+    {
+     "name": "hold en->ko",
+     "x": [
+      4.182
+     ],
+     "y": [
+      0.8205
+     ],
+     "labels": [
+      "hold hop 0.5"
+     ]
+    }
+   ],
+   "note": "See the real-time table for intervals and load."
+  }
+ ],
+ "tables": [
+  {
+   "title": "Curve points (fast pacing; audio-clock latency, identical to real time per DS-06). Deltas vs the mainline run of the same data (paired bootstrap, 95% CI). B hop 1.0 from AS-03 for reference.",
+   "header": [
+    "data",
+    "point",
+    "latency ms",
+    "latency delta",
+    "COMET",
+    "COMET delta",
+    "false breaks/min (count)",
+    "segments/item",
+    "commit share vad / dot / finish",
+    "RTF (fast)"
+   ],
+   "rows": [
+    [
+     "v3 dev ko->en",
+     "0.6 (main)",
+     "4358",
+     "-",
+     "0.7618",
+     "-",
+     "9.05 (308)",
+     "1.9",
+     "0.04 / 0.96 / 0.000",
+     "0.186"
+    ],
+    [
+     "v3 dev ko->en",
+     "B hop 1.0 (AS-03)",
+     "4771",
+     "+412 [+222, +633] worse",
+     "0.7676",
+     "+0.0058 [+0.0021, +0.01] better",
+     "0.82 (28)",
+     "1.27",
+     "0.58 / 0.42 / 0.000",
+     "0.2"
+    ],
+    [
+     "v3 dev ko->en",
+     "hold hop 0.5",
+     "5093",
+     "+734 [+388, +1.07e+03] worse",
+     "0.7714",
+     "+0.0096 [+0.0024, +0.017] better",
+     "0.47 (16)",
+     "1.32",
+     "0.78 / 0.22 / 0.005",
+     "0.139"
+    ],
+    [
+     "v3 dev ko->en",
+     "hold hop 0.7",
+     "5242",
+     "+884 [+561, +1.24e+03] worse",
+     "0.7701",
+     "+0.0084 [+0.0033, +0.014] better",
+     "0.41 (14)",
+     "1.28",
+     "0.81 / 0.19 / 0.004",
+     "0.122"
+    ],
+    [
+     "v3 dev ko->en",
+     "hold hop 1.0",
+     "5461",
+     "+1.1e+03 [+808, +1.43e+03] worse",
+     "0.7707",
+     "+0.0089 [+0.0042, +0.014] better",
+     "0.38 (13)",
+     "1.24",
+     "0.83 / 0.17 / 0.004",
+     "0.15"
+    ],
+    [
+     "v3 dev ko->en",
+     "hold + endpoint 0.6",
+     "5456",
+     "+1.1e+03 [+787, +1.43e+03] worse",
+     "0.7713",
+     "+0.0095 [+0.0049, +0.015] better",
+     "0.5 (17)",
+     "1.34",
+     "0.77 / 0.22 / 0.007",
+     "0.188"
+    ],
+    [
+     "v3 dev en->ko",
+     "0.6 (main)",
+     "1633",
+     "-",
+     "0.8195",
+     "-",
+     "-",
+     "1.9",
+     "0.04 / 0.96 / 0.000",
+     "0.197"
+    ],
+    [
+     "v3 dev en->ko",
+     "B hop 1.0 (AS-03)",
+     "3225",
+     "+1.59e+03 [+1.32e+03, +1.84e+03] worse",
+     "0.8609",
+     "+0.041 [+0.029, +0.053] better",
+     "-",
+     "1.27",
+     "0.58 / 0.42 / 0.000",
+     "0.188"
+    ],
+    [
+     "v3 dev en->ko",
+     "hold hop 0.5",
+     "3116",
+     "+1.48e+03 [+1.23e+03, +1.76e+03] worse",
+     "0.8626",
+     "+0.043 [+0.033, +0.055] better",
+     "-",
+     "1.32",
+     "0.78 / 0.22 / 0.005",
+     "0.158"
+    ],
+    [
+     "v3 dev en->ko",
+     "hold hop 0.7",
+     "3184",
+     "+1.55e+03 [+1.29e+03, +1.81e+03] worse",
+     "0.8589",
+     "+0.039 [+0.027, +0.052] better",
+     "-",
+     "1.28",
+     "0.81 / 0.19 / 0.004",
+     "0.25"
+    ],
+    [
+     "v3 dev en->ko",
+     "hold hop 1.0",
+     "3248",
+     "+1.61e+03 [+1.38e+03, +1.87e+03] worse",
+     "0.8600",
+     "+0.041 [+0.028, +0.052] better",
+     "-",
+     "1.24",
+     "0.83 / 0.17 / 0.004",
+     "0.174"
+    ],
+    [
+     "v3 dev en->ko",
+     "hold + endpoint 0.6",
+     "3109",
+     "+1.48e+03 [+1.24e+03, +1.73e+03] worse",
+     "0.8603",
+     "+0.041 [+0.031, +0.051] better",
+     "-",
+     "1.34",
+     "0.77 / 0.22 / 0.007",
+     "0.185"
+    ],
+    [
+     "northstar dev",
+     "0.6 (main)",
+     "2821",
+     "-",
+     "0.7362",
+     "-",
+     "2.3 (18)",
+     "2.02",
+     "0.04 / 0.96 / 0.000",
+     "0.218"
+    ],
+    [
+     "northstar dev",
+     "B hop 1.0 (AS-03)",
+     "3318",
+     "+497 [+269, +756] worse",
+     "0.7364",
+     "+0.00023 [-0.0077, +0.0083] n.d.",
+     "0.26 (2)",
+     "1.89",
+     "0.39 / 0.61 / 0.000",
+     "0.215"
+    ],
+    [
+     "northstar dev",
+     "hold hop 0.5",
+     "2952",
+     "+167 [-141, +497] n.d.",
+     "0.7054",
+     "-0.031 [-0.071, -0.0043] worse",
+     "0.26 (2)",
+     "2.12",
+     "0.53 / 0.47 / 0.000",
+     "0.156"
+    ],
+    [
+     "northstar dev",
+     "hold hop 0.7",
+     "3155",
+     "+334 [+46, +647] worse",
+     "0.7245",
+     "-0.012 [-0.026, +0.0011] n.d.",
+     "0.51 (4)",
+     "2.09",
+     "0.54 / 0.46 / 0.000",
+     "0.261"
+    ],
+    [
+     "northstar dev",
+     "hold hop 1.0",
+     "3490",
+     "+669 [+407, +984] worse",
+     "0.7321",
+     "-0.0041 [-0.013, +0.0038] n.d.",
+     "0.26 (2)",
+     "1.93",
+     "0.59 / 0.41 / 0.000",
+     "0.175"
+    ],
+    [
+     "northstar dev",
+     "hold + endpoint 0.6",
+     "3493",
+     "+672 [+401, +968] worse",
+     "0.7305",
+     "-0.0057 [-0.014, +0.00077] n.d.",
+     "0.38 (3)",
+     "2.07",
+     "0.55 / 0.45 / 0.000",
+     "0.226"
+    ],
+    [
+     "v3 devlong",
+     "0.6 (main)",
+     "5095",
+     "-",
+     "0.7637",
+     "-",
+     "19.19 (679)",
+     "238",
+     "0.01 / 0.99 / 0.000",
+     "0.266"
+    ],
+    [
+     "v3 devlong",
+     "B hop 1.0 (AS-03)",
+     "5469",
+     "+395 [+246, +544] worse",
+     "0.7691",
+     "+0.0055 [-0.00036, +0.012] n.d.",
+     "4.72 (167)",
+     "121",
+     "0.04 / 0.96 / 0.000",
+     "0.237"
+    ],
+    [
+     "v3 devlong",
+     "hold hop 0.5",
+     "6192",
+     "+1.31e+03 [-121, +2.73e+03] n.d.",
+     "0.7704",
+     "+0.0067 [-0.0015, +0.016] n.d.",
+     "4.83 (171)",
+     "128",
+     "0.05 / 0.95 / 0.000",
+     "0.191"
+    ],
+    [
+     "v3 devlong",
+     "hold hop 0.7",
+     "6510",
+     "+1.62e+03 [+216, +3.03e+03] worse",
+     "0.7726",
+     "+0.009 [+0.0015, +0.018] better",
+     "4.61 (163)",
+     "124",
+     "0.05 / 0.95 / 0.000",
+     "0.436"
+    ],
+    [
+     "v3 devlong",
+     "hold hop 1.0",
+     "6956",
+     "+2.06e+03 [+714, +3.4e+03] worse",
+     "0.7740",
+     "+0.01 [+0.0027, +0.019] better",
+     "4.52 (160)",
+     "120",
+     "0.05 / 0.95 / 0.000",
+     "0.199"
+    ],
+    [
+     "v3 devlong",
+     "hold + endpoint 0.6",
+     "7130",
+     "+2.26e+03 [+723, +3.8e+03] worse",
+     "0.7738",
+     "+0.01 [+0.0025, +0.019] better",
+     "4.55 (161)",
+     "116",
+     "0.05 / 0.95 / 0.000",
+     "0.23"
+    ]
+   ]
+  },
+  {
+   "title": "Matched latency: AS-04 points against curve B (endpoint off, hop swept) and curve A (endpoint swept) read at the same audio-clock latency (linear interpolation, no interval)",
+   "header": [
+    "data",
+    "point",
+    "latency ms",
+    "COMET",
+    "curve B there (delta)",
+    "curve A there (delta)"
+   ],
+   "rows": [
+    [
+     "v3 dev ko->en",
+     "hold hop 0.5",
+     "5093",
+     "0.7714",
+     "beyond B (latest B point 4771 ms, 0.7676)",
+     "-"
+    ],
+    [
+     "v3 dev ko->en",
+     "hold hop 0.7",
+     "5242",
+     "0.7701",
+     "beyond B (latest B point 4771 ms, 0.7676)",
+     "-"
+    ],
+    [
+     "v3 dev ko->en",
+     "hold hop 1.0",
+     "5461",
+     "0.7707",
+     "beyond B (latest B point 4771 ms, 0.7676)",
+     "-"
+    ],
+    [
+     "v3 dev ko->en",
+     "hold + endpoint 0.6",
+     "5456",
+     "0.7713",
+     "beyond B (latest B point 4771 ms, 0.7676)",
+     "-"
+    ],
+    [
+     "v3 dev en->ko",
+     "hold hop 0.5",
+     "3116",
+     "0.8626",
+     "0.8616 (+0.0010)",
+     "-"
+    ],
+    [
+     "v3 dev en->ko",
+     "hold hop 0.7",
+     "3184",
+     "0.8589",
+     "0.8612 (-0.0023)",
+     "-"
+    ],
+    [
+     "v3 dev en->ko",
+     "hold hop 1.0",
+     "3248",
+     "0.8600",
+     "beyond B (latest B point 3225 ms, 0.8609)",
+     "-"
+    ],
+    [
+     "v3 dev en->ko",
+     "hold + endpoint 0.6",
+     "3109",
+     "0.8603",
+     "0.8616 (-0.0013)",
+     "-"
+    ],
+    [
+     "northstar dev",
+     "hold hop 0.5",
+     "2952",
+     "0.7054",
+     "0.7222 (-0.0168)",
+     "-"
+    ],
+    [
+     "northstar dev",
+     "hold hop 0.7",
+     "3155",
+     "0.7245",
+     "0.7300 (-0.0055)",
+     "-"
+    ],
+    [
+     "northstar dev",
+     "hold hop 1.0",
+     "3490",
+     "0.7321",
+     "beyond B (latest B point 3318 ms, 0.7364)",
+     "-"
+    ],
+    [
+     "northstar dev",
+     "hold + endpoint 0.6",
+     "3493",
+     "0.7305",
+     "beyond B (latest B point 3318 ms, 0.7364)",
+     "-"
+    ],
+    [
+     "v3 devlong",
+     "hold hop 0.5",
+     "6192",
+     "0.7704",
+     "beyond B (latest B point 5469 ms, 0.7691)",
+     "-"
+    ],
+    [
+     "v3 devlong",
+     "hold hop 0.7",
+     "6510",
+     "0.7726",
+     "beyond B (latest B point 5469 ms, 0.7691)",
+     "-"
+    ],
+    [
+     "v3 devlong",
+     "hold hop 1.0",
+     "6956",
+     "0.7740",
+     "beyond B (latest B point 5469 ms, 0.7691)",
+     "-"
+    ],
+    [
+     "v3 devlong",
+     "hold + endpoint 0.6",
+     "7130",
+     "0.7738",
+     "beyond B (latest B point 5469 ms, 0.7691)",
+     "-"
+    ]
+   ]
+  },
+  {
+   "title": "Real time (both runs back to back in this session; load in the journal)",
+   "header": [
+    "data",
+    "point",
+    "laal_ca / longyaal_ca ms",
+    "delta",
+    "COMET",
+    "COMET delta",
+    "RTF",
+    "gpu_other_peak_mib"
+   ],
+   "rows": [
+    [
+     "dev30 ko->en",
+     "mainline",
+     "3386",
+     "-",
+     "0.7467",
+     "-",
+     "0.147",
+     "11"
+    ],
+    [
+     "dev30 ko->en",
+     "hold hop 0.5",
+     "3634",
+     "+247 [-305, +793] n.d.",
+     "0.7267",
+     "-0.02 [-0.063, +0.011] n.d.",
+     "0.227",
+     "11"
+    ],
+    [
+     "dev30 en->ko",
+     "mainline",
+     "3958",
+     "-",
+     "0.8267",
+     "-",
+     "0.148",
+     "11"
+    ],
+    [
+     "dev30 en->ko",
+     "hold hop 0.5",
+     "4182",
+     "+224 [-340, +890] n.d.",
+     "0.8205",
+     "-0.0062 [-0.044, +0.025] n.d.",
+     "0.201",
+     "11"
+    ],
+    [
+     "v3 devlong2",
+     "mainline",
+     "5878",
+     "-",
+     "0.7848",
+     "-",
+     "0.172",
+     "11"
+    ],
+    [
+     "v3 devlong2",
+     "hold hop 0.5",
+     "5756",
+     "-122 (per-video, ? videos)",
+     "0.7852",
+     "+0.00043 [-0.0081, +0.0089] n.d.",
+     "0.235",
+     "11"
+    ]
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "id": "ns_112",
+   "time": "0-4.4 s",
+   "heard": "에휴 그냥 두세요. 부장님 이건 절대 안 지세요.",
+   "asr": "main: '부정님 이거 절대 안.' | '지세요.' (dot, pause inside the sentence)",
+   "mt": "main: 'Buzheng, I definitely won't do this.' | 'Please do it.'",
+   "should": "one unit: 'Sir, you must not pay for this.'",
+   "after": "hold 0.5: '조장님, 이건 절대 안 지세요.' at the VAD flush -> 'Sir, I definitely won't do this.' (no fragment; the meaning error is Nano/MT, not the cut)"
+  },
+  {
+   "id": "ns_011",
+   "time": "0-7 s",
+   "heard": "... 부장님, 일단 삼겹 2인분에 목살 3인분 할까요?",
+   "asr": "main: '...안 매워요. 부장님 일단 삼겹 이인분은.' | '목살 삼인분 할까요?'",
+   "mt": "main: 'Just get one portion of pork belly for the manager.' | 'How many servings of chicken breast do we need?'",
+   "should": "'Shall we start with two pork belly and three pork neck for you, sir?'",
+   "after": "hold 0.5: '부장님 일단 삼겹 이인분에 목살 삼인분 할까요?' (vad) -> one question, still a number slip in MT"
+  },
+  {
+   "id": "iYlfxC9AubA_0054",
+   "time": "0-7.2 s",
+   "heard": "People are stronger or more resilient or trying hard to create a good life for themselves.",
+   "asr": "main: 5 commits at 1.4/3.4/4.4/5.4/7.0 s: 'People are stronger or more...' | 'resilient or...' | 'trying hard to...' | ...",
+   "mt": "5 spoken fragments",
+   "should": "one sentence",
+   "after": "hold 0.5: one commit at the VAD flush (7.2 s)"
+  },
+  {
+   "id": "K4arBf38sHs_0143",
+   "time": "0-4.4 s",
+   "heard": "So I'm an English teacher. How is the English in Korea?",
+   "asr": "main: 'So I'm an English teacher.' | 'How is the English in?' | 'Korea?'",
+   "mt": "'How is the English in?' spoken as a question",
+   "should": "two sentences",
+   "after": "hold 0.5: 'So I'm an English teacher.' (dot, 2.6 s) | 'How is the English in Korea?' (vad, 4.4 s): the true sentence end still commits by dot once the next word follows"
+  },
+  {
+   "id": "8oL03cm1kMc_0000",
+   "time": "0-12.6 s",
+   "heard": "four Korean sentences in one 12 s turn",
+   "asr": "hop 0.5 without hold: 4 dot commits at 3.6 / 9.0 / 10.6 / 12.0 s",
+   "mt": "-",
+   "should": "2-4 units, the first by ~4 s",
+   "after": "hold 0.5: one 40-word commit at the VAD flush (12.6 s). The cost: given later context Nano rewrites its own sentence-final '.' into a run-on ('했는데.' -> '했는데 그 진짜 ...'), so true ends also wait for the flush"
+  }
+ ],
+ "result": "The hold does what it was built for and removes almost every pause break: false breaks per minute v3 dev 9.05 -> 0.38-0.50 at every hop and with the endpoint on (B hop 0.5 had 5.61), northstar dev 2.3 -> 0.26-0.51, v3 longform 19.2 -> 4.5-4.8; v3 COMET better (hop 0.5: ko->en +0.0096 [+0.0024, +0.017], en->ko +0.043 [+0.033, +0.055]; longform +0.007 n.d. to +0.010 better). But it does not decouple latency from pause length: given more audio, Nano drops most of its own sentence-final marks (run-on Korean speech), so commits move to the VAD flush (vad share v3 dev 4% -> 77-83%, segments per item 1.90 -> 1.24-1.34, longform 238 -> 116-128). Audio-clock latency vs the mainline: v3 ko->en +734 [+388, +1071] (hop 0.5) to +1103 ms (hop 1.0), en->ko +1476 to +1611, longform +1306 n.d. to +2260, northstar +166 n.d. (hop 0.5) to +672. Shortening the hop barely helps once the mark is held (5.09 / 5.24 / 5.46 s at hop 0.5 / 0.7 / 1.0), and every hold point lies at or below curve B where they overlap in latency (en->ko -0.002 to +0.001, northstar -0.017 / -0.006), otherwise beyond B's slowest point. northstar dev COMET at hop 0.5: -0.031 [-0.071, -0.004] worse (the hop-0.5 loss AS-03 also saw); hop 1.0 holds -0.004/-0.006 n.d. Real time (northstar dev30, load 0.6-1.9 except the first base run started at 4.4; gpu_other_peak_mib 11 in every run incl. base): hold hop 0.5 laal_ca +247 [-313, +776] ko->en, +224 [-319, +871] en->ko, n.d. but point estimates over +150; COMET -0.020 / -0.006 n.d.; v3 devlong2 (1 Korean video scored) longyaal_ca -122 ms, COMET +0.0004. RTF 0.147 -> 0.227 (+54%) fails the 20% guard: every held mark means more decodes at hop 0.5. Empty-output items 0 -> 1 in two points. No point satisfies 6.4.",
+ "decision": "reverted",
+ "next": "Not merged; curve added to ASK #3. The hold is the right test of 'is this mark final' but has no time limit, so it inherits the VAD flush latency whenever Nano rewrites the mark. Next: AS-05 bounded hold, one knob: a held trailing mark becomes agreed once it has survived k further decodes with no later word (k in {1, 2, 3} at hop 0.5, i.e. ~0.5-1.5 s of stable pause), which spans the line between curve B (k=0) and AS-04 (k=inf); screen on v3 dev + northstar dev fast, then real time on dev30."
+}

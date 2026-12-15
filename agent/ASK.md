@@ -54,3 +54,19 @@ northstar recording (-0.018). No point meets all of 6.4, so nothing is merged. M
 AS-04 (do not let agreement confirm a sentence-final mark at the hypothesis tail until a later word or a VAD flush) try to
 get hop 0.5-0.7 latency without pause breaks; if you prefer fewer invented fragments today, (a) off + hop 1.0 costs ~+0.55 s.
 
+Update 2026-12-15 (AS-04, reports/AS-04.html): holding a sentence-final mark at the hypothesis tail until a later word or a
+VAD flush (setting `hold_sentence_end`, branch `agent/rejected/AS-04`) removes the pause breaks at any hop, but does not
+win the latency back:
+
+| point | audio-clock laal vs main (v3 ko->en / en->ko / northstar) | real time dev30 laal_ca (ko->en / en->ko) | v3 breaks/min | COMET v3 ko->en / en->ko / northstar / v3 longform | RTF (rt) |
+|---|---|---|---|---|---|
+| main | 0 / 0 / 0 | 0 / 0 | 9.1 | 0.762 / 0.819 / 0.736 / 0.764 | 0.147 |
+| hold, off, hop 0.5 | +734 / +1483 / +166 n.d. | +247 / +224 n.d. | 0.47 | +0.010 / +0.043 / -0.031 worse / +0.007 n.d. | 0.227 |
+| hold, off, hop 0.7 | +884 / +1547 / +334 | - | 0.41 | +0.008 / +0.039 / -0.012 n.d. / +0.009 | - |
+| hold, off, hop 1.0 | +1103 / +1611 / +669 | - | 0.38 | +0.009 / +0.041 / -0.004 n.d. / +0.010 | - |
+| hold, endpoint 0.6, hop 1.0 | +1097 / +1476 / +672 | - | 0.50 | +0.010 / +0.041 / -0.006 n.d. / +0.010 | - |
+
+Given more audio, Nano drops most of its own sentence-final marks, so commits move to the VAD flush (fewer, longer units).
+Where latencies overlap the hold points sit at or below curve B. My recommendation is unchanged: keep (c) for now; if
+you prefer fewer fragments today, (a) endpoint off + hop 1.0 (~+0.55 s) is still the cheapest way. Next I would try a
+bounded hold (AS-05: a held mark becomes final after surviving k more decodes), which spans the line between B and AS-04.

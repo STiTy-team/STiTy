@@ -1,5 +1,35 @@
 # Agent journal (newest on top)
 
+## 2026-12-15 — AS-04 hold a trailing sentence mark until a later word or a flush (breaks gone, latency not won back; reverted)
+
+Preflight: GPU idle (98 MiB) before each job, one job at a time, $0. Fast runs at load 1-18 (other users); real time
+after the machine went idle (load 0.6-1.9, except the first dev30 base run which started at 4.4 after a 90 min wait;
+gpu_other_peak_mib 11 in every real-time run incl. base). Behaviour check: mainline dev30 fast at the AS-04 commit is
+0/30 items different from the AS-EP base, so AS-EP/AS-03 runs serve as baselines and curves A/B.
+
+Change (branch agent/rejected/AS-04): Cohere setting `hold_sentence_end` (off by default). If the last word of the
+current hypothesis ends in SENTENCE_END (. ? !, now defined once in the worker, imported by the transcriber), it is
+taken off the agreed prefix and also off an endpoint finalization; it stays pending until a later word is decoded after
+it or the stream is flushed/closed. While only the held word is pending the endpoint does not re-trigger decodes every
+poll. 10 unit tests (fake model). Note: component discovery imports test modules, so tests must not import pytest.
+
+Ran (agent/as04/fast.sh, rt.sh, rt2.sh): hold with endpoint off at hop 0.5/0.7/1.0 and with endpoint 0.6 at hop 1.0
+on v3 dev (both targets), northstar dev, v3 devlong (fast); real time on dev30 (both targets) and v3 devlong2 for
+mainline vs hold hop 0.5. Tables: agent/as04/curve_fast.txt, curve_rt.txt.
+
+Came out: breaks v3 9.05 -> 0.38-0.50/min at every point (B hop 0.5 had 5.61), northstar 2.3 -> 0.26-0.51, longform
+19.2 -> 4.5-4.8; v3 COMET better (hop 0.5 ko->en +0.0096 [+0.0024, +0.017], en->ko +0.043). But commits moved to the
+VAD flush (v3 vad share 4% -> 77-83%, segments/item 1.90 -> 1.24-1.34): with more audio Nano rewrites its own
+'.' into a run-on, so true sentence ends wait too. laal v3 +734 [+388, +1071] ms at hop 0.5 (+1103 at hop 1.0),
+en->ko +1.5 s, longform +1.3 to +2.3 s; the hop barely matters once marks are held (5.09/5.24/5.46 s). Northstar hop
+0.5 COMET -0.031 [-0.071, -0.004] worse. Real time dev30 laal_ca +247 / +224 ms n.d., COMET -0.020 / -0.006 n.d.,
+devlong2 -122 ms (1 video); RTF 0.147 -> 0.227 (+54%, guard fails). Where latencies overlap the hold points are at
+or below curve B (en->ko -0.002..+0.001, northstar -0.017/-0.006). No point meets 6.4.
+
+Now believe: the pause break mechanism is confirmed (holding the tail mark removes ~95% of breaks at any hop), but an
+unbounded hold trades the break for flush latency. The mark needs evidence with a time limit. Next: AS-05 bounded
+hold, a held mark becomes agreed after surviving k more decodes with no later word (k 1-3 at hop 0.5).
+
 ## 2026-12-15 — AS-03 quality-latency curves: endpoint vs decode hop (no clean win, curve to the user)
 
 Preflight: GPU idle (82 MiB) before each job, one job at a time, $0. Fast runs at load 5-8, then the machine went idle:
