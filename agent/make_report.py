@@ -17,7 +17,9 @@ Spec fields (all text is yours, in plain words):
                                       without them the diagnose.py issue counts are drawn
   diag_before / diag_after: paths to diagnose.py --json output (after the run)
   tables: [{title, header: [str], rows: [[cell]]}]   extra tables (audit counts and the like)
-  curves: [{title, x_label, x: [..], series: [{name, y: [..], lo?: [..], hi?: [..]}], note}]   sweep plots
+  curves: [{title, x_label, x: [..], series: [{name, y: [..], lo?: [..], hi?: [..]}], note}]   sweep plots;
+          without a top-level x, each series carries its own numeric x (and optional labels): a scatter, for
+          quality-latency curves
   cases: [{id, time, heard, asr, mt, should, after}]   failure cases read by hand, before and after
   result: str, decision: kept | reverted | inconclusive, next: str
 """
@@ -124,7 +126,47 @@ def issues_svg(before: dict | None, after: dict | None, tagged: bool = False) ->
     return "".join(parts)
 
 
+def scatter_svg(c: dict) -> str:
+    series = c["series"]
+    xv = [x for se in series for x in se["x"]]
+    yv = [v for se in series for k in ("y", "lo", "hi") for v in (se.get(k) or []) if v is not None]
+    x0, x1 = min(xv), max(xv)
+    y0, y1 = min(yv), max(yv)
+    xp, yp = (x1 - x0) * 0.08 or 1, (y1 - y0) * 0.1 or 1
+    x0, x1, y0, y1 = x0 - xp, x1 + xp, y0 - yp, y1 + yp
+    w, h, l, r, t, b = 460, 240, 60, 20, 20, 40
+    px = lambda x: l + (w - l - r) * (x - x0) / (x1 - x0)
+    py = lambda v: t + (h - t - b) * (1 - (v - y0) / (y1 - y0))
+    colors = ["#2a6fdb", "#d9822b", "#0a7d32", "#b3261e"]
+    parts = [f'<svg viewBox="0 0 {w} {h}" width="48%" role="img" aria-label="{esc(c.get("title"))}">',
+             f'<line x1="{l}" y1="{h - b}" x2="{w - r}" y2="{h - b}" stroke="#999"/>',
+             f'<line x1="{l}" y1="{t}" x2="{l}" y2="{h - b}" stroke="#999"/>']
+    for v in (x0 + xp, (x0 + x1) / 2, x1 - xp):
+        parts.append(f'<text x="{px(v):.0f}" y="{h - b + 16}" font-size="10" text-anchor="middle">{v:.4g}</text>')
+    for v in (y0 + yp, (y0 + y1) / 2, y1 - yp):
+        parts.append(f'<text x="{l - 6}" y="{py(v) + 4:.0f}" font-size="10" text-anchor="end">{v:.3g}</text>')
+    parts.append(f'<text x="{(l + w - r) / 2:.0f}" y="{h - 6}" font-size="11" text-anchor="middle">{esc(c.get("x_label"))}</text>')
+    parts.append(f'<text x="12" y="{(t + h - b) / 2:.0f}" font-size="11" text-anchor="middle" transform="rotate(-90 12 {(t + h - b) / 2:.0f})">{esc(c.get("y_label", ""))}</text>')
+    for k, se in enumerate(series):
+        col = colors[k % len(colors)]
+        pts = [(px(x), py(v)) for x, v in zip(se["x"], se["y"]) if v is not None]
+        parts.append(f'<polyline fill="none" stroke="{col}" stroke-width="2" points="{" ".join(f"{a:.0f},{b_:.0f}" for a, b_ in pts)}"/>')
+        for i, (x, v) in enumerate(zip(se["x"], se["y"])):
+            if v is None:
+                continue
+            if se.get("lo") and se["lo"][i] is not None:
+                parts.append(f'<line x1="{px(x):.0f}" y1="{py(se["lo"][i]):.0f}" x2="{px(x):.0f}" y2="{py(se["hi"][i]):.0f}" stroke="{col}" opacity=".5"/>')
+            parts.append(f'<circle cx="{px(x):.0f}" cy="{py(v):.0f}" r="3.5" fill="{col}"/>')
+            if se.get("labels"):
+                parts.append(f'<text x="{px(x) + 5:.0f}" y="{py(v) - 5:.0f}" font-size="9" fill="{col}">{esc(se["labels"][i])}</text>')
+        parts.append(f'<text x="{w - r}" y="{t + 12 * (k + 1)}" font-size="11" text-anchor="end" fill="{col}">{esc(se["name"])}</text>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
 def curve_svg(c: dict) -> str:
+    if "x" not in c:
+        return scatter_svg(c)
     xs, series = c["x"], c["series"]
     vals = [v for se in series for k in ("y", "lo", "hi") for v in (se.get(k) or []) if v is not None]
     lo_v, hi_v = min(vals), max(vals)

@@ -1,5 +1,30 @@
 # Agent journal (newest on top)
 
+## 2026-12-15 — AS-03 quality-latency curves: endpoint vs decode hop (no clean win, curve to the user)
+
+Preflight: GPU idle (82 MiB) before each job, one job at a time, $0. Fast runs at load 5-8, then the machine went idle:
+all real-time runs at load average 0.3-2.4 (other GPU use 25 MiB in every run, base included), so this time the
+real-time latency is usable. Reused AS-EP runs: no change under core/ bench/ Qwen3-ASR/ between their commits and this one.
+
+Looked at: worker `_tick`/`_agreed`; `endpoint_silence_sec: 0` disables the endpoint (`_at_endpoint` checks > 0); hop is
+checked on the 0.1 s poll grid, so 0.75/0.33 would really be 0.8/0.4: swept 1.0/0.7/0.5/0.3 instead.
+
+Ran (agent/as03/fast.sh, rt.sh, rt2.sh, rt3.sh; runs agent/runs/1215-06*..10*-AS-03*): endpoint off at hop 0.7/0.5/0.3
+on v3 dev (en and ko target), northstar dev, v3 devlong; endpoint 1.0/1.5 on v3 devlong; real time on dev30 (both
+targets) and v3 devlong2 for main, off+hop 1.0/0.7/0.5. Tables: agent/as03/curve_fast.txt, curve_rt.txt, matched_fast.json.
+
+Came out: off+hop 1.0 real-time laal_ca +557 [271, 917] / +553 [237, 1080] ms (idle machine confirms AS-EP). hop 0.7:
++73 [-414, +514] / +175 [-371, +865] n.d., breaks v3 9.1->2.1/min, northstar 2.3->1.2, v3 longform 19.2->6.6; COMET v3
+ko->en -0.002 n.d., en->ko +0.043 better, northstar -0.013 [-0.027, -0.0003] worse, longform -0.011 [-0.020, -0.0005]
+worse; audio-clock en->ko +1284 ms. hop 0.5/0.3: faster than main, COMET -0.018/-0.069 (v3 ko->en), breaks 5.6/16.7/min.
+At matched audio-clock latency curve B >= A on v3 (+0.002 ko->en, +0.009 en->ko, 4-6x fewer breaks), < A on northstar
+(-0.018). RTF 0.15-0.20 real time at every hop (more commits keep the window short), so compute is not the limit.
+
+Now believe: hop and endpoint threshold are two handles on one mechanism. A pause-period becomes final whenever two
+decodes inside the pause agree (short hop) or the energy test fires (endpoint). Latency and breaks trade along one
+line until confirmation is tied to evidence after the period, not to the clock. Next: AS-04, a trailing sentence-final
+mark does not count toward agreement until a later word or a VAD flush; run it at hop 0.5-0.7 with the endpoint off.
+
 ## 2026-12-15 — AS-EP energy endpoint sweep: off removes 91% of false sentence breaks, costs latency (inconclusive)
 
 Preflight: GPU idle (82 MiB) before each job, one job at a time, $0. Load average 9-19 from other users' jobs all

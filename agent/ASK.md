@@ -37,3 +37,20 @@ v3 dev ko->en +0.006 [+0.002, +0.010], en->ko +0.042 [+0.030, +0.053]. It costs 
 [357, 972] (dev30), longyaal_ca +223 ms (two v3 videos), so rule 6.4.2 (+150 ms) fails. Options: (a) accept the delay
 for fewer invented fragments, (b) keep 0.6 s and first try to win the latency back (hop 0.5 s with the endpoint off),
 (c) keep as is. Report: reports/AS-EP.html.
+
+Update 2026-12-15 (AS-03, quality-latency curves, reports/AS-03.html): the latency cannot be won back for free with a
+shorter hop. Curve B (endpoint off, hop 1.0 / 0.7 / 0.5 / 0.3) against the mainline, fast audio clock + real time on an idle machine:
+
+| point | real-time laal_ca vs main (ko->en / en->ko, dev30) | v3 breaks/min | COMET v3 ko->en / v3 en->ko / northstar / v3 longform |
+|---|---|---|---|
+| main (endpoint 0.6 s, hop 1.0) | 0 / 0 | 9.1 | 0.762 / 0.819 / 0.736 / 0.764 |
+| off, hop 1.0 | +557 / +553 ms worse | 0.8 | +0.006 / +0.042 / +0.000 / +0.005 |
+| off, hop 0.7 | +73 / +175 ms n.d. | 2.1 | -0.002 / +0.043 / -0.013 worse / -0.011 worse |
+| off, hop 0.5 | -476 / -623 ms | 5.6 | -0.018 / +0.037 / -0.035 / -0.036 (worse except en->ko) |
+
+Short hops bring the breaks back: two decodes inside one pause agree on the period the model writes there. At matched
+latency curve B is at or above the mainline on v3 (+0.002 ko->en, +0.009 en->ko, 4-6x fewer breaks) but below it on the
+northstar recording (-0.018). No point meets all of 6.4, so nothing is merged. My recommendation: keep (c) for now and let
+AS-04 (do not let agreement confirm a sentence-final mark at the hypothesis tail until a later word or a VAD flush) try to
+get hop 0.5-0.7 latency without pause breaks; if you prefer fewer invented fragments today, (a) off + hop 1.0 costs ~+0.55 s.
+
