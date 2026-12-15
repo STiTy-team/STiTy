@@ -44,3 +44,15 @@ Hard rules:
   base and candidate. Compare a fast candidate with a fast or real-time base, never latency across paces.
 - Return a short report (under 300 words): numbers with intervals, failure counts before/after, decision,
   anything that needs the user, and the recommended next experiment. No file dumps.
+
+## User priorities (2026-12-15, override the prompt where they disagree)
+- Quality first. Latency is measured on the audio clock in fast runs and reported, but it only blocks a change
+  if it rises by more than ~1 s (laal/longyaal, either direction). No real-time runs during screening; one
+  real-time check only when a latency claim is the point.
+- No new data. Decide on northstar dev (`northstar_ko+en-en_dev`, `_ko` variant if useful) + northstar v3 dev
+  (`northstar-v3_ko+en-en_dev`, `northstar-v3_ko+en-ko_dev`). v3 test is the held-out check for winners
+  (fast, numbers only). Longform only for the final confirmation of a combined winner.
+- Iterate fast: screen many ideas, each one change against the same mainline, fast pacing, item level; drop
+  losers quickly with a one-line ledger entry and a short report; combine winners afterwards and confirm.
+- The 3-inconclusive stop rule is suspended for screening batches; still stop and report if the hardware runs
+  out of memory or an idea needs money, training, or a download over ~10 GB.
