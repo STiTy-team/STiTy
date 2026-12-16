@@ -1,0 +1,321 @@
+import dataclasses
+import difflib
+import re
+
+from core.components.correction import correctors
+from core.components.mixer import mixers
+from core.components.registry import Transcribed, Translated
+from core.components.transcription import transcribers
+from core.components.translation import translators
+from core.components.vad import detectors
+from core.errors import ConfigError
+from core.utils import audio as audio_mod
+from core.utils import langs, logging, timing
+
+from . import pipelines, stages
+from .base import Pipeline, RunsPer, Stage
+from .cascade import SpeechProcessor, TranslationProcessor
+
+log = logging.getLogger(__name__)
+
+NON_WORD = re.compile(r"[^\w]")
+CLAUSE_END = re.compile(r"[,;:.?!…。？！]$")
+
+
+def norm_token(token: str) -> str:
+    return NON_WORD.sub("", token.lower())
+
+
+def lcp_length(drafts: list[list[str]]) -> int:
+    if not drafts:
+        return 0
+    limit = min(len(d) for d in drafts)
+    n = 0
+    while n < limit:
+        first = norm_token(drafts[0][n])
+        if all(
+            (norm_token(d[n]) == first if first else d[n] == drafts[0][n]) for d in drafts[1:]
+        ):
+            n += 1
+        else:
+            break
+    return n
+
+
+def next_commit_tokens(
+    drafts: list[list[str]],
+    spoken: list[str],
+    *,
+    agree_k: int,
+    mask_k: int,
+    min_emit: int,
+    clause_snap: bool = False,
+) -> list[str]:
+    if len(drafts) < agree_k:
+        return []
+    window = drafts[-agree_k:]
+    safe_len = lcp_length(window) - mask_k
+    if safe_len < len(spoken) + min_emit:
+        return []
+    latest = window[-1]
+    for i, tok in enumerate(spoken):
+        if norm_token(latest[i]) != norm_token(tok):
+            return []
+    if clause_snap:
+        ends = [
+            i + 1
+            for i in range(len(spoken), safe_len)
+            if CLAUSE_END.search(latest[i])
+        ]
+        if not ends:
+            return []
+        safe_len = ends[-1]
+        if safe_len < len(spoken) + min_emit:
+            return []
+    return latest[len(spoken) : safe_len]
+
+
+def align_unspoken_suffix(spoken: list[str], final: list[str]) -> list[str]:
+    if not spoken:
+        return final
+    if not final:
+        return []
+    sn = [norm_token(t) for t in spoken]
+    fn = [norm_token(t) for t in final]
+    if len(fn) >= len(sn) and fn[: len(sn)] == sn:
+        return final[len(sn) :]
+    limit = min(len(fn), int(len(sn) * 1.5) + 4)
+    blocks = [
+        b
+        for b in difflib.SequenceMatcher(None, sn, fn[:limit], autojunk=False).get_matching_blocks()
+        if b.size >= 2 or (b.size == 1 and b.a == 0 and b.b == 0)
+    ]
+    if blocks:
+        best = max(blocks, key=lambda b: (b.a + b.size, b.size))
+        return final[best.b + best.size :]
+    if len(final) <= len(spoken):
+        return []
+    return final[len(spoken) :]
+
+
+@pipelines.register("cascade:revise")
+class RevisingCascadePipeline(Pipeline):
+    REQUIRED = (transcribers,)
+    OPTIONAL = (mixers, detectors, correctors, translators)
+    STAGES = (
+        Stage(
+            parts=("mixer", "vad", "transcription"),
+            runs_per=RunsPer.ROOM,
+            processor=SpeechProcessor,
+        ),
+        Stage(
+            parts=("correction", "translation"),
+            runs_per=RunsPer.TARGET_LANG,
+            processor=TranslationProcessor,
+        ),
+    )
+    SETTINGS = {
+        "agree_k": ("agree_k", int),
+        "mask_k": ("mask_k", int),
+        "min_src_words": ("min_src_words", int),
+        "src_step_words": ("src_step_words", int),
+        "min_emit_words": ("min_emit_words", int),
+        "clause_snap": ("clause_snap", bool),
+        "force_prefix": ("force_prefix", bool),
+    }
+
+    @classmethod
+    def validate(cls, leftover_options: dict) -> dict:
+        unknown = sorted(set(leftover_options) - set(cls.SETTINGS))
+        if unknown:
+            raise ConfigError(
+                f"pipeline: {cls.NAME!r} has no setting(s) {unknown} "
+                f"(it accepts: {sorted(cls.SETTINGS)})"
+            )
+        out = {
+            stored: read(leftover_options[key])
+            for key, (stored, read) in cls.SETTINGS.items()
+            if leftover_options.get(key) is not None
+        }
+        out.setdefault("agree_k", 2)
+        out.setdefault("mask_k", 2)
+        out.setdefault("min_src_words", 4)
+        out.setdefault("src_step_words", 2)
+        out.setdefault("min_emit_words", 2)
+        out.setdefault("clause_snap", False)
+        out.setdefault("force_prefix", False)
+        return out
+
+    def start(self, *, languages: list[str], target_lang: str, own_lang: str | None = None) -> None:
+        self.target_lang = target_lang
+        self.own_lang = own_lang
+        self.said_so_far: list[str] = []
+        self._reset_open()
+        super().start(languages=languages, target_lang=target_lang)
+
+    def _reset_open(self) -> None:
+        self.last_src = ""
+        self.last_src_words = 0
+        self.last_draft_text = ""
+        self.last_draft_lang = ""
+        self.drafts: list[list[str]] = []
+        self.spoken_tokens: list[str] = []
+
+    async def listen(self, audio: bytes) -> list:
+        produced = await stages.hear(self.parts, audio)
+        out = await self._translated(produced)
+        speculative = await self._maybe_revise()
+        if speculative is not None:
+            out.append(speculative)
+        return out
+
+    async def finish(self) -> list:
+        return await self._translated(await stages.finish(self.parts))
+
+    async def _translated(self, produced: list) -> list:
+        out = []
+        for item in produced:
+            out.append(item)
+            if not isinstance(item, Transcribed):
+                continue
+            target = langs.pick_target(
+                item.language, lang=self.own_lang or "", target_lang=self.target_lang
+            )
+            use_prefix = self.settings["force_prefix"] and bool(self.spoken_tokens)
+            translator = self.parts.get("translation")
+            if (
+                item.original.strip()
+                and item.original.strip() == self.last_src
+                and self.last_draft_text is not None
+                and target != item.language
+            ):
+                text_out = self.last_draft_text
+                if not use_prefix and self.spoken_tokens:
+                    text_out = " ".join(
+                        align_unspoken_suffix(self.spoken_tokens, text_out.split())
+                    )
+                translated = Translated(
+                    original=item.original,
+                    translation=text_out,
+                    language=item.language or self.last_draft_lang,
+                    target_lang=target,
+                    commit_reason=item.commit_reason,
+                    decision_audio_sec=item.decision_audio_sec,
+                    committed_elapsed_sec=item.committed_elapsed_sec,
+                    translated_elapsed_sec=timing.elapsed(),
+                )
+            elif use_prefix and translator is not None and target and item.language != target:
+                cont, detected = await translator.translate(
+                    item.original,
+                    target,
+                    item.language or None,
+                    context=list(self.said_so_far),
+                    prefix=" ".join(self.spoken_tokens),
+                )
+                translated = Translated(
+                    original=item.original,
+                    translation=cont.strip(),
+                    language=item.language or detected or "",
+                    target_lang=target,
+                    commit_reason=item.commit_reason,
+                    decision_audio_sec=item.decision_audio_sec,
+                    committed_elapsed_sec=item.committed_elapsed_sec,
+                    translated_elapsed_sec=timing.elapsed(),
+                )
+            else:
+                translated = await stages.translate(
+                    self.parts, item, target_lang=target, context=list(self.said_so_far)
+                )
+                if self.spoken_tokens and translated.target_lang == target:
+                    suffix = align_unspoken_suffix(
+                        self.spoken_tokens, translated.translation.split()
+                    )
+                    translated = dataclasses.replace(translated, translation=" ".join(suffix))
+            if translated.original:
+                self.said_so_far.append(translated.original)
+            self._reset_open()
+            out.append(translated)
+        return out
+
+    def _open_language(self, text: str) -> str:
+        tr = self.parts["transcription"]
+        word_langs = getattr(tr, "confirmed_languages", None) or []
+        candidates = getattr(tr, "candidates", None) or []
+        fallback = getattr(tr, "language", "") or ""
+        if candidates and sum(langs.alphabet_ratio(text, lang) > 0 for lang in candidates) > 1:
+            return ""
+        counts: dict[str, int] = {}
+        last: dict[str, int] = {}
+        for i, lang in enumerate(word_langs):
+            if lang:
+                counts[lang] = counts.get(lang, 0) + 1
+                last[lang] = i
+        if not counts:
+            return fallback
+        return max(counts, key=lambda lang: (counts[lang], last[lang]))
+
+    async def _maybe_revise(self) -> Translated | None:
+        translator = self.parts.get("translation")
+        if translator is None:
+            return None
+        tr = self.parts["transcription"]
+        open_src = (getattr(tr, "confirmed", "") or "").strip()
+        if not open_src or open_src == self.last_src:
+            return None
+        n_words = len(open_src.split())
+        if n_words < self.settings["min_src_words"]:
+            return None
+        if self.last_src and n_words - self.last_src_words < self.settings["src_step_words"]:
+            return None
+        src_lang = self._open_language(open_src)
+        target = langs.pick_target(
+            src_lang, lang=self.own_lang or "", target_lang=self.target_lang
+        )
+        if not target or (src_lang and src_lang == target):
+            return None
+        fed = getattr(tr, "fed_samples", 0)
+        audio_sec = round(fed / audio_mod.SAMPLING_RATE, 3)
+        committed_elapsed = round(timing.elapsed() or 0.0, 4)
+        force_prefix = self.settings["force_prefix"]
+        prefix = " ".join(self.spoken_tokens) if force_prefix and self.spoken_tokens else ""
+        if prefix:
+            draft_text, detected = await translator.translate(
+                open_src, target, src_lang or None, context=list(self.said_so_far), prefix=prefix
+            )
+        else:
+            draft_text, detected = await translator.translate(
+                open_src, target, src_lang or None, context=list(self.said_so_far)
+            )
+        self.last_src = open_src
+        self.last_src_words = n_words
+        self.last_draft_text = draft_text
+        self.last_draft_lang = src_lang or detected or ""
+        if not draft_text.strip():
+            return None
+        draft_tokens = draft_text.split()
+        self.drafts = (self.drafts + [draft_tokens])[-self.settings["agree_k"] :]
+        new_tokens = next_commit_tokens(
+            self.drafts,
+            [] if force_prefix else self.spoken_tokens,
+            agree_k=self.settings["agree_k"],
+            mask_k=self.settings["mask_k"],
+            min_emit=self.settings["min_emit_words"],
+            clause_snap=self.settings["clause_snap"],
+        )
+        if not new_tokens:
+            return None
+        self.spoken_tokens.extend(new_tokens)
+        if force_prefix:
+            cut = len(new_tokens)
+            self.drafts = [d[cut:] for d in self.drafts if len(d) >= cut]
+            self.last_draft_text = " ".join(draft_tokens[cut:])
+        return Translated(
+            original="",
+            translation=" ".join(new_tokens),
+            language=self.last_draft_lang,
+            target_lang=target,
+            commit_reason="lcp",
+            decision_audio_sec=audio_sec,
+            committed_elapsed_sec=committed_elapsed,
+            translated_elapsed_sec=timing.elapsed(),
+        )

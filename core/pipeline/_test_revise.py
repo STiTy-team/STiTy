@@ -1,0 +1,217 @@
+import asyncio
+import unittest
+from types import SimpleNamespace
+
+from core.components.registry import Transcribed, Translated
+from core.pipeline.revise import (
+    RevisingCascadePipeline,
+    align_unspoken_suffix,
+    lcp_length,
+    next_commit_tokens,
+)
+
+
+class PureReviseLogicTest(unittest.TestCase):
+    def test_lcp_ignores_edge_punctuation_and_case(self):
+        self.assertEqual(
+            lcp_length([["So,", "if", "we", "push", "it"], ["so", "if", "we", "delay", "it"]]),
+            3,
+        )
+
+    def test_next_commit_respects_agree_k_mask_k_and_min_emit(self):
+        d1 = ["So", "if", "we", "push", "the", "launch"]
+        d2 = ["So", "if", "we", "push", "the", "launch", "tomorrow"]
+        self.assertEqual(next_commit_tokens([d1], [], agree_k=2, mask_k=2, min_emit=2), [])
+        self.assertEqual(
+            next_commit_tokens([d1, d2], [], agree_k=2, mask_k=2, min_emit=2),
+            ["So", "if", "we", "push"],
+        )
+        self.assertEqual(
+            next_commit_tokens([d1, d2], ["So", "if", "we", "push"], agree_k=2, mask_k=2, min_emit=2),
+            [],
+        )
+
+    def test_next_commit_holds_back_if_spoken_prefix_diverged(self):
+        d1 = ["So", "if", "we", "delay", "the", "launch", "now"]
+        d2 = ["So", "if", "we", "delay", "the", "launch", "tomorrow"]
+        self.assertEqual(
+            next_commit_tokens([d1, d2], ["So", "if", "we", "push"], agree_k=2, mask_k=2, min_emit=1),
+            [],
+        )
+
+    def test_clause_snap_commits_only_to_last_clause_boundary(self):
+        d1 = ["And", "just", "then,", "the", "aunt", "was", "the", "sister", "of", "my"]
+        d2 = ["And", "just", "then,", "the", "aunt", "was", "the", "sister", "of", "my", "mother"]
+        self.assertEqual(
+            next_commit_tokens([d1, d2], [], agree_k=2, mask_k=2, min_emit=2, clause_snap=True),
+            ["And", "just", "then,"],
+        )
+        d3 = ["I", "think", "we", "should", "go", "to", "the", "store"]
+        d4 = ["I", "think", "we", "should", "go", "to", "the", "store", "now"]
+        self.assertEqual(
+            next_commit_tokens([d3, d4], [], agree_k=2, mask_k=2, min_emit=2, clause_snap=True),
+            [],
+        )
+
+    def test_align_unspoken_suffix_exact_and_revised(self):
+        self.assertEqual(
+            align_unspoken_suffix(["So", "if", "we"], ["So,", "if", "we", "push", "it."]),
+            ["push", "it."],
+        )
+        self.assertEqual(
+            align_unspoken_suffix(
+                ["So", "if", "we", "delay", "the"],
+                ["So", "if", "we", "push", "the", "launch", "now."],
+            ),
+            ["push", "the", "launch", "now."],
+        )
+        self.assertEqual(
+            align_unspoken_suffix(
+                ["But", "now", "I", "searched", "from", "there."],
+                ["But", "now", "I", "searched", "for", "useful", "tips"] + ["word"] * 30 + ["there", "he", "said."],
+            )[:3],
+            ["for", "useful", "tips"],
+        )
+        self.assertEqual(
+            align_unspoken_suffix(
+                ["저는", "우리가", "출시를"],
+                ["저는", "우리가", "출시를", "다음", "주로", "미뤄야", "해요."],
+            ),
+            ["다음", "주로", "미뤄야", "해요."],
+        )
+
+
+class _FakeTranscriber:
+    def __init__(self, steps):
+        self.steps = list(steps)
+        self.confirmed = ""
+        self.confirmed_languages = []
+        self.candidates = ["ko", "en"]
+        self.language = ""
+        self.fed_samples = 0
+
+    def start(self, **_):
+        pass
+
+    async def transcribe(self, audio: bytes):
+        self.fed_samples += len(audio) // 2
+        confirmed, langs_, emitted = self.steps.pop(0)
+        self.confirmed = confirmed
+        self.confirmed_languages = langs_
+        return emitted
+
+    async def flush(self, reason, speech=None):
+        return []
+
+    async def finish(self):
+        if not self.confirmed:
+            return []
+        txt = self.confirmed
+        self.confirmed = ""
+        return [Transcribed(txt, "ko", "finish", self.fed_samples / 16000.0, 1.0)]
+
+
+class _FakeTranslator:
+    def __init__(self, mapping):
+        self.mapping = mapping
+        self.calls = []
+
+    def start(self, **_):
+        pass
+
+    async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+        self.calls.append((text, prefix))
+        if (text, prefix) in self.mapping:
+            return self.mapping[(text, prefix)], source_lang or "ko"
+        return self.mapping[text], source_lang or "ko"
+
+
+class RevisingPipelineEndToEndTest(unittest.TestCase):
+    def test_emits_lcp_prefix_early_then_only_suffix_on_close(self):
+        s1 = "만약 우리가 출시를 다음"
+        s2 = "만약 우리가 출시를 다음 주로 미루면"
+        s3 = "만약 우리가 출시를 다음 주로 미루면 괜찮을까요?"
+        tr = _FakeTranscriber(
+            [
+                (s1, ["ko"] * 4, []),
+                (s2, ["ko"] * 6, []),
+                ("", [], [Transcribed(s3, "ko", "dot", 3.0, 3.0)]),
+            ]
+        )
+        mt = _FakeTranslator(
+            {
+                s1: "If we push the launch next",
+                s2: "If we push the launch to next week",
+                s3: "If we push the launch to next week, is that okay?",
+            }
+        )
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({"agree_k": 2, "mask_k": 2, "min_src_words": 4}),
+            parts={"transcription": tr, "translation": mt},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            r1 = await pipe.listen(b"\x00" * 32000)
+            r2 = await pipe.listen(b"\x00" * 32000)
+            r3 = await pipe.listen(b"\x00" * 32000)
+            return r1, r2, r3
+
+        r1, r2, r3 = asyncio.run(run())
+        self.assertEqual(r1, [])
+        self.assertEqual(len(r2), 1)
+        self.assertIsInstance(r2[0], Translated)
+        self.assertEqual(r2[0].commit_reason, "lcp")
+        self.assertEqual(r2[0].translation, "If we push")
+        self.assertEqual(r2[0].decision_audio_sec, 2.0)
+
+        trans_r3 = [x for x in r3 if isinstance(x, Translated)]
+        self.assertEqual(len(trans_r3), 1)
+        self.assertEqual(trans_r3[0].translation, "the launch to next week, is that okay?")
+        full = " ".join([r2[0].translation, trans_r3[0].translation])
+        self.assertEqual(full, "If we push the launch to next week, is that okay?")
+
+    def test_force_prefix_passes_spoken_prefix_and_continues_cleanly(self):
+        s1 = "그리고 마침 이모가 폴란드에서"
+        s2 = "그리고 마침 이모가 폴란드에서 한국어 선생님을"
+        s3 = "그리고 마침 이모가 폴란드에서 한국어 선생님을 하고 계셨어요."
+        tr = _FakeTranscriber(
+            [
+                (s1, ["ko"] * 4, []),
+                (s2, ["ko"] * 6, []),
+                ("", [], [Transcribed(s3, "ko", "dot", 3.0, 3.0)]),
+            ]
+        )
+        mt = _FakeTranslator(
+            {
+                (s1, ""): "And just then, my aunt in Poland",
+                (s2, ""): "And just then, my aunt in Poland was a Korean teacher",
+                (s3, "And just then,"): "my aunt worked as a Korean teacher in Poland.",
+            }
+        )
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate(
+                {"agree_k": 2, "mask_k": 2, "min_src_words": 4, "min_emit_words": 3, "clause_snap": True, "force_prefix": True}
+            ),
+            parts={"transcription": tr, "translation": mt},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            r1 = await pipe.listen(b"\x00" * 32000)
+            r2 = await pipe.listen(b"\x00" * 32000)
+            r3 = await pipe.listen(b"\x00" * 32000)
+            return r1, r2, r3
+
+        r1, r2, r3 = asyncio.run(run())
+        self.assertEqual(r1, [])
+        self.assertEqual(r2[0].translation, "And just then,")
+        trans_r3 = [x for x in r3 if isinstance(x, Translated)]
+        self.assertEqual(trans_r3[0].translation, "my aunt worked as a Korean teacher in Poland.")
+        self.assertEqual(mt.calls[-1], (s3, "And just then,"))
+
+
+if __name__ == "__main__":
+    unittest.main()

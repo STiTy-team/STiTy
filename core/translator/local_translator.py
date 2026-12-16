@@ -456,7 +456,12 @@ class LLMTranslator:
             return tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
 
     def _translate_sync(
-        self, text: str, target_code: str, source_code: str, context: Optional[list] = None
+        self,
+        text: str,
+        target_code: str,
+        source_code: str,
+        context: Optional[list] = None,
+        prefix: str = "",
     ) -> str:
         self._ensure_loaded()
         if source_code == target_code:
@@ -468,8 +473,11 @@ class LLMTranslator:
             # chat template 이 BOS 를 이미 써 넣는다. 토크나이저가 또 붙이면 gemma 계열은
             # `<bos><bos>` 로 시작한다(실측, unsloth/gemma-3-4b-it). apply_chat_template 의
             # tokenize=True 경로도 같은 이유로 add_special_tokens=False 를 쓴다.
+            prompt = self._build_prompt(text, target_code, source_code, context)
+            if prefix:
+                prompt = prompt + prefix
             enc = tok(
-                self._build_prompt(text, target_code, source_code, context),
+                prompt,
                 return_tensors="pt",
                 add_special_tokens=False,
                 return_token_type_ids=False,
@@ -487,6 +495,8 @@ class LLMTranslator:
             s = tok.decode(out[0][n_prompt:], skip_special_tokens=True).strip()
         if "</think>" in s:
             s = s.split("</think>")[-1].strip()
+        if prefix:
+            return s.strip()
         s = s.strip().strip('"').strip()
         # 문맥 줄의 `원문 → 번역` 꼴을 흉내 내 `Eso primero? → 어서, 좋아해요?` 처럼
         # 원문을 앞에 달고 나오는 일이 있다(잡음 입력에서 실측). 화살표 뒤만 남긴다.
@@ -518,6 +528,7 @@ class LLMTranslator:
         target_code: str,
         source_code: Optional[str] = None,
         context: Optional[list] = None,
+        prefix: str = "",
     ) -> tuple[str, str]:
         """(번역문, 소스 언어 코드). ``context`` 는 앞 발화 원문 리스트(오래된 것부터)."""
         if not text.strip() or not target_code:
@@ -525,21 +536,14 @@ class LLMTranslator:
         src = (source_code or "").strip() or guess_lang_code(text)
         ctx = list(context or [])[-self.context_window :] if self.context_window else []
         if ctx and self._is_fragment(text):
-            # 문장 도중에 잘린 절에는 문맥을 주지 않는다. 스트리밍 ASR 은 절 경계
-            # (`…되시면`, `…에서도`)에서 커밋하는데, 그 조각에 앞 턴을 보여 주면 모델이
-            # 빠진 동사를 앞 턴에서 빌려 문장을 완성한다 — 실측 `지금 제 핸드폰처럼 폰
-            # 화면에서도` 가 앞 줄의 `QR코드를 찍게 되시면` 을 보고 `Now, you can scan QR
-            # codes on your phone screen too.` 가 됐다. "조각이니 완성하지 말라" 는
-            # 지시를 넣어 봐도 4B 모델은 여전히 빌려 오거나 원문을 그대로 돌려줬다.
-            # 문맥 없이 번역하면 `like the phone screen like my phone now` 로 어색해도
-            # 없는 말은 안 만든다.
             ctx = []
         try:
-            translated = await asyncio.to_thread(self._translate_sync, text, target_code, src, ctx)
-            if ctx and len(text) > 30 and len(translated) < 0.3 * len(text):
-                # 문맥을 주면 긴 문장이 `Thank you.` 한 마디로 나오는 일이 있다(실측:
-                # 앞 턴 `그리고 → and` 뒤의 영어 한 문장이 네 목표 모두 `Thank you.`).
-                # 원문 대비 터무니없이 짧으면 문맥 없이 한 번 더 한다.
+            translated = await (
+                asyncio.to_thread(self._translate_sync, text, target_code, src, ctx, prefix)
+                if prefix
+                else asyncio.to_thread(self._translate_sync, text, target_code, src, ctx)
+            )
+            if not prefix and ctx and len(text) > 30 and len(translated) < 0.3 * len(text):
                 logger.info(
                     f"[local-translate] suspiciously short with context "
                     f"({translated[:40]!r} for {len(text)} chars); retrying without"

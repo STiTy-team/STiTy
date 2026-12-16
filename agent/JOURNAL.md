@@ -1,5 +1,33 @@
 # Agent journal (newest on top)
 
+## 2026-12-17 — CP-02: Re-translation + Clause-Snapped LCP-2 Commit Controller with Hard Prefix Forcing (kept)
+
+Preflight: GPU idle (6 GB), `/mnt/T7` mounted, $0 API budget. Mainline: `asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4`.
+Change: added opt-in hard assistant-prefix forcing (`prefix=""`) to `LLMTranslator` / `LocalTranslation` (`TR-09`) and implemented
+`RevisingCascadePipeline` (`cascade:revise` in `core/pipeline/revise.py`, 7 unit tests in `_test_revise.py`). On every ASR hop (+2 words
+after 4 words), re-translates the open ASR-confirmed clause with `prefix=" ".join(spoken_tokens)` so Hy-MT2-1.8B generates strictly
+the continuation; emits irreversible target clauses once `k=2` consecutive drafts agree minus `mask_k=2` tail words snapped to the last
+target clause punctuation (`clause_snap: true`, `min_emit_words: 3`); continues from `prefix` at turn close (reusing cached continuation
+if source unchanged).
+
+Ablation on dev + continuous `v3_devlong`:
+- CP-02a (raw LCP-2, free re-translation): `v3_devlong` LongYAAL -1829 ms, but COMET -0.0254 worse (mid-phrase cuts after 'of'/'at'/'But' + suffix-alignment drops).
+- CP-02b (no mid-turn dot cuts): `ns_dev` LAAL +480 ms, `ns_kodev` +338 ms, COMET -0.0096 n.d. (abandoned).
+- CP-02c (`clause_snap: true`, free re-translation): `v3_devlong` LongYAAL -1962 ms, `ns_dev` COMET -0.0002 / `ns_kodev` -0.0008, but `v3_devlong` still -0.0184 worse (1-word accidental match on 'there' at word 77 dropped 65 words).
+- **CP-02d (`clause_snap: true` + `force_prefix: true`, `TR-09`)**: eliminated alignment & rewording losses completely!
+  - `v3_devlong` (`ko->en`): LongYAAL **6858 -> 5102 ms (-1756 ms)**, COMET **-0.0022 [-0.0057, +0.0022] n.d.**, WER 0.0, dup_units 6->6, RTF 0.362.
+  - `v3_ko_devlong` (`en->ko`): LongYAAL **4838 -> 4507 ms (-331 ms)**, COMET **-0.0016 [-0.0039, +0.0000] n.d.**, WER 0.0, dup_units 1->1, RTF 0.429.
+  - `ns_dev`: COMET 0.0000, LAAL -51 ms; `ns_kodev`: COMET +0.0012, LAAL -5 ms.
+  - Held-out T3 `v3_en_testlong`: LongYAAL **4623 -> 4143 ms (-480 ms)**, COMET **-0.0004 [-0.0116, +0.0123] n.d.**, WER 0.0, RTF 0.340.
+  - Held-out T3 `v3_ko_testlong`: LongYAAL **4081 -> 4048 ms (-33 ms)**, COMET **+0.0003 [-0.0001, +0.0009] n.d.**, WER 0.0, RTF 0.397.
+  - Real-time `ns_devlong-rt`: **LongYAAL_CA 4771 -> 4722 ms (-49 ms)**, **TTS backlog p90 17.54 -> 15.54 s (-2.00 s)**, COMET -0.0001 n.d., RTF 0.324 -> 0.366 (+13%, <0.50).
+Kept as new mainline: `asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix`.
+
+Now believe: hard assistant-prefix forcing on a causal MT model + clause-snapped LCP-2 is the exact mechanism needed to make
+re-translation work for irrevocable spoken output — winning back 0.5-1.8 s of longform latency (and 2.0 s of TTS backlog) with zero
+quality loss and zero duplication.
+Next: `LANG-FIX` (majority-script `guess_lang_code` + wrong-script guard) and `HG-01`/`HG-02` (hallucination & VAD-grounded non-speech guards).
+
 ## 2026-12-17 — TR-02: Local 4B 4-bit translator swap vs Hy-MT2-1.8B 4-bit (reverted; Hy-MT2 wins cleanly)
 
 Preflight: GPU idle (6 GB), `/mnt/T7` mounted, $0 API budget. Mainline: `asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4`.

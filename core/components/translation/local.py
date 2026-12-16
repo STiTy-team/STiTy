@@ -54,11 +54,16 @@ class LocalTranslation(Translator):
         target_lang: str,
         source_lang: str | None = None,
         context: list[str] | None = None,
+        prefix: str = "",
     ) -> tuple[str, str]:
         if not text.strip() or not target_lang:
             return "", ""
         self.calls += 1
         try:
+            if prefix:
+                return await self.translator.translate(
+                    text, target_lang, source_lang, context=context, prefix=prefix
+                )
             return await self.translator.translate(text, target_lang, source_lang, context=context)
         except Exception as e:  # noqa: BLE001
             self.failed += 1

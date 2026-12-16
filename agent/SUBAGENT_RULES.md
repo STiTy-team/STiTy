@@ -30,7 +30,7 @@ Hard rules:
   contents anywhere. Use `python3 -I` for agent scripts.
 - Screening data: `configs/datasets/northstar_ko+en-en_dev30.yml` (30 items, fixed). Confirmation:
   `northstar_ko+en-en_dev.yml` (89 items) and, for a change accepted on dev, `northstar_ko+en-en_test.yml`.
-  Current mainline pipeline (AS-02 + TR-CTX + AS-EP + FRAG-MERGE + ASR-2B-Q4): `configs/pipelines/asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4.yml`.
+  Current mainline pipeline (AS-02 + TR-CTX + AS-EP + FRAG-MERGE + ASR-2B-Q4 + CP-02): `configs/pipelines/asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix.yml`.
   Original B0-P: `asr.cohere-nano+mt.hy-mt2-1.8b.yml` (@v2). Re-run the mainline base yourself (fast) on the
   same data at the current agent/main commit rather than reusing old run dirs whose code differs.
 - Held-out caveat: northstar scenes 3-4 were contaminated (AS-02 read their failures). Still run them for the
