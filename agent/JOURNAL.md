@@ -1,5 +1,29 @@
 # Agent journal (newest on top)
 
+## 2026-12-17 — ASR-2B-Q4: Cohere Transcribe 2.0 (2B) + Hy-MT2 1.8B both on 6 GB GPU via 4-bit NF4 (kept)
+
+Preflight: GPU idle (RTX 1000 Ada 6 GB), `/mnt/T7` HF cache mounted, $0 API budget, user approved installing `bitsandbytes`.
+Change: installed `bitsandbytes==0.51.0` in `bench/` and `core/components/transcription/cohere/` (+ `accelerate`); added opt-in
+`quant` (`4bit`/`8bit`, off by default) on `CohereTranscriber`/`worker.py` skipping `lm_head`, `proj_out`, `alignment_head`.
+VRAM probes: Cohere 2.0 4-bit = 1489 MiB alloc (1505 MiB peak), Hy-MT2 1.8B 4-bit = 1232 MiB alloc (~2.7 GB combined on GPU).
+FP16 Cohere 2.0 + 4-bit Hy-MT2 OOMed on T0 smoke; 4-bit + 4-bit passed T0 smoke cleanly (RTF 0.248, translate p50 0.40 s vs 5.0 s CPU).
+
+Ran (fast, vs `fm4` mainline): all 4 dev splits (`ns_dev`, `v3_dev`, `ns_kodev`, `v3_kodev`), continuous `v3_devlong`, and T3 held-out
+`v3_en_test` & `v3_ko_test` (`agent/runs/1217-0254..0406-ASR2B-q4q4-*`).
+Came out (paired bootstrap 95% CI):
+- Dev pooled `ko->en` COMET: **+0.0166 [+0.0063, +0.0268] better** (`v3_dev` **+0.0174 [+0.0059, +0.0291]**, `ns_dev` +0.0143 n.d.).
+- Dev Korean WER: `ns_dev` **-0.0860 [-0.1539, -0.0341] better** (0.284->0.198), `v3_dev` **-0.0382 [-0.0602, -0.0184] better** (0.200->0.162); `ns_dev` en WER **-0.0165 better**; `meaning_asr` 12->7 (v3), 9->6 (ns).
+- Continuous `v3_devlong`: COMET **+0.0098 [+0.0006, +0.0197] better**, ko WER **-0.0077 better**, en WER +0.0009 n.d., `false_breaks` 167->137, RTF 0.283.
+- Held-out T3 `v3_test`: COMET +0.0074 (`ko->en`) and +0.0058 (`en->ko`) n.d. (both positive), `wrong_script` 2->0, `meaning_asr` 10->5, `omission` 8->4, `dup_units` 1->0, `empty` 1->0, `laal_ms` +22/-22 ms, RTF 0.209/0.229, no worse axis.
+Kept as new mainline: `asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4` (resolves ASK #4).
+
+Now believe: the bottleneck has shifted decisively from ASR to MT (Hy-MT2 literal idioms, broken Korean register, no instruction/context
+capability) and the single-pass commit policy. Also spotted a real code-switch bug in `local_translator.py` `guess_lang_code`: any English
+sentence containing even one Hangul word (e.g. "안녕하세요") is classified as `ko` and passed through untranslated when `target=ko`.
+Next: (1) fix `guess_lang_code` majority-script bug, (2) swap Hy-MT2-1.8B to a 4-bit 4B instruction-following local translator
+(`Qwen3-4B-Instruct-2507` / `gemma-3-4b-it`, ~3.0-3.5 GB fits next to Cohere 2.0 4-bit's 1.5 GB on 6 GB VRAM!), (3) build the
+re-translation + agreement commit controller (CP-02 + TR-01) and cross-speaker context (CX-01).
+
 ## 2026-12-17 — Screening batch SB2 wrapped up (7 ideas: FRAG-MERGE kept, 6 reverted incl. VAD-SIL on T3)
 
 Preflight: GPU idle (RTX 1000 Ada 6 GB; NVML mismatch 620.70.06 vs 620.85, CUDA works), `/mnt/T7` HF cache mounted,

@@ -117,3 +117,8 @@ def test_without_minimum_short_sentences_commit_at_once():
     t._take({"final": "Yes. I", "pending": "", "language": "en"})
     t._commit_to_last_sentence_end()
     assert [c.original for c in t.out] == ["Yes."]
+
+
+def test_quant_setting_is_validated_and_defaults_unset():
+    assert "quant" not in CohereTranscriber.validate({})
+    assert CohereTranscriber.validate({"quant": "4bit"})["quant"] == "4bit"

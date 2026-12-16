@@ -62,6 +62,7 @@ class CohereTranscriber(Transcriber):
     SETTINGS = {
         "model": ("model", str),
         "device": ("device", str),
+        "quant": ("quant", str),
         "port": ("port", int),
         "startup_timeout_sec": ("startup_timeout_sec", float),
         "hop_sec": ("hop_sec", float),
@@ -93,7 +94,8 @@ class CohereTranscriber(Transcriber):
     async def load(self) -> None:
         kw = self.settings
         await cache.load(
-            ("cohere-worker", kw["port"], kw["model"]), self._start_worker_unless_running
+            ("cohere-worker", kw["port"], kw["model"], kw.get("quant") or "none"),
+            self._start_worker_unless_running,
         )
         self.reader, self.writer, hello = await self._connect()
         log.info("[LOAD] cohere transcription %s on %s", hello["model"], hello["device"])
@@ -157,6 +159,7 @@ class CohereTranscriber(Transcriber):
             WORKER_PROJECT / "worker.py",
             model=kw["model"],
             device=kw.get("device"),
+            quant=kw.get("quant"),
             host=HOST,
             port=kw["port"],
         )
@@ -181,10 +184,12 @@ class CohereTranscriber(Transcriber):
             asyncio.open_connection(HOST, self.settings["port"]), CONNECT_TIMEOUT_SEC
         )
         hello = json.loads(await asyncio.wait_for(reader.readline(), CONNECT_TIMEOUT_SEC))
-        if hello["model"] != self.settings["model"]:
+        want_quant = self.settings.get("quant") or "none"
+        if hello["model"] != self.settings["model"] or hello.get("quant", "none") != want_quant:
             writer.close()
             raise ConfigError(
-                f"port {self.settings['port']} serves {hello['model']!r}, not {self.settings['model']!r}"
+                f"port {self.settings['port']} serves {hello['model']!r} ({hello.get('quant', 'none')}), "
+                f"not {self.settings['model']!r} ({want_quant})"
             )
         return reader, writer, hello
 

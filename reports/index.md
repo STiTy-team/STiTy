@@ -2,6 +2,7 @@
 
 | Id | Date | Status | Decision | One line |
 |---|---|---|---|---|
+| [ASR-2B-Q4](ASR-2B-Q4.html) | 2026-12-17 | done | kept | Cohere 2.0 (2B, 4-bit NF4) + Hy-MT2 1.8B (4-bit NF4) both on 6 GB GPU (~2.7 GB VRAM, RTF 0.21-0.28): pooled dev ko->en COMET +0.0166 [+0.0063, +0.0268] better (v3 +0.0174), ko WER -0.0860 (ns) / -0.0382 (v3) better, v3 devlong COMET +0.0098 better; T3 v3 test COMET +0.0074/+0.0058, wrong_script 2->0, meaning_asr 10->5, omission 8->4, empty 1->0, laal +22/-22 ms |
 | [FRAG-MERGE](FRAG-MERGE.html) | 2026-12-17 | done | kept | Defer dot commits shorter than `min_commit_words` (sweep 2/3/4): fm4 pooled dev COMET +0.0008 [+0.0001, +0.0016] better (en->ko +0.0010), false breaks v3 test 86->63 (-27%), T3 COMET +0.0003 / +0.0005 n.d., WER 0.0, laal +186/+48 ms |
 | [VAD-SIL](VAD-SIL.html) | 2026-12-17 | done | reverted | Silero `min_silence_ms` sweep 500/1200/1500 vs 800: dev sil1500 WER -0.0112 better and v3 devlong COMET +0.0075 better, but T3 held-out reversed (WER +0.0076, ko->en COMET -0.0058, empty 1->2): did not generalize |
 | [WINDOW](WINDOW.html) | 2026-12-15 | done | reverted | Cohere window/keep 30/10 and 12/4 s vs 20/6 s: item level identical; v3 devlong n.d. (12/4 en WER +0.005 worse, RTF 0.15->0.28) |

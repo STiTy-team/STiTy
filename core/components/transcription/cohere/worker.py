@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import gc
 import json
 import struct
 import sys
@@ -67,22 +68,44 @@ def best_cut(spans, ends_word: list[bool], window_s: float, keep: float):
 
 
 class CohereModel:
-    def __init__(self, model_id: str, device: str | None):
+    def __init__(self, model_id: str, device: str | None, quant: str | None = None):
         import torch
         from transformers import AutoProcessor, CohereAsrV2ForConditionalGeneration
         from transformers.utils import cached_file
 
         self.torch = torch
         self.model_id = model_id
+        self.quant = quant or "none"
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        dtype = torch.float16 if self.device.startswith("cuda") else torch.float32
         self.processor = AutoProcessor.from_pretrained(model_id)
         self.tok = self.processor.tokenizer
-        self.model = (
-            CohereAsrV2ForConditionalGeneration.from_pretrained(model_id, dtype=dtype)
-            .to(self.device)
-            .eval()
-        )
+        if self.quant in ("4bit", "8bit") and self.device.startswith("cuda"):
+            from transformers import BitsAndBytesConfig
+
+            skip = ["lm_head", "proj_out", "alignment_head"]
+            if self.quant == "4bit":
+                qc = BitsAndBytesConfig(
+                    load_in_4bit=True,
+                    bnb_4bit_quant_type="nf4",
+                    bnb_4bit_compute_dtype=torch.bfloat16,
+                    bnb_4bit_use_double_quant=True,
+                    llm_int8_skip_modules=skip,
+                )
+            else:
+                qc = BitsAndBytesConfig(load_in_8bit=True, llm_int8_skip_modules=skip)
+            self.model = CohereAsrV2ForConditionalGeneration.from_pretrained(
+                model_id, quantization_config=qc, device_map=self.device, dtype=torch.bfloat16
+            ).eval()
+        else:
+            dtype = torch.float16 if self.device.startswith("cuda") else torch.float32
+            self.model = (
+                CohereAsrV2ForConditionalGeneration.from_pretrained(model_id, dtype=dtype)
+                .to(self.device)
+                .eval()
+            )
+        gc.collect()
+        if self.device.startswith("cuda"):
+            torch.cuda.empty_cache()
         self.special = set(self.tok.all_special_ids)
         self.eos = self.tok.eos_token_id
         self.model.generation_config.max_length = None
@@ -404,7 +427,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
             writer.write(json.dumps(fields, ensure_ascii=False).encode() + b"\n")
             await writer.drain()
 
-        await reply(model=model.model_id, device=model.device)
+        await reply(model=model.model_id, device=model.device, quant=model.quant)
         stream = None
         try:
             while True:
@@ -446,10 +469,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
     ap.add_argument("--device")
+    ap.add_argument("--quant")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, required=True)
     args = ap.parse_args()
-    asyncio.run(serve(CohereModel(args.model, args.device), args.host, args.port))
+    asyncio.run(serve(CohereModel(args.model, args.device, args.quant), args.host, args.port))
 
 
 if __name__ == "__main__":

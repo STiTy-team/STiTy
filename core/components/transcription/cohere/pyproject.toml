@@ -11,6 +11,8 @@ dependencies = [
     "torch",
     "torchaudio",
     "transformers>=5.27,<6",
+    "bitsandbytes",
+    "accelerate",
 ]
 
 [tool.uv]
