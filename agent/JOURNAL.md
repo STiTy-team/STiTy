@@ -1,5 +1,28 @@
 # Agent journal (newest on top)
 
+## 2026-12-17 — Screening batch SB2 wrapped up (7 ideas: FRAG-MERGE kept, 6 reverted incl. VAD-SIL on T3)
+
+Preflight: GPU idle (RTX 1000 Ada 6 GB; NVML mismatch 620.70.06 vs 620.85, CUDA works), `/mnt/T7` HF cache mounted,
+$0 API budget, user approved installing quantization packages (`bitsandbytes`) so Cohere 2.0 + 4-bit MT fit on 6 GB.
+Base: mainline `asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0` (fast pacing, item level; attribution on 80 worst dev
+sentences: 38 ASR, 17 MT, 8 unit, 17 reference).
+
+Came out (paired bootstrap 95% CI, all 4 dev splits pooled n=530 COMET / 530 WER unless noted):
+- AGREE-3 (`agreement: 3`): ns -0.019 / v3 +0.005 n.d., laal +676/+946 ms, empty 0->1. Reverted.
+- SRC-HINT (`name_source` on Hy-MT2): all n.d. (-0.006 to -0.000), meaning_mt 3->6. Reverted.
+- FILLER-STRIP (`strip_edge_words`): v3 en->ko -0.0013 worse, rest n.d. Reverted.
+- CTX-SHORT (`context_below_words: 4`): ns en->ko -0.0029 worse, dup units 1->5. Reverted.
+- WINDOW (`window_sec/keep_sec` 30/10 and 12/4): item level identical; v3 devlong n.d. (12/4 en WER +0.005 worse, RTF 0.15->0.28). Reverted.
+- VAD-SIL (`min_silence_ms` 500/1200/1500): dev sil1500 looked strong (pooled WER -0.0112 [-0.0170, -0.0064], v3 dev COMET +0.0058 better, v3 devlong COMET +0.0075 better, ns wrong_script 2->0; ns dev COMET -0.017 was one empty item `ns_029`). On held-out v3 test (T3), sil1500 reversed: WER +0.0076 [-0.0003, +0.0162] (en +0.0067, ko +0.0093), ko->en COMET -0.0058 [-0.0203, +0.0043], empty 1->2 -> did not generalize. Reverted.
+- FRAG-MERGE (`min_commit_words` 2/3/4): plateau at 3-4 words; fm4 pooled dev COMET +0.0008 [+0.0001, +0.0016] better (en->ko +0.0010 [+0.0003, +0.0019]), WER 0.0, false breaks v3 dev 28->22 / 69->54; T3 v3 test COMET +0.0003 (ko->en) / +0.0005 (en->ko) n.d., WER 0.0, false breaks 86->63 (-27%), laal +186/+48 ms, empty 1->1, no regressions. Kept (`asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0_fm4`).
+
+Now believe: minor tuning on Nano + Hy-MT2-1.8B fp16 has hit diminishing returns (~0.001 COMET); the remaining big
+gains require (1) fixing remaining dot-commit bugs (ellipses `...` and abbreviations `Mr.`/`Dr.` in `SENTENCE_END`),
+(2) unlocking 4-bit quantization (`bitsandbytes`) so Cohere Transcribe 2.0 (2B) + 4-bit Hy-MT2 / 4-bit instruction-following
+LLM (Qwen3-4B / Gemma-3-4B) run together on the 6 GB GPU, (3) a re-translation + agreement commit controller (CP-02 + TR-01)
+instead of translating segments once, and (4) hallucination/non-speech guards (HG-01/HG-02).
+Next: AS-15 (ellipsis/abbreviation dot-commit fix), then QUANT-2B (install `bitsandbytes`, run Cohere 2.0 + 4-bit MT on GPU).
+
 ## 2026-12-15 — Screening batch SB1 on the ep0 mainline (6 ideas + WPE, nothing kept)
 
 Preflight: GPU idle before each queue, one job at a time, $0, fast pacing, item level. Code for all ideas on one branch

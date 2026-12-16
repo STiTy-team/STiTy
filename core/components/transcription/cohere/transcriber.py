@@ -72,6 +72,7 @@ class CohereTranscriber(Transcriber):
         "endpoint_silence_sec": ("endpoint_silence_sec", float),
         "detect_language": ("detect_language", bool),
         "language_tail_sec": ("language_tail_sec", float),
+        "min_commit_words": ("min_commit_words", int),
     }
 
     reader = None
@@ -84,6 +85,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("port", DEFAULT_PORT)
         out.setdefault("detect_language", False)
         out.setdefault("language_tail_sec", 0.0)
+        out.setdefault("min_commit_words", 0)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -221,6 +223,8 @@ class CohereTranscriber(Transcriber):
         if not ends:
             return
         cut = ends[-1] + 1
+        if cut < self.settings["min_commit_words"]:
+            return
         self._commit(" ".join(words[:cut]), "dot", self.confirmed_languages[:cut])
         self.confirmed = " ".join(words[cut:])
         self.confirmed_languages = self.confirmed_languages[cut:]

@@ -10,5 +10,9 @@
 | Who to ask | Hyoungjoo, in the Claude Code session |
 
 Differences from the prompt: one 6 GB laptop GPU instead of a 4090, so stack L (Qwen3.5-4B on vLLM) and
-Cohere Transcribe 2.0 next to a translator may not fit; stack F has no API. Repo configs are gitignored
+Cohere Transcribe 2.0 next to a translator may not fit in fp16; stack F has no API. Repo configs are gitignored
 (canonical copies in S3), so agent configs are force-added on the local `agent/main` branch.
+
+Update 2026-12-17 (user approval): keep $0 local-only budget, and installing quantization packages (`bitsandbytes`, etc.)
+is approved so Cohere Transcribe 2.0 (2B) + 4-bit Hy-MT2-1.8B or 4-bit instruction-following local MT (Qwen3-4B / Gemma-3-4B)
+can fit together on the 6 GB GPU.

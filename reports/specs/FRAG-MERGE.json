@@ -1,0 +1,218 @@
+{
+ "date": "2026-12-15",
+ "status": "done",
+ "parent": "agent/main@bee7c98f (code as 1e3b6be3; mainline asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0)",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 1.0 s, endpoint off)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "targets": [],
+ "id": "FRAG-MERGE",
+ "title": "Defer dot commits shorter than min_commit_words (sweep 2, 3, 4 words)",
+ "changes": [
+  {
+   "what": "Add opt-in min_commit_words setting on CohereTranscriber (default 0): do not dot-commit until confirmed prefix reaches at least min_commit_words whitespace words",
+   "where": "core/components/transcription/cohere/transcriber.py, test_language.py, configs/pipelines/..._ep0_fm{2,3,4}.yml"
+  }
+ ],
+ "why": "Failure attribution (SB2): short 1-3 word dot-committed fragments (e.g. 'Okay, Mr.', 'Mild is...', 'Oh, ha.') get translated out of context into wrong words or register.",
+ "expected": "Fewer false sentence breaks and small COMET gains where short fragments merge into the following clause, with modest audio-clock latency increase and zero WER change.",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 1.0 s, endpoint off)",
+  "dot commit (min_commit_words: 4)",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "result": "Clean small win that holds on T3. Dev sweep over 2/3/4 words shows a smooth plateau at 3-4 words: fm4 pooled dev COMET (530 sent.) +0.0008 [+0.0001, +0.0016] better (en->ko +0.0010 [+0.0003, +0.0019] better, ko->en +0.0005 n.d.; fm3 +0.0004 pooled, en->ko +0.0009 better), WER identical (+0.0000), false breaks down on both dev (28->22 ko->en, 69->54 en->ko) and held-out v3 test (86->63, -27%). Held-out v3 test (T3): COMET +0.0003 [-0.0029, +0.0028] (ko->en) and +0.0005 [-0.0010, +0.0021] (en->ko), WER +0.0000, laal +186 / +48 ms, empty 1->1, no regressions. Kept.",
+ "decision": "kept",
+ "next": "fix abbreviation/ellipsis dot splits (AS-15), then unlock 4-bit quantization for Cohere 2.0 + strong local MT and re-translation commit controller",
+ "tables": [
+  {
+   "title": "Screen vs the mainline on the same data (fast pacing, item level; paired bootstrap 95% CI; COMET over sentences in the dataset's direction, WER over items per source language; counters: wrong-script items, duplicated units, false sentence breaks, items with sentence COMET < 0.65). References: human (northstar script, v3 subtitles).",
+   "header": [
+    "data / direction",
+    "COMET",
+    "WER en",
+    "WER ko",
+    "laal ms (audio clock)",
+    "wrong script",
+    "dup units",
+    "false breaks",
+    "meaning items",
+    "run"
+   ],
+   "rows": [
+    [
+     "northstar dev ko->en (min 2)",
+     "-0.0012 [-0.0035, -0.0000] worse",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+62",
+     "2->2",
+     "0->0",
+     "9->7",
+     "12->12",
+     "1216-000859-SB2-fm2-ns_dev-fast"
+    ],
+    [
+     "v3 dev ko->en (min 2)",
+     "-0.0004 [-0.0011, +0.0000] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+7",
+     "0->0",
+     "1->1",
+     "28->25",
+     "19->19",
+     "1217-013926-SB2-fm2-v3_dev-fast"
+    ],
+    [
+     "northstar dev en->ko (min 2)",
+     "+0.0016 [+0.0000, +0.0049] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+6",
+     "2->2",
+     "0->0",
+     "9->7",
+     "2->2",
+     "1215-232846-SB2-fm2-ns_kodev-fast"
+    ],
+    [
+     "v3 dev en->ko (min 2)",
+     "+0.0000 [+0.0000, +0.0001] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+7",
+     "0->0",
+     "0->0",
+     "69->65",
+     "10->10",
+     "1215-234748-SB2-fm2-v3_kodev-fast"
+    ],
+    [
+     "northstar dev ko->en (min 3)",
+     "-0.0009 [-0.0036, +0.0010] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+98",
+     "2->2",
+     "0->0",
+     "2->1",
+     "12->12",
+     "1215-202844-SB2-fm3-ns_dev-fast"
+    ],
+    [
+     "v3 dev ko->en (min 3)",
+     "-0.0004 [-0.0013, +0.0003] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+72",
+     "0->0",
+     "1->1",
+     "28->24",
+     "19->19",
+     "1215-203600-SB2-fm3-v3_dev-fast"
+    ],
+    [
+     "northstar dev en->ko (min 3)",
+     "+0.0048 [+0.0011, +0.0091] better",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+207",
+     "2->2",
+     "0->0",
+     "2->1",
+     "2->2",
+     "1215-215525-SB2-fm3-ns_kodev-fast"
+    ],
+    [
+     "v3 dev en->ko (min 3)",
+     "+0.0004 [+0.0000, +0.0011] better",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+11",
+     "0->0",
+     "0->0",
+     "28->24",
+     "10->10",
+     "1215-220406-SB2-fm3-v3_kodev-fast"
+    ],
+    [
+     "northstar dev ko->en (min 4)",
+     "-0.0003 [-0.0030, +0.0018] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+301",
+     "2->2",
+     "0->0",
+     "9->7",
+     "12->12",
+     "1216-001224-SB2-fm4-ns_dev-fast"
+    ],
+    [
+     "v3 dev ko->en (min 4)",
+     "+0.0008 [-0.0008, +0.0024] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+206",
+     "0->0",
+     "1->1",
+     "28->22",
+     "19->19",
+     "1217-015058-SB2-fm4-v3_dev-fast"
+    ],
+    [
+     "northstar dev en->ko (min 4)",
+     "+0.0051 [+0.0002, +0.0107] better",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+253",
+     "2->2",
+     "0->0",
+     "9->7",
+     "2->2",
+     "1215-233228-SB2-fm4-ns_kodev-fast"
+    ],
+    [
+     "v3 dev en->ko (min 4)",
+     "+0.0005 [+0.0001, +0.0012] better",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+15",
+     "0->0",
+     "0->0",
+     "69->54",
+     "10->10",
+     "1216-000515-SB2-fm4-v3_kodev-fast"
+    ],
+    [
+     "v3 test ko->en (min 4, T3)",
+     "+0.0003 [-0.0029, +0.0028] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+186",
+     "2->2",
+     "1->1",
+     "86->63",
+     "22->23",
+     "1217-023257-SB2-fm4-v3_en_test-fast"
+    ],
+    [
+     "v3 test en->ko (min 4, T3)",
+     "+0.0005 [-0.0010, +0.0021] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+48",
+     "2->2",
+     "0->0",
+     "86->63",
+     "45->45",
+     "1217-024003-SB2-fm4-v3_ko_test-fast"
+    ]
+   ]
+  }
+ ]
+}

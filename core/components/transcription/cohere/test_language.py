@@ -8,8 +8,10 @@ from core.components.transcription.cohere.transcriber import (
 from core.components.transcription.cohere.worker import choose_language, most_likely, tail_frames
 
 
-def transcriber(languages, detect=True):
-    t = CohereTranscriber(CohereTranscriber.validate({"detect_language": detect}), cfg=SimpleNamespace())
+def transcriber(languages, detect=True, **settings):
+    t = CohereTranscriber(
+        CohereTranscriber.validate({"detect_language": detect, **settings}), cfg=SimpleNamespace()
+    )
     t.start(languages=languages)
     return t
 
@@ -88,3 +90,30 @@ def test_tail_frames_keeps_the_last_seconds_of_encoder_frames():
     assert tail_frames(250, 20.0, 0.0) == 250
     assert tail_frames(25, 2.0, 4.0) == 25
     assert tail_frames(250, 20.0, 0.01) == 1
+
+
+def test_short_sentence_waits_for_the_next_one():
+    t = transcriber(["ko", "en"], min_commit_words=3)
+    t._take({"final": "Yes. I", "pending": "", "language": "en"})
+    t._commit_to_last_sentence_end()
+    assert t.out == [] and t.confirmed == "Yes. I"
+    t._take({"final": "went home.", "pending": "", "language": "en"})
+    t._commit_to_last_sentence_end()
+    assert [c.original for c in t.out] == ["Yes. I went home."]
+    assert t.confirmed == ""
+
+
+def test_held_short_sentence_is_committed_at_the_flush():
+    t = transcriber(["ko", "en"], min_commit_words=3)
+    t._take({"final": "네.", "pending": "", "language": "ko"})
+    t._commit_to_last_sentence_end()
+    assert t.out == []
+    t._commit(t.confirmed, "vad", t.confirmed_languages)
+    assert [(c.original, c.commit_reason) for c in t.out] == [("네.", "vad")]
+
+
+def test_without_minimum_short_sentences_commit_at_once():
+    t = transcriber(["ko", "en"])
+    t._take({"final": "Yes. I", "pending": "", "language": "en"})
+    t._commit_to_last_sentence_end()
+    assert [c.original for c in t.out] == ["Yes."]

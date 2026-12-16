@@ -1,0 +1,98 @@
+{
+ "date": "2026-12-15",
+ "status": "done",
+ "parent": "agent/main@bee7c98f (code as 1e3b6be3; mainline asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0)",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 1.0 s, endpoint off)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "targets": [],
+ "id": "CTX-SHORT",
+ "title": "Give the previous turn as context only to units under 4 words",
+ "changes": [
+  {
+   "what": "Local translator setting context_below_words (off by default): context is passed only when the unit has fewer than N words; config context_turns 1, context_below_words 4",
+   "where": "core/components/translation/local.py; config ..._ep0_ctxs4"
+  }
+ ],
+ "why": "Own idea from the failure attribution: 8 of the 17 translation errors with a correct transcript are short English units into Korean with no context (Bless you -> 축하합니다, Makes sense -> 이상하군요, You got lunch -> 점심을 먹었어요). TR-CTX showed context on every unit duplicates earlier turns; limiting it to short units should keep the help and avoid most duplicates.",
+ "expected": "Better short en->ko units, no change on long ones.",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 1.0 s, endpoint off)",
+  "dot commit",
+  "Hy-MT2 1.8B, previous turn as context for units under 4 words"
+ ],
+ "result": "No gain: COMET northstar ko->en -0.002 n.d., v3 ko->en -0.001 n.d., northstar en->ko -0.003 [-0.006, -0.000] worse, v3 en->ko +0.000 n.d.; duplicated units 1->5 on v3 ko->en (the model repeats the context turn).",
+ "decision": "reverted",
+ "next": "none; short-unit errors need a stronger translator, not context",
+ "tables": [
+  {
+   "title": "Screen vs the mainline on the same data (fast pacing, item level; paired bootstrap 95% CI; COMET over sentences in the dataset's direction, WER over items per source language; counters: wrong-script items, duplicated units, false sentence breaks, items with sentence COMET < 0.65). References: human (northstar script, v3 subtitles).",
+   "header": [
+    "data / direction",
+    "COMET",
+    "WER en",
+    "WER ko",
+    "laal ms (audio clock)",
+    "wrong script",
+    "dup units",
+    "false breaks",
+    "meaning items",
+    "run"
+   ],
+   "rows": [
+    [
+     "northstar dev ko->en",
+     "-0.0016 [-0.0062, +0.0016] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+2",
+     "2->2",
+     "0->1",
+     "2->2",
+     "12->11",
+     "1215-222800-SB2-ctxs4-ns_dev-fast"
+    ],
+    [
+     "v3 dev ko->en",
+     "-0.0009 [-0.0037, +0.0017] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+6",
+     "0->0",
+     "1->5",
+     "28->28",
+     "19->19",
+     "1215-223525-SB2-ctxs4-v3_dev-fast"
+    ],
+    [
+     "northstar dev en->ko",
+     "-0.0029 [-0.0063, -0.0002] worse",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "-3",
+     "2->2",
+     "0->0",
+     "2->2",
+     "2->2",
+     "1215-221713-SB2-ctxs4-ns_kodev-fast"
+    ],
+    [
+     "v3 dev en->ko",
+     "+0.0002 [+0.0000, +0.0007] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "-1",
+     "0->0",
+     "0->0",
+     "28->28",
+     "10->10",
+     "1215-222547-SB2-ctxs4-v3_kodev-fast"
+    ]
+   ]
+  }
+ ]
+}

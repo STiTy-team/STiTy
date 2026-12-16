@@ -1,0 +1,74 @@
+{
+ "date": "2026-12-15",
+ "status": "done",
+ "parent": "agent/main@bee7c98f (code as 1e3b6be3; mainline asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0)",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 1.0 s, endpoint off)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "targets": [],
+ "id": "AGREE-3",
+ "title": "LocalAgreement over 3 decodes instead of 2 (config only)",
+ "changes": [
+  {
+   "what": "Config only: Cohere agreement 3",
+   "where": "configs/pipelines/asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0_agr3.yml"
+  }
+ ],
+ "why": "Failure attribution (SB2, 80 worst dev sentences): 38 are ASR word errors; a word confirmed by three decodes instead of two should be more stable.",
+ "expected": "Fewer unstable words and false breaks, at about +1 hop of latency.",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 3, hop 1.0 s, endpoint off)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "result": "Mixed and slower: COMET northstar ko->en -0.019 [-0.055, +0.002] n.d., v3 ko->en +0.005 [-0.002, +0.011] n.d.; WER n.d. both; false breaks 2->1, 28->12; audio-clock laal +676 / +946 ms; one more empty item on northstar (0->1).",
+ "decision": "reverted",
+ "next": "none; confirmation depth is not where the ASR errors come from",
+ "tables": [
+  {
+   "title": "Screen vs the mainline on the same data (fast pacing, item level; paired bootstrap 95% CI; COMET over sentences in the dataset's direction, WER over items per source language; counters: wrong-script items, duplicated units, false sentence breaks, items with sentence COMET < 0.65). References: human (northstar script, v3 subtitles).",
+   "header": [
+    "data / direction",
+    "COMET",
+    "WER en",
+    "WER ko",
+    "laal ms (audio clock)",
+    "wrong script",
+    "dup units",
+    "false breaks",
+    "meaning items",
+    "run"
+   ],
+   "rows": [
+    [
+     "northstar dev ko->en",
+     "-0.0187 [-0.0552, +0.0020] no-difference",
+     "+0.0013 [+0.0000, +0.0038] n.d.",
+     "+0.0128 [-0.0133, +0.0540] n.d.",
+     "+676",
+     "2->2",
+     "0->0",
+     "2->1",
+     "12->12",
+     "1215-204740-SB2-agr3-ns_dev-fast"
+    ],
+    [
+     "v3 dev ko->en",
+     "+0.0045 [-0.0021, +0.0106] no-difference",
+     "+0.0003 [-0.0039, +0.0048] n.d.",
+     "-0.0069 [-0.0174, +0.0015] n.d.",
+     "+946",
+     "0->0",
+     "1->0",
+     "28->12",
+     "19->20",
+     "1215-205527-SB2-agr3-v3_dev-fast"
+    ]
+   ]
+  }
+ ]
+}

@@ -2,6 +2,13 @@
 
 | Id | Date | Status | Decision | One line |
 |---|---|---|---|---|
+| [FRAG-MERGE](FRAG-MERGE.html) | 2026-12-17 | done | kept | Defer dot commits shorter than `min_commit_words` (sweep 2/3/4): fm4 pooled dev COMET +0.0008 [+0.0001, +0.0016] better (en->ko +0.0010), false breaks v3 test 86->63 (-27%), T3 COMET +0.0003 / +0.0005 n.d., WER 0.0, laal +186/+48 ms |
+| [VAD-SIL](VAD-SIL.html) | 2026-12-17 | done | reverted | Silero `min_silence_ms` sweep 500/1200/1500 vs 800: dev sil1500 WER -0.0112 better and v3 devlong COMET +0.0075 better, but T3 held-out reversed (WER +0.0076, ko->en COMET -0.0058, empty 1->2): did not generalize |
+| [WINDOW](WINDOW.html) | 2026-12-15 | done | reverted | Cohere window/keep 30/10 and 12/4 s vs 20/6 s: item level identical; v3 devlong n.d. (12/4 en WER +0.005 worse, RTF 0.15->0.28) |
+| [CTX-SHORT](CTX-SHORT.html) | 2026-12-15 | done | reverted | Local translator 1-turn context only when segment < 4 words: ns en->ko COMET -0.003 worse, v3 dup units 1->5 |
+| [FILLER-STRIP](FILLER-STRIP.html) | 2026-12-15 | done | reverted | Strip edge filler words before local MT: v3 en->ko COMET -0.001 worse, rest n.d. |
+| [SRC-HINT](SRC-HINT.html) | 2026-12-15 | done | reverted | Name source language in Hy-MT2 prompt: COMET n.d. all four dev splits, meaning_mt 3->6 |
+| [AGREE-3](AGREE-3.html) | 2026-12-15 | done | reverted | Cohere LocalAgreement 3 vs 2: COMET mixed (-0.019 ns / +0.005 v3 n.d.), laal +676/+946 ms, empty 0->1 |
 | [ASR-BEAM](ASR-BEAM.html) | 2026-12-15 | done | reverted | Nano beam search 2/4/8: dev pooled ko->en COMET +0.006 [+0.000, +0.013], WER -0.010 better (plateau over widths), en->ko n.d.; held-out v3 test English WER +0.027 [+0.005, +0.059] worse, COMET n.d.: did not generalize |
 | [ASR-2B](ASR-2B.html) | 2026-12-15 | done | inconclusive | Cohere 2.0 (2B) instead of Nano: v3 COMET ko->en +0.016 [+0.006, +0.027], Korean WER -0.036 / -0.086 better, meaning_asr 12->5; fits only with Hy-MT2 on CPU (translate 5.0 s p50), 2.0 on CPU too slow (3.3 s per 20 s window): needs API key or larger GPU (ASK #4) |
 | [ASR-CLEAN](ASR-CLEAN.html) | 2026-12-15 | done | reverted | Cohere 'clean' transcript mode: COMET +0.003 / -0.005 / -0.003 / -0.001 across datasets and directions, mixed, net zero |

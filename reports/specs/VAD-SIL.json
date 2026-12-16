@@ -1,0 +1,206 @@
+{
+ "date": "2026-12-15",
+ "status": "done",
+ "parent": "agent/main@bee7c98f (code as 1e3b6be3; mainline asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0)",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 1.0 s, endpoint off)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "targets": [],
+ "id": "VAD-SIL",
+ "title": "Silero VAD min_silence_ms sweep: 500, 1200, 1500 ms vs 800 ms (config only)",
+ "changes": [
+  {
+   "what": "Config only: silero min_silence_ms 500, 1200, 1500 ms",
+   "where": "configs/pipelines/..._ep0_sil500.yml, ..._sil1200.yml, ..._sil1500.yml"
+  }
+ ],
+ "why": "Failure attribution (SB2, 80 worst dev sentences): 38 are ASR errors and 8 are unit-split errors; mid-utterance pauses around 800 ms cause Silero VAD to flush and reset the Cohere stream, losing acoustic context and triggering trailing-noise hallucinations.",
+ "expected": "Longer VAD silence (1200-1500 ms) keeps pauses inside one decode window, lowering WER and false breaks at ~300 ms extra audio-clock latency.",
+ "pipeline_after": [
+  "silero VAD (flush 500 / 1200 / 1500 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 1.0 s, endpoint off)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "result": "Did not generalize on held-out T3. Dev looked strong: sil1500 pooled dev WER -0.0112 [-0.0170, -0.0064] better (sil1200 -0.0096), v3 dev ko->en COMET +0.0058 [+0.0008, +0.0116] better, v3 devlong COMET +0.0075 [+0.0025, +0.0130] better, false breaks 28->20, ns wrong_script 2->0 (ns dev COMET -0.017 was one empty item ns_029). However on held-out v3 test (411 items), sil1500 reversed: WER +0.0076 [-0.0003, +0.0162] n.d. (worse direction in both en +0.0067 and ko +0.0093), ko->en COMET -0.0058 [-0.0203, +0.0043] n.d., empty items 1->2 (guard fail). Reverted.",
+ "decision": "reverted",
+ "next": "do not lengthen VAD flush globally; attack ASR errors with Cohere 2.0 (4-bit quantized stack) and punctuation/commit policy",
+ "tables": [
+  {
+   "title": "Screen vs the mainline on the same data (fast pacing, item level; paired bootstrap 95% CI; COMET over sentences in the dataset's direction, WER over items per source language; counters: wrong-script items, duplicated units, false sentence breaks, items with sentence COMET < 0.65). References: human (northstar script, v3 subtitles).",
+   "header": [
+    "data / direction",
+    "COMET",
+    "WER en",
+    "WER ko",
+    "laal ms (audio clock)",
+    "wrong script",
+    "dup units",
+    "false breaks",
+    "meaning items",
+    "run"
+   ],
+   "rows": [
+    [
+     "northstar dev ko->en (500ms)",
+     "-0.0046 [-0.0127, +0.0030] no-difference",
+     "-0.0042 [-0.0129, +0.0017] n.d.",
+     "+0.0237 [-0.0022, +0.0520] n.d.",
+     "-42",
+     "2->3",
+     "0->0",
+     "2->5",
+     "12->12",
+     "1215-205736-SB2-sil500-ns_dev-fast"
+    ],
+    [
+     "v3 dev ko->en (500ms)",
+     "-0.0032 [-0.0099, +0.0044] no-difference",
+     "-0.0060 [-0.0352, +0.0124] n.d.",
+     "+0.0109 [-0.0007, +0.0239] n.d.",
+     "-719",
+     "0->2",
+     "1->2",
+     "28->55",
+     "19->22",
+     "1215-210441-SB2-sil500-v3_dev-fast"
+    ],
+    [
+     "northstar dev ko->en (1200ms)",
+     "-0.0152 [-0.0508, +0.0059] no-difference",
+     "+0.0023 [+0.0000, +0.0060] n.d.",
+     "-0.0259 [-0.0726, +0.0009] n.d.",
+     "+73",
+     "2->0",
+     "0->0",
+     "2->2",
+     "12->12",
+     "1215-210647-SB2-sil1200-ns_dev-fast"
+    ],
+    [
+     "v3 dev ko->en (1200ms)",
+     "+0.0045 [-0.0003, +0.0101] no-difference",
+     "-0.0095 [-0.0209, -0.0017] better",
+     "-0.0075 [-0.0201, +0.0017] n.d.",
+     "+287",
+     "0->0",
+     "1->1",
+     "28->21",
+     "19->17",
+     "1215-211352-SB2-sil1200-v3_dev-fast"
+    ],
+    [
+     "northstar dev en->ko (1200ms)",
+     "-0.0022 [-0.0059, +0.0000] no-difference",
+     "+0.0023 [+0.0000, +0.0060] n.d.",
+     "-0.0259 [-0.0726, +0.0009] n.d.",
+     "+163",
+     "2->0",
+     "0->0",
+     "2->2",
+     "2->2",
+     "1215-223748-SB2-sil1200-ns_kodev-fast"
+    ],
+    [
+     "v3 dev en->ko (1200ms)",
+     "+0.0006 [-0.0014, +0.0027] no-difference",
+     "-0.0095 [-0.0209, -0.0017] better",
+     "-0.0075 [-0.0201, +0.0017] n.d.",
+     "+5",
+     "0->0",
+     "0->0",
+     "28->21",
+     "10->8",
+     "1215-224622-SB2-sil1200-v3_kodev-fast"
+    ],
+    [
+     "northstar dev ko->en (1500ms)",
+     "-0.0170 [-0.0533, +0.0043] no-difference",
+     "+0.0013 [+0.0000, +0.0040] n.d.",
+     "-0.0248 [-0.0714, +0.0018] n.d.",
+     "+78",
+     "2->0",
+     "0->0",
+     "2->2",
+     "12->12",
+     "1215-224833-SB2-sil1500-ns_dev-fast"
+    ],
+    [
+     "v3 dev ko->en (1500ms)",
+     "+0.0058 [+0.0008, +0.0116] better",
+     "-0.0101 [-0.0219, -0.0024] better",
+     "-0.0120 [-0.0268, -0.0012] better",
+     "+311",
+     "0->0",
+     "1->1",
+     "28->20",
+     "19->16",
+     "1215-225543-SB2-sil1500-v3_dev-fast"
+    ],
+    [
+     "northstar dev en->ko (1500ms)",
+     "-0.0020 [-0.0073, +0.0019] no-difference",
+     "+0.0013 [+0.0000, +0.0040] n.d.",
+     "-0.0248 [-0.0714, +0.0018] n.d.",
+     "+158",
+     "2->0",
+     "0->0",
+     "2->2",
+     "2->2",
+     "1217-015414-SB2-sil1500-ns_kodev-fast"
+    ],
+    [
+     "v3 dev en->ko (1500ms)",
+     "+0.0003 [-0.0019, +0.0028] no-difference",
+     "-0.0101 [-0.0219, -0.0024] better",
+     "-0.0120 [-0.0268, -0.0012] better",
+     "+3",
+     "0->0",
+     "0->0",
+     "28->20",
+     "10->8",
+     "1217-020636-SB2-sil1500-v3_kodev-fast"
+    ],
+    [
+     "v3 devlong ko->en (1500ms)",
+     "+0.0075 [+0.0025, +0.0130] better",
+     "+0.0003 [+0.0000, +0.0006] n.d.",
+     "-0.0010 [-0.0044, +0.0024] n.d.",
+     "-",
+     "0->0",
+     "6->8",
+     "167->161",
+     "0->0",
+     "1217-021421-SB2-sil1500-v3_devlong-fast"
+    ],
+    [
+     "v3 test ko->en (1500ms, T3)",
+     "-0.0058 [-0.0203, +0.0043] no-difference",
+     "+0.0067 [-0.0027, +0.0187] n.d.",
+     "+0.0093 [-0.0029, +0.0264] n.d.",
+     "+300",
+     "2->1",
+     "1->1",
+     "86->81",
+     "22->23",
+     "1217-022010-SB2-sil1500-v3_en_test-fast"
+    ],
+    [
+     "v3 test en->ko (1500ms, T3)",
+     "+0.0013 [-0.0025, +0.0053] no-difference",
+     "+0.0067 [-0.0027, +0.0187] n.d.",
+     "+0.0093 [-0.0029, +0.0264] n.d.",
+     "+3",
+     "2->1",
+     "0->0",
+     "86->81",
+     "45->44",
+     "1217-022659-SB2-sil1500-v3_ko_test-fast"
+    ]
+   ]
+  }
+ ]
+}

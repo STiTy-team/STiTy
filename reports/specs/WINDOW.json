@@ -1,0 +1,122 @@
+{
+ "date": "2026-12-15",
+ "status": "done",
+ "parent": "agent/main@bee7c98f (code as 1e3b6be3; mainline asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0)",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 1.0 s, endpoint off)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "targets": [],
+ "id": "WINDOW",
+ "title": "Cohere decode window and kept tail: 30/10 s and 12/4 s instead of 20/6 s (config only)",
+ "changes": [
+  {
+   "what": "Config only: Cohere window_sec/keep_sec 30/10 and 12/4",
+   "where": "configs/pipelines/..._ep0_win30.yml, ..._ep0_win12.yml"
+  }
+ ],
+ "why": "ASR word errors are the largest bucket (38 of the 80 worst dev sentences); more acoustic context might fix some, a shorter window might reduce drift.",
+ "expected": "Effect only where a stream outlives the window, i.e. longform.",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming, window 30/10 or 12/4 s",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "result": "Item level: identical output on northstar dev and v3 dev for both settings (0 items differ; items are under 12 s apart from 4 and the VAD flush restarts the stream). v3 devlong (4 videos): 30/10 COMET -0.003 [-0.008, +0.002] n.d., WER +0.001 n.d., RTF 0.15->0.23; 12/4 COMET +0.001 [-0.007, +0.009] n.d., English WER +0.005 worse, Korean -0.007 better, false breaks 167->150, RTF 0.15->0.28.",
+ "decision": "reverted",
+ "next": "none",
+ "tables": [
+  {
+   "title": "Screen vs the mainline on the same data (fast pacing, item level; paired bootstrap 95% CI; COMET over sentences in the dataset's direction, WER over items per source language; counters: wrong-script items, duplicated units, false sentence breaks, items with sentence COMET < 0.65). References: human (northstar script, v3 subtitles).",
+   "header": [
+    "data / direction",
+    "COMET",
+    "WER en",
+    "WER ko",
+    "laal ms (audio clock)",
+    "wrong script",
+    "dup units",
+    "false breaks",
+    "meaning items",
+    "run"
+   ],
+   "rows": [
+    [
+     "northstar dev ko->en, 30/10",
+     "+0.0000 [+0.0000, +0.0000] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0",
+     "2->2",
+     "0->0",
+     "2->2",
+     "12->12",
+     "1215-211612-SB2-win30-ns_dev-fast"
+    ],
+    [
+     "v3 dev ko->en, 30/10",
+     "+0.0000 [+0.0000, +0.0000] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0",
+     "0->0",
+     "1->1",
+     "28->28",
+     "19->19",
+     "1215-212321-SB2-win30-v3_dev-fast"
+    ],
+    [
+     "v3 devlong ko->en, 30/10",
+     "-0.0028 [-0.0082, +0.0019] no-difference",
+     "+0.0022 [-0.0011, +0.0055] n.d.",
+     "+0.0004 [-0.0036, +0.0044] n.d.",
+     "-",
+     "0->0",
+     "6->6",
+     "167->167",
+     "0->0",
+     "1215-231245-SB2-win30-v3_devlong-fast"
+    ],
+    [
+     "northstar dev ko->en, 12/4",
+     "+0.0000 [+0.0000, +0.0000] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0",
+     "2->2",
+     "0->0",
+     "2->2",
+     "12->12",
+     "1215-212542-SB2-win12-ns_dev-fast"
+    ],
+    [
+     "v3 dev ko->en, 12/4",
+     "+0.0000 [+0.0000, +0.0000] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0",
+     "0->0",
+     "1->1",
+     "28->28",
+     "19->19",
+     "1215-213254-SB2-win12-v3_dev-fast"
+    ],
+    [
+     "v3 devlong ko->en, 12/4",
+     "+0.0011 [-0.0072, +0.0094] no-difference",
+     "+0.0050 [+0.0033, +0.0067] worse",
+     "-0.0074 [-0.0083, -0.0066] better",
+     "-",
+     "0->0",
+     "6->7",
+     "167->150",
+     "0->0",
+     "1215-232449-SB2-win12-v3_devlong-fast"
+    ]
+   ]
+  }
+ ]
+}

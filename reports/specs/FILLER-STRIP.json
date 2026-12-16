@@ -1,0 +1,86 @@
+{
+ "date": "2026-12-15",
+ "status": "done",
+ "parent": "agent/main@bee7c98f (code as 1e3b6be3; mainline asr.cohere-nano+mt.hy-mt2-1.8b_lid_ctx0_ep0)",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 1.0 s, endpoint off)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context"
+ ],
+ "targets": [],
+ "id": "FILLER-STRIP",
+ "title": "Strip leading and trailing fillers from the text sent to the translator",
+ "changes": [
+  {
+   "what": "Local translator setting strip_edge_words (off by default): words at the start or end of a unit that are in the list are not sent to the translator; a unit of only such words is not translated. Transcript (and WER) unchanged. List [어, 음, uh, um] derived on dev by agent/sb2/fillers.py: tokens at a unit edge >= 5 times that appear in hypotheses >= 2x as often as in references",
+   "where": "core/components/translation/local.py; config ..._ep0_fstrip"
+  }
+ ],
+ "why": "Hypothesis: Hy-MT2 invents content from fillers. Failure attribution found no such case among the 80 worst sentences; filler-only units ('음.', '아, 어.') are translated as 'Um.'/'Ah, um.', harmless.",
+ "expected": "Small COMET gain if fillers confuse the translator.",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere Nano streaming (lid, agreement 2, hop 1.0 s, endpoint off)",
+  "dot commit",
+  "Hy-MT2 1.8B, no context, edge fillers removed"
+ ],
+ "result": "No effect: COMET northstar ko->en -0.000 [-0.001, +0.000], v3 ko->en +0.000 [-0.002, +0.003] n.d., v3 en->ko -0.001 [-0.003, -0.000] (worse by a hair). Fillers are rare at unit edges (34 edge occurrences on both dev sets) and the translator already handles them.",
+ "decision": "reverted",
+ "next": "none",
+ "tables": [
+  {
+   "title": "Screen vs the mainline on the same data (fast pacing, item level; paired bootstrap 95% CI; COMET over sentences in the dataset's direction, WER over items per source language; counters: wrong-script items, duplicated units, false sentence breaks, items with sentence COMET < 0.65). References: human (northstar script, v3 subtitles).",
+   "header": [
+    "data / direction",
+    "COMET",
+    "WER en",
+    "WER ko",
+    "laal ms (audio clock)",
+    "wrong script",
+    "dup units",
+    "false breaks",
+    "meaning items",
+    "run"
+   ],
+   "rows": [
+    [
+     "northstar dev ko->en",
+     "-0.0002 [-0.0005, +0.0000] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "-6",
+     "2->2",
+     "0->0",
+     "2->2",
+     "12->12",
+     "1215-213540-SB2-fstrip-ns_dev-fast"
+    ],
+    [
+     "v3 dev ko->en",
+     "+0.0003 [-0.0021, +0.0028] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "-12",
+     "0->0",
+     "1->1",
+     "28->28",
+     "19->17",
+     "1215-214321-SB2-fstrip-v3_dev-fast"
+    ],
+    [
+     "v3 dev en->ko",
+     "-0.0013 [-0.0027, -0.0004] worse",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0",
+     "0->0",
+     "0->0",
+     "28->28",
+     "10->10",
+     "1215-215255-SB2-fstrip-v3_kodev-fast"
+    ]
+   ]
+  }
+ ]
+}
