@@ -1,0 +1,122 @@
+{
+ "date": "2026-12-17",
+ "status": "done",
+ "parent": "agent/main@52defc15 (mainline asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4)",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere 2.0 2B streaming (4-bit NF4, lid, ep0)",
+  "dot commit (min 4 words)",
+  "Hy-MT2 1.8B (4-bit NF4, no context)"
+ ],
+ "targets": [],
+ "id": "TR-02",
+ "title": "Local 4-bit 4B translators (gemma-3-4b-it, Qwen3-4B-Instruct, TranslateGemma-4B) vs Hy-MT2-1.8B under fixed Cohere 2.0 4-bit ASR",
+ "changes": [
+  {
+   "what": "Add pre-quantized (-bnb-4bit) and vllm-translategemma template support in local_translator.py; compare gemma-3-4b-it-bnb-4bit (~3.1 GB), Qwen3-4B-Instruct-2507-bnb-4bit (~2.6 GB), and vllm-translategemma-4b-it 4-bit (~3.1 GB) against Hy-MT2-1.8B 4-bit (~1.2 GB), all context_turns: 0",
+   "where": "core/translator/local_translator.py, configs/pipelines/asr.cohere-2b-4bit+mt.{gemma3,qwen3,translategemma}-4b-4bit_lid_ctx0_ep0_fm4.yml"
+  }
+ ],
+ "why": "After ASR-2B-Q4 cut ASR errors sharply, MT errors (literal idioms, register) became the largest remaining bucket. Swapping to a 4B local translator (fitting in 4-bit next to Cohere 2.0 4-bit on 6 GB) could improve conversational quality and unlock instruction-following prompts.",
+ "expected": "4B dedicated/instruct models beat Hy-MT2-1.8B on conversational ko<->en COMET.",
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere 2.0 2B streaming (4-bit NF4, lid, ep0)",
+  "dot commit (min 4 words)",
+  "4B 4-bit MT (gemma-3-4b-it / Qwen3-4B-Instruct / TranslateGemma-4B)"
+ ],
+ "result": "Hy-MT2-1.8B (4-bit, 1.2 GB) decisively beat all three 4B 4-bit models on northstar dev en->ko (and tied or beat all three on ko->en): gemma-3-4b-it -0.0139 n.d. (ko->en) / -0.0263 [-0.0547, -0.0002] worse (en->ko); Qwen3-4B-Instruct -0.0249 worse / -0.0324 worse; TranslateGemma-4B +0.0008 n.d. / -0.0225 [-0.0445, -0.0035] worse. All three fit on 6 GB next to Cohere 2.0 4-bit (RTF 0.23-0.26), confirming the hardware headroom, but Hy-MT2-1.8B remains the strongest local MT model for ko<->en. Reverted.",
+ "decision": "reverted",
+ "next": "Keep Hy-MT2-1.8B 4-bit as the fast local MT engine and attack the real system-level wins: (1) LANG-FIX (majority-script guess_lang_code + wrong-script guard), (2) CP-02 re-translation + LCP agreement commit controller, (3) HG-01/HG-02 hallucination & VAD guards.",
+ "tables": [
+  {
+   "title": "Screen vs the mainline on the same data (fast pacing, item level; paired bootstrap 95% CI; COMET over sentences in the dataset's direction, WER over items per source language; counters: wrong-script items, duplicated units, false sentence breaks, items with sentence COMET < 0.65). References: human (northstar script, v3 subtitles).",
+   "header": [
+    "data / direction",
+    "COMET",
+    "WER en",
+    "WER ko",
+    "laal ms (audio clock)",
+    "wrong script",
+    "dup units",
+    "false breaks",
+    "meaning items",
+    "run"
+   ],
+   "rows": [
+    [
+     "northstar dev ko->en (gemma-3-4b-it 4bit)",
+     "-0.0139 [-0.0314, +0.0024] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+41",
+     "1->1",
+     "0->0",
+     "2->2",
+     "10->11",
+     "1217-042950-TR02-gemma3-ns_dev-fast"
+    ],
+    [
+     "northstar dev en->ko (gemma-3-4b-it 4bit)",
+     "-0.0263 [-0.0547, -0.0002] worse",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+3",
+     "1->1",
+     "0->0",
+     "2->2",
+     "3->6",
+     "1217-043342-TR02-gemma3-ns_kodev-fast"
+    ],
+    [
+     "northstar dev ko->en (Qwen3-4B-Instruct 4bit)",
+     "-0.0249 [-0.0441, -0.0065] worse",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "-1",
+     "1->1",
+     "0->0",
+     "2->2",
+     "10->14",
+     "1217-043733-TR02-qwen3-ns_dev-fast"
+    ],
+    [
+     "northstar dev en->ko (Qwen3-4B-Instruct 4bit)",
+     "-0.0324 [-0.0594, -0.0051] worse",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "-62",
+     "1->1",
+     "0->0",
+     "2->2",
+     "3->5",
+     "1217-044119-TR02-qwen3-ns_kodev-fast"
+    ],
+    [
+     "northstar dev ko->en (TranslateGemma-4B 4bit)",
+     "+0.0008 [-0.0154, +0.0190] no-difference",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "-13",
+     "1->1",
+     "0->0",
+     "2->2",
+     "10->10",
+     "1217-050826-TR02-tg4b2-ns_dev-fast"
+    ],
+    [
+     "northstar dev en->ko (TranslateGemma-4B 4bit)",
+     "-0.0225 [-0.0445, -0.0035] worse",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "+0.0000 [+0.0000, +0.0000] n.d.",
+     "-8",
+     "1->1",
+     "0->0",
+     "2->2",
+     "3->3",
+     "1217-051220-TR02-tg4b2-ns_kodev-fast"
+    ]
+   ]
+  }
+ ]
+}

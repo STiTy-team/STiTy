@@ -1,5 +1,22 @@
 # Agent journal (newest on top)
 
+## 2026-12-17 — TR-02: Local 4B 4-bit translator swap vs Hy-MT2-1.8B 4-bit (reverted; Hy-MT2 wins cleanly)
+
+Preflight: GPU idle (6 GB), `/mnt/T7` mounted, $0 API budget. Mainline: `asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4`.
+Tested three 4B 4-bit local models next to Cohere 2.0 4-bit (all fit cleanly on 6 GB, RTF 0.23-0.26, `context_turns: 0`) on
+northstar dev (`ns_dev` ko->en, `ns_kodev` en->ko):
+- `unsloth/gemma-3-4b-it-bnb-4bit` (~3.1 GB): ko->en -0.0139 [-0.0314, +0.0024] n.d., en->ko -0.0263 [-0.0547, -0.0002] worse.
+- `unsloth/Qwen3-4B-Instruct-2507-bnb-4bit` (~2.6 GB): ko->en -0.0249 [-0.0441, -0.0065] worse, en->ko -0.0324 [-0.0594, -0.0051] worse.
+- `Infomaniak-AI/vllm-translategemma-4b-it` (4-bit, ~3.1 GB): ko->en +0.0008 [-0.0154, +0.0190] n.d., en->ko -0.0225 [-0.0445, -0.0035] worse.
+
+Now believe: `Hy-MT2-1.8B` (4-bit, 1.2 GB VRAM) is clearly the best local ko<->en translator on this GPU — swapping MT models alone
+does not beat it (confirming the research review's core thesis). The real remaining levers are system-level:
+(1) `CP-02` re-translation + LCP agreement commit controller (revise open sentence on every ASR hop, commit only stable prefixes,
+    winning back latency while keeping/improving full-sentence quality!),
+(2) `LANG-FIX` majority-script `guess_lang_code` (fixes code-switched English lines with 1 Hangul word passing through untranslated),
+(3) `HG-01` / `HG-02` hallucination & VAD-grounded non-speech guards, and `PX-04` MBR / `AS-07` free re-decode.
+Next: build and test `CP-02` (re-translation + LCP agreement commit controller) and `LANG-FIX` / `HG-02`.
+
 ## 2026-12-17 — ASR-2B-Q4: Cohere Transcribe 2.0 (2B) + Hy-MT2 1.8B both on 6 GB GPU via 4-bit NF4 (kept)
 
 Preflight: GPU idle (RTX 1000 Ada 6 GB), `/mnt/T7` HF cache mounted, $0 API budget, user approved installing `bitsandbytes`.
