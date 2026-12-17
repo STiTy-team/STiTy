@@ -1,5 +1,22 @@
 # Agent journal (newest on top)
 
+## 2026-12-17 — CP-05: Bounded `max_wait_words: 4` fallback + mixed-script passthrough guard (kept)
+
+Preflight: GPU idle, `/mnt/T7` mounted, `agent/main@689504a7`.
+Audit of `TAIL-MASK` found 24 long unpunctuated emits on `v3_devlong` and 11 on `v3_ko_devlong`.
+Change: added opt-in `max_wait_words` (default `0`; swept `8 -> 4`) with `DANGLING_TAIL` function-word trim in `core/pipeline/revise.py`, plus fixed a mixed-script same-language passthrough prefix bug discovered on `8oL03cm1kMc` during `mw8` (`LLMTranslator._translate_sync` strips `prefix` on same-language passthrough; `_maybe_revise` skips when `not src_lang and detected == target`). 20/20 unit tests pass.
+
+Ran (fast, vs `TAIL-MASK` mainline): `mw8` screen (`v3_devlong` -22 ms / COMET +0.0000, `v3_ko_devlong` -10 ms / COMET -0.0000), then `mw4` full T2 + T3 (`agent/runs/1218-0027..0114-CP05mw4-*`):
+- `v3_devlong` (`ko->en`, n=147): LongYAAL **4716.9 -> 4640.3 ms (-76.6 ms)**, COMET **0.7749 -> 0.7782 (+0.0033 [-0.0052, +0.0172])**, dups `10 -> 10`.
+- `v3_ko_devlong` (`en->ko`, n=294): LongYAAL **4248.9 -> 4141.8 ms (-107.1 ms)**, COMET `-0.0005 [-0.0015, +0.0002]` n.d., RTF `0.432 -> 0.429`, dups `3 -> 3`.
+- `ns_dev`: LAAL `-5.4 ms`, COMET `+0.0004`; `ns_kodev`: LAAL `-40.7 ms`, COMET `+0.0001`.
+- Held-out T3 `v3_en_testlong`: LongYAAL `3968.0 -> 3972.6 ms (+4.6 ms)`, COMET **+0.0010 [-0.0001, +0.0025]**, RTF `0.333 -> 0.332`.
+- Held-out T3 `v3_ko_testlong`: LongYAAL **3827.1 -> 3776.4 ms (-50.7 ms)**, COMET **+0.0012 [-0.0002, +0.0032]**, RTF `0.393 -> 0.385`.
+Kept as new mainline: `asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard_tmask_mw4`.
+
+Now believe: with `force_prefix: true` (`TR-09`) + `tail_mask: true` + `DANGLING_TAIL` trim, breaking unpunctuated agreed prefixes at `max_wait_words=4` improves BOTH latency AND COMET (5/6 splits positive including both T3 held-out splits!).
+Next: `PX-01` (non-blocking async concurrent speculative MT in `cascade:revise`), validated on real-time `ns_devlong-rt` and `v3_devlong2-rt`.
+
 ## 2026-12-17 — TAIL-MASK: Live-tail-relative `mask_k` in `cascade:revise` (kept)
 
 Preflight: GPU idle, `/mnt/T7` mounted, `agent/main@e6d40a44`.

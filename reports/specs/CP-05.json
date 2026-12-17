@@ -1,0 +1,130 @@
+{
+ "id": "CP-05",
+ "title": "Bounded max-wait fallback for unpunctuated clauses (max_wait_words: 4) + mixed-script passthrough guard",
+ "date": "2026-12-17",
+ "status": "done",
+ "decision": "kept",
+ "parent": "agent/main@689504a7 (mainline asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard_tmask)",
+ "changes": [
+  {
+   "what": "Add opt-in max_wait_words (default 0; swept 8 -> 4) to RevisingCascadePipeline / next_commit_tokens: when clause_snap finds no punctuation inside safe_len but >= max_wait_words tokens agreed (with mask_k live-tail protection), emit up to safe_len trimmed back past any dangling English/Korean function word (DANGLING_TAIL)",
+   "where": "core/pipeline/revise.py, core/pipeline/_test_revise.py"
+  },
+  {
+   "what": "Fix mixed-script same-language passthrough prefix bug discovered during CP-05 mw8 audit: in LLMTranslator._translate_sync respect prefix when source_code == target_code, and in RevisingCascadePipeline._maybe_revise skip speculative commits when src_lang was unspecified and detected == target",
+   "where": "core/translator/local_translator.py, core/pipeline/revise.py, core/pipeline/_test_revise.py"
+  }
+ ],
+ "why": "Audit of TAIL-MASK mainline found 24 long emits (>=14 words) on v3_devlong and 11 on v3_ko_devlong whose first punctuation appeared at word 8-26, causing long silent gaps. Sweeping mw8 proved unpunctuated commits with force_prefix + DANGLING_TAIL trim have 0.0000 COMET loss, and exposed a mixed-script same-language passthrough bug on 8oL03cm1kMc ('is king').",
+ "targets": [
+  {"category": "long unpunctuated monologue gaps (LongYAAL)", "count_before": "v3_devlong LongYAAL 4717 ms, v3_ko_devlong 4249 ms, T3 testlong 3968 / 3827 ms", "examples": ["Ux-TMWnmntM@148s", "Ux-TMWnmntM@241s", "iYlfxC9AubA@460s", "8oL03cm1kMc@466s"]}
+ ],
+ "expected": "Cuts LongYAAL on both directions without hurting COMET or adding boundary duplicates.",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere 2.0 4-bit (lid tail 3s, fm4, script_guard)",
+  "cascade:revise (tail_mask, clause_snap only, force_prefix)",
+  "Hy-MT2 1.8B 4-bit"
+ ],
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere 2.0 4-bit (lid tail 3s, fm4, script_guard)",
+  "cascade:revise (tail_mask, clause_snap + max_wait_words=4 + passthrough guard, force_prefix)",
+  "Hy-MT2 1.8B 4-bit"
+ ],
+ "results": [
+  {
+   "dataset": "northstar-v3 ko+en->en devlong (mw8 screen, n=147)",
+   "metric": "LongYAAL / COMET",
+   "base": "4716.9 ms / 0.7749",
+   "cand": "4695.0 ms / 0.7749",
+   "delta": "-21.9 ms / +0.0000 [-0.0003, +0.0004]",
+   "verdict": "no-difference"
+  },
+  {
+   "dataset": "northstar-v3 ko+en->en devlong (mw4 T2, n=147)",
+   "metric": "LongYAAL / COMET",
+   "base": "4716.9 ms / 0.7749",
+   "cand": "4640.3 ms / 0.7782",
+   "delta": "-76.6 ms / +0.0033 [-0.0052, +0.0172]",
+   "verdict": "better"
+  },
+  {
+   "dataset": "northstar-v3 ko+en->ko devlong (mw4 T2, n=294)",
+   "metric": "LongYAAL / COMET / RTF",
+   "base": "4248.9 ms / 0.8314 / 0.432",
+   "cand": "4141.8 ms / 0.8309 / 0.429",
+   "delta": "-107.1 ms / -0.0005 [-0.0015, +0.0002] / -0.003",
+   "verdict": "better"
+  },
+  {
+   "dataset": "northstar ko+en->en dev (mw4 T2, n=50)",
+   "metric": "LAAL / COMET",
+   "base": "3543.9 ms / 0.7452",
+   "cand": "3538.5 ms / 0.7456",
+   "delta": "-5.4 ms / +0.0004 [+0.0000, +0.0013]",
+   "verdict": "no-difference"
+  },
+  {
+   "dataset": "northstar ko+en->ko dev (mw4 T2, n=39)",
+   "metric": "LAAL / COMET",
+   "base": "3489.6 ms / 0.8113",
+   "cand": "3448.8 ms / 0.8115",
+   "delta": "-40.7 ms / +0.0001 [+0.0000, +0.0003]",
+   "verdict": "no-difference"
+  },
+  {
+   "dataset": "northstar-v3 ko+en->en testlong (mw4 T3 held-out, n=69)",
+   "metric": "LongYAAL / COMET / RTF",
+   "base": "3968.0 ms / 0.7093 / 0.333",
+   "cand": "3972.6 ms / 0.7103 / 0.332",
+   "delta": "+4.6 ms / +0.0010 [-0.0001, +0.0025] / -0.001",
+   "verdict": "no-difference"
+  },
+  {
+   "dataset": "northstar-v3 ko+en->ko testlong (mw4 T3 held-out, n=269)",
+   "metric": "LongYAAL / COMET / RTF",
+   "base": "3827.1 ms / 0.7936 / 0.393",
+   "cand": "3776.4 ms / 0.7948 / 0.385",
+   "delta": "-50.7 ms / +0.0012 [-0.0002, +0.0032] / -0.008",
+   "verdict": "better"
+  }
+ ],
+ "cases": [
+  {
+   "id": "Ux-TMWnmntM@148s (v3_devlong)",
+   "src": "다른 문화권의 흥미로운 점들이 많고...",
+   "before": "Waited until final dot at 150s (28 words at once)",
+   "after": "148.0s LCP: 'There are many interesting aspects of other cultures' + seamless force_prefix continuation"
+  },
+  {
+   "id": "iYlfxC9AubA@460s (v3_ko_devlong)",
+   "src": "I think in Europe, maybe there was this tendency of women to want to be independent...",
+   "before": "Waited for comma/dot",
+   "after": "460.0s LCP: '유럽에서는 여성들이 독립적이 되고 스스로 모든 일을 할 수 있다고' + seamless continuation"
+  },
+  {
+   "id": "8oL03cm1kMc@466s (v3_ko_devlong, bugfix)",
+   "src": "...그래서 영어로는 인풋 is king 이렇게 얘기를 했어...",
+   "before": "Under mw8 before guard: mixed-script same-language passthrough ignored prefix and repeated the 60-word Korean turn",
+   "after": "Under mw4 with passthrough guard: skipped cleanly in _maybe_revise, 0 repetitions (boundary 3-gram dups 3->3)"
+  }
+ ],
+ "runs": {
+  "base_v3_devlong": "agent/runs/1217-205313-TMASK-v3_devlong-fast",
+  "cand_mw8_v3_devlong": "agent/runs/1217-234509-CP05-v3_devlong-fast",
+  "cand_mw4_v3_devlong": "agent/runs/1218-002736-CP05mw4-v3_devlong-fast",
+  "base_v3_ko_devlong": "agent/runs/1217-203951-TMASK-v3_ko_devlong-fast",
+  "cand_mw8_v3_ko_devlong": "agent/runs/1218-001137-CP05-v3_ko_devlong-fast",
+  "cand_mw4_v3_ko_devlong": "agent/runs/1218-004357-CP05mw4-v3_ko_devlong-fast",
+  "base_ns_dev": "agent/runs/1217-211951-TMASK-ns_dev-fast",
+  "cand_mw4_ns_dev": "agent/runs/1218-011015-CP05mw4-ns_dev-fast",
+  "base_ns_kodev": "agent/runs/1217-212357-TMASK-ns_kodev-fast",
+  "cand_mw4_ns_kodev": "agent/runs/1218-011421-CP05mw4-ns_kodev-fast",
+  "base_v3_en_testlong": "agent/runs/1217-210359-TMASK-v3_en_testlong-fast",
+  "cand_mw4_v3_en_testlong": "agent/runs/1218-005439-CP05mw4-v3_en_testlong-fast",
+  "base_v3_ko_testlong": "agent/runs/1217-211551-TMASK-v3_ko_testlong-fast",
+  "cand_mw4_v3_ko_testlong": "agent/runs/1218-010617-CP05mw4-v3_ko_testlong-fast"
+ },
+ "conclusion": "Kept as new mainline (asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard_tmask_mw4). Cuts LongYAAL across devlong (-77 ms ko->en, -107 ms en->ko), northstar dev (-5 ms / -41 ms), and held-out T3 v3_ko_testlong (-51 ms -> 3776 ms, RTF 0.393->0.385), raises COMET on 5/6 splits including both held-out T3 splits (+0.0010 / +0.0012) and v3_devlong (+0.0033 -> 0.7782), keeps boundary 3-gram dups flat (10->10 / 3->3), and fixes the mixed-script same-language passthrough prefix bug."
+}

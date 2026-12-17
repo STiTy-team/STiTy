@@ -20,6 +20,20 @@ log = logging.getLogger(__name__)
 
 NON_WORD = re.compile(r"[^\w]")
 CLAUSE_END = re.compile(r"[,;:.?!…。？！]$")
+DANGLING_TAIL = frozenset(
+    {
+        "a", "an", "and", "are", "as", "at", "be", "because", "but", "by",
+        "can", "could", "did", "do", "does", "for", "from", "had", "has",
+        "have", "he", "her", "his", "how", "i", "if", "in", "into", "is",
+        "it", "its", "just", "like", "my", "no", "not", "of", "on", "or",
+        "our", "really", "she", "should", "so", "that", "the", "their",
+        "they", "this", "to", "very", "was", "we", "were", "what", "when",
+        "where", "which", "while", "who", "will", "with", "would", "you",
+        "your", "그", "이", "저", "더", "좀", "잘", "안", "못", "매우",
+        "정말", "아주", "너무", "그리고", "하지만", "그러나", "그래서",
+        "또는", "및", "약", "한",
+    }
+)
 
 
 def norm_token(token: str) -> str:
@@ -51,6 +65,7 @@ def next_commit_tokens(
     min_emit: int,
     clause_snap: bool = False,
     tail_mask: bool = False,
+    max_wait_words: int = 0,
 ) -> list[str]:
     if len(drafts) < agree_k:
         return []
@@ -69,9 +84,15 @@ def next_commit_tokens(
             for i in range(len(spoken), safe_len)
             if CLAUSE_END.search(latest[i])
         ]
-        if not ends:
+        if ends:
+            safe_len = ends[-1]
+        elif max_wait_words > 0 and safe_len - len(spoken) >= max_wait_words:
+            while safe_len > len(spoken) + min_emit and norm_token(latest[safe_len - 1]) in DANGLING_TAIL:
+                safe_len -= 1
+            if norm_token(latest[safe_len - 1]) in DANGLING_TAIL:
+                return []
+        else:
             return []
-        safe_len = ends[-1]
         if safe_len < len(spoken) + min_emit:
             return []
     return latest[len(spoken) : safe_len]
@@ -125,6 +146,7 @@ class RevisingCascadePipeline(Pipeline):
         "clause_snap": ("clause_snap", bool),
         "force_prefix": ("force_prefix", bool),
         "tail_mask": ("tail_mask", bool),
+        "max_wait_words": ("max_wait_words", int),
     }
 
     @classmethod
@@ -148,6 +170,7 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("clause_snap", False)
         out.setdefault("force_prefix", False)
         out.setdefault("tail_mask", False)
+        out.setdefault("max_wait_words", 0)
         return out
 
     def start(self, *, languages: list[str], target_lang: str, own_lang: str | None = None) -> None:
@@ -296,6 +319,8 @@ class RevisingCascadePipeline(Pipeline):
             draft_text, detected = await translator.translate(
                 open_src, target, src_lang or None, context=list(self.said_so_far)
             )
+        if not src_lang and detected == target:
+            return None
         self.last_src = open_src
         self.last_src_words = n_words
         self.last_draft_text = draft_text
@@ -312,6 +337,7 @@ class RevisingCascadePipeline(Pipeline):
             min_emit=self.settings["min_emit_words"],
             clause_snap=self.settings["clause_snap"],
             tail_mask=self.settings["tail_mask"],
+            max_wait_words=self.settings["max_wait_words"],
         )
         if not new_tokens:
             return None

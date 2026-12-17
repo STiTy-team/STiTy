@@ -482,6 +482,8 @@ class LLMTranslator:
     ) -> str:
         self._ensure_loaded()
         if source_code and source_code == target_code:
+            if prefix:
+                return text[len(prefix) :].lstrip() if text.startswith(prefix) else ""
             return text
         import torch
 

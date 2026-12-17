@@ -70,6 +70,18 @@ class PureReviseLogicTest(unittest.TestCase):
             [],
         )
 
+    def test_max_wait_words_breaks_unpunctuated_monologues_without_dangling_tail(self):
+        d1 = ["I", "thought", "it", "was", "really", "difficult", "to", "express", "things", "like"]
+        d2 = ["I", "thought", "it", "was", "really", "difficult", "to", "express", "things", "like", "movements", "here"]
+        self.assertEqual(
+            next_commit_tokens([d1, d2], [], agree_k=2, mask_k=2, min_emit=3, clause_snap=True, tail_mask=True, max_wait_words=0),
+            [],
+        )
+        self.assertEqual(
+            next_commit_tokens([d1, d2], [], agree_k=2, mask_k=2, min_emit=3, clause_snap=True, tail_mask=True, max_wait_words=8),
+            ["I", "thought", "it", "was", "really", "difficult", "to", "express", "things"],
+        )
+
     def test_align_unspoken_suffix_exact_and_revised(self):
         self.assertEqual(
             align_unspoken_suffix(["So", "if", "we"], ["So,", "if", "we", "push", "it."]),
@@ -188,6 +200,30 @@ class RevisingPipelineEndToEndTest(unittest.TestCase):
         self.assertEqual(trans_r3[0].translation, "the launch to next week, is that okay?")
         full = " ".join([r2[0].translation, trans_r3[0].translation])
         self.assertEqual(full, "If we push the launch to next week, is that okay?")
+
+    def test_mixed_script_same_language_passthrough_does_not_repeat_open_turn(self):
+        s1 = "인풋이 왕이다라는 멘트를 했어 영어로는 인풋"
+        s2 = "인풋이 왕이다라는 멘트를 했어 영어로는 인풋 is king"
+        tr = _FakeTranscriber([(s1, ["ko"] * 6, []), (s2, ["ko"] * 8, [])])
+        mt = _FakeTranslator({(s1, ""): s1, (s2, ""): s2})
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate(
+                {"agree_k": 2, "mask_k": 2, "min_src_words": 4, "min_emit_words": 3, "clause_snap": True, "force_prefix": True, "tail_mask": True, "max_wait_words": 4}
+            ),
+            parts={"transcription": tr, "translation": mt},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="ko")
+
+        async def run():
+            r1 = await pipe.listen(b"\x00" * 32000)
+            r2 = await pipe.listen(b"\x00" * 32000)
+            return r1, r2
+
+        r1, r2 = asyncio.run(run())
+        self.assertEqual(r1, [])
+        self.assertEqual(r2, [])
+        self.assertEqual(pipe.spoken_tokens, [])
 
     def test_force_prefix_passes_spoken_prefix_and_continues_cleanly(self):
         s1 = "그리고 마침 이모가 폴란드에서"
