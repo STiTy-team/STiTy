@@ -1,5 +1,17 @@
 # Agent journal (newest on top)
 
+## 2026-12-17 — Session checkpoint: Hy-MT2 precision/MBR probe + AS-15 paused for shutdown (handoff written)
+
+Preflight: GPU idle after cleanly stopping `AS-15` T1 screen (`task-646`) at user shutdown request. Mainline unchanged at `agent/main@2f0f26b2` (`asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard`).
+Probed (`agent/scratch/probe_hymt.py`, 89 northstar dev items, scored with `wmt22-comet-da`):
+- `Hy-MT2-1.8B` `4bit_greedy`: COMET `0.7759` (`ko->en 0.7475`, `en->ko 0.8124`), `348 ms/call`, `1232 MiB` load / `1724 MiB` peak.
+- `Hy-MT2-1.8B` `bf16_greedy`: COMET `0.7667` (`-0.009` worse), `430 ms/call` (slower), `4184 MiB` load / `4656 MiB` peak (OOMs next to 1.5 GB Cohere 2.0).
+- `Hy-MT2-1.8B` `bf16_mbr5` (chrF-MBR, 1 greedy + 4 sampled): COMET `0.7671` (`+0.0004` over `bf16_greedy`), `906 ms/call` (2.1x slower).
+Also audited noise/hallucination status: `datasets/augment/` has no room/noise `.wav` files installed locally, and Cohere 2.0 4-bit has ~0 silence hallucinations on clean/real dev runs.
+Started `AS-15` (`safe_sentence_end: true` on branch `agent/x/AS-15@ce47f909`, 17/17 tests pass); `AS15-ns_kodev` completed (`agent/runs/1217-100309-AS15-ns_kodev-fast`): fixed `ns_108` (`Mr. Kim` -> `킴 씨`) and `ns_117`, while merging `ns_010` (`Mild is...`) slightly shifted Hy-MT2 transliteration (`ns_kodev` COMET `-0.0022` n.d., BLEU `+0.039`, LAAL `+45 ms`). Paused before `AS15-ns_dev` finished; wrote full continuation guide in `agent/HANDOFF.md`.
+
+Next: read `agent/HANDOFF.md` — wrap up or refine `AS-15` (abbreviations-only), then build `CP-09`/`CP-05` (direction-aware Korean clause-snap + bounded max-wait commit controller) and `PX-01` (non-blocking async speculative MT in `cascade:revise`).
+
 ## 2026-12-17 — LANG-GUARD: Script-consistent commit language guard + majority-script `guess_lang_code` (kept)
 
 Preflight: GPU idle (6 GB), `/mnt/T7` mounted, $0 API budget. Mainline: `asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix`.
