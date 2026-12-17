@@ -242,6 +242,12 @@ class RevisingCascadePipeline(Pipeline):
         word_langs = getattr(tr, "confirmed_languages", None) or []
         candidates = getattr(tr, "candidates", None) or []
         fallback = getattr(tr, "language", "") or ""
+        script_guard = bool(getattr(tr, "settings", {}).get("script_language_guard", False))
+        if script_guard and candidates and any(c.isalpha() for c in text):
+            present = [lang for lang in candidates if langs.alphabet_ratio(text, lang) > 0]
+            if len(present) == 1:
+                return present[0]
+            return ""
         if candidates and sum(langs.alphabet_ratio(text, lang) > 0 for lang in candidates) > 1:
             return ""
         counts: dict[str, int] = {}

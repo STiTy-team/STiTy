@@ -1,0 +1,36 @@
+meta:
+  version: 1
+  description: "LANG-GUARD: script-consistent commit_language (script_language_guard: true) + majority-script guess_lang_code on top of CP-02d mainline (Cohere 2.0 4-bit + Hy-MT2 1.8B 4-bit + cascade:revise force_prefix)"
+  tags: [cascade, revise, lcp, clause-snap, force-prefix, script-guard, cohere-2b, quant4, agent]
+pipeline:
+  name: cascade:revise
+  agree_k: 2
+  mask_k: 2
+  min_src_words: 4
+  src_step_words: 2
+  min_emit_words: 3
+  clause_snap: true
+  force_prefix: true
+  transcription:
+    name: cohere
+    model: CohereLabs/cohere-transcribe-2.0
+    quant: 4bit
+    hop_sec: 1.0
+    window_sec: 20.0
+    keep_sec: 6.0
+    agreement: 2
+    endpoint_silence_sec: 0.0
+    detect_language: true
+    language_tail_sec: 3.0
+    min_commit_words: 4
+    script_language_guard: true
+  translation:
+    name: local
+    model: tencent/Hy-MT2-1.8B
+    quant: 4bit
+    context_turns: 0
+  vad:
+    name: silero
+    min_silence_ms: 800
+commit: punct
+gpu_memory_utilization: 0.30

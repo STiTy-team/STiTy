@@ -6,8 +6,45 @@ from core.translator.local_translator import (
     LLMTranslator,
     NLLBTranslator,
     TranslateGemmaTranslator,
+    guess_lang_code,
     make_translator,
 )
+
+
+class GuessLangTest(unittest.TestCase):
+    def test_majority_script_handles_code_switching(self):
+        self.assertEqual(guess_lang_code("Okay, uh, 감사합니다, everyone. Did I say that right?"), "en")
+        self.assertEqual(guess_lang_code("그 Comprehensible Input은 혹시 어떻게 하다가 시작하게 되신 거예요?"), "ko")
+        self.assertEqual(guess_lang_code("うん。"), "ja")
+
+    def test_mixed_script_translation_routing(self):
+        translator = LLMTranslator()
+        calls = []
+
+        def fake_sync(text, tgt, src, ctx, prefix=""):
+            calls.append((src, tgt, text))
+            if src == tgt:
+                return text
+            return f"<{src}->{tgt}>"
+
+        translator._translate_sync = fake_sync
+        # Korean with acronym stays Korean (no redundant MT).
+        out, src = asyncio.run(translator.translate("PPT 다시 한 번만 보내주시겠어요?", "ko", ""))
+        self.assertEqual((out, src), ("PPT 다시 한 번만 보내주시겠어요?", "ko"))
+        # Korean + full English clause translates into Korean.
+        out, src = asyncio.run(
+            translator.translate("PDF 자료도 준비해 놨어요. Click the link down below.", "ko", "")
+        )
+        self.assertEqual((out, src), ("<en->ko>", "en"))
+        # Mostly English + Korean word translates into both en and ko.
+        out, src = asyncio.run(
+            translator.translate("Okay, uh, 감사합니다, everyone. Did I say that right?", "ko", "")
+        )
+        self.assertEqual((out, src), ("<en->ko>", "en"))
+        out, src = asyncio.run(
+            translator.translate("Okay, uh, 감사합니다, everyone. Did I say that right?", "en", "")
+        )
+        self.assertEqual((out, src), ("<ko->en>", "ko"))
 
 
 class DispatchTest(unittest.TestCase):

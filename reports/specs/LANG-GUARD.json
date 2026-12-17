@@ -1,0 +1,140 @@
+{
+ "id": "LANG-GUARD",
+ "title": "Script-consistent commit language guard + majority-script guess_lang_code",
+ "date": "2026-12-17",
+ "status": "done",
+ "decision": "kept",
+ "parent": "agent/main@db8fb789 (mainline asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix)",
+ "changes": [
+  {
+   "what": "Add opt-in script_language_guard (default false) on CohereTranscriber and RevisingCascadePipeline._open_language: when committed text is written exclusively in one configured language script, use that language instead of stale encoder-tail LID; when mixed or foreign script, emit '' so it is never wrongly skipped as target_lang",
+   "where": "core/components/transcription/cohere/transcriber.py, core/pipeline/revise.py, core/components/transcription/cohere/test_language.py"
+  },
+  {
+   "what": "Fix guess_lang_code in local_translator.py to use weighted majority script (Hangul/Kana/Han x2 vs Latin) instead of first-Hangul-wins, and add _needs_mixed_translation so unspecified mixed-script text translates when it contains a foreign script (or >=3 lowercase English words for target=ko), while leaving Korean sentences with short acronyms (PPT/KTX/SRT) verbatim",
+   "where": "core/translator/local_translator.py, core/translator/test_local_translator.py"
+  }
+ ],
+ "why": "Failure audit on the CP-02d mainline found 7 English/code-switched commits in v3_ko_devlong (e.g. 'We get along. We vibe.', 'Just go ahead and make the mistakes.', 'Like, when you go into a shop here, they say, uh, 안녕하세요...', 'Click the link down below.') and ns_121 in ns_kodev ('Okay, uh, 감사합니다, everyone. Did I say that right?') passed through completely untranslated into Korean, plus Japanese 'うん。' mislabelled 'en' and passed through untranslated into English on ns_dev.",
+ "targets": [
+  {"category": "untranslated wrong-language / code-switch pass-through", "count_before": "7 commits on v3_ko_devlong, 1 on ns_kodev, 1 foreign-script pass-through on ns_dev", "examples": ["K4arBf38sHs@111s", "K4arBf38sHs@114s", "iYlfxC9AubA@64s", "ns_121", "ns_029"]}
+ ],
+ "expected": "Eliminates all untranslated English/code-switch commits and foreign-script pass-throughs, raising COMET on en->ko (ns_kodev, v3_ko_devlong, v3_ko_testlong) and lang_detect_accuracy with zero latency or WER cost.",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere 2.0 4-bit (lid tail 3s, no script guard)",
+  "cascade:revise (clause-snapped LCP-2, force_prefix)",
+  "Hy-MT2 1.8B 4-bit (first-Hangul guess_lang_code)"
+ ],
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere 2.0 4-bit (lid tail 3s + script_language_guard)",
+  "cascade:revise (clause-snapped LCP-2, force_prefix)",
+  "Hy-MT2 1.8B 4-bit (majority-script guess_lang_code)"
+ ],
+ "results": [
+  {
+   "dataset": "northstar-v3 ko+en->ko devlong (T2, n=294)",
+   "metric": "COMET",
+   "base": "0.8256",
+   "cand": "0.8304",
+   "delta": "+0.0048 [+0.0012, +0.0098]",
+   "verdict": "better"
+  },
+  {
+   "dataset": "northstar-v3 ko+en->ko devlong (T2)",
+   "metric": "lang_detect_accuracy",
+   "base": "0.9475",
+   "cand": "0.9600",
+   "delta": "+0.0125",
+   "verdict": "better"
+  },
+  {
+   "dataset": "northstar-v3 ko+en->en devlong (T2, n=147)",
+   "metric": "COMET / LongYAAL / RTF",
+   "base": "0.7767 / 5102 ms / 0.362",
+   "cand": "0.7767 / 5102 ms / 0.357",
+   "delta": "0.0000 / 0 ms / -0.005",
+   "verdict": "no-difference"
+  },
+  {
+   "dataset": "northstar ko+en->ko dev (T2, n=39)",
+   "metric": "COMET / LAAL",
+   "base": "0.8112 / 3644 ms",
+   "cand": "0.8136 / 3639 ms",
+   "delta": "+0.0024 [0.0000, +0.0072] / -5 ms",
+   "verdict": "no-difference"
+  },
+  {
+   "dataset": "northstar ko+en->en dev (T2, n=50)",
+   "metric": "COMET / BLEU",
+   "base": "0.7504 / 21.8",
+   "cand": "0.7475 / 22.4",
+   "delta": "-0.0029 [-0.0087, 0.0000] / +0.61",
+   "verdict": "no-difference"
+  },
+  {
+   "dataset": "northstar-v3 ko+en->ko testlong (T3 held-out, n=269)",
+   "metric": "COMET / lang_detect",
+   "base": "0.7918 / 0.9951",
+   "cand": "0.7932 / 0.9975",
+   "delta": "+0.0015 [0.0000, +0.0037] / +0.0025",
+   "verdict": "no-difference"
+  },
+  {
+   "dataset": "northstar-v3 ko+en->en testlong (T3 held-out, n=69)",
+   "metric": "COMET / LongYAAL / lang_detect",
+   "base": "0.7470 / 4143 ms / 0.9951",
+   "cand": "0.7470 / 4143 ms / 0.9975",
+   "delta": "0.0000 / 0 ms / +0.0025",
+   "verdict": "no-difference"
+  }
+ ],
+ "cases": [
+  {
+   "id": "K4arBf38sHs (v3_ko_devlong)",
+   "src": "We get along. We vibe.",
+   "before": "We get along. We vibe. (mislabelled ko, untranslated)",
+   "after": "우리는 잘 지내요. 좋은 관계를 유지하고 있어요."
+  },
+  {
+   "id": "iYlfxC9AubA (v3_ko_devlong)",
+   "src": "Like, when you go into a shop here, they say, uh, 안녕하세요, or, like, they welcome you.",
+   "before": "Like, when you go into a shop here, they say, uh, 안녕하세요, or, like, they welcome you. (first-Hangul guess_lang -> ko)",
+   "after": "예를 들어, 여기서 가게에 들어갈 때, 그들은 “안녕하세요”라고 인사하거나, 당신을 환영합니다."
+  },
+  {
+   "id": "iYlfxC9AubA (v3_ko_devlong)",
+   "src": "영어 공부를 위한 유튜브 플레이리스트와 션샘 강의의 PDF 자료도 준비해 놨어요. Click the link down below.",
+   "before": "영어 공부를 위한 유튜브 플레이리스트와 션샘 강의의 PDF 자료도 준비해 놨어요. Click the link down below.",
+   "after": "영어 공부를 위한 유튜브 플레이리스트와 션샘 강의의 PDF 자료도 준비해 두었습니다. 아래 링크를 클릭하세요."
+  },
+  {
+   "id": "ns_121 (ns_kodev)",
+   "src": "Okay, uh, 감사합니다, everyone. Did I say that right?",
+   "before": "Okay, uh, 감사합니다, everyone. Did I say that right?",
+   "after": "네, 여러분, 감사합니다. 제가 그렇게 말했나요?"
+  },
+  {
+   "id": "ns_029 (ns_dev)",
+   "src": "うん。",
+   "before": "うん。 (mislabelled en, untranslated)",
+   "after": "Yes. (labelled ja, translated)"
+  }
+ ],
+ "runs": {
+  "base_ns_dev": "agent/runs/1217-065101-CP02d-ns_dev-fast",
+  "cand_ns_dev": "agent/runs/1217-085006-LG-ns_dev-fast",
+  "base_ns_kodev": "agent/runs/1217-065513-CP02d-ns_kodev-fast",
+  "cand_ns_kodev": "agent/runs/1217-085412-LG-ns_kodev-fast",
+  "base_v3_devlong": "agent/runs/1217-070911-CP02d-v3_devlong-fast",
+  "cand_v3_devlong": "agent/runs/1217-090756-LG-v3_devlong-fast",
+  "base_v3_ko_devlong": "agent/runs/1217-073904-CP02d-cand-v3_ko_devlong-fast",
+  "cand_v3_ko_devlong": "agent/runs/1217-092451-LG-v3_ko_devlong-fast",
+  "base_v3_en_testlong": "agent/runs/1217-075810-CP02d-cand-v3_en_testlong-fast",
+  "cand_v3_en_testlong": "agent/runs/1217-093613-LG-v3_en_testlong-fast",
+  "base_v3_ko_testlong": "agent/runs/1217-081950-CP02d-cand-v3_ko_testlong-fast",
+  "cand_v3_ko_testlong": "agent/runs/1217-094809-LG-v3_ko_testlong-fast"
+ },
+ "conclusion": "Kept as new mainline (asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard). Statistically significant COMET gain on v3_ko_devlong (+0.0048 [+0.0012, +0.0098]), +1.25% lang_detect_accuracy on devlong and +0.25% on held-out testlong (0.9975), zero WER/latency regressions, and all 7 targeted untranslated code-switched/English utterances fixed cleanly."
+}

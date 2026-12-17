@@ -51,7 +51,21 @@ def written_in_several(text: str, languages: list[str]) -> bool:
     return sum(langs.alphabet_ratio(text, lang) > 0 for lang in languages) > 1
 
 
-def commit_language(text: str, word_languages: list[str], configured: list[str], fallback: str) -> str:
+def commit_language(
+    text: str,
+    word_languages: list[str],
+    configured: list[str],
+    fallback: str,
+    *,
+    script_guard: bool = False,
+) -> str:
+    if script_guard and configured and any(c.isalpha() for c in text):
+        ratios = {lang: langs.alphabet_ratio(text, lang) for lang in configured}
+        present = [lang for lang, ratio in ratios.items() if ratio > 0]
+        if len(present) == 1:
+            return present[0]
+        if len(present) != 1:
+            return ""
     if written_in_several(text, configured):
         return ""
     return dominant_language(word_languages, fallback)
@@ -74,6 +88,7 @@ class CohereTranscriber(Transcriber):
         "detect_language": ("detect_language", bool),
         "language_tail_sec": ("language_tail_sec", float),
         "min_commit_words": ("min_commit_words", int),
+        "script_language_guard": ("script_language_guard", bool),
     }
 
     reader = None
@@ -87,6 +102,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("detect_language", False)
         out.setdefault("language_tail_sec", 0.0)
         out.setdefault("min_commit_words", 0)
+        out.setdefault("script_language_guard", False)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -240,7 +256,13 @@ class CohereTranscriber(Transcriber):
         self.out.append(
             Transcribed(
                 original=text,
-                language=commit_language(text, word_languages, self.candidates, self.language),
+                language=commit_language(
+                    text,
+                    word_languages,
+                    self.candidates,
+                    self.language,
+                    script_guard=self.settings["script_language_guard"],
+                ),
                 commit_reason=reason,
                 decision_audio_sec=round(self.fed_samples / audio_mod.SAMPLING_RATE, 3),
                 committed_elapsed_sec=round(timing.elapsed() or 0.0, 4),

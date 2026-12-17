@@ -73,23 +73,37 @@ _CYRILLIC = re.compile(r"[Ѐ-ӿ]")
 _ARABIC = re.compile(r"[؀-ۿ]")
 
 
+_LATIN = re.compile(r"[A-Za-z]")
+_EN_WORD = re.compile(r"[A-Za-z]*[a-z][A-Za-z']*")
+
+
+def _needs_mixed_translation(text: str, target_code: str) -> bool:
+    if target_code == "ko":
+        return bool(_KANA.search(text) or _HAN.search(text) or len(_EN_WORD.findall(text)) >= 3)
+    if target_code == "en":
+        return bool(_HANGUL.search(text) or _KANA.search(text) or _HAN.search(text))
+    return False
+
+
 def guess_lang_code(text: str) -> str:
     """문자 종류로 소스 언어를 추정한다.
 
     ASR 이 언어를 알려주므로 보통은 쓰이지 않는다. 언어 정보가 비어 왔을 때의
-    마지막 수단이고, 라틴 문자는 구분이 안 되므로 en 으로 둔다.
+    마지막 수단이고, 혼합 스크립트 문장에서는 문자 비중이 가장 큰 쪽을 고른다.
     """
-    if _HANGUL.search(text):
-        return "ko"
-    if _KANA.search(text):
-        return "ja"
-    if _HAN.search(text):
-        return "zh"
-    if _CYRILLIC.search(text):
-        return "ru"
-    if _ARABIC.search(text):
-        return "ar"
-    return "en"
+    counts = {
+        "ko": len(_HANGUL.findall(text)) * 2,
+        "ja": len(_KANA.findall(text)) * 2,
+        "zh": len(_HAN.findall(text)) * 2,
+        "ru": len(_CYRILLIC.findall(text)),
+        "ar": len(_ARABIC.findall(text)),
+        "en": len(_LATIN.findall(text)),
+    }
+    if counts["ja"] > 0:
+        counts["ja"] += counts["zh"]
+        counts["zh"] = 0
+    best = max(counts, key=counts.get)
+    return best if counts[best] > 0 else "en"
 
 
 class _Seq2SeqTranslator:
@@ -174,7 +188,7 @@ class _Seq2SeqTranslator:
     # ── 번역 ──────────────────────────────────────────────────────────────────
     def _translate_sync(self, text: str, target_code: str, source_code: str) -> str:
         self._ensure_loaded()
-        if source_code == target_code:
+        if source_code and source_code == target_code:
             return text
         import torch
 
@@ -225,7 +239,10 @@ class _Seq2SeqTranslator:
                 f"[local-translate] {self.model_name} 은 문맥을 쓸 수 없어 무시한다 — "
                 "문맥이 필요하면 LLM 백엔드(예: Qwen/Qwen3-4B-Instruct-2507)를 쓸 것"
             )
-        src = (source_code or "").strip() or guess_lang_code(text)
+        explicit_src = (source_code or "").strip()
+        src = explicit_src or guess_lang_code(text)
+        if not explicit_src and src == target_code and _needs_mixed_translation(text, target_code):
+            src = "en" if target_code == "ko" else "ko"
         try:
             translated = await asyncio.to_thread(self._translate_sync, text, target_code, src)
         except Exception as e:
@@ -464,7 +481,7 @@ class LLMTranslator:
         prefix: str = "",
     ) -> str:
         self._ensure_loaded()
-        if source_code == target_code:
+        if source_code and source_code == target_code:
             return text
         import torch
 
@@ -533,7 +550,10 @@ class LLMTranslator:
         """(번역문, 소스 언어 코드). ``context`` 는 앞 발화 원문 리스트(오래된 것부터)."""
         if not text.strip() or not target_code:
             return "", ""
-        src = (source_code or "").strip() or guess_lang_code(text)
+        explicit_src = (source_code or "").strip()
+        src = explicit_src or guess_lang_code(text)
+        if not explicit_src and src == target_code and _needs_mixed_translation(text, target_code):
+            src = "en" if target_code == "ko" else "ko"
         ctx = list(context or [])[-self.context_window :] if self.context_window else []
         if ctx and self._is_fragment(text):
             ctx = []

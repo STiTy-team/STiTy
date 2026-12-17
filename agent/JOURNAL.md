@@ -1,5 +1,24 @@
 # Agent journal (newest on top)
 
+## 2026-12-17 — LANG-GUARD: Script-consistent commit language guard + majority-script `guess_lang_code` (kept)
+
+Preflight: GPU idle (6 GB), `/mnt/T7` mounted, $0 API budget. Mainline: `asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix`.
+Audit of CP-02d mainline found 7 untranslated English/code-switched commits on `v3_ko_devlong` (5 pure-English sentences mislabelled `lang='ko'` by stale 3s encoder-tail LID, plus 2 code-switched sentences routed to `ko` by first-Hangul-wins `guess_lang_code`), plus `ns_121` on `ns_kodev` and Japanese `うん。` mislabelled `lang='en'` on `ns_dev`.
+Change: added opt-in `script_language_guard: true` (default `false`) to `CohereTranscriber.commit_language` and `RevisingCascadePipeline._open_language` (single configured script overrides stale tail LID; mixed/foreign script returns `""`), upgraded `guess_lang_code` in `local_translator.py` to weighted majority script (`Hangul/Kana/Han * 2` vs `Latin`), and added `_needs_mixed_translation` so mixed-script text translates when it contains foreign script or `>= 3` lowercase English words (leaving Korean acronym lines like `PPT`/`KTX`/`SRT` verbatim). 33/33 unit tests pass.
+
+Ran (fast, vs CP-02d mainline): `ns_dev`, `ns_kodev`, `v3_devlong`, `v3_ko_devlong`, and clean held-out T3 `v3_en_testlong`, `v3_ko_testlong` (`agent/runs/1217-0850..0948-LG-*`).
+Came out (paired bootstrap 95% CI):
+- `v3_ko_devlong` (`en->ko`, n=294): COMET **+0.0048 [+0.0012, +0.0098] better** (`0.8256 -> 0.8304`), `lang_detect_accuracy` **0.9475 -> 0.9600**, LongYAAL `4507 -> 4511 ms`, WER 0.0, all 7 untranslated commits fixed.
+- `v3_devlong` (`ko->en`, n=147): COMET `0.0000`, LongYAAL `5102 -> 5102 ms`, `lang_detect_accuracy` **0.9475 -> 0.9600**, RTF `0.362 -> 0.357` (skipped redundant MT on pure-English turns).
+- `ns_kodev`: COMET `+0.0024 [0.0000, +0.0072]`, LAAL `-5 ms`; `ns_121` translated cleanly, `PPT`/`KTX`/`SRT` untouched.
+- `ns_dev`: COMET `-0.0029 [-0.0087, 0.0000]` n.d., BLEU `+0.61`; only `ns_029` changed (`うん。` -> `Yes.`).
+- Held-out T3 `v3_ko_testlong` (`en->ko`, n=269): COMET **+0.0015 [0.0000, +0.0037]**, `lang_detect_accuracy` **0.9951 -> 0.9975**, LongYAAL `4048 -> 4048 ms`, RTF `0.397 -> 0.395`.
+- Held-out T3 `v3_en_testlong` (`ko->en`, n=69): COMET `0.0000`, `lang_detect_accuracy` **0.9951 -> 0.9975**, LongYAAL `4143 -> 4143 ms`.
+Kept as new mainline: `asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard`.
+
+Now believe: commit-language routing is now near-ceiling (`0.9975` on held-out v3 testlong, `0.9600` on devlong).
+Next: audit cafe+restaurant noise & hallucination slices (dev-only scenes `[scene1, scene2, scene5, scene6]` + FLEURS hallu) and implement `HG-02` (VAD-grounded non-speech gate) / `HG-01` (loop/hallucination guard), plus investigate `CP-05`/`PX-01` latency & quality gains.
+
 ## 2026-12-17 — CP-02: Re-translation + Clause-Snapped LCP-2 Commit Controller with Hard Prefix Forcing (kept)
 
 Preflight: GPU idle (6 GB), `/mnt/T7` mounted, $0 API budget. Mainline: `asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4`.

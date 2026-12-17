@@ -122,3 +122,10 @@ def test_without_minimum_short_sentences_commit_at_once():
 def test_quant_setting_is_validated_and_defaults_unset():
     assert "quant" not in CohereTranscriber.validate({})
     assert CohereTranscriber.validate({"quant": "4bit"})["quant"] == "4bit"
+
+
+def test_script_language_guard_overrides_stale_encoder_label_and_flags_foreign_script():
+    assert commit_language("We get along. We vibe.", ["ko", "ko", "ko", "ko"], ["ko", "en"], "", script_guard=True) == "en"
+    assert commit_language("안녕하세요.", ["en"], ["ko", "en"], "", script_guard=True) == "ko"
+    assert commit_language("Okay, uh, 감사합니다, everyone.", ["ko", "ko"], ["ko", "en"], "", script_guard=True) == ""
+    assert commit_language("うん。", ["en"], ["ko", "en"], "", script_guard=True) == ""
