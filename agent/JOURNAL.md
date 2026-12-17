@@ -1,5 +1,19 @@
 # Agent journal (newest on top)
 
+## 2026-12-17 — PX-01: Non-blocking async concurrent speculative MT in `cascade:revise` (kept)
+
+Preflight: GPU idle, `/mnt/T7` mounted, `agent/main@498fd6e3`.
+In synchronous `cascade:revise`, every speculative MT hop blocked `listen()` for 350-450 ms on the audio ingestion path, inflating blocking RTF to 0.35-0.37 and delaying subsequent ASR chunks even though 4/5 real-time 200 ms chunks sit idle between 1.0 s ASR hops.
+Change: added opt-in `async_revise: true` (default `false`) in `core/pipeline/revise.py`: runs speculative re-translation in a single coalesced background `asyncio.Task`, harvesting completed drafts on subsequent chunks and awaiting cleanly before hard commits/finish. 21/21 unit tests pass.
+
+Ran (real-time pacing, back-to-back A/B vs `CP-05` sync mainline, `agent/runs/1218-0127..0215-PX01-*`):
+- `ns_devlong-rt` (4 scenes): `RTF` **0.350 -> 0.313 (-10.6%)**, `token_emission_ca_ms` **-30.7 ms [-46.1, -17.9] better** (p50 **1046.7 -> 989.7 ms, -57.0 ms**, p90 **2399.7 -> 2302.1 ms, -97.5 ms**), `LongYAAL_CA` `4562.8 -> 4576.3 ms`, `COMET 0.7369 -> 0.7369 (+0.0000)`, `WER 0.0`.
+- `v3_devlong2-rt` (17.6 min): `RTF` **0.370 -> 0.308 (-16.8%)**, `token_emission_ca_ms` `975.0 -> 935.9 ms` (p50 **883.4 -> 827.3 ms, -56.1 ms**), `LongYAAL_CA` **5093.0 -> 5088.6 ms (-4.4 ms)**, `COMET 0.7933 -> 0.7933 (+0.0000)`, `WER 0.0`.
+Kept as new mainline: `asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard_tmask_mw4_async`.
+
+Now believe: overlapping speculative MT with real-time audio arrival completely eliminates the compute overhead of re-translation (bringing RTF below single-pass `ASR-2B-Q4`) with zero text or quality change.
+Next: run final end-to-end milestone verification comparing our full new mainline directly against original `B0-P` (`asr.cohere-nano+mt.hy-mt2-1.8b.yml`) and pre-session mainline (`_lid_ctx0_ep0`) across real-time latency, dev, and held-out T3 splits, and update `agent/HANDOFF.md`.
+
 ## 2026-12-17 — CP-05: Bounded `max_wait_words: 4` fallback + mixed-script passthrough guard (kept)
 
 Preflight: GPU idle, `/mnt/T7` mounted, `agent/main@689504a7`.

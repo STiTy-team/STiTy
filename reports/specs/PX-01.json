@@ -1,0 +1,80 @@
+{
+ "id": "PX-01",
+ "title": "Non-blocking async concurrent speculative MT in cascade:revise (async_revise: true)",
+ "date": "2026-12-17",
+ "status": "done",
+ "decision": "kept",
+ "parent": "agent/main@498fd6e3 (mainline asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard_tmask_mw4)",
+ "changes": [
+  {
+   "what": "Add opt-in async_revise (default false) to RevisingCascadePipeline: run speculative re-translation in a single coalesced background asyncio.Task during the idle real-time window between 1.0 s ASR hops instead of blocking listen(), harvesting completed drafts on subsequent chunks and awaiting cleanly before hard commits/finish",
+   "where": "core/pipeline/revise.py, core/pipeline/_test_revise.py"
+  }
+ ],
+ "why": "In synchronous cascade:revise, every speculative MT hop blocks listen() for 350-450 ms on the audio ingestion path, stalling real-time audio chunks and inflating blocking RTF (0.35-0.37). Meanwhile, 4 out of 5 real-time 200 ms chunks sit idle waiting for the next 1.0 s ASR hop.",
+ "targets": [
+  {"category": "real-time compute blocking & computation-aware live emission latency (RTF, token_emission_ca_ms)", "count_before": "ns_devlong-rt RTF 0.350, token_emission_ca p50 1047 ms; v3_devlong2-rt RTF 0.370, token_emission_ca p50 883 ms", "examples": ["ns_devlong-rt", "v3_devlong2-rt"]}
+ ],
+ "expected": "Significantly lowers real-time blocking RTF and computation-aware token emission latency with zero COMET, WER, or LongYAAL regression.",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere 2.0 4-bit (lid tail 3s, fm4, script_guard)",
+  "cascade:revise (tail_mask, mw4, force_prefix, synchronous blocking MT)",
+  "Hy-MT2 1.8B 4-bit"
+ ],
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere 2.0 4-bit (lid tail 3s, fm4, script_guard)",
+  "cascade:revise (tail_mask, mw4, force_prefix, async_revise non-blocking concurrent MT)",
+  "Hy-MT2 1.8B 4-bit"
+ ],
+ "results": [
+  {
+   "dataset": "northstar ko+en->en devlong (real-time, 4 scenes)",
+   "metric": "token_emission_ca_ms (mean / p50 / p90)",
+   "base": "1268.2 / 1046.7 / 2399.7 ms",
+   "cand": "1234.1 / 989.7 / 2302.1 ms",
+   "delta": "-30.7 [-46.1, -17.9] / -57.0 / -97.5 ms",
+   "verdict": "better"
+  },
+  {
+   "dataset": "northstar ko+en->en devlong (real-time, 4 scenes)",
+   "metric": "RTF / COMET / LongYAAL_CA",
+   "base": "0.350 / 0.7369 / 4562.8 ms",
+   "cand": "0.313 / 0.7369 / 4576.3 ms",
+   "delta": "-0.037 (-10.6%) / +0.0000 / +13.5 ms",
+   "verdict": "better"
+  },
+  {
+   "dataset": "northstar-v3 ko+en->en devlong2 (real-time, 17.6 min)",
+   "metric": "RTF / token_emission_ca p50 / LongYAAL_CA",
+   "base": "0.370 / 883.4 ms / 5093.0 ms",
+   "cand": "0.308 / 827.3 ms / 5088.6 ms",
+   "delta": "-0.062 (-16.8%) / -56.1 ms / -4.4 ms",
+   "verdict": "better"
+  },
+  {
+   "dataset": "northstar-v3 ko+en->en devlong2 (real-time, 17.6 min)",
+   "metric": "COMET / WER / LongYAAL",
+   "base": "0.7933 / 0.1408 / 4438.7 ms",
+   "cand": "0.7933 / 0.1408 / 4438.7 ms",
+   "delta": "+0.0000 / 0.0 / 0.0 ms",
+   "verdict": "no-difference"
+  }
+ ],
+ "cases": [
+  {
+   "id": "v3_devlong2-rt (K4arBf38sHs + Ux-TMWnmntM)",
+   "src": "17.6 min real-time conversation (23.1% LCP commits)",
+   "before": "Blocking RTF 0.370, token_emission_ca p50 883.4 ms, LongYAAL_CA 5093.0 ms",
+   "after": "Blocking RTF 0.308 (-16.8%), token_emission_ca p50 827.3 ms (-56.1 ms), LongYAAL_CA 5088.6 ms, identical text (COMET 0.7933)"
+  }
+ ],
+ "runs": {
+  "base_ns_devlong_rt": "agent/runs/1218-012738-PX01-base-ns_devlong-rt",
+  "cand_ns_devlong_rt": "agent/runs/1218-013719-PX01-cand-ns_devlong-rt",
+  "base_v3_devlong2_rt": "agent/runs/1218-015631-PX01-base-v3_devlong2-rt",
+  "cand_v3_devlong2_rt": "agent/runs/1218-021501-PX01-cand-v3_devlong2-rt"
+ },
+ "conclusion": "Kept as new mainline (asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard_tmask_mw4_async). Cuts real-time blocking RTF by 10.6-16.8% (0.350->0.313 on ns_devlong-rt, 0.370->0.308 on v3_devlong2-rt — eliminating all CP-02 compute overhead) and improves computation-aware live token emission p50 by -56 to -57 ms (statistically significant better on ns_devlong-rt) with 100% identical text, COMET, WER, and audio-clock LongYAAL."
+}

@@ -1,3 +1,4 @@
+import asyncio
 import dataclasses
 import difflib
 import re
@@ -147,6 +148,7 @@ class RevisingCascadePipeline(Pipeline):
         "force_prefix": ("force_prefix", bool),
         "tail_mask": ("tail_mask", bool),
         "max_wait_words": ("max_wait_words", int),
+        "async_revise": ("async_revise", bool),
     }
 
     @classmethod
@@ -171,14 +173,26 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("force_prefix", False)
         out.setdefault("tail_mask", False)
         out.setdefault("max_wait_words", 0)
+        out.setdefault("async_revise", False)
         return out
 
     def start(self, *, languages: list[str], target_lang: str, own_lang: str | None = None) -> None:
+        self._cancel_revise()
         self.target_lang = target_lang
         self.own_lang = own_lang
         self.said_so_far: list[str] = []
         self._reset_open()
         super().start(languages=languages, target_lang=target_lang)
+
+    async def close(self) -> None:
+        self._cancel_revise()
+        await super().close()
+
+    def _cancel_revise(self) -> None:
+        task = getattr(self, "_revise_task", None)
+        if task is not None and not task.done():
+            task.cancel()
+        self._revise_task = None
 
     def _reset_open(self) -> None:
         self.last_src = ""
@@ -189,15 +203,42 @@ class RevisingCascadePipeline(Pipeline):
         self.spoken_tokens: list[str] = []
 
     async def listen(self, audio: bytes) -> list:
+        if not self.settings["async_revise"]:
+            produced = await stages.hear(self.parts, audio)
+            out = await self._translated(produced)
+            speculative = await self._maybe_revise()
+            if speculative is not None:
+                out.append(speculative)
+            return out
+        out = []
+        spec = await self._harvest_revise(wait=False)
+        if spec is not None:
+            out.append(spec)
         produced = await stages.hear(self.parts, audio)
-        out = await self._translated(produced)
-        speculative = await self._maybe_revise()
-        if speculative is not None:
-            out.append(speculative)
+        if any(isinstance(item, Transcribed) for item in produced):
+            spec = await self._harvest_revise(wait=True)
+            if spec is not None:
+                out.append(spec)
+            out.extend(await self._translated(produced))
+        else:
+            out.extend(produced)
+            spec = await self._harvest_revise(wait=False)
+            if spec is not None:
+                out.append(spec)
+        if self._revise_task is None:
+            job = self._prepare_revise()
+            if job is not None:
+                self._revise_task = asyncio.create_task(self._run_revise(job))
         return out
 
     async def finish(self) -> list:
-        return await self._translated(await stages.finish(self.parts))
+        out = []
+        if self.settings["async_revise"]:
+            spec = await self._harvest_revise(wait=True)
+            if spec is not None:
+                out.append(spec)
+        out.extend(await self._translated(await stages.finish(self.parts)))
+        return out
 
     async def _translated(self, produced: list) -> list:
         out = []
@@ -287,7 +328,7 @@ class RevisingCascadePipeline(Pipeline):
             return fallback
         return max(counts, key=lambda lang: (counts[lang], last[lang]))
 
-    async def _maybe_revise(self) -> Translated | None:
+    def _prepare_revise(self) -> dict | None:
         translator = self.parts.get("translation")
         if translator is None:
             return None
@@ -307,26 +348,50 @@ class RevisingCascadePipeline(Pipeline):
         if not target or (src_lang and src_lang == target):
             return None
         fed = getattr(tr, "fed_samples", 0)
-        audio_sec = round(fed / audio_mod.SAMPLING_RATE, 3)
-        committed_elapsed = round(timing.elapsed() or 0.0, 4)
         force_prefix = self.settings["force_prefix"]
         prefix = " ".join(self.spoken_tokens) if force_prefix and self.spoken_tokens else ""
-        if prefix:
+        return {
+            "open_src": open_src,
+            "n_words": n_words,
+            "src_lang": src_lang,
+            "target": target,
+            "audio_sec": round(fed / audio_mod.SAMPLING_RATE, 3),
+            "committed_elapsed": round(timing.elapsed() or 0.0, 4),
+            "prefix": prefix,
+            "context": list(self.said_so_far),
+        }
+
+    async def _run_revise(self, job: dict) -> tuple[dict, str, str, float | None]:
+        translator = self.parts["translation"]
+        if job["prefix"]:
             draft_text, detected = await translator.translate(
-                open_src, target, src_lang or None, context=list(self.said_so_far), prefix=prefix
+                job["open_src"],
+                job["target"],
+                job["src_lang"] or None,
+                context=job["context"],
+                prefix=job["prefix"],
             )
         else:
             draft_text, detected = await translator.translate(
-                open_src, target, src_lang or None, context=list(self.said_so_far)
+                job["open_src"],
+                job["target"],
+                job["src_lang"] or None,
+                context=job["context"],
             )
+        return job, draft_text, detected, timing.elapsed()
+
+    def _apply_revise(self, result: tuple[dict, str, str, float | None]) -> Translated | None:
+        job, draft_text, detected, done_elapsed = result
+        src_lang, target = job["src_lang"], job["target"]
         if not src_lang and detected == target:
             return None
-        self.last_src = open_src
-        self.last_src_words = n_words
+        self.last_src = job["open_src"]
+        self.last_src_words = job["n_words"]
         self.last_draft_text = draft_text
         self.last_draft_lang = src_lang or detected or ""
         if not draft_text.strip():
             return None
+        force_prefix = self.settings["force_prefix"]
         draft_tokens = draft_text.split()
         self.drafts = (self.drafts + [draft_tokens])[-self.settings["agree_k"] :]
         new_tokens = next_commit_tokens(
@@ -352,7 +417,20 @@ class RevisingCascadePipeline(Pipeline):
             language=self.last_draft_lang,
             target_lang=target,
             commit_reason="lcp",
-            decision_audio_sec=audio_sec,
-            committed_elapsed_sec=committed_elapsed,
-            translated_elapsed_sec=timing.elapsed(),
+            decision_audio_sec=job["audio_sec"],
+            committed_elapsed_sec=job["committed_elapsed"],
+            translated_elapsed_sec=done_elapsed,
         )
+
+    async def _harvest_revise(self, *, wait: bool) -> Translated | None:
+        task = getattr(self, "_revise_task", None)
+        if task is None or (not wait and not task.done()):
+            return None
+        self._revise_task = None
+        return self._apply_revise(await task)
+
+    async def _maybe_revise(self) -> Translated | None:
+        job = self._prepare_revise()
+        if job is None:
+            return None
+        return self._apply_revise(await self._run_revise(job))

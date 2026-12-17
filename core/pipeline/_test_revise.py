@@ -225,6 +225,72 @@ class RevisingPipelineEndToEndTest(unittest.TestCase):
         self.assertEqual(r2, [])
         self.assertEqual(pipe.spoken_tokens, [])
 
+    def test_async_revise_does_not_block_listen_and_preserves_order_on_commit(self):
+        s1 = "그리고 마침 이모가 폴란드에서"
+        s2 = "그리고 마침 이모가 폴란드에서 한국어 선생님을"
+        s3 = "그리고 마침 이모가 폴란드에서 한국어 선생님을 하고 계셨어요."
+        tr = _FakeTranscriber(
+            [
+                (s1, ["ko"] * 4, []),
+                (s1, ["ko"] * 4, []),
+                (s2, ["ko"] * 6, []),
+                (s2, ["ko"] * 6, []),
+                ("", [], [Transcribed(s3, "ko", "dot", 5.0, 5.0)]),
+            ]
+        )
+        gate = asyncio.Event()
+
+        class _SlowTranslator(_FakeTranslator):
+            async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+                if text == s1:
+                    await gate.wait()
+                return await super().translate(text, target_lang, source_lang, context, prefix)
+
+        mt = _SlowTranslator(
+            {
+                (s1, ""): "And just then, my aunt in Poland",
+                (s2, ""): "And just then, my aunt in Poland was a Korean teacher",
+                (s3, "And just then,"): "my aunt worked as a Korean teacher in Poland.",
+            }
+        )
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate(
+                {
+                    "agree_k": 2,
+                    "mask_k": 2,
+                    "min_src_words": 4,
+                    "min_emit_words": 3,
+                    "clause_snap": True,
+                    "force_prefix": True,
+                    "tail_mask": True,
+                    "async_revise": True,
+                }
+            ),
+            parts={"transcription": tr, "translation": mt},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            r1 = await asyncio.wait_for(pipe.listen(b"\x00" * 6400), timeout=0.5)
+            self.assertEqual(r1, [])
+            self.assertIsNotNone(pipe._revise_task)
+            gate.set()
+            await asyncio.sleep(0)
+            r2 = await pipe.listen(b"\x00" * 6400)
+            r3 = await pipe.listen(b"\x00" * 6400)
+            await asyncio.sleep(0)
+            r4 = await pipe.listen(b"\x00" * 6400)
+            r5 = await pipe.listen(b"\x00" * 6400)
+            return r2, r3, r4, r5
+
+        r2, r3, r4, r5 = asyncio.run(run())
+        emitted = [x for batch in (r2, r3, r4, r5) for x in batch if isinstance(x, Translated)]
+        self.assertEqual([x.commit_reason for x in emitted], ["lcp", "dot"])
+        self.assertEqual(emitted[0].translation, "And just then,")
+        self.assertEqual(emitted[1].translation, "my aunt worked as a Korean teacher in Poland.")
+        self.assertEqual(mt.calls[-1], (s3, "And just then,"))
+
     def test_force_prefix_passes_spoken_prefix_and_continues_cleanly(self):
         s1 = "그리고 마침 이모가 폴란드에서"
         s2 = "그리고 마침 이모가 폴란드에서 한국어 선생님을"
