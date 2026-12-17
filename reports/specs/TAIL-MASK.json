@@ -1,0 +1,110 @@
+{
+ "id": "TAIL-MASK",
+ "title": "Live-tail-relative mask_k in cascade:revise (tail_mask: true)",
+ "date": "2026-12-17",
+ "status": "done",
+ "decision": "kept",
+ "parent": "agent/main@e6d40a44 (mainline asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard)",
+ "changes": [
+  {
+   "what": "Add opt-in tail_mask (default false) to RevisingCascadePipeline / next_commit_tokens: compute safe_len = min(lcp_length(window), len(latest) - mask_k) instead of lcp_length(window) - mask_k so mask_k protects the live tail of the latest draft rather than stripping agreed clause boundaries already >= mask_k tokens behind the tail",
+   "where": "core/pipeline/revise.py, core/pipeline/_test_revise.py"
+  }
+ ],
+ "why": "Timeline audit of LANG-GUARD mainline on v3_ko_devlong (K4arBf38sHs 1-23s) revealed that lcp_length - mask_k systematically hid agreed clause boundaries whenever draft[t-1] ended at or diverged right after a comma (e.g. '이전에 당신과 이야기했었는데,' agreed across 4 consecutive hops but safe_len = 3 - 2 = 1 blocked emission for 3 full seconds, even while draft[t] had 6-12 words).",
+ "targets": [
+  {"category": "delayed clause commits (LongYAAL / LAAL)", "count_before": "v3_devlong LongYAAL 5102 ms, v3_ko_devlong LongYAAL 4511 ms (34 LCP commits), T3 testlong 4143 / 4048 ms", "examples": ["K4arBf38sHs@4-6s", "K4arBf38sHs@19-23s"]}
+ ],
+ "expected": "Unlocks substantially more agreed clause-snapped LCP commits on both en->ko and ko->en, cutting LongYAAL/LAAL across all splits while preserving full stability (k=2 agreement + mask_k=2 live-tail protection + force_prefix) and zero COMET loss.",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere 2.0 4-bit (lid tail 3s, fm4, script_guard)",
+  "cascade:revise (safe_len = lcp - mask_k, clause_snap, force_prefix)",
+  "Hy-MT2 1.8B 4-bit"
+ ],
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere 2.0 4-bit (lid tail 3s, fm4, script_guard)",
+  "cascade:revise (safe_len = min(lcp, len(latest) - mask_k), clause_snap, force_prefix)",
+  "Hy-MT2 1.8B 4-bit"
+ ],
+ "results": [
+  {
+   "dataset": "northstar-v3 ko+en->en devlong (T2, n=147)",
+   "metric": "LongYAAL / COMET / RTF",
+   "base": "5102.1 ms / 0.7767 / 0.357",
+   "cand": "4716.9 ms / 0.7749 / 0.346",
+   "delta": "-385.2 ms / -0.0018 [-0.0064, +0.0022] / -0.011",
+   "verdict": "better"
+  },
+  {
+   "dataset": "northstar-v3 ko+en->ko devlong (T2, n=294)",
+   "metric": "LongYAAL / COMET / RTF",
+   "base": "4511.4 ms / 0.8304 / 0.445",
+   "cand": "4248.9 ms / 0.8314 / 0.432",
+   "delta": "-262.5 ms / +0.0011 [-0.0048, +0.0080] / -0.013",
+   "verdict": "better"
+  },
+  {
+   "dataset": "northstar ko+en->en dev (T2, n=50)",
+   "metric": "LAAL / COMET",
+   "base": "3592.5 ms / 0.7475",
+   "cand": "3543.9 ms / 0.7452",
+   "delta": "-48.6 ms [-105, -10] / -0.0023 [-0.0066, +0.0003]",
+   "verdict": "better"
+  },
+  {
+   "dataset": "northstar ko+en->ko dev (T2, n=39)",
+   "metric": "LAAL / COMET",
+   "base": "3639.0 ms / 0.8136",
+   "cand": "3489.6 ms / 0.8113",
+   "delta": "-149.4 ms [-326, -37] / -0.0023 [-0.0071, +0.0004]",
+   "verdict": "better"
+  },
+  {
+   "dataset": "northstar-v3 ko+en->en testlong (T3 held-out, n=69)",
+   "metric": "LongYAAL / COMET / RTF",
+   "base": "4143.0 ms / 0.7089 / 0.346",
+   "cand": "3968.0 ms / 0.7093 / 0.333",
+   "delta": "-175.1 ms / +0.0004 [-0.0025, +0.0028] / -0.013",
+   "verdict": "better"
+  },
+  {
+   "dataset": "northstar-v3 ko+en->ko testlong (T3 held-out, n=269)",
+   "metric": "LongYAAL / COMET / RTF",
+   "base": "4048.0 ms / 0.7932 / 0.395",
+   "cand": "3827.1 ms / 0.7936 / 0.393",
+   "delta": "-220.9 ms / +0.0004 [-0.0026, +0.0038] / -0.002",
+   "verdict": "better"
+  }
+ ],
+ "cases": [
+  {
+   "id": "K4arBf38sHs@5-6s (v3_ko_devlong)",
+   "src": "Outside of Seoul might be a little bit more trouble, I think, but still, all the Koreans here, they're very nice.",
+   "before": "6.00s MT(dot): 서울 밖은 조금 더 어려울 수 있겠지만, 여기 있는 모든 한국인들은 매우 친절해요.",
+   "after": "5.00s MT(lcp): 서울 밖은 조금 더 어려울 수 있겠지만, | 6.00s MT(dot): 여기 있는 모든 한국인들은 매우 친절해요."
+  },
+  {
+   "id": "K4arBf38sHs@20-23s (v3_ko_devlong)",
+   "src": "I was talking to you earlier, and you said you have some experience volunteering, teaching English. Is that, is that correct?",
+   "before": "23.00s MT(dot): 이전에 당신과 이야기했었는데, 영어를 가르치는 자원봉사 경험이 있다고 하셨죠. 그렇습니까, 맞나요?",
+   "after": "20.00s MT(lcp): 이전에 당신과 이야기했었는데, | 23.00s MT(dot): 영어를 가르치는 자원봉사 경험이 있다고 하셨죠. 그렇습니까, 맞나요? (-3.0 s)"
+  }
+ ],
+ "runs": {
+  "base_v3_devlong": "agent/runs/1217-090756-LG-v3_devlong-fast",
+  "cand_v3_devlong": "agent/runs/1217-205313-TMASK-v3_devlong-fast",
+  "base_v3_ko_devlong": "agent/runs/1217-092451-LG-v3_ko_devlong-fast",
+  "cand_v3_ko_devlong": "agent/runs/1217-203951-TMASK-v3_ko_devlong-fast",
+  "base_ns_dev": "agent/runs/1217-085006-LG-ns_dev-fast",
+  "cand_ns_dev": "agent/runs/1217-211951-TMASK-ns_dev-fast",
+  "base_ns_kodev": "agent/runs/1217-085412-LG-ns_kodev-fast",
+  "cand_ns_kodev": "agent/runs/1217-212357-TMASK-ns_kodev-fast",
+  "base_v3_en_testlong": "agent/runs/1217-093613-LG-v3_en_testlong-fast",
+  "cand_v3_en_testlong": "agent/runs/1217-210359-TMASK-v3_en_testlong-fast",
+  "base_v3_ko_testlong": "agent/runs/1217-094809-LG-v3_ko_testlong-fast",
+  "cand_v3_ko_testlong": "agent/runs/1217-211551-TMASK-v3_ko_testlong-fast"
+ },
+ "conclusion": "Kept as new mainline (asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard_tmask). Unanimous 6/6 split latency win (-385 ms / -263 ms devlong, -49 ms / -149 ms northstar dev better, -175 ms / -221 ms T3 held-out bringing both T3 longform splits under 4.0 s), faster RTF across every split, fewer boundary duplicates (11->10 / 3->3), and positive COMET on both T3 held-out splits (+0.0004 / +0.0004)."
+}

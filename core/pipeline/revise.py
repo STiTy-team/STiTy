@@ -50,14 +50,16 @@ def next_commit_tokens(
     mask_k: int,
     min_emit: int,
     clause_snap: bool = False,
+    tail_mask: bool = False,
 ) -> list[str]:
     if len(drafts) < agree_k:
         return []
     window = drafts[-agree_k:]
-    safe_len = lcp_length(window) - mask_k
+    latest = window[-1]
+    lcp = lcp_length(window)
+    safe_len = min(lcp, len(latest) - mask_k) if tail_mask else lcp - mask_k
     if safe_len < len(spoken) + min_emit:
         return []
-    latest = window[-1]
     for i, tok in enumerate(spoken):
         if norm_token(latest[i]) != norm_token(tok):
             return []
@@ -122,6 +124,7 @@ class RevisingCascadePipeline(Pipeline):
         "min_emit_words": ("min_emit_words", int),
         "clause_snap": ("clause_snap", bool),
         "force_prefix": ("force_prefix", bool),
+        "tail_mask": ("tail_mask", bool),
     }
 
     @classmethod
@@ -144,6 +147,7 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("min_emit_words", 2)
         out.setdefault("clause_snap", False)
         out.setdefault("force_prefix", False)
+        out.setdefault("tail_mask", False)
         return out
 
     def start(self, *, languages: list[str], target_lang: str, own_lang: str | None = None) -> None:
@@ -307,6 +311,7 @@ class RevisingCascadePipeline(Pipeline):
             mask_k=self.settings["mask_k"],
             min_emit=self.settings["min_emit_words"],
             clause_snap=self.settings["clause_snap"],
+            tail_mask=self.settings["tail_mask"],
         )
         if not new_tokens:
             return None

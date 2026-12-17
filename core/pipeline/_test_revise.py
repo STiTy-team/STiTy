@@ -53,6 +53,23 @@ class PureReviseLogicTest(unittest.TestCase):
             [],
         )
 
+    def test_tail_mask_protects_latest_tail_not_agreed_clause_end(self):
+        d1 = ["이전에", "당신과", "이야기했었는데,", "당신이", "말했잖아요"]
+        d2 = ["이전에", "당신과", "이야기했었는데,", "경험이", "있다고", "하셨죠"]
+        self.assertEqual(
+            next_commit_tokens([d1, d2], [], agree_k=2, mask_k=2, min_emit=3, clause_snap=True, tail_mask=False),
+            [],
+        )
+        self.assertEqual(
+            next_commit_tokens([d1, d2], [], agree_k=2, mask_k=2, min_emit=3, clause_snap=True, tail_mask=True),
+            ["이전에", "당신과", "이야기했었는데,"],
+        )
+        d3 = ["이전에", "당신과", "이야기했었는데,", "경험이"]
+        self.assertEqual(
+            next_commit_tokens([d1, d3], [], agree_k=2, mask_k=2, min_emit=3, clause_snap=True, tail_mask=True),
+            [],
+        )
+
     def test_align_unspoken_suffix_exact_and_revised(self):
         self.assertEqual(
             align_unspoken_suffix(["So", "if", "we"], ["So,", "if", "we", "push", "it."]),

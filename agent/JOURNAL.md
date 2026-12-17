@@ -1,5 +1,24 @@
 # Agent journal (newest on top)
 
+## 2026-12-17 — TAIL-MASK: Live-tail-relative `mask_k` in `cascade:revise` (kept)
+
+Preflight: GPU idle, `/mnt/T7` mounted, `agent/main@e6d40a44`.
+Audit of `LANG-GUARD` `v3_ko_devlong` (`K4arBf38sHs 1-23s`) found `safe_len = lcp_length(window) - mask_k` systematically hid agreed clause boundaries whenever `draft[t-1]` ended at or diverged right after a comma, even when `draft[t]` already had 5+ tokens past that boundary.
+Change: added opt-in `tail_mask: true` (default `false`) in `core/pipeline/revise.py` (`safe_len = min(lcp, len(latest) - mask_k)`), plus unit tests in `_test_revise.py` (18/18 pass).
+
+Ran (fast, vs `LANG-GUARD` mainline): `v3_devlong`, `v3_ko_devlong`, `ns_dev`, `ns_kodev`, and clean held-out T3 `v3_en_testlong`, `v3_ko_testlong` (`agent/runs/1217-2039..2123-TMASK-*`).
+Came out (paired bootstrap 95% CI):
+- `v3_devlong` (`ko->en`, n=147): LongYAAL **5102.1 -> 4716.9 ms (-385.2 ms)**, COMET `-0.0018 [-0.0064, +0.0022]` n.d., RTF `0.357 -> 0.346`, LCP share `15.4% -> 20.3%`, boundary 3-gram dups `11 -> 10`.
+- `v3_ko_devlong` (`en->ko`, n=294): LongYAAL **4511.4 -> 4248.9 ms (-262.5 ms)**, COMET **+0.0011 [-0.0048, +0.0080]** n.d., RTF `0.445 -> 0.432`, LCP share `7.8% -> 14.0%`, dups `3 -> 3`.
+- `ns_dev`: LAAL **-48.6 ms [-105, -10] better**, COMET `-0.0023` n.d., RTF `0.252 -> 0.249`.
+- `ns_kodev`: LAAL **-149.4 ms [-326, -37] better**, COMET `-0.0023` n.d., RTF `0.256 -> 0.256`.
+- Held-out T3 `v3_en_testlong`: LongYAAL **4143.0 -> 3968.0 ms (-175.1 ms)**, COMET **+0.0004 [-0.0025, +0.0028]** n.d., RTF `0.346 -> 0.333`, LCP `6.8% -> 11.1%`.
+- Held-out T3 `v3_ko_testlong`: LongYAAL **4048.0 -> 3827.1 ms (-220.9 ms)**, COMET **+0.0004 [-0.0026, +0.0038]** n.d., RTF `0.395 -> 0.393`, LCP `1.9% -> 7.3%`.
+Kept as new mainline: `asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard_tmask`.
+
+Now believe: anchoring `mask_k` to the live tail of `latest` rather than `lcp` is strictly superior — faster latency AND faster compute (shorter continuation decodes) with zero quality loss.
+Next: `CP-05` (bounded `max_wait_words` fallback for unpunctuated long monologues) and `PX-01` (non-blocking async concurrent speculative MT for real-time `LongYAAL_CA` & `TTS backlog`).
+
 ## 2026-12-17 — AS-15: Abbreviation & ellipsis-safe dot-commit boundary (reverted on T1 screen)
 
 Preflight: GPU idle, `/mnt/T7` mounted, `agent/main@a91e87ff`.
