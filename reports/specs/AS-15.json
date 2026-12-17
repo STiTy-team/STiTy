@@ -1,0 +1,74 @@
+{
+ "id": "AS-15",
+ "title": "Abbreviation- and ellipsis-safe dot-commit boundary (safe_sentence_end)",
+ "date": "2026-12-17",
+ "status": "done",
+ "decision": "reverted",
+ "parent": "agent/main@2f0f26b2 (mainline asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard)",
+ "changes": [
+  {
+   "what": "Add opt-in safe_sentence_end (default false) to CohereTranscriber: exclude ellipses ('..') and common abbreviations (Mr., Mrs., Ms., Dr., Prof., Sr., Jr., St., vs., etc., e.g., i.e.) from triggering dot commits",
+   "where": "core/components/transcription/cohere/transcriber.py, core/components/transcription/cohere/test_language.py"
+  }
+ ],
+ "why": "Failure audit on LANG-GUARD mainline found 3 false mid-sentence dot splits on northstar dev (ns_010 'Mild is...', ns_108 'Okay, Mr.', ns_117 'Oh, thank you so much, Mr.') and 1 on v3_devlong.",
+ "targets": [
+  {"category": "false mid-sentence dot commits on ellipses/abbreviations", "count_before": "3 on ns_dev/ns_kodev, 1 on v3_devlong", "examples": ["ns_010", "ns_108", "ns_117", "iYlfxC9AubA"]}
+ ],
+ "expected": "Eliminates false dot splits on ellipses/abbreviations and lifts ns_kodev COMET without latency cost.",
+ "pipeline_before": [
+  "silero VAD (flush 800 ms)",
+  "Cohere 2.0 4-bit (lid tail 3s, fm4, script_guard, raw [.?!]$ dot commit)",
+  "cascade:revise (clause-snapped LCP-2, force_prefix)",
+  "Hy-MT2 1.8B 4-bit"
+ ],
+ "pipeline_after": [
+  "silero VAD (flush 800 ms)",
+  "Cohere 2.0 4-bit (lid tail 3s, fm4, script_guard, safe_sentence_end)",
+  "cascade:revise (clause-snapped LCP-2, force_prefix)",
+  "Hy-MT2 1.8B 4-bit"
+ ],
+ "results": [
+  {
+   "dataset": "northstar ko+en->ko dev (T1 screen, n=39)",
+   "metric": "COMET",
+   "base": "0.8136",
+   "cand": "0.8114",
+   "delta": "-0.0022 [-0.0068, +0.0004]",
+   "verdict": "no-difference"
+  },
+  {
+   "dataset": "northstar ko+en->ko dev (T1 screen, n=39)",
+   "metric": "BLEU / LAAL",
+   "base": "14.43 / 3639 ms",
+   "cand": "14.47 / 3684 ms",
+   "delta": "+0.04 / +45 ms",
+   "verdict": "no-difference"
+  }
+ ],
+ "cases": [
+  {
+   "id": "ns_117 (ns_kodev)",
+   "src": "Oh, thank you so much, Mr. Kim. Honestly, this was, this was lovely.",
+   "before": "오, 정말 감사합니다, 선생님. 김: 솔직히, 정말 멋진 경험이었어요. (COMET 0.8497)",
+   "after": "오, 정말 감사합니다, 킴 씨. 솔직히, 이건 정말 멋졌어요. (COMET 0.8570, +0.0073)"
+  },
+  {
+   "id": "ns_108 (ns_kodev)",
+   "src": "At brightline.io. Okay, Mr. Kim, tonight's on us. Seriously, I insist.",
+   "before": "brightline.io에서요. 네, 선생님. 김, 오늘 밤은 우리가 부담이야. (COMET 0.6176)",
+   "after": "brightline.io에서요. 네, 킴 씨, 오늘 밤은 우리가 부담입니다. (COMET 0.6068, -0.0108)"
+  },
+  {
+   "id": "ns_010 (ns_kodev)",
+   "src": "I'm really not. Mild is... mild is good. Mild is my friend.",
+   "before": "사실 그렇지 않아요. 미들은… 온화한 느낌이 좋다. 온화함은 내 친구다. (COMET 0.7373)",
+   "after": "사실 그렇지 않아요. 미들은… 미들은 괜찮아요. 마일드는 내 친구야. (COMET 0.6554, -0.0819)"
+  }
+ ],
+ "runs": {
+  "base_ns_kodev": "agent/runs/1217-085412-LG-ns_kodev-fast",
+  "cand_ns_kodev": "agent/runs/1217-100309-AS15-ns_kodev-fast"
+ },
+ "conclusion": "Reverted on T1 screen: only 3 items affected on northstar dev (1 on v3_devlong); fixed Mr. Kim splits on ns_108/ns_117 qualitatively, but merging ns_010 across '...' shifted Hy-MT2 transliteration (-0.082 COMET on ns_010), yielding overall ns_kodev COMET -0.0022 n.d. and LAAL +45 ms. Not worth adding complexity."
+}

@@ -1,5 +1,11 @@
 # Agent journal (newest on top)
 
+## 2026-12-17 — AS-15: Abbreviation & ellipsis-safe dot-commit boundary (reverted on T1 screen)
+
+Preflight: GPU idle, `/mnt/T7` mounted, `agent/main@a91e87ff`.
+Checked per-item COMET on `AS15-ns_kodev` (`agent/runs/1217-100309-AS15-ns_kodev-fast`, branch `agent/rejected/AS-15`): only 3 items differed (`ns_117` +0.0073, `ns_108` -0.0108, `ns_010` -0.0819 where merging across `...` made Hy-MT2 transliterate `Mild` as `미들/마일드`). Overall `ns_kodev` COMET `-0.0022 [-0.0068, +0.0004]` n.d., BLEU `+0.039`, `laal_ms +45 ms`. Reverted quickly per screening protocol.
+Next: `CP-09` (direction-aware Korean clause-snap in `cascade:revise`), then `CP-05` (bounded max-wait commit fallback) and `PX-01` (non-blocking async speculative MT).
+
 ## 2026-12-17 — Session checkpoint: Hy-MT2 precision/MBR probe + AS-15 paused for shutdown (handoff written)
 
 Preflight: GPU idle after cleanly stopping `AS-15` T1 screen (`task-646`) at user shutdown request. Mainline unchanged at `agent/main@2f0f26b2` (`asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard`).
