@@ -1,5 +1,15 @@
 # Agent journal (newest on top)
 
+## 2026-12-22 — DS-REV: Concurrent `cascade:revise` with DeepSeek prefix continuation (T1 strong win, paused before T3 at OpenRouter 402)
+
+Implemented prompt-based `prefix` continuation + `strip_spoken_prefix` anti-repeat guard + `allow_empty` handling in `ApiTranslation` (`core/components/translation/api.py`, tested in `_test_api.py` 18/18 passing) on branch `agent/x/DS-REV`, and screened `DSREV-PFX` (`force_prefix: true`, `temperature: 0.0`) vs `DSREV-NOPFX` (`force_prefix: false`) on `v3_devlong` and `v3_ko_devlong` paired against `DSREG1`:
+- **`DSREV-PFX` (`force_prefix: true`, `0` errors across BOTH splits):**
+  - `v3_devlong` (`ko->en`): **`LongYAAL 6877 -> 5595 ms (-1,282 ms = -1.28 s faster!)`**, `COMET 0.7993 -> 0.7984 (-0.0010 [-0.0113, +0.0086] n.d.)`, `76` LCP early commits, **`0` boundary word duplicates** across all 45 early-commit chains.
+  - `v3_ko_devlong` (`en->ko`): **`LongYAAL 4864 -> 4452 ms (-412 ms faster!)`**, `COMET 0.8497 -> 0.8468 (-0.0029 [-0.0178, +0.0126] n.d.)`, `55` LCP early commits, **`0` boundary word duplicates** across all 48 early-commit chains.
+- **`DSREV-NOPFX` (`force_prefix: false`)** was clearly inferior on `v3_devlong` (`0.7956` COMET, `6185 ms` LongYAAL) and hit **`HTTP 402 Payment Required`** partway through run 4 (`v3_ko_devlong`) once cumulative OpenRouter free-tier usage reached `$0.1958` (`total_credits: 0`, `5,720` total calls).
+- Also removed the revoked `...8206` duplicate `OPENROUTER_API_TOKEN` line from `.env` (retaining only the active `...257d` token).
+- **Branch `agent/x/DS-REV` (`b0f6b7bb`) is cleanly saved and ready to resume immediately once OpenRouter credits are topped up:** run `DSREV-PFX` on `ns_dev`/`ns_kodev`, held-out T3 (`v3_en_testlong` + `v3_ko_testlong`), and real-time concurrency verification (`DSREV-PFX-ASYNC` with `async_revise: true` on `ns_devlong-rt` and `v3_devlong2-rt`) + head-to-head vs `TR-01` (`continuation`), then merge into `agent/main`.
+
 ## 2026-12-22 — DS-CTX-REG: DeepSeek spoken register & fragment context (KEPT, merged into agent/main)
 
 Added opt-in `spoken_register`, `context_on_fragments`, and `bilingual_history` to `ApiTranslation` (`core/components/translation/api.py`, tested in `_test_api.py`).

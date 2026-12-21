@@ -1,0 +1,21 @@
+{
+  "id": "DS-REV",
+  "title": "Concurrent Revising Cascade (CP-02 + TAIL-MASK + CP-05 + PX-01) on DeepSeek v4.1 Flash",
+  "status": "paused_402",
+  "decision": "pending_t3",
+  "branch": "agent/x/DS-REV",
+  "date": "2026-12-22",
+  "summary": "Added prompt-based prefix continuation + strip_spoken_prefix anti-repeat guard to ApiTranslation and screened cascade:revise (force_prefix=true vs false, temperature=0.0) on v3_devlong and v3_ko_devlong vs DSREG1. DSREV-PFX (force_prefix=true) cut LongYAAL by -1,282 ms on v3_devlong (6877 -> 5595 ms, COMET -0.0010 n.d.) and -412 ms on v3_ko_devlong (4864 -> 4452 ms, COMET -0.0029 n.d.) with 0 boundary word duplicates across all 93 early-commit chains and 0 API errors. Paused before T3 and real-time async_revise=true verification because OpenRouter free-tier grace ($0 credits) hit HTTP 402 Payment Required at $0.1958 cumulative spend.",
+  "results_t1_vs_dsreg1": {
+    "v3_devlong_pfx": {"comet": "0.7993 -> 0.7984 (-0.0010 [-0.0113, +0.0086] n.d.)", "longyaal_ms": "6877 -> 5595 (-1282 ms)", "lcp_commits": "76/470", "boundary_word_dups": 0, "trans_err": 0},
+    "v3_devlong_nopfx": {"comet": "0.7993 -> 0.7956 (-0.0037)", "longyaal_ms": "6877 -> 6185 (-692 ms)", "lcp_commits": "57/451", "trans_err": 0},
+    "v3_ko_devlong_pfx": {"comet": "0.8497 -> 0.8468 (-0.0029 [-0.0178, +0.0126] n.d.)", "longyaal_ms": "4864 -> 4452 (-412 ms)", "lcp_commits": "55/449", "boundary_word_dups": 0, "trans_err": 0},
+    "v3_ko_devlong_nopfx": {"status": "aborted_402", "trans_err": 19, "note": "OpenRouter account reached $0.1958 usage on $0 credits -> HTTP 402 Payment Required"}
+  },
+  "qualitative_log_audit": [
+    "Zero boundary word duplicates (0/45 chains on v3_devlong, 0/48 chains on v3_ko_devlong).",
+    "v3_devlong (ko->en) seamless 20 s earlier emission: [lcp:27s] Do you have any others? | [lcp:37s] I'm learning Cantonese and Japanese now, and I used to learn Spanish. For Cantonese, | [lcp:40s] I can only say a few words, | [lcp:46s] and I don't know what they mean. | [dot:47s] I'm a total beginner...",
+    "v3_ko_devlong (en->ko) seamless 12 s earlier polite 해요체 emission: [lcp:71s] 그분들은 특히 읽기와 쓰기에 정말 자신감이 | [lcp:74s] 있었지만 말하기와 듣기는 그렇게 | [dot:83s] 좋지는 않다고 하더라고요."
+  ],
+  "next_steps_after_topup": "Run DSREV-PFX on ns_dev/ns_kodev + held-out T3 (v3_en_testlong, v3_ko_testlong) + real-time concurrency verification (DSREV-PFX-ASYNC async_revise=true on ns_devlong-rt and v3_devlong2-rt), then squash-merge into agent/main."
+}
