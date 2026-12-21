@@ -1,5 +1,16 @@
 # Agent journal (newest on top)
 
+## 2026-12-21 — AS-07: Free open-sentence decode (`unforced_open: true`) (reverted on T1)
+
+Tested removing forced-prefix lock-in on the uncommitted open sentence (`unforced_open: true`, locking via op `L` only on dot commits).
+T1 screen vs `BEAM2` mainline:
+- `ns_dev`: WER `0.1438 -> 0.1419` (en `0.1333 -> 0.1238`, ko `0.1543 -> 0.1600`), **but `tok_emit` regressed `+165 ms` (`562 -> 728 ms`)**, RTF `0.165 -> 0.197`; fixed `ns_025` (`day -> date`), `ns_042` (`컴펌 -> 컨펌`), `ns_043`, `ns_091`, but regressed `ns_115` (`2차 -> 이 차`) and `ns_081`.
+- `v3_devlong`: **`8oL03cm1kMc` WER blew up `0.1998 -> 0.2360`** (dropped 25-word & 16-word clauses when 20 s trim fired while punctuation flicker reset `open_agreed` to empty!), **`iYlfxC9AubA` `0.0558 -> 0.0840`** (50 words dropped), and **`tok_emit` jumped `+303..+769 ms`** across all 4 videos!
+Reverted immediately on T1 (`agent/rejected/AS-07`).
+
+Now believe: forced-prefix decoding is essential for streaming LCP stability & low emission latency — fixing early-tail lock-in must happen by **holding back unstable live-tail words** (using Cohere 2.0's built-in `alignment_head` word timestamps, `AS-08`), NOT by unlocking the entire open sentence!
+Next: **`AS-08`** (alignment-timestamp live-tail holdback + faster `hop_sec=0.5`) and **`AS-02B`** (confidence-gated forced configured-language decode to kill Japanese leaks).
+
 ## 2026-12-21 — ASR-2B-BEAM: `num_beams=2` in Cohere Transcribe 2.0 FP16 streaming (kept)
 
 Offline-vs-streaming ceiling audit on Cohere 2.0 (209 dev items) showed beam search improved both `ns_dev` and `v3_dev` Korean WER with zero English loss (unlike Nano `ASR-BEAM`). Added opt-in `num_beams` (default 1) to `worker.py` and `transcriber.py`, swept `1 / 2 / 4` on pure-ASR (`$0` API cost) across `ns_dev`, `v3_devlong`, `v3_dev`, and clean held-out T3 `v3_testlong`.

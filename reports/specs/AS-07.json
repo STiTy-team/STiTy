@@ -1,0 +1,49 @@
+{
+  "id": "AS-07",
+  "title": "Free open-sentence decoding without forced-prefix lock-in (unforced_open) in Cohere 2.0 streaming",
+  "date": "2026-12-21",
+  "status": "done",
+  "parent": "agent/main@55b2ec13 (ASR-2B-BEAM)",
+  "changes": [
+    {
+      "what": "Opt-in unforced_open setting: only committed words (locked via worker op 'L' or trim) are passed as forced prefix; uncommitted open sentence decoded freely each hop.",
+      "where": "core/components/transcription/cohere/worker.py, transcriber.py, test_language.py"
+    }
+  ],
+  "why": "Streaming-vs-offline audit showed a -0.0077 WER gap on ns_dev where early forced-prefix lock-in trapped mishears (ns_016, ns_036, ns_029, ns_099).",
+  "targets": [
+    {"category": "forced-prefix lock-in & streaming hallucinations", "count_before": 25, "examples": ["ns_016", "ns_036", "ns_029", "ns_099"]}
+  ],
+  "expected": "Closes streaming-vs-offline WER gap without hurting latency or stability.",
+  "pipeline_before": [
+    "silero VAD (800 ms)",
+    "Cohere 2.0 FP16 (beam=2, forced prefix on all agreed words)",
+    "dot/vad commit (fm4, sguard)"
+  ],
+  "pipeline_after": [
+    "silero VAD (800 ms)",
+    "Cohere 2.0 FP16 (beam=2, unforced open sentence; lock only on commit)",
+    "dot/vad commit (fm4, sguard)"
+  ],
+  "tables": [
+    {
+      "title": "AS-07 (unforced_open: true) vs BEAM2 mainline (fast pacing, pure ASR)",
+      "header": ["Split", "BEAM2 WER", "AS-07 WER", "BEAM2 tok_emit (ms)", "AS-07 tok_emit (ms)", "Notes"],
+      "rows": [
+        ["ns_dev (89 items)", "0.1438 (en 0.1333, ko 0.1543)", "0.1419 (en 0.1238, ko 0.1600)", "562", "728 (+165 ms worse)", "RTF 0.165->0.197; fixed ns_025/ns_042/ns_043, regressed ns_115 (2차->이 차) and ns_081"],
+        ["v3_devlong: 8oL03cm1kMc (ko)", "0.1998 (1004w)", "0.2360 (951w)", "532", "1301 (+769 ms)", "Dropped 25-word & 16-word clauses when window trim fired while open_agreed was empty"],
+        ["v3_devlong: K4arBf38sHs (en)", "0.1129 (1675w)", "0.1056 (1661w)", "678", "1102 (+424 ms)", "Better WER, +424 ms emission delay"],
+        ["v3_devlong: Ux-TMWnmntM (ko)", "0.1639 (917w)", "0.1675 (911w)", "489", "792 (+303 ms)", "Worse WER and +303 ms emission delay"],
+        ["v3_devlong: iYlfxC9AubA (en)", "0.0558 (1836w)", "0.0840 (1786w)", "736", "1131 (+395 ms)", "Dropped 50 words on window trims"]
+      ]
+    }
+  ],
+  "cases": [
+    {"id": "8oL03cm1kMc", "heard": "그러니까 나 이제 광동어 그리고 일본어를 배우고 있는데 ...", "asr": "Present in BEAM2 (1004 words, WER 0.1998)", "after": "25-word and 16-word clauses silently dropped (951 words, WER 0.2360) because punctuation/filler flicker reset open LCP to 0 before 20 s window trim"},
+    {"id": "ns_115", "heard": "아 2차 2차 2차 없습니다! 내일 출근해야 돼요!", "asr": "아, 2차, 2차, 2차 없습니다. 내일 출근해야 돼요.", "after": "아 이 차 이 차 이 차 없습니다. 내일 출근해야 돼요."},
+    {"id": "ns_025", "heard": "Oh, really. Another date change.", "asr": "Oh really? Another day change.", "after": "Oh really? Another date change."}
+  ],
+  "result": "Reverted on T1 screen. Removing forced-prefix on all uncommitted open words caused severe emission latency regressions (+165 ms on ns_dev, +303 to +769 ms on v3_devlong) because minor punctuation/comma flicker resets exact-token LCP to index 0 across hops; on longform (>20 s without dot commit), that reset left open_agreed empty at window trim and dropped 16-25 word clauses. Even without trims (ns_dev), Korean WER regressed (0.1543->0.1600).",
+  "decision": "reverted",
+  "next": "Move to AS-08 (alignment-timestamp tail holdback) + faster hop_sec (0.5 s) so we keep forced-prefix stability while preventing unstable live-tail words from locking in AND slashing token emission latency; also test AS-02B (forced configured-language decode / margin) to eliminate Japanese leaks."
+}
