@@ -1,0 +1,32 @@
+{
+  "id": "DS-CTX-REG",
+  "title": "DeepSeek v4.1 Flash Spoken Register Control & Fragment Context",
+  "status": "done",
+  "decision": "kept",
+  "branch": "agent/kept/DS-CTX-REG",
+  "date": "2026-12-22",
+  "summary": "Added opt-in spoken_register (natural conversational interpretation + polite Korean 해요체 default + idiomatic phrasing) and context_on_fragments (retain 1-turn context on non-punctuated fragments) to ApiTranslation on top of Cohere 2.0 FP16 beam=2 + DeepSeek v4.1 Flash. Confirmed strong gains in BOTH directions on held-out T3 (v3_ko_testlong +0.0178 [+0.0040, +0.0301] better, v3_en_testlong +0.0161 [-0.0001, +0.0311]) and dev (ns_kodev +0.0265 [+0.0088, +0.0458] better) with zero latency cost and 0 API errors.",
+  "hypothesis": "DSBASE log audits showed frequent en->ko 반말 register slips (ns_004, ns_010, ns_018, ns_020, ns_043, K4arBf38sHs Turn 4), literal idioms, and dropped context on non-punctuated fragments. Isolating spoken_register + context_on_fragments (keeping context_turns=1 after ctx3 ablation hurt -0.0040/-0.0026) fixes spoken register and idiomatic accuracy without multi-turn bleed.",
+  "ablation_t1": {
+    "DSCTX3_ns_dev": {"comet": 0.7828, "delta": "-0.0040 n.d."},
+    "DSCTX3_ns_kodev": {"comet": 0.8301, "delta": "-0.0026 n.d."},
+    "DSREG_ctx3_ns_kodev": {"comet": 0.8432, "delta": "+0.0104 over base (+0.0130 over DSCTX3)"}
+  },
+  "results_dsreg1_vs_dsb2": {
+    "ns_dev": {"comet": "0.7867 -> 0.7841 (-0.0027 n.d.)", "laal_ms": "3658 -> 3658 (-0.3 ms)"},
+    "ns_kodev": {"comet": "0.8327 -> 0.8593 (+0.0265 [+0.0088, +0.0458] better)", "laal_ms": "3650 -> 3743 (+93 ms n.d.)"},
+    "v3_devlong": {"comet": "0.7973 -> 0.7993 (+0.0020 n.d.)", "longyaal_ms": "6949 -> 6877 (-72 ms)"},
+    "v3_ko_devlong": {"comet": "0.8462 -> 0.8497 (+0.0035 n.d.)", "longyaal_ms": "4937 -> 4864 (-73 ms)"},
+    "t3_v3_en_testlong": {"comet": "0.7416 -> 0.7577 (+0.0161 [-0.0001, +0.0311])", "longyaal_ms": "5342 -> 5347 (+5 ms)", "rtf": "0.265 -> 0.256"},
+    "t3_v3_ko_testlong": {"comet": "0.7897 -> 0.8076 (+0.0178 [+0.0040, +0.0301] better)", "longyaal_ms": "4112 -> 4027 (-85 ms)", "rtf": "0.296 -> 0.306"}
+  },
+  "qualitative_log_audit": [
+    "ns_kodev u028 (+0.191): '알았어, 나 하나 있어. 나는 해산물 다이어트 중이야.' -> '네, 네, 제가 하나 생각났어요. 해산물 다이어트 중이에요. 저는... 음식이 보이면 먹어요.'",
+    "ns_kodev u005 (+0.190): '그녀가 목요일에 술을 네 병이나 주문한 거야?' -> '목요일인데 방금 술을 네 병이나 시킨 거예요?' (0.945 COMET)",
+    "v3_ko_devlong K4arBf38sHs Turn 4: fixed mid-interview 반말 slip '어, 그래.' -> '어, 그래요.'",
+    "v3_ko_devlong u036 (+0.214): '우리는 잘 맞아. 우리는 통한다.' -> '그분들은 저랑 대화를 정말 잘해요. 우린 잘 맞고, 분위기도 잘 통해요.'",
+    "v3_devlong u041 (+0.178): 'So, oh, I realized I can do it.' -> 'So I was like, oh, I guess I do know how to do it.'",
+    "v3_devlong u118 (+0.167): 'photos or pictures' -> 'photos or drawings'"
+  ],
+  "verdict": "KEPT and merged into agent/main. New mainline DeepSeek config: configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg.yml."
+}

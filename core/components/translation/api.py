@@ -28,6 +28,11 @@ NO_PUNCTUATION_NOTE = (
     "Punctuation has been removed from the speech. Infer whether each line is a question, a "
     "statement or a request from its wording and the conversation, and punctuate your "
     "translation accordingly.")
+SPOKEN_REGISTER_NOTE = (
+    "Produce natural spoken interpretation, not stiff textbook phrasing. Match the speaker's "
+    "tone and translate idioms by intended meaning. When translating into Korean, default to "
+    "natural polite spoken Korean (해요체), keep the politeness level consistent across turns, "
+    "and avoid stiff literal pronouns like '당신' or '나는' when natural Korean omits or softens them.")
 
 
 class EmptyReply(Exception):
@@ -48,6 +53,9 @@ class ApiTranslation(Translator):
         "extra_body": ("extra_body", dict),
         "fallback_model": ("fallback_model", str),
         "strip_punctuation": ("strip_punctuation", bool),
+        "context_on_fragments": ("context_on_fragments", bool),
+        "bilingual_history": ("bilingual_history", bool),
+        "spoken_register": ("spoken_register", bool),
     }
 
     async def load(self) -> None:
@@ -67,14 +75,21 @@ class ApiTranslation(Translator):
         self.extra_body = self.settings.get("extra_body", {})
         self.fallback_model = self.settings.get("fallback_model", self.model)
         self.strip_punctuation = self.settings.get("strip_punctuation", False)
+        self.context_on_fragments = self.settings.get("context_on_fragments", False)
+        self.bilingual_history = self.settings.get("bilingual_history", False)
+        self.spoken_register = self.settings.get("spoken_register", False)
         self.usage_path = Path(self.settings.get("usage_path", DEFAULT_USAGE_PATH))
         self.calls = 0
         self.failed = 0
         self.cost_usd = 0.0
+        self._seen_translations: dict[str, str] = {}
         self.client = httpx.AsyncClient(
             timeout=self.settings.get("timeout_sec", 20.0),
             headers={"Authorization": f"Bearer {key}"})
         log.info("[LOAD] api translation %s at %s", self.model, self.url)
+
+    def start(self, **_) -> None:
+        self._seen_translations = {}
 
     async def close(self) -> None:
         log.info("[USAGE] calls=%d failed=%d cost_usd=%.4f", self.calls, self.failed, self.cost_usd)
@@ -97,10 +112,17 @@ class ApiTranslation(Translator):
             self.failed += 1
             log.warning("[TRANS-ERROR] %s", e)
             return "", ""
-        return without_reasoning(reply), source_lang or ""
+        cleaned = without_reasoning(reply)
+        if getattr(self, "bilingual_history", False) and cleaned:
+            self._seen_translations[text.strip()] = cleaned
+        return cleaned, source_lang or ""
 
     def _system_prompt(self, base: str) -> str:
-        notes = [SPEECH_NOTE, NO_PUNCTUATION_NOTE] if self.strip_punctuation else [SPEECH_NOTE]
+        notes = [SPEECH_NOTE]
+        if self.strip_punctuation:
+            notes.append(NO_PUNCTUATION_NOTE)
+        if getattr(self, "spoken_register", False):
+            notes.append(SPOKEN_REGISTER_NOTE)
         return " ".join([base, *notes])
 
     def _for_model(self, text: str) -> str:
@@ -114,7 +136,7 @@ class ApiTranslation(Translator):
         earlier_turns = self._turns_to_show(text, context)
         text = self._for_model(text)
         if earlier_turns:
-            listed = "\n".join(f"- {self._for_model(turn)}" for turn in earlier_turns)
+            listed = "\n".join(self._format_turn(turn) for turn in earlier_turns)
             request = (f"Earlier turns of the conversation, oldest first (context only; do NOT "
                        f"translate these):\n{listed}\n\n"
                        f"Translate ONLY the line below, which is in {source}, into {target}.\n\n{text}")
@@ -123,8 +145,18 @@ class ApiTranslation(Translator):
         return [{"role": "system", "content": self._system_prompt(SYSTEM_PROMPT)},
                 {"role": "user", "content": request}]
 
+    def _format_turn(self, turn: str) -> str:
+        rendered = self._for_model(turn)
+        if getattr(self, "bilingual_history", False):
+            prior = getattr(self, "_seen_translations", {}).get(turn.strip())
+            if prior:
+                return f"- {rendered} => {prior}"
+        return f"- {rendered}"
+
     def _turns_to_show(self, text: str, context: list[str]) -> list[str]:
-        if not self.context_turns or not ends_a_sentence(text):
+        if not self.context_turns:
+            return []
+        if not getattr(self, "context_on_fragments", False) and not ends_a_sentence(text):
             return []
         return context[-self.context_turns:]
 

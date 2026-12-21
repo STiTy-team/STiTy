@@ -1,0 +1,36 @@
+meta:
+  version: 1
+  description: "DS-CTX-REG (ctx1+frag+spoken_register): Cohere 2.0 FP16 beam=2 + DeepSeek v4.1 Flash with fragment context and natural spoken Korean register"
+  tags: [cascade, cohere, cohere-2b, fp16, beam2, api-mt, deepseek, openrouter, register, agent]
+pipeline:
+  name: cascade
+  transcription:
+    name: cohere
+    model: CohereLabs/cohere-transcribe-2.0
+    hop_sec: 1.0
+    window_sec: 20.0
+    keep_sec: 6.0
+    agreement: 2
+    endpoint_silence_sec: 0.0
+    detect_language: true
+    language_tail_sec: 3.0
+    min_commit_words: 4
+    script_language_guard: true
+    num_beams: 2
+  translation:
+    name: api
+    url: https://openrouter.ai/api/v1
+    key_env: OPENROUTER_API_TOKEN
+    model: deepseek/deepseek-v4.1-flash
+    reasoning_effort: ""
+    context_turns: 1
+    context_on_fragments: true
+    spoken_register: true
+    extra_body:
+      usage: {include: true}
+      reasoning: {enabled: false}
+  vad:
+    name: silero
+    min_silence_ms: 800
+commit: punct
+gpu_memory_utilization: 0.30

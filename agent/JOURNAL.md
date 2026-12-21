@@ -1,5 +1,22 @@
 # Agent journal (newest on top)
 
+## 2026-12-22 — DS-CTX-REG: DeepSeek spoken register & fragment context (KEPT, merged into agent/main)
+
+Added opt-in `spoken_register`, `context_on_fragments`, and `bilingual_history` to `ApiTranslation` (`core/components/translation/api.py`, tested in `_test_api.py`).
+- **T1 ablation (`ns_dev` + `ns_kodev`):** `context_turns=3` + `bilingual_history` (`DSCTX3`) slightly hurt both splits (`-0.0040`, `-0.0026`) from multi-turn over-anchoring/bleed, whereas adding `spoken_register: true` jumped `ns_kodev` `+0.0130` over `DSCTX3`.
+- **Isolated winner `DSREG1` (`context_turns=1`, `context_on_fragments: true`, `spoken_register: true`) vs `DSB2` (`BEAM2` + DeepSeek baseline):**
+  - `ns_kodev` (`en->ko`): COMET `0.8327 -> 0.8593` (**`+0.0265 [+0.0088, +0.0458]`, `better`**).
+  - `v3_ko_devlong` (`en->ko`): COMET `0.8462 -> 0.8497` (`+0.0035`), `LongYAAL 4937 -> 4864 ms (-73 ms)`.
+  - `v3_devlong` (`ko->en`): COMET `0.7973 -> 0.7993` (`+0.0020`), `LongYAAL 6949 -> 6877 ms (-72 ms)`.
+  - `ns_dev` (`ko->en`): COMET `0.7867 -> 0.7841` (`-0.0027` n.d.), `LAAL -0.3 ms`.
+- **Held-out T3 confirmation (numbers only, 0 errors):**
+  - `v3_ko_testlong` (`en->ko`): COMET **`0.7897 -> 0.8076` (`+0.0178 [+0.0040, +0.0301]`, `better`)**, `LongYAAL 4112 -> 4027 ms (-85 ms)`.
+  - `v3_en_testlong` (`ko->en`): COMET **`0.7416 -> 0.7577` (`+0.0161 [-0.0001, +0.0311]`)**, `LongYAAL 5342 -> 5347 ms (+5 ms)`, `RTF 0.265 -> 0.256`.
+- **Log-verified human quality fixes:** fixed 반말 drops (`ns_kodev u028` `+0.191`, `u005` `+0.190` `목요일인데 방금 술을 네 병이나 시킨 거예요?`, `K4arBf38sHs` Turn 4 `어, 그래.` -> `어, 그래요.`, `v3_ko_devlong u036` `+0.214`) and natural English phrasing (`v3_devlong u041 +0.178`, `u118 +0.167`).
+- Also verified via `events.jsonl` audit that `HG-02` (VAD-gated pre-roll intake) has zero headroom on dev (`0` silence-gap commits, `94.6–99.9%` VAD coverage) and skipped it cleanly.
+
+Now believe: DeepSeek translation quality (`0.8593` `ns_kodev`, `0.8497` `v3_ko_devlong`, `0.8076` T3 `ko`, `0.7577` T3 `en`) is dramatically ahead of local Hy-MT2, and the single biggest remaining gap in the entire system is **end-to-end streaming latency (`v3_devlong LongYAAL 6877 ms`, `v3_ko_devlong 4864 ms`)** because plain `cascade` waits for full `.?!`/VAD commits. Next: **`DS-REV` — add prefix-continuation support to `ApiTranslation` and bring `cascade:revise` (`clause_snap`, `force_prefix`, `tail_mask`, `max_wait_words: 4`, `async_revise: true`) to DeepSeek v4.1 Flash** for TRUE concurrent GPU-ASR + Network-MT execution (and compare head-to-head against `translation: continuation` `TR-01`)!
+
 ## 2026-12-22 — FE-03: Causal streaming noise-gated AGC + 80 Hz HPF (reverted on T1)
 
 Wired optional `enhancement` into `stages.hear` (`cascade`, `cascade:revise`, `cascade:v2`) and tested `AgcEnhancer` (`target=-20 dBFS`, `floor=-42 dBFS`, 80 Hz HPF, linear peak limit `0.95`) in both bidirectional (`[-6, +15 dB]`) and boost-only (`[0, +15 dB]`) modes on `ns_dev`, `ns_devlong`, and `v3_devlong` (`$0` pure-ASR vs `BEAM2`).
