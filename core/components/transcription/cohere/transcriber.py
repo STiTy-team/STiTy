@@ -89,6 +89,7 @@ class CohereTranscriber(Transcriber):
         "language_tail_sec": ("language_tail_sec", float),
         "min_commit_words": ("min_commit_words", int),
         "script_language_guard": ("script_language_guard", bool),
+        "num_beams": ("num_beams", int),
     }
 
     reader = None
@@ -103,6 +104,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("language_tail_sec", 0.0)
         out.setdefault("min_commit_words", 0)
         out.setdefault("script_language_guard", False)
+        out.setdefault("num_beams", 1)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -211,6 +213,7 @@ class CohereTranscriber(Transcriber):
 
     async def _open_stream(self) -> None:
         policy = {key.removesuffix("_sec"): self.settings[key] for key in POLICY_DEFAULTS}
+        policy["num_beams"] = self.settings["num_beams"]
         start = {
             "language": self.language or None,
             "languages": self.candidates,

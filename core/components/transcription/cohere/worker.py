@@ -144,7 +144,7 @@ class CohereModel:
         decoded = [(self.tok.decode(g).strip(), g) for g in groups]
         return [(text, ids) for text, ids in decoded if text]
 
-    def hypothesis(self, audio: np.ndarray, prefix: list[int], want_alignment: bool):
+    def hypothesis(self, audio: np.ndarray, prefix: list[int], want_alignment: bool, num_beams: int = 1):
         feats = self.processor.feature_extractor(
             audio, sampling_rate=SR, return_tensors="pt", return_attention_mask=True
         )
@@ -157,6 +157,8 @@ class CohereModel:
             if want_alignment
             else {"return_dict_in_generate": True}
         )
+        if num_beams > 1:
+            output["num_beams"] = num_beams
         out = self.model.generate(
             input_features=feats.input_features.to(self.device, self.model.dtype),
             attention_mask=mask,
@@ -183,6 +185,7 @@ class CohereModel:
         forced: list[int],
         want_alignment: bool,
         tail_sec: float = 0.0,
+        num_beams: int = 1,
     ):
         from transformers.models.cohere_asr_v2.modeling_cohere_asr_v2 import CohereAsrV2EncoderModelOutput
 
@@ -213,14 +216,17 @@ class CohereModel:
                 )
                 lang = most_likely(self.language_logprobs(tail, mask, languages))
             prefix = self.prompt(decode_as) + forced
-            out = self.model.generate(
-                attention_mask=mask,
-                encoder_outputs=encoded,
-                decoder_input_ids=self.torch.tensor([prefix], device=self.device),
-                do_sample=False,
-                max_new_tokens=int(len(audio) / SR * MAX_TOKENS_PER_SEC) + MIN_NEW_TOKENS,
-                return_dict_in_generate=True,
-            )
+            gen_kwargs = {
+                "attention_mask": mask,
+                "encoder_outputs": encoded,
+                "decoder_input_ids": self.torch.tensor([prefix], device=self.device),
+                "do_sample": False,
+                "max_new_tokens": int(len(audio) / SR * MAX_TOKENS_PER_SEC) + MIN_NEW_TOKENS,
+                "return_dict_in_generate": True,
+            }
+            if num_beams > 1:
+                gen_kwargs["num_beams"] = num_beams
+            out = self.model.generate(**gen_kwargs)
         ids = out.sequences[0, len(prefix) :].tolist()
         if self.eos not in ids:
             print(
@@ -258,10 +264,12 @@ class LocalAgreementStream:
         endpoint_silence: float,
         languages: list[str] | None = None,
         language_tail: float = 0.0,
+        num_beams: int = 1,
     ):
         self.model, self.lang = model, lang
         self.languages = languages or []
         self.language_tail = language_tail
+        self.num_beams = max(1, int(num_beams))
         self.hop, self.poll = int(hop * SR), int(poll * SR)
         self.window, self.keep = window, keep
         self.agreement, self.endpoint_silence = agreement, endpoint_silence
@@ -347,9 +355,9 @@ class LocalAgreementStream:
 
     def _hypothesis(self, audio: np.ndarray, forced: list[int], want_alignment: bool):
         if not self.languages:
-            return self.model.hypothesis(audio, self.prompt + forced, want_alignment)
+            return self.model.hypothesis(audio, self.prompt + forced, want_alignment, self.num_beams)
         words, alignment, lang = self.model.hypothesis_in(
-            audio, self.languages, forced, want_alignment, self.language_tail
+            audio, self.languages, forced, want_alignment, self.language_tail, self.num_beams
         )
         self.lang = lang or self.lang
         return words, alignment

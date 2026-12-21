@@ -1,5 +1,18 @@
 # Agent journal (newest on top)
 
+## 2026-12-21 — ASR-2B-BEAM: `num_beams=2` in Cohere Transcribe 2.0 FP16 streaming (kept)
+
+Offline-vs-streaming ceiling audit on Cohere 2.0 (209 dev items) showed beam search improved both `ns_dev` and `v3_dev` Korean WER with zero English loss (unlike Nano `ASR-BEAM`). Added opt-in `num_beams` (default 1) to `worker.py` and `transcriber.py`, swept `1 / 2 / 4` on pure-ASR (`$0` API cost) across `ns_dev`, `v3_devlong`, `v3_dev`, and clean held-out T3 `v3_testlong`.
+Results (`beam=2` vs greedy `beam=1`):
+- `v3_devlong` (4 videos): WER **`-0.0045 [-0.0085, -0.0005]` better** (`0.1372 -> 0.1326`, ko `0.1911 -> 0.1825`, en `0.0833 -> 0.0827`), CER `0.0990 -> 0.0972`, RTF `0.209 -> 0.229`, 0 degenerate decodes.
+- `v3_dev` (441 items): WER `-0.0082`, CER `-0.0038`, empty outputs `2 -> 1`.
+- `ns_dev` (89 items): item-mean WER `-0.0015`, CER `-0.0012`, `tok_emit -19 ms`.
+- Hand-read log diffs verified real meaning/entity fixes (`ns_115` `이 차 -> 2차`, `ns_081` `너무 건너 -> 넘어갔나`, `8oL03cm1kMc` `팩지 -> 백지`, `만다리노 -> 만다린어`, `안녕하시어요 -> 안녕하세요`, `컴프리엔서블 인풋 -> Comprehensive Input`, `스티븐 크라시 -> 크라신`, `iYlfxC9AubA_0067` dropped `Long time no see.` hallucination).
+- Held-out T3 `v3_testlong`: paired **CER `-0.0006` better**, WER `-0.0003` (`en 0.0976 -> 0.0960`, `ko 0.1764 -> 0.1750`), `tok_emit -3.9 ms`, RTF `0.210 -> 0.227`. (`beam=4` regressed T3 mixed `en+ko` to `0.3543` and corrupted `SRT -> 스탈티` on `ns_091`, so `beam=2` is the clean winner.)
+
+Now believe: `num_beams=2` on Cohere 2.0 FP16 is a clean, generalizable accuracy upgrade; remaining streaming losses (`ns_016` hallucination, `ns_036` opening mishear/dup, `ns_029`/`ns_099` Japanese leaks) come from `forced`-prefix lock-in and `<|unklang|>` decoding.
+Next: **`AS-07`** (eliminate `forced`-prefix lock-in on the uncommitted open sentence via free open-sentence re-decode + window trim at commits).
+
 ## 2026-12-21 — DS-BASE: Cohere 2.0 (FP16) + DeepSeek v4.1 Flash baseline & ASR-only pivot (kept)
 
 User fixed the stack to Cohere Transcribe 2.0 (standalone GPU) + DeepSeek v4.1 Flash (OpenRouter `OPENROUTER_API_TOKEN`), and instructed to focus strictly on **transcription accuracy & latency** after this baseline completes.

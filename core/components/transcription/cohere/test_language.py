@@ -129,3 +129,8 @@ def test_script_language_guard_overrides_stale_encoder_label_and_flags_foreign_s
     assert commit_language("안녕하세요.", ["en"], ["ko", "en"], "", script_guard=True) == "ko"
     assert commit_language("Okay, uh, 감사합니다, everyone.", ["ko", "ko"], ["ko", "en"], "", script_guard=True) == ""
     assert commit_language("うん。", ["en"], ["ko", "en"], "", script_guard=True) == ""
+
+
+def test_num_beams_defaults_to_greedy():
+    assert CohereTranscriber.validate({})["num_beams"] == 1
+    assert CohereTranscriber.validate({"num_beams": 4})["num_beams"] == 4
