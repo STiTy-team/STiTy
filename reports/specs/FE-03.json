@@ -1,0 +1,24 @@
+{
+  "id": "FE-03",
+  "title": "Causal Streaming Noise-Gated AGC + 80 Hz High-Pass Filter Front-End",
+  "status": "done",
+  "decision": "reverted",
+  "branch": "agent/rejected/FE-03",
+  "date": "2026-12-22",
+  "summary": "Tested opt-in causal streaming AgcEnhancer (80 Hz 1st-order HPF + noise-gated asymmetric RMS AGC to -20 dBFS, both bidirectional [-6, +15 dB] and boost-only [0, +15 dB]) on Cohere 2.0 FP16 beam=2 across ns_dev, ns_devlong, and v3_devlong ($0 pure-ASR). Both variants were net negative on WER and significantly slowed ns_devlong token emission (+63.9 ms / +95.8 ms worse); reverted on T1.",
+  "hypothesis": "Quiet ns_dev speakers (Speaker E median -26.3 dBFS, quietest utterances -29 to -31 dBFS) have ~2.4x higher WER, and offline whole-clip -20 dBFS normalization reduced v3_dev Korean WER by -0.0034. A causal noise-gated streaming AGC + 80 Hz HPF should lift quiet speakers without amplifying silence.",
+  "results": {
+    "ns_dev_agc": {"wer": 0.1486, "wer_delta": "+0.0049 [-0.0080, +0.0218] n.d.", "cer_delta": "-0.0031 n.d.", "tok_emit_delta_ms": "+21.5 n.d.", "foreign": "2 -> 1"},
+    "ns_dev_boost": {"wer": 0.1448, "wer_delta": "+0.0002 [-0.0108, +0.0105] n.d.", "cer_delta": "-0.0045 n.d.", "tok_emit_delta_ms": "+46.5 n.d.", "foreign": "2 -> 1"},
+    "ns_devlong_agc": {"wer": 0.1188, "wer_delta": "+0.0008 [-0.0069, +0.0110] n.d.", "cer_delta": "+0.0029 n.d.", "tok_emit_delta_ms": "+63.9 worse", "foreign": "0 -> 0"},
+    "ns_devlong_boost": {"wer": 0.1216, "wer_delta": "+0.0052 [-0.0008, +0.0109] n.d.", "cer_delta": "+0.0032 n.d.", "tok_emit_delta_ms": "+95.8 worse", "foreign": "0 -> 0"},
+    "v3_devlong_agc": {"wer": 0.1347, "wer_delta": "+0.0021 [-0.0021, +0.0063] n.d.", "cer_delta": "+0.0009 n.d.", "tok_emit_delta_ms": "-11.6 n.d.", "ko_wer": "0.1825 -> 0.1888", "en_wer": "0.0827 -> 0.0807"},
+    "v3_devlong_boost": {"wer": 0.1359, "wer_delta": "+0.0033 [-0.0003, +0.0069] n.d.", "cer_delta": "+0.0017 n.d.", "tok_emit_delta_ms": "-13.8 n.d."}
+  },
+  "failure_analysis": [
+    "Chunk-wise dynamic gain steps (every 200 ms) differ fundamentally from offline whole-clip constant-scalar RMS normalization: non-stationary chunk gain pumping perturbed Cohere's mel features on utterance starts (ns_106 '그럼요. 네,' -> '여대', ns_081 '어. 넘어갔나?' -> 'Oh. 너무 건너?', ns_115 '2차' -> '이 차') and regressed scene2 (0.1144 -> 0.1303) and 8oL03cm1kMc/Ux-TMWnmntM.",
+    "Boosting quiet breaths/pauses above Silero VAD's threshold delayed end-of-turn silence triggers on ns_devlong (scene6 tok_emit 804 -> 951 ms, overall +63.9 ms / +95.8 ms worse).",
+    "Positive spots (ns_016 '참이쇠' -> '참이슬', ns_099 dropped Japanese 'どうよ。', ns_123 'Yeah.' -> '안녕.', K4arBf38sHs 0.1129 -> 0.1087) were outweighed by regressions."
+  ],
+  "verdict": "Reverted on T1. Do not apply chunk-wise dynamic AGC ahead of Silero VAD + Cohere 2.0."
+}

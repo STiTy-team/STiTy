@@ -1,5 +1,14 @@
 # Agent journal (newest on top)
 
+## 2026-12-22 — FE-03: Causal streaming noise-gated AGC + 80 Hz HPF (reverted on T1)
+
+Wired optional `enhancement` into `stages.hear` (`cascade`, `cascade:revise`, `cascade:v2`) and tested `AgcEnhancer` (`target=-20 dBFS`, `floor=-42 dBFS`, 80 Hz HPF, linear peak limit `0.95`) in both bidirectional (`[-6, +15 dB]`) and boost-only (`[0, +15 dB]`) modes on `ns_dev`, `ns_devlong`, and `v3_devlong` (`$0` pure-ASR vs `BEAM2`).
+- Both variants were net negative on WER (`ns_dev +0.0049 / +0.0002`, `ns_devlong +0.0008 / +0.0052`, `v3_devlong +0.0021 / +0.0033` n.d.) and **significantly regressed `ns_devlong` `tok_emit` (`+63.9 ms` / `+95.8 ms` worse)**.
+- Log inspection showed why streaming AGC differs from offline whole-clip normalization: 200 ms chunk gain updates introduce non-stationary amplitude steps that perturb utterance-start mel features (`ns_106` `그럼요. 네,` -> `여대`, `ns_081` `어. 넘어갔나?` -> `Oh. 너무 건너?`, `ns_115` `2차` -> `이 차`) and boost quiet breath/pauses enough to delay Silero VAD silence triggers (`scene6 tok_emit 804 -> 951 ms`).
+- Reverted on T1 (`agent/rejected/FE-03`).
+
+Now believe: do not put time-varying dynamic gain ahead of VAD + Cohere 2.0. Move next to **`HG-02` (VAD-gated speech intake with pre-roll ring buffer)** to eliminate silence decodes/hallucinations and cut RTF, then pivot heavily into the **DeepSeek translation + commit/parallel execution backend (`DS-CTX-REG` + `DS-REV` / `TR-01`)** where the largest end-to-end COMET (+register/context) and latency (`-1.5 to -2.0 s` LongYAAL) gains live.
+
 ## 2026-12-22 — AS-02B: Confidence-gated forced configured-language decode (`force_lang_margin=1.5`) (reverted on T3)
 
 Screened `force_lang_margin` (`0.0` vs `1.5`) on `ns_dev`, `ns_devlong`, `v3_devlong`, and ran held-out T3 `v3_testlong` for `FLANG15`.
