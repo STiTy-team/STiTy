@@ -1,5 +1,20 @@
 # Agent journal (newest on top)
 
+## 2026-12-22 — AS-08: Alignment-head `tail_hold_sec=0.35` & `hop_sec=0.5` 2x2 screen (reverted on T1)
+
+Benchmarked Cohere 2.0 `alignment_head` word timestamps (`+0.8 ms` GPU / `7.2 ms` CPU per hop) and screened 2×2 `hop_sec` (`1.0 / 0.5`) × `tail_hold_sec` (`0.0 / 0.35`) on `ns_dev`:
+- `TH35` (`h=1.0, th=0.35`): WER `0.1438 -> 0.1448`, `tok_emit 562 -> 568 ms` (only 1/89 item changed).
+- `H05` (`h=0.5, th=0.0`): **`tok_emit 562 -> 277 ms (-285 ms!)`**, **but ko WER `0.1543 -> 0.1752 (+0.021)`**, `foreign 2 -> 3`.
+- `H05TH35` (`h=0.5, th=0.35`): `tok_emit 291 ms`, ko WER still `0.1752` (`en` improved `0.1352 -> 0.1314`).
+Log audit revealed two crisp mechanisms: (1) under `agreement=2`, agreed words already appeared `>= hop` seconds ago, so `tail_hold_sec=0.35` is redundant; (2) `hop=0.5` hurts Korean WER on **cold-start 0.5 s hops** (`ns_039` `ははは。`, `ns_031` `You didi`, `ns_081` `Oh.`, `ns_093` `Uh...`, `ns_017` `주세요.` bleed) before enough speech exists to identify the language.
+Reverted on T1 (`agent/rejected/AS-08`).
+
+Now believe: the fastest, cleanest remaining wins before fine-tuning are:
+1. **`AS-02B` (Forced configured-language decode / margin + cold-start warmup):** stops `<|unklang|>` Japanese leaks (`うん。`, `どうよ。`, `ええ。`, `ははは。`) and wrong-language cold starts (`You didi`, `Oh.`), which ALSO unlocks `hop=0.5` low-latency streaming!
+2. **`FE-03` (Causal loudness normalization / AGC frontend):** boosts quiet speakers (`spk=E`, `v3_dev` ko WER `-0.0034` offline).
+3. **`HG-02` (VAD-gated ASR intake / silence word filter):** stops pre-speech/trailing-silence hallucinations (`주세요.`, `하겠습니다.`, `Long time no see.`).
+4. **Cohere 2.0 8-layer decoder LoRA / `<SEG>` fine-tuning:** breaks through the base 2B model ceiling on conversational Korean.
+
 ## 2026-12-21 — AS-07: Free open-sentence decode (`unforced_open: true`) (reverted on T1)
 
 Tested removing forced-prefix lock-in on the uncommitted open sentence (`unforced_open: true`, locking via op `L` only on dot commits).

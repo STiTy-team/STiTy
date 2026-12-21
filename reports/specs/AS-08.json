@@ -1,0 +1,48 @@
+{
+  "id": "AS-08",
+  "title": "Live-tail acoustic-timestamp holdback (tail_hold_sec=0.35 s) and hop_sec=0.5 s sweep on Cohere 2.0 beam=2",
+  "date": "2026-12-21",
+  "status": "done",
+  "parent": "agent/main@c8e9aced (ASR-2B-BEAM)",
+  "changes": [
+    {
+      "what": "Opt-in tail_hold_sec setting in Cohere worker using alignment_head word timestamps (~8 ms/hop) plus 2x2 sweep of hop_sec (1.0 / 0.5) x tail_hold_sec (0.0 / 0.35).",
+      "where": "core/components/transcription/cohere/worker.py, transcriber.py, test_language.py"
+    }
+  ],
+  "why": "Target live-tail ASR lock-in errors and emission latency (562-645 ms) without breaking forced-prefix stability.",
+  "targets": [
+    {"category": "live-tail ASR lock-in & emission latency", "count_before": 562, "examples": ["ns_016", "ns_036", "ns_039", "ns_031"]}
+  ],
+  "expected": "tail_hold_sec prevents premature live-tail locking, enabling hop=0.5 to halve emission latency without WER loss.",
+  "pipeline_before": [
+    "silero VAD (800 ms)",
+    "Cohere 2.0 FP16 (beam=2, hop=1.0 s, tail_hold=0.0 s)",
+    "dot/vad commit (fm4, sguard)"
+  ],
+  "pipeline_after": [
+    "silero VAD (800 ms)",
+    "Cohere 2.0 FP16 (beam=2, hop=0.5/1.0 s, tail_hold=0.35 s)",
+    "dot/vad commit (fm4, sguard)"
+  ],
+  "tables": [
+    {
+      "title": "AS-08 2x2 screen on ns_dev (89 items, pure ASR, fast pacing)",
+      "header": ["Arm", "WER (en / ko)", "CER", "tok_emit (ms)", "LID acc", "RTF", "Foreign leaks"],
+      "rows": [
+        ["BEAM2 base (h=1.0, th=0.0)", "0.1438 (0.1333 / 0.1543)", "0.0838", "562", "0.937", "0.165", "2"],
+        ["TH35 (h=1.0, th=0.35)", "0.1448 (0.1333 / 0.1562)", "0.0849", "568 (+6)", "0.937", "0.168", "2"],
+        ["H05 control (h=0.5, th=0.0)", "0.1552 (0.1352 / 0.1752)", "0.0999", "277 (-285)", "0.916", "0.255", "3"],
+        ["H05TH35 (h=0.5, th=0.35)", "0.1533 (0.1314 / 0.1752)", "0.0988", "291 (-271)", "0.912", "0.263", "3"]
+      ]
+    }
+  ],
+  "cases": [
+    {"id": "ns_039", "heard": "원이요, 원. 달러면 저희 회사 망해요.", "asr": "원이요 원 다 그러면 저희 회사 망해요.", "after": "H05/H05TH35: 'ははは。 원이에요, 원. 다 그러면 저희 회사 망해요.' (cold-start Japanese laugh locked on first 0.5 s hop)"},
+    {"id": "ns_031", "heard": "음 아 음 이 대리, 먹으면서 말하지 마요. hahahaha", "asr": "이 대리 먹으면서 말하지 마요. 하하하하.", "after": "H05/H05TH35: 'You didi 먹으면서 말하지 마요. 하하하하.' (English phonetic lock on cold-start 0.5 s hop)"},
+    {"id": "ns_017", "heard": "Did she just order, like, four bottles of booze? On a Thursday?", "asr": "Did she just order like four bottles of booze on a Thursday?", "after": "H05/H05TH35: '주세요. Did she just order...' (trailing bleed locked at t=0.5 s)"}
+  ],
+  "result": "Reverted on T1 screen. Two crisp mechanistic findings from the logs: (1) Under agreement=2 with hop >= 0.5 s, any agreed word already appeared >= hop seconds ago, so tail_hold_sec=0.35 barely fires (1/89 items changed at hop=1.0); (2) hop=0.5 halves token_emission_ms (562->277 ms) but degrades Korean WER (+0.021) because cold-start 0.5 s hops lock wrong-language/Japanese/bleed tokens before enough speech arrives.",
+  "decision": "reverted",
+  "next": "Attack the root causes exposed here: (1) AS-02B (forced configured-language decode / margin) + HG-02 (VAD-gated speech intake & silence hallucination filter), (2) FE-03 (causal loudness normalization/AGC frontend), (3) Cohere 2.0 8-layer decoder LoRA / SEG fine-tuning."
+}
