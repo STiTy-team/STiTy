@@ -1,0 +1,50 @@
+{
+  "id": "AS-02B",
+  "title": "Confidence-gated forced configured-language decode (force_lang_margin=1.5) in Cohere 2.0 streaming",
+  "date": "2026-12-22",
+  "status": "done",
+  "parent": "agent/main@bff10358 (ASR-2B-BEAM)",
+  "changes": [
+    {
+      "what": "Opt-in force_lang_margin setting in Cohere worker.choose_language (swept 0.0 and 1.5 nats vs -1.0 off).",
+      "where": "core/components/transcription/cohere/worker.py, transcriber.py, test_language.py"
+    }
+  ],
+  "why": "Target foreign-script (Japanese) leaks under <|unklang|> (ns_029 'うん。', ns_099 'どうよ。', ns_devlong scene2 'うん。').",
+  "targets": [
+    {"category": "foreign-script hallucinations", "count_before": 3, "examples": ["ns_029", "ns_099", "scene2"]}
+  ],
+  "expected": "Zero foreign leaks with equal or better WER/CER.",
+  "pipeline_before": [
+    "silero VAD (800 ms)",
+    "Cohere 2.0 FP16 (beam=2, unklang open decode)",
+    "dot/vad commit (fm4, sguard)"
+  ],
+  "pipeline_after": [
+    "silero VAD (800 ms)",
+    "Cohere 2.0 FP16 (beam=2, force_lang_margin=1.5)",
+    "dot/vad commit (fm4, sguard)"
+  ],
+  "compare": "/home/hyoungjoojin/.gemini/antigravity-cli/brain/7e1d92e9-cefd-42fb-97a5-efc925dc23aa/scratch/cmp_T3FLANG15.json",
+  "tables": [
+    {
+      "title": "AS-02B (FLANG0 / FLANG15) vs BEAM2 mainline across dev and held-out T3",
+      "header": ["Split", "Arm", "WER delta [95% CI]", "CER delta", "tok_emit delta (ms)", "Foreign leaks"],
+      "rows": [
+        ["ns_dev (89 items)", "FLANG15", "-0.0023 [-0.0096, +0.0028] n.d.", "-0.0113", "+21", "2 -> 0"],
+        ["ns_devlong (4 scenes)", "FLANG15", "+0.0018 [0.0, +0.0055] n.d.", "+0.0000", "-11", "1 -> 0"],
+        ["v3_devlong (4 vids)", "FLANG15", "+0.00095 [-0.0006, +0.0026] n.d.", "+0.0012", "-0.2", "0 -> 0"],
+        ["T3 v3_testlong (held-out)", "FLANG15", "+0.0012 [-0.0010, +0.0045] n.d.", "+0.0013", "+22.3 [+3.7, +54.0] worse", "0 -> 0"]
+      ]
+    }
+  ],
+  "cases": [
+    {"id": "ns_013", "heard": "띵동, 이모님! 여기 주문할게요!", "asr": "딩봉 이모님 여기 주문할게요.", "after": "띵동 이모님 여기 주문할게요."},
+    {"id": "ns_029", "heard": "음, … 네.", "asr": "うん。", "after": "Hmm."},
+    {"id": "scene5", "heard": "아, 부장님 또 아재개그… 최저임금!", "asr": "아직의 그 최저임금.", "after": "아재 개그. 최저 임금."},
+    {"id": "8oL03cm1kMc", "heard": "input is king", "asr": "input is king", "after": "인풋이 킹 (forced <|ko|> transliterated inline English)"}
+  ],
+  "result": "Reverted after T3 held-out check. Although FLANG15 eliminated all 3 dev foreign-script leaks and fixed ns_013/scene5, forcing <|ko|> slightly hurt WER/CER on longform (+0.00095 on v3_devlong by transliterating inline English like 'input is king'->'인풋이 킹', +0.0012 on T3 v3_testlong) and regressed T3 token_emission_ms (+22.3 ms [+3.7, +54.0] worse), failing rule 6.4.4.",
+  "decision": "reverted",
+  "next": "Move to high-ROI multi-module front-end & full-system backend improvements: (1) FE-03 causal loudness normalization/AGC + HG-02 VAD-gated intake, (2) DeepSeek API + cascade:revise (CP-02 + TAIL-MASK + CP-05 + PX-01 async concurrent speculative MT + TR-06 register + CX-01 context)."
+}

@@ -1,5 +1,16 @@
 # Agent journal (newest on top)
 
+## 2026-12-22 — AS-02B: Confidence-gated forced configured-language decode (`force_lang_margin=1.5`) (reverted on T3)
+
+Screened `force_lang_margin` (`0.0` vs `1.5`) on `ns_dev`, `ns_devlong`, `v3_devlong`, and ran held-out T3 `v3_testlong` for `FLANG15`.
+- Dev: killed all foreign-script leaks (`ns_dev 2->0`, `ns_devlong 1->0`), fixed `ns_013` (`딩봉 -> 띵동`) and `scene5` (`아직의 그 -> 아재 개그`), `ns_dev` WER `-0.0023` / CER `-0.0113`. However on `v3_devlong`, forcing `<|ko|>` transliterated inline English (`input is king -> 인풋이 킹`, WER `+0.00095`).
+- Held-out T3 `v3_testlong`: WER `+0.0012 [-0.0010, +0.0045]` n.d., CER `+0.0013` n.d., **`token_emission_ms +22.3 ms [+3.7, +54.0]` worse** -> fails 6.4.4, reverted (`agent/rejected/AS-02B`).
+- Also moved `datasets` from `~/Desktop/archive/skkai/datasets` to `~/Desktop/projects/skkai/datasets` and updated `.env` + `agent/SETTINGS.md`.
+
+Now believe: Cohere 2.0 FP16 `beam=2` + `AS-02` + `AS-EP` + `FRAG-MERGE` + `LANG-GUARD` is near its streaming single-model ceiling without weight updates — the two highest-ROI frontiers now are:
+1. **Front-end / new system modules (`FE-03` causal streaming AGC + high-pass filter wired into `stages.hear`, plus `HG-02` VAD-gated speech intake)**
+2. **Full-system Commit Controller + Parallel Execution + Translation Backend (`DS-REV`: bringing `cascade:revise` + `TAIL-MASK` + `CP-05` + `PX-01` async concurrent speculative MT + `TR-06` polite spoken register + `CX-01` multi-turn/fragment context to DeepSeek v4.1 Flash!)**
+
 ## 2026-12-22 — AS-08: Alignment-head `tail_hold_sec=0.35` & `hop_sec=0.5` 2x2 screen (reverted on T1)
 
 Benchmarked Cohere 2.0 `alignment_head` word timestamps (`+0.8 ms` GPU / `7.2 ms` CPU per hop) and screened 2×2 `hop_sec` (`1.0 / 0.5`) × `tail_hold_sec` (`0.0 / 0.35`) on `ns_dev`:

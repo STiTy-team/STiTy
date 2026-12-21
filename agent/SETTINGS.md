@@ -20,5 +20,5 @@ can fit together on the 6 GB GPU.
 Update 2026-12-21 (user direction):
 - Fixed ASR model: `CohereLabs/cohere-transcribe-2.0` standalone on the 6 GB GPU.
 - Fixed MT model: `deepseek/deepseek-v4.1-flash` via OpenRouter (`OPENROUTER_API_TOKEN` in `.env`; Letsur key was invalid/401).
-- Datasets path: `STITY_DATA_ROOT=/home/hyoungjoojin/Desktop/archive/skkai/datasets`.
-- Current phase: **Transcription (ASR) accuracy & latency optimization only** (using `translation: mock` / no MT during fast ASR screening, confirming ASR winners end-to-end with DeepSeek MT). Explores decoding/streaming, multi-module system design, and Cohere 2.0 fine-tuning (LoRA/QLoRA, `<SEG>`-token, etc.).
+- Datasets path: `STITY_DATA_ROOT=/home/hyoungjoojin/Desktop/projects/skkai/datasets` (moved from `~/Desktop/archive/skkai/datasets` on 2026-12-22).
+- Current phase: full-system optimization on Cohere 2.0 FP16 (`beam=2`) + DeepSeek v4.1 Flash (OpenRouter), spanning front-end/hallucination modules (`FE-03`, `HG-02`), ASR, commit controller + parallel execution (`cascade:revise`, `PX-01`), and translation (`TR-06`, `CX-01`, `TR-01`).
