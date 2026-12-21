@@ -16,3 +16,9 @@ Cohere Transcribe 2.0 next to a translator may not fit in fp16; stack F has no A
 Update 2026-12-17 (user approval): keep $0 local-only budget, and installing quantization packages (`bitsandbytes`, etc.)
 is approved so Cohere Transcribe 2.0 (2B) + 4-bit Hy-MT2-1.8B or 4-bit instruction-following local MT (Qwen3-4B / Gemma-3-4B)
 can fit together on the 6 GB GPU.
+
+Update 2026-12-21 (user direction):
+- Fixed ASR model: `CohereLabs/cohere-transcribe-2.0` standalone on the 6 GB GPU.
+- Fixed MT model: `deepseek/deepseek-v4.1-flash` via OpenRouter (`OPENROUTER_API_TOKEN` in `.env`; Letsur key was invalid/401).
+- Datasets path: `STITY_DATA_ROOT=/home/hyoungjoojin/Desktop/archive/skkai/datasets`.
+- Current phase: **Transcription (ASR) accuracy & latency optimization only** (using `translation: mock` / no MT during fast ASR screening, confirming ASR winners end-to-end with DeepSeek MT). Explores decoding/streaming, multi-module system design, and Cohere 2.0 fine-tuning (LoRA/QLoRA, `<SEG>`-token, etc.).

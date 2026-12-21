@@ -1,0 +1,43 @@
+{
+  "id": "DS-BASE",
+  "title": "Cohere Transcribe 2.0 (FP16) + DeepSeek v4.1 Flash (OpenRouter) baseline vs Hy-MT2 4-bit PX-01 mainline",
+  "date": "2026-12-21",
+  "status": "done",
+  "parent": "agent/main@9a6e6a24 (PX-01)",
+  "changes": [
+    {
+      "what": "New baseline pipeline config fixing ASR to CohereLabs/cohere-transcribe-2.0 (FP16, standalone on 6 GB GPU) and MT to deepseek/deepseek-v4.1-flash via OpenRouter (reasoning off, context_turns 1)",
+      "where": "configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard.yml"
+    }
+  ],
+  "why": "User fixed the stack to Cohere Transcribe 2.0 + DeepSeek API and asked to establish the new baseline before focusing exclusively on ASR accuracy and latency optimization.",
+  "targets": [],
+  "expected": "Large COMET jump from DeepSeek v4.1 Flash over Hy-MT2-1.8B 4-bit; Cohere 2.0 fits alone on the 6 GB GPU (~4.7-5.0 GB VRAM).",
+  "pipeline_before": [
+    "silero VAD (800 ms)",
+    "Cohere 2.0 (4-bit NF4, bf16 compute)",
+    "cascade:revise (TAIL-MASK + CP-05 + PX-01 async)",
+    "Hy-MT2-1.8B (4-bit, ctx0)"
+  ],
+  "pipeline_after": [
+    "silero VAD (800 ms)",
+    "Cohere 2.0 (FP16, standalone GPU)",
+    "cascade (dot/vad commit)",
+    "DeepSeek v4.1 Flash (OpenRouter API, ctx1)"
+  ],
+  "tables": [
+    {
+      "title": "DS-BASE (Cohere 2.0 FP16 + DeepSeek v4.1 Flash) vs HYMAIN (PX-01: Cohere 2.0 4-bit + Hy-MT2 4-bit), fast pacing",
+      "header": ["Split", "COMET delta (95% CI)", "WER (HYMAIN -> DSBASE)", "Latency (LAAL/LongYAAL ms)", "GPU Peak (MiB)", "API Errors"],
+      "rows": [
+        ["ns_dev (ko->en, n=89)", "+0.0369 [+0.0165, +0.0588] better (0.7452->0.7821)", "0.1390 -> 0.1429 (n.d.)", "LAAL 3561 -> 3596", "3588 -> 4716", "0"],
+        ["ns_kodev (en->ko, n=89)", "+0.0178 [-0.0063, +0.0425] n.d. (0.8124->0.8302)", "0.1390 -> 0.1429 (n.d.)", "LAAL 3623 -> 3638", "3586 -> 4716", "0"],
+        ["v3_devlong (ko->en, 4 vids)", "+0.0160 [+0.0029, +0.0291] better (0.7808->0.7968)", "0.1338 -> 0.1372 (+0.0033 worse!)", "LongYAAL 6157 -> 6747", "3614 -> 4988", "0"],
+        ["v3_ko_devlong (en->ko, 4 vids)", "+0.0024 [-0.0162, +0.0199] n.d. (0.8340->0.8364)", "0.1338 -> 0.1372 (+0.0033 worse!)", "LongYAAL 4588 -> 5551", "3602 -> 4988", "0"]
+      ]
+    }
+  ],
+  "result": "Cohere 2.0 fits alone on the 6 GB GPU (4.7-5.0 GB VRAM, RTF 0.21-0.29) and DeepSeek v4.1 Flash over OpenRouter ran 567 calls ($0.017 total, 0 errors), lifting COMET by +0.0369 on ns_dev and +0.0160 on v3_devlong. Crucial ASR discovery: Cohere 2.0's native checkpoint dtype is bfloat16, and worker.py's FP16 cast caused a statistically significant WER regression (+0.0033 [+0.0003, +0.0085] worse on v3_devlong) compared to 4-bit NF4 with bf16 compute.",
+  "decision": "kept",
+  "next": "Focus strictly on ASR accuracy & latency optimization on Cohere Transcribe 2.0: (1) native BF16 dtype fix + offline-vs-streaming ceiling audit, (2) configured-script vocabulary logit mask, (3) decoding/streaming latency & multi-module frontend/two-pass designs, (4) Cohere 2.0 QLoRA/SEG fine-tuning."
+}

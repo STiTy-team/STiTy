@@ -1,5 +1,18 @@
 # Agent journal (newest on top)
 
+## 2026-12-21 — DS-BASE: Cohere 2.0 (FP16) + DeepSeek v4.1 Flash baseline & ASR-only pivot (kept)
+
+User fixed the stack to Cohere Transcribe 2.0 (standalone GPU) + DeepSeek v4.1 Flash (OpenRouter `OPENROUTER_API_TOKEN`), and instructed to focus strictly on **transcription accuracy & latency** after this baseline completes.
+Verified Cohere 2.0 standalone fits on the 6 GB RTX 1000 Ada (`4,716–4,988 MiB / 6,141 MiB`, `RTF 0.21–0.29`). OpenRouter ran 567 calls across all 4 dev splits (`$0.017`, `0` errors).
+Paired vs `PX-01` (`HYMAIN`, Cohere 2.0 4-bit + Hy-MT2 4-bit):
+- `ns_dev`: COMET **`+0.0369 [+0.0165, +0.0588]` better** (`0.7452 -> 0.7821`), WER `0.1390 -> 0.1429` n.d.
+- `ns_kodev`: COMET `+0.0178 [-0.0063, +0.0425]` (`0.8124 -> 0.8302`).
+- `v3_devlong`: COMET **`+0.0160 [+0.0029, +0.0291]` better** (`0.7808 -> 0.7968`), **WER `+0.0033 [+0.0003, +0.0085]` worse** (`0.1338 -> 0.1372`), LongYAAL `6157 -> 6747 ms`.
+- `v3_ko_devlong`: COMET `+0.0024` (`0.8340 -> 0.8364`), LongYAAL `4588 -> 5551 ms`.
+
+**Key ASR discovery:** `CohereLabs/cohere-transcribe-2.0` has native checkpoint `dtype: bfloat16`. `worker.py` was casting `quant=none` to `torch.float16`, causing a statistically significant WER regression vs 4-bit NF4 (which used `bfloat16` compute)!
+Next: pure-ASR optimization loop on Cohere Transcribe 2.0 — start with native BF16 dtype fix + offline-vs-streaming ceiling audit, configured-script vocabulary mask, beam search / unforced tail / alignment-margin streaming latency, multi-module AGC/VAD/two-pass, and Cohere 2.0 QLoRA/SEG fine-tuning.
+
 ## 2026-12-17 — PX-01: Non-blocking async concurrent speculative MT in `cascade:revise` (kept)
 
 Preflight: GPU idle, `/mnt/T7` mounted, `agent/main@498fd6e3`.
