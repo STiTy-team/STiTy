@@ -181,6 +181,7 @@ class CohereTranscriber(Transcriber):
         self.language = codes[0] if len(codes) == 1 else ""
         self.candidates = codes if self.settings["detect_language"] and len(codes) > 1 else []
         self.heard_language = self.language
+        self.latin_language = ""
         self.streaming = False
         self.confirmed = ""
         self.confirmed_languages: list[str] = []
@@ -287,10 +288,19 @@ class CohereTranscriber(Transcriber):
         self.heard_language = reply.get("language") or self.language
         added = reply["final"].split()
         self.confirmed = " ".join(self.confirmed.split() + added)
-        self.confirmed_languages += [self.heard_language] * len(added)
+        self.latin_language = reply.get("latin") or self.latin_language
+        self.confirmed_languages += [self.word_language_heard()] * len(added)
         scores = reply.get("scores") or []
         self.confirmed_scores += scores if len(scores) == len(added) else [mean_score(scores)] * len(added)
         self.pending = reply["pending"].strip()
+
+    def word_language_heard(self) -> str:
+        if self.settings["open_languages"] and self.heard_language not in turns.LATIN_LANGUAGES:
+            return self.latin_language or self.heard_language
+        return self.heard_language
+
+    def open_confidence(self) -> float | None:
+        return confidence(self.confirmed_scores)
 
     def _commit_to_last_sentence_end(self) -> None:
         words = self.confirmed.split()

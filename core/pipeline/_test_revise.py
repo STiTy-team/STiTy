@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import unittest
 from types import SimpleNamespace
 
@@ -156,6 +157,19 @@ class _FakeTranslator:
 
 
 class RevisingPipelineEndToEndTest(unittest.TestCase):
+    def test_a_doubtful_commit_stays_silent_unless_its_sentence_was_already_begun(self):
+        pipe = RevisingCascadePipeline.__new__(RevisingCascadePipeline)
+        pipe.settings = RevisingCascadePipeline.validate({"min_confidence": -0.3})
+        pipe.parts, pipe.own_lang, pipe.target_lang = {"translation": _FakeTranslator({("아이고.", ""): "Oh dear."})}, "", "en"
+        item = Transcribed("아이고.", "ko", "vad", 1.0, 0.0, -0.9)
+        state = {"last_src": "", "last_draft_text": "", "last_draft_lang": "", "context": []}
+        silent = asyncio.run(pipe._translate_one(item, spoken_tokens=[], **state))
+        sure = asyncio.run(pipe._translate_one(dataclasses.replace(item, confidence=-0.1), spoken_tokens=[], **state))
+        begun = asyncio.run(pipe._translate_one(item, spoken_tokens=["Oh"], **state))
+        self.assertEqual((silent.translation, silent.original), ("", "아이고."))
+        self.assertEqual(sure.translation, "Oh dear.")
+        self.assertTrue(begun.translation)
+
     def test_emits_lcp_prefix_early_then_only_suffix_on_close(self):
         s1 = "만약 우리가 출시를 다음"
         s2 = "만약 우리가 출시를 다음 주로 미루면"

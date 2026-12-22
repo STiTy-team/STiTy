@@ -162,6 +162,7 @@ class RevisingCascadePipeline(Pipeline):
         "async_revise": ("async_revise", bool),
         "async_commit": ("async_commit", bool),
         "draft_pending": ("draft_pending", bool),
+        "min_confidence": ("min_confidence", float),
     }
 
     @classmethod
@@ -189,6 +190,7 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("async_revise", False)
         out.setdefault("async_commit", False)
         out.setdefault("draft_pending", False)
+        out.setdefault("min_confidence", None)
         return out
 
     def start(self, *, languages: list[str], target_lang: str, own_lang: str | None = None) -> None:
@@ -279,7 +281,7 @@ class RevisingCascadePipeline(Pipeline):
             }
             in_flight = self._revise_task
             self._revise_task = None
-            if item.original:
+            if item.original and not self._is_doubtful(item.confidence):
                 self.said_so_far.append(item.original)
             self._reset_open()
             self._commit_tasks.append(
@@ -323,6 +325,8 @@ class RevisingCascadePipeline(Pipeline):
         target = langs.pick_target(
             item.language, lang=self.own_lang or "", target_lang=self.target_lang
         )
+        if not spoken_tokens and self._is_doubtful(item.confidence):
+            return dataclasses.replace(stages.untranslated(item, target), translation="")
         use_prefix = self.settings["force_prefix"] and bool(spoken_tokens)
         translator = self.parts.get("translation")
         if (
@@ -384,11 +388,15 @@ class RevisingCascadePipeline(Pipeline):
                 spoken_tokens=self.spoken_tokens,
                 context=list(self.said_so_far),
             )
-            if translated.original:
+            if translated.original and not self._is_doubtful(item.confidence):
                 self.said_so_far.append(translated.original)
             self._reset_open()
             out.append(translated)
         return out
+
+    def _is_doubtful(self, confidence: float | None) -> bool:
+        limit = self.settings["min_confidence"]
+        return limit is not None and confidence is not None and confidence < limit
 
     def _open_language(self, text: str) -> str:
         tr = self.parts["transcription"]
@@ -396,7 +404,7 @@ class RevisingCascadePipeline(Pipeline):
         candidates = getattr(tr, "candidates", None) or []
         fallback = getattr(tr, "language", "") or ""
         if getattr(tr, "settings", {}).get("open_languages", False):
-            heard = getattr(tr, "heard_language", "")
+            heard = tr.word_language_heard()
             words = text.split()
             return turns.spoken_language(words, (word_langs + [heard] * len(words))[: len(words)])
         script_guard = bool(getattr(tr, "settings", {}).get("script_language_guard", False))
@@ -427,6 +435,8 @@ class RevisingCascadePipeline(Pipeline):
             min_commit_words = getattr(tr, "settings", {}).get("min_commit_words", 0)
             open_src = draft_source(open_src, getattr(tr, "pending", "") or "", min_commit_words)
         if not open_src or open_src == self.last_src:
+            return None
+        if self.settings["min_confidence"] is not None and self._is_doubtful(tr.open_confidence()):
             return None
         n_words = len(open_src.split())
         if n_words < self.settings["min_src_words"]:

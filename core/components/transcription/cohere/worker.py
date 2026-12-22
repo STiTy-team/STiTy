@@ -16,6 +16,7 @@ MIN_FEATURE_FRAMES = 16
 MAX_TOKENS_PER_SEC = 15
 MIN_NEW_TOKENS = 16
 HEADER = struct.Struct(">cI")
+LATIN_LANGUAGES = frozenset({"de", "en", "es", "fr", "it", "nl", "pl", "pt", "vi"})
 
 
 def trailing_silence(x: np.ndarray, frame: float = 0.03, thr_db: float = 12.0) -> float:
@@ -112,6 +113,7 @@ class CohereModel:
         slots = json.loads(Path(cached_file(model_id, "processor_config.json")).read_text())["prompt_slots"]
         self.known_languages = slots["language"]["values"]
         self.word_scores: list[tuple[float, int]] = []
+        self.latin_language = ""
 
     def prompt(self, lang: str | None) -> list[int]:
         tokens = [
@@ -221,7 +223,10 @@ class CohereModel:
                 last_hidden_state=encoded.last_hidden_state, attention_mask=encoded.attention_mask
             )
             known = sorted(set(self.known_languages) | set(languages))
-            lang, decode_as = choose_language(self.language_logprobs(encoded, mask, known), languages)
+            logprobs = self.language_logprobs(encoded, mask, known)
+            lang, decode_as = choose_language(logprobs, languages)
+            latin = {code: logprobs[code] for code in languages if code in LATIN_LANGUAGES}
+            self.latin_language = most_likely(latin) if latin else ""
             frames = encoded.last_hidden_state.shape[1]
             keep = tail_frames(frames, len(audio) / SR, tail_sec)
             if keep < frames:
@@ -301,6 +306,7 @@ class LocalAgreementStream:
         self.final: list = []
         self.final_scores: list[tuple[float, int]] = []
         self.reported = 0
+        self.latin_language = ""
         self.in_window: list = []
         self.history: list = []
         self.partial: list = []
@@ -381,6 +387,7 @@ class LocalAgreementStream:
             audio, self.languages, forced, want_alignment, self.language_tail, self.num_beams
         )
         self.lang = lang or self.lang
+        self.latin_language = self.model.latin_language
         return words, alignment
 
     def _scores(self, words: list) -> list[tuple[float, int]]:
@@ -492,11 +499,21 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                     pcm = np.frombuffer(payload, np.int16).astype(np.float32) / 32768.0
                     final = await loop.run_in_executor(gpu, stream.feed, pcm)
                     await reply(
-                        final=final, pending=stream.partial_text(), language=stream.lang, scores=stream.new_scores()
+                        final=final,
+                        pending=stream.partial_text(),
+                        language=stream.lang,
+                        latin=stream.latin_language,
+                        scores=stream.new_scores(),
                     )
                 elif op == b"F":
                     final = await loop.run_in_executor(gpu, stream.close)
-                    await reply(final=final, pending="", language=stream.lang, scores=stream.new_scores())
+                    await reply(
+                        final=final,
+                        pending="",
+                        language=stream.lang,
+                        latin=stream.latin_language,
+                        scores=stream.new_scores(),
+                    )
                     stream = None
         except (asyncio.IncompleteReadError, ConnectionError):
             pass
