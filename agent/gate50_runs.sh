@@ -3,6 +3,6 @@
 cd "$(git rev-parse --show-toplevel)"
 export STITY_DATA_ROOT=$HOME/Desktop/projects/skkai/datasets PYTHONUNBUFFERED=1
 P=configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise D=configs/datasets
-agent/bench_local.sh ${P}_async_commit_open_gate50.yml $D/northstar_ko+en-en_devlong.yml RT-GATE50-ns_devlong
-STITY_BENCH_PACE=fast agent/bench_local.sh ${P}_open_gate50.yml $D/northstar-chaos_open-en_devlong.yml GATE50-chaos
+agent/bench_local.sh ${P}_async_commit_open_gate50.yml $D/northstar_ko+en-en_devlong.yml RT-GATE50b-ns_devlong
+STITY_BENCH_PACE=fast agent/bench_local.sh ${P}_open_gate50.yml $D/northstar-chaos_open-en_devlong.yml GATE50b-chaos
 touch agent/logs/GATE50.done
