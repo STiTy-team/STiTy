@@ -7,12 +7,19 @@ from core.components.registry import Transcribed, Translated
 from core.pipeline.revise import (
     RevisingCascadePipeline,
     align_unspoken_suffix,
+    is_looping,
     lcp_length,
     next_commit_tokens,
 )
 
 
 class PureReviseLogicTest(unittest.TestCase):
+    def test_looping_needs_four_repeats_so_real_stutters_pass(self):
+        self.assertTrue(is_looping("I don't know. I don't know. I don't know. I don't know."))
+        self.assertTrue(is_looping("음, 음, 음, 음."))
+        self.assertFalse(is_looping("아, 뜨거, 뜨거, 뜨거."))
+        self.assertFalse(is_looping("아니요, 아니요. 식당에서는 그냥 그렇게 불러요."))
+
     def test_lcp_ignores_edge_punctuation_and_case(self):
         self.assertEqual(
             lcp_length([["So,", "if", "we", "push", "it"], ["so", "if", "we", "delay", "it"]]),

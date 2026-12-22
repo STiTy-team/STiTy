@@ -110,6 +110,18 @@ def next_commit_tokens(
     return latest[len(spoken) : safe_len]
 
 
+def is_looping(text: str) -> bool:
+    words = [norm_token(w) for w in text.split()]
+    words = [w for w in words if w]
+    for size in range(1, MAX_LOOP_WORDS + 1):
+        run = 0
+        for i in range(size, len(words)):
+            run = run + 1 if words[i] == words[i - size] else 0
+            if run >= size * (LOOP_REPEATS - 1):
+                return True
+    return False
+
+
 def align_unspoken_suffix(spoken: list[str], final: list[str]) -> list[str]:
     if not spoken:
         return final
@@ -131,6 +143,10 @@ def align_unspoken_suffix(spoken: list[str], final: list[str]) -> list[str]:
     if len(final) <= len(spoken):
         return []
     return final[len(spoken) :]
+
+
+MAX_LOOP_WORDS = 8
+LOOP_REPEATS = 4
 
 
 @pipelines.register("cascade:revise")
@@ -281,7 +297,7 @@ class RevisingCascadePipeline(Pipeline):
             }
             in_flight = self._revise_task
             self._revise_task = None
-            if item.original and not self._is_doubtful(item.confidence):
+            if item.original and not self._is_doubtful(item.original, item.confidence, []):
                 self.said_so_far.append(item.original)
             self._reset_open()
             self._commit_tasks.append(
@@ -325,7 +341,7 @@ class RevisingCascadePipeline(Pipeline):
         target = langs.pick_target(
             item.language, lang=self.own_lang or "", target_lang=self.target_lang
         )
-        if not spoken_tokens and self._is_doubtful(item.confidence):
+        if not spoken_tokens and self._is_doubtful(item.original, item.confidence, context):
             return dataclasses.replace(stages.untranslated(item, target), translation="")
         use_prefix = self.settings["force_prefix"] and bool(spoken_tokens)
         translator = self.parts.get("translation")
@@ -388,15 +404,19 @@ class RevisingCascadePipeline(Pipeline):
                 spoken_tokens=self.spoken_tokens,
                 context=list(self.said_so_far),
             )
-            if translated.original and not self._is_doubtful(item.confidence):
+            if translated.original and not self._is_doubtful(item.original, item.confidence, []):
                 self.said_so_far.append(translated.original)
             self._reset_open()
             out.append(translated)
         return out
 
-    def _is_doubtful(self, confidence: float | None) -> bool:
+    def _is_doubtful(self, text: str, confidence: float | None, context: list[str]) -> bool:
         limit = self.settings["min_confidence"]
-        return limit is not None and confidence is not None and confidence < limit
+        if limit is None:
+            return False
+        if confidence is not None and confidence < limit:
+            return True
+        return is_looping(" ".join([*context[-(LOOP_REPEATS - 1) :], text]))
 
     def _open_language(self, text: str) -> str:
         tr = self.parts["transcription"]
@@ -436,7 +456,9 @@ class RevisingCascadePipeline(Pipeline):
             open_src = draft_source(open_src, getattr(tr, "pending", "") or "", min_commit_words)
         if not open_src or open_src == self.last_src:
             return None
-        if self.settings["min_confidence"] is not None and self._is_doubtful(tr.open_confidence()):
+        if self.settings["min_confidence"] is not None and self._is_doubtful(
+            open_src, tr.open_confidence(), self.said_so_far
+        ):
             return None
         n_words = len(open_src.split())
         if n_words < self.settings["min_src_words"]:
