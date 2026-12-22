@@ -1,0 +1,20 @@
+{
+  "id": "DS-STICKY",
+  "title": "Draft-Anchored Monotonic Stability (sticky_draft) for DeepSeek cascade:revise",
+  "status": "done",
+  "decision": "reverted",
+  "branch": "agent/rejected/DS-STICKY",
+  "date": "2026-12-22",
+  "summary": "Tested passing previous uncommitted draft (prev_draft) into speculative cascade:revise calls to reduce DeepSeek paraphrase jitter. Confirmed the latency mechanism strongly (v3_devlong LongYAAL 5595 -> 4553 ms [-1,042 ms], v3_ko_devlong 4452 -> 3928 ms [-524 ms], ns_dev -67 ms, ns_kodev -53 ms), but COMET dropped significantly on all 4 dev splits (-0.0252, -0.0182, -0.0074, -0.0262 worse). Reverted on T1.",
+  "results_vs_dsrev": {
+    "v3_devlong": {"comet": "0.7984 -> 0.7731 (-0.0252 [-0.0395, -0.0130] worse)", "longyaal_ms": "5595 -> 4553 (-1042 ms)", "lcp_commits": "76 -> 156"},
+    "v3_ko_devlong": {"comet": "0.8468 -> 0.8286 (-0.0182 [-0.0338, -0.0036] worse)", "longyaal_ms": "4452 -> 3928 (-524 ms)", "lcp_commits": "55 -> 151"},
+    "ns_dev": {"comet": "0.7821 -> 0.7747 (-0.0074 [-0.0146, -0.0004] worse)", "laal_ms": "3595 -> 3528 (-67 ms)"},
+    "ns_kodev": {"comet": "0.8632 -> 0.8370 (-0.0262 [-0.0378, -0.0150] worse)", "laal_ms": "3516 -> 3463 (-53 ms)"}
+  },
+  "failure_analysis": [
+    "Independent re-translation in DS-REV acts as an implicit semantic uncertainty filter: when DeepSeek changes its opening wording across hops, the early prefix was genuinely ambiguous or misheard.",
+    "Anchoring draft t onto draft t-1 disabled that self-consistency filter, locking early hallucinations (v3_devlong u095 'The pants are my... my... around me too', -0.221), premature SOV clause guesses (u078 'what country did I stay in', -0.222), and literal idioms before full context arrived (ns_kodev u018 '우리 쪽에 공이 넘어왔네요' vs '저희 쪽에서 할 차례네요', -0.126)."
+  ],
+  "verdict": "Reverted on T1. Preserve independent re-translation in cascade:revise so LCP-2 remains a true uncertainty filter."
+}

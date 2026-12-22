@@ -1,5 +1,15 @@
 # Agent journal (newest on top)
 
+## 2026-12-22 — DS-STICKY: Draft-anchored monotonic stability (`sticky_draft: true`) (reverted on T1)
+
+Tested passing `prev_draft` into speculative `cascade:revise` calls to stop DeepSeek paraphrase jitter.
+- Latency dropped hugely across all 4 dev splits (`v3_devlong 5595 -> 4553 ms [-1,042 ms]`, `v3_ko_devlong 4452 -> 3928 ms [-524 ms]`, `ns_dev -67 ms`, `ns_kodev -53 ms`; LCP commits more than doubled `76->156` / `55->151`).
+- However, COMET dropped significantly on 4/4 splits (`-0.0252`, `-0.0182`, `-0.0074`, `-0.0262` worse).
+- Log audit revealed a fundamental insight: **independent re-translation in `DS-REV` acts as an implicit semantic uncertainty filter.** Anchoring draft `t` onto draft `t-1` disabled that filter, causing LCP-2 to lock early ASR mishears (`v3_devlong u095` `"The pants are my... my... around me too"`, `-0.221`), premature SOV guesses (`u078`, `-0.222`), and literal idioms (`ns_kodev u018`, `-0.126`).
+- Reverted on T1 (`agent/rejected/DS-STICKY`).
+
+Now believe: keep independent re-translation in `DS-REV`, and now tackle **real-world noisy/reverberant/multi-speaker/quiet/stuttering robustness (`FE-DNS` SNR-gated GTCRN CPU neural denoiser + `SP-01` CAMPPlus streaming speaker-change detector)** alongside **latency architectures that preserve quality (`TR-01-REG` self-paced continuation, `AS-WARMUP` adaptive warmup hop `1.0s->0.5s`, and `PX-02` full async commit MT queue)**.
+
 ## 2026-12-22 — DS-REV: Concurrent `cascade:revise` with DeepSeek prefix continuation (KEPT, merged into agent/main)
 
 Completed T1 (`ns_dev`, `ns_kodev`), held-out T3 (`v3_en_testlong`, `v3_ko_testlong`), and real-time `async_revise: true` (`ns_devlong-rt`) confirmation for `DS-REV` (`DSREV-PFX`) vs `DSREG1` (`cascade`), with `0` API errors across all 7 splits:
