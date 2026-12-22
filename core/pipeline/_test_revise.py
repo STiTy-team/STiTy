@@ -180,6 +180,14 @@ class RevisingPipelineEndToEndTest(unittest.TestCase):
         self.assertIsNone(job("Because if you're adding another QA cycle, QA 한 사이클 더 돌리면 되니까"))
         self.assertEqual(job("QA 한 사이클 더 돌리면 되니까")["src_lang"], "ko")
 
+    def test_a_loop_does_not_silence_the_sentence_after_it(self):
+        pipe = RevisingCascadePipeline.__new__(RevisingCascadePipeline)
+        pipe.settings = RevisingCascadePipeline.validate({"min_confidence": -0.5})
+        stuck = ["Qu'est-ce que t'es confortable ?"] * 3
+        self.assertTrue(pipe._is_doubtful(stuck[0], -0.1, stuck))
+        self.assertFalse(pipe._is_doubtful("돼지고기를 못 먹어요.", -0.1, stuck))
+        self.assertFalse(pipe._is_doubtful("네.", -0.1, ["네."] * 3))
+
     def test_a_doubtful_commit_stays_silent_unless_its_sentence_was_already_begun(self):
         pipe = RevisingCascadePipeline.__new__(RevisingCascadePipeline)
         pipe.settings = RevisingCascadePipeline.validate({"min_confidence": -0.3})

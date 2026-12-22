@@ -417,7 +417,9 @@ class RevisingCascadePipeline(Pipeline):
             return False
         if confidence is not None and confidence < limit:
             return True
-        return is_looping(" ".join([*context[-(LOOP_REPEATS - 1) :], text]))
+        is_long = len(text.split()) * LOOP_REPEATS >= MIN_LOOPED_WORDS
+        repeats = context[-(LOOP_REPEATS - 1) :] == [text] * (LOOP_REPEATS - 1)
+        return is_looping(text) or (is_long and repeats)
 
     @staticmethod
     def _has_language_turn(tr, text: str) -> bool:

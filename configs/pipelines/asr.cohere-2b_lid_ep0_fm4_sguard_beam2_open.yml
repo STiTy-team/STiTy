@@ -29,6 +29,7 @@ pipeline:
     num_beams: 2
     split_language_turns: true
     open_languages: true
+    escape_loops: true
   vad:
     name: silero
     min_silence_ms: 800

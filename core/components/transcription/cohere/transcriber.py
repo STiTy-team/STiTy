@@ -132,6 +132,7 @@ class CohereTranscriber(Transcriber):
         "num_beams": ("num_beams", int),
         "split_language_turns": ("split_language_turns", bool),
         "open_languages": ("open_languages", bool),
+        "escape_loops": ("escape_loops", bool),
     }
 
     reader = None
@@ -150,6 +151,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("num_beams", 1)
         out.setdefault("split_language_turns", False)
         out.setdefault("open_languages", False)
+        out.setdefault("escape_loops", False)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -264,6 +266,7 @@ class CohereTranscriber(Transcriber):
     async def _open_stream(self) -> None:
         policy = {key.removesuffix("_sec"): self.settings[key] for key in POLICY_DEFAULTS}
         policy["num_beams"] = self.settings["num_beams"]
+        policy["escape_loops"] = self.settings["escape_loops"]
         start = {
             "language": self.language or None,
             "languages": self.candidates,

@@ -15,6 +15,10 @@ WORD_START = "▁"
 MIN_FEATURE_FRAMES = 16
 MAX_TOKENS_PER_SEC = 15
 MIN_NEW_TOKENS = 16
+MAX_LOOP_TOKENS = 24
+MIN_LOOPED_TOKENS = 16
+LOOP_REPEATS = 4
+LOOP_RESTART_SEC = 3.0
 HEADER = struct.Struct(">cI")
 LATIN_LANGUAGES = frozenset({"de", "en", "es", "fr", "it", "nl", "pl", "pt", "vi"})
 
@@ -38,6 +42,14 @@ def common_prefix(a: list, b: list) -> int:
             break
         n += 1
     return n
+
+
+def ends_in_loop(ids: list[int]) -> bool:
+    for size in range(2, MAX_LOOP_TOKENS + 1):
+        span = max(size * LOOP_REPEATS, MIN_LOOPED_TOKENS)
+        if len(ids) >= span and all(ids[-i] == ids[-i - size] for i in range(1, span - size + 1)):
+            return True
+    return False
 
 
 def most_likely(logprobs: dict[str, float]) -> str:
@@ -288,8 +300,10 @@ class LocalAgreementStream:
         languages: list[str] | None = None,
         language_tail: float = 0.0,
         num_beams: int = 1,
+        escape_loops: bool = False,
     ):
         self.model, self.lang = model, lang
+        self.escape_loops = escape_loops
         self.languages = languages or []
         self.language_tail = language_tail
         self.num_beams = max(1, int(num_beams))
@@ -371,6 +385,9 @@ class LocalAgreementStream:
         need_trim = window_s > self.window
         forced = [i for _, ids in self.in_window for i in ids]
         words, alignment = self._hypothesis(window, forced, need_trim)
+        if self.escape_loops and ends_in_loop(forced + [i for _, ids in words for i in ids]):
+            self._restart(t)
+            return
         n = len(words) if last or self._at_endpoint(window) else self._agreed(words)
         self.final += words[:n]
         self.final_scores += self._scores(words)[:n]
@@ -417,6 +434,10 @@ class LocalAgreementStream:
         if n and any(len(h) <= n for h in self.history) and not identical:
             n -= 1
         return n
+
+    def _restart(self, t: int) -> None:
+        self.cut = max(self.cut, t - int(LOOP_RESTART_SEC * SR))
+        self.in_window, self.history, self.partial = [], [], []
 
     def _hard_cut(self, t: int) -> None:
         restart = t - int(self.keep * SR)

@@ -6,7 +6,7 @@ from core.components.transcription.cohere.transcriber import (
     confidence,
     dominant_language,
 )
-from core.components.transcription.cohere.worker import choose_language, most_likely, tail_frames
+from core.components.transcription.cohere.worker import choose_language, ends_in_loop, most_likely, tail_frames
 
 
 def transcriber(languages, detect=True, **settings):
@@ -151,3 +151,10 @@ def test_a_latin_word_keeps_a_latin_language_when_the_next_speaker_is_korean():
     t._take({"language": "ko", "latin": "en", "final": "Mild is my friend.", "pending": ""})
     t._commit_to_last_sentence_end()
     assert [c.language for c in t._drain()] == ["en"]
+
+
+def test_ends_in_loop_needs_a_long_exact_repeat():
+    assert ends_in_loop([9, 9, 7] + [1, 2, 3, 4, 5] * 4)
+    assert not ends_in_loop([1, 2, 3, 4, 5] * 3)
+    assert not ends_in_loop([1, 2] * 4)
+    assert not ends_in_loop([1, 2, 3, 4, 5] * 4 + [8])
