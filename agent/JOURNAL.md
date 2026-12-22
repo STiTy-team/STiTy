@@ -1,5 +1,16 @@
 # Agent journal (newest on top)
 
+## 2026-12-22 — DS-BRIDGE-MEM: Mid-sentence bridge, interjection preservation & async session memory (reverted on T1)
+
+Tested bundling `bridge_fragments`, `preserve_interjections`, and non-blocking async `session_memory` on top of `DS-REV`, evaluated with BOTH paired bootstrap COMET/LongYAAL AND blind side-by-side `claude-opus-5-6` bilingual judging (`scratch/opus_blind_eval.py`, strictly dev splits only):
+- `ns_dev` (`ko->en`): COMET `+0.0085 [+0.0011, +0.0169]` **better** (`0.7821 -> 0.7906`), `LAAL -70 ms`, blind Opus 5.6 `7-4-4`.
+- `ns_kodev` (`en->ko`): COMET `-0.0213 [-0.0328, -0.0099]` **worse** (`0.8632 -> 0.8419`), blind Opus 5.6 `4-10-1`.
+- `v3_devlong` (`ko->en`): COMET `-0.0069` n.d. (`LongYAAL -144 ms`), blind Opus 5.6 `4-10-1`.
+- Blind `claude-opus-5-6` pinpointed the exact bug in 44 s: `BRIDGE_OPEN_NOTE` fired on EVERY speculative `cascade:revise` draft (since open drafts never end in `.!?`), causing premature mid-phrase truncations (`"let me give"`, `"an older"`, `"저는-"`) and empty boundary splits (`u004`), while 3 extra prompt notes diluted `SPOKEN_REGISTER_NOTE` (`"이모야?"`).
+- Reverted on T1 (`agent/rejected/DS-BRIDGE-MEM`).
+
+Moving next to **`PX-02` (Full Async Hard-Commit MT Queue in `cascade:revise`):** eliminates the `850–1350 ms` blocking HTTP wait on `dot`/`vad` hard commits during real-time streaming while keeping 100% identical text/COMET/WER, followed by **`TR-01-REG`** (purpose-built `continuation.py` with `spoken_register` + Korean/English morphosyntactic clause triggers)!
+
 ## 2026-12-22 — ASR-REP-WARMUP: `no_repeat_ngram_size=6` & adaptive warmup hop `1.0 s -> 0.5 s` (reverted on T1)
 
 Tested two opt-in zero-slicing Cohere 2.0 worker settings across noisy (`cafe_rest_items`, `cafe_rest_long`) and clean (`ns_dev`, `ns_devlong`, `v3_devlong`) splits:

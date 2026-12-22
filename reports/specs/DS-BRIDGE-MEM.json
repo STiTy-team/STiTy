@@ -1,0 +1,20 @@
+{
+  "id": "DS-BRIDGE-MEM",
+  "title": "Cross-Turn Mid-Sentence Bridge, Interjection Preservation & Async Long-Term Session Memory",
+  "status": "done",
+  "decision": "reverted",
+  "branch": "agent/rejected/DS-BRIDGE-MEM",
+  "date": "2026-12-22",
+  "summary": "Tested bundling bridge_fragments + preserve_interjections + async session_memory on top of DS-REV mainline. Fixed the targeted mid-sentence VAD cut on v3_devlong ('But just, the traditional...' -> 'teaching method, I was just thinking...') and improved ns_dev COMET (+0.0085 better, blind claude-opus-5-6 7-4-4), but significantly regressed ns_kodev COMET (-0.0213 worse, blind Opus 5.6 4-10-1) and v3_devlong (blind Opus 5.6 4-10-1). Reverted on T1.",
+  "results_vs_dsrev": {
+    "ns_dev": {"comet": "0.7821 -> 0.7906 (+0.0085 [+0.0011, +0.0169] better)", "laal_ms": "3595 -> 3524 (-70 ms)", "opus_5_6_blind": "CAND 7 | BASE 4 | TIE 4"},
+    "ns_kodev": {"comet": "0.8632 -> 0.8419 (-0.0213 [-0.0328, -0.0099] worse)", "laal_ms": "3516 -> 3510 (-7 ms)", "opus_5_6_blind": "CAND 4 | BASE 10 | TIE 1"},
+    "v3_devlong": {"comet": "0.7984 -> 0.7915 (-0.0069 n.d.)", "longyaal_ms": "5595 -> 5451 (-144 ms)", "opus_5_6_blind": "CAND 4 | BASE 10 | TIE 1"},
+    "v3_ko_devlong": {"comet": "0.8468 -> 0.8383 (-0.0085 n.d.)", "longyaal_ms": "4452 -> 4508 (+56 ms)"}
+  },
+  "failure_analysis": [
+    "Blind claude-opus-5-6 judging pinned down the exact mechanism: BRIDGE_OPEN_NOTE fired on EVERY speculative cascade:revise draft (since speculative open_src never ends in .!?), causing premature mid-phrase truncations ('let me give', 'an older', '저는-') and empty boundary splits (u004).",
+    "Stacking 3 extra prompt notes diluted SPOKEN_REGISTER_NOTE on en->ko, reintroducing casual register slips ('이모야?', '아, 안 매운 거.') and verbose filler echoes."
+  ],
+  "verdict": "Reverted on T1."
+}
