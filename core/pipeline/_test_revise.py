@@ -331,6 +331,48 @@ class RevisingPipelineEndToEndTest(unittest.TestCase):
         self.assertEqual(trans_r3[0].translation, "my aunt worked as a Korean teacher in Poland.")
         self.assertEqual(mt.calls[-1], (s3, "And just then,"))
 
+    def test_async_commit_does_not_block_listen_and_preserves_fifo_order(self):
+        class SlowCommitMT:
+            def __init__(self):
+                self.calls = 0
+
+            def start(self, **_):
+                pass
+
+            async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+                self.calls += 1
+                delay = 0.08 if self.calls == 1 else 0.01
+                await asyncio.sleep(delay)
+                return f"MT:{text}", source_lang or "ko"
+
+        tr = _FakeTranscriber(
+            [
+                ("", [], [Transcribed("첫 문장입니다.", "ko", "dot", 1.0, 1.0)]),
+                ("", [], [Transcribed("둘째 문장입니다.", "ko", "dot", 2.0, 2.0)]),
+                ("", [], []),
+            ]
+        )
+        mt = SlowCommitMT()
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({"async_revise": True, "async_commit": True}),
+            parts={"transcription": tr, "translation": mt},
+            cfg=None,
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            t0 = asyncio.get_running_loop().time()
+            r1 = await pipe.listen(b"\x00" * 3200)
+            r2 = await pipe.listen(b"\x00" * 3200)
+            elapsed = asyncio.get_running_loop().time() - t0
+            r_end = await pipe.finish()
+            return elapsed, r1 + r2 + r_end
+
+        elapsed, all_ev = asyncio.run(run())
+        self.assertLess(elapsed, 0.05)
+        trans = [x.translation for x in all_ev if isinstance(x, Translated)]
+        self.assertEqual(trans, ["MT:첫 문장입니다.", "MT:둘째 문장입니다."])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -149,6 +149,7 @@ class RevisingCascadePipeline(Pipeline):
         "tail_mask": ("tail_mask", bool),
         "max_wait_words": ("max_wait_words", int),
         "async_revise": ("async_revise", bool),
+        "async_commit": ("async_commit", bool),
     }
 
     @classmethod
@@ -174,6 +175,7 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("tail_mask", False)
         out.setdefault("max_wait_words", 0)
         out.setdefault("async_revise", False)
+        out.setdefault("async_commit", False)
         return out
 
     def start(self, *, languages: list[str], target_lang: str, own_lang: str | None = None) -> None:
@@ -193,6 +195,10 @@ class RevisingCascadePipeline(Pipeline):
         if task is not None and not task.done():
             task.cancel()
         self._revise_task = None
+        for ctask in getattr(self, "_commit_tasks", ()):
+            if not ctask.done():
+                ctask.cancel()
+        self._commit_tasks: list[asyncio.Task] = []
 
     def _reset_open(self) -> None:
         self.last_src = ""
@@ -203,36 +209,41 @@ class RevisingCascadePipeline(Pipeline):
         self.spoken_tokens: list[str] = []
 
     async def listen(self, audio: bytes) -> list:
-        if not self.settings["async_revise"]:
+        if not self.settings["async_revise"] and not self.settings["async_commit"]:
             produced = await stages.hear(self.parts, audio)
             out = await self._translated(produced)
             speculative = await self._maybe_revise()
             if speculative is not None:
                 out.append(speculative)
             return out
-        out = []
-        spec = await self._harvest_revise(wait=False)
-        if spec is not None:
-            out.append(spec)
-        produced = await stages.hear(self.parts, audio)
-        if any(isinstance(item, Transcribed) for item in produced):
-            spec = await self._harvest_revise(wait=True)
-            if spec is not None:
-                out.append(spec)
-            out.extend(await self._translated(produced))
-        else:
-            out.extend(produced)
+        out = await self._harvest_commits(wait=False)
+        if not self._commit_tasks:
             spec = await self._harvest_revise(wait=False)
             if spec is not None:
                 out.append(spec)
-        if self._revise_task is None:
+        produced = await stages.hear(self.parts, audio)
+        if any(isinstance(item, Transcribed) for item in produced):
+            if self.settings["async_commit"]:
+                self._enqueue_commits(produced, out)
+            else:
+                spec = await self._harvest_revise(wait=True)
+                if spec is not None:
+                    out.append(spec)
+                out.extend(await self._translated(produced))
+        else:
+            out.extend(produced)
+            if not self._commit_tasks:
+                spec = await self._harvest_revise(wait=False)
+                if spec is not None:
+                    out.append(spec)
+        if self.settings["async_revise"] and self._revise_task is None:
             job = self._prepare_revise()
             if job is not None:
                 self._revise_task = asyncio.create_task(self._run_revise(job))
         return out
 
     async def finish(self) -> list:
-        out = []
+        out = await self._harvest_commits(wait=True)
         if self.settings["async_revise"]:
             spec = await self._harvest_revise(wait=True)
             if spec is not None:
@@ -240,65 +251,126 @@ class RevisingCascadePipeline(Pipeline):
         out.extend(await self._translated(await stages.finish(self.parts)))
         return out
 
+    def _enqueue_commits(self, produced: list, out: list) -> None:
+        for item in produced:
+            out.append(item)
+            if not isinstance(item, Transcribed):
+                continue
+            snap = {
+                "last_src": self.last_src,
+                "last_draft_text": self.last_draft_text,
+                "last_draft_lang": self.last_draft_lang,
+                "drafts": [list(d) for d in self.drafts],
+                "spoken_tokens": list(self.spoken_tokens),
+                "context": list(self.said_so_far),
+            }
+            in_flight = self._revise_task
+            self._revise_task = None
+            if item.original:
+                self.said_so_far.append(item.original)
+            self._reset_open()
+            self._commit_tasks.append(
+                asyncio.create_task(self._run_commit(item, snap, in_flight))
+            )
+
+    async def _harvest_commits(self, *, wait: bool) -> list:
+        out: list = []
+        while self._commit_tasks and (wait or self._commit_tasks[0].done()):
+            task = self._commit_tasks.pop(0)
+            out.extend(await task)
+        return out
+
+    async def _run_commit(self, item: Transcribed, snap: dict, in_flight: asyncio.Task | None) -> list:
+        emitted: list = []
+        if in_flight is not None:
+            spec = self._apply_revise_to(snap, await in_flight)
+            if spec is not None:
+                emitted.append(spec)
+        translated = await self._translate_one(
+            item,
+            last_src=snap["last_src"],
+            last_draft_text=snap["last_draft_text"],
+            last_draft_lang=snap["last_draft_lang"],
+            spoken_tokens=snap["spoken_tokens"],
+            context=snap["context"],
+        )
+        emitted.append(translated)
+        return emitted
+
+    async def _translate_one(
+        self,
+        item: Transcribed,
+        *,
+        last_src: str,
+        last_draft_text: str,
+        last_draft_lang: str,
+        spoken_tokens: list[str],
+        context: list[str],
+    ) -> Translated:
+        target = langs.pick_target(
+            item.language, lang=self.own_lang or "", target_lang=self.target_lang
+        )
+        use_prefix = self.settings["force_prefix"] and bool(spoken_tokens)
+        translator = self.parts.get("translation")
+        if (
+            item.original.strip()
+            and item.original.strip() == last_src
+            and last_draft_text is not None
+            and target != item.language
+        ):
+            text_out = last_draft_text
+            if not use_prefix and spoken_tokens:
+                text_out = " ".join(align_unspoken_suffix(spoken_tokens, text_out.split()))
+            return Translated(
+                original=item.original,
+                translation=text_out,
+                language=item.language or last_draft_lang,
+                target_lang=target,
+                commit_reason=item.commit_reason,
+                decision_audio_sec=item.decision_audio_sec,
+                committed_elapsed_sec=item.committed_elapsed_sec,
+                translated_elapsed_sec=timing.elapsed(),
+            )
+        if use_prefix and translator is not None and target and item.language != target:
+            cont, detected = await translator.translate(
+                item.original,
+                target,
+                item.language or None,
+                context=context,
+                prefix=" ".join(spoken_tokens),
+            )
+            return Translated(
+                original=item.original,
+                translation=cont.strip(),
+                language=item.language or detected or "",
+                target_lang=target,
+                commit_reason=item.commit_reason,
+                decision_audio_sec=item.decision_audio_sec,
+                committed_elapsed_sec=item.committed_elapsed_sec,
+                translated_elapsed_sec=timing.elapsed(),
+            )
+        translated = await stages.translate(
+            self.parts, item, target_lang=target, context=context
+        )
+        if spoken_tokens and translated.target_lang == target:
+            suffix = align_unspoken_suffix(spoken_tokens, translated.translation.split())
+            translated = dataclasses.replace(translated, translation=" ".join(suffix))
+        return translated
+
     async def _translated(self, produced: list) -> list:
         out = []
         for item in produced:
             out.append(item)
             if not isinstance(item, Transcribed):
                 continue
-            target = langs.pick_target(
-                item.language, lang=self.own_lang or "", target_lang=self.target_lang
+            translated = await self._translate_one(
+                item,
+                last_src=self.last_src,
+                last_draft_text=self.last_draft_text,
+                last_draft_lang=self.last_draft_lang,
+                spoken_tokens=self.spoken_tokens,
+                context=list(self.said_so_far),
             )
-            use_prefix = self.settings["force_prefix"] and bool(self.spoken_tokens)
-            translator = self.parts.get("translation")
-            if (
-                item.original.strip()
-                and item.original.strip() == self.last_src
-                and self.last_draft_text is not None
-                and target != item.language
-            ):
-                text_out = self.last_draft_text
-                if not use_prefix and self.spoken_tokens:
-                    text_out = " ".join(
-                        align_unspoken_suffix(self.spoken_tokens, text_out.split())
-                    )
-                translated = Translated(
-                    original=item.original,
-                    translation=text_out,
-                    language=item.language or self.last_draft_lang,
-                    target_lang=target,
-                    commit_reason=item.commit_reason,
-                    decision_audio_sec=item.decision_audio_sec,
-                    committed_elapsed_sec=item.committed_elapsed_sec,
-                    translated_elapsed_sec=timing.elapsed(),
-                )
-            elif use_prefix and translator is not None and target and item.language != target:
-                cont, detected = await translator.translate(
-                    item.original,
-                    target,
-                    item.language or None,
-                    context=list(self.said_so_far),
-                    prefix=" ".join(self.spoken_tokens),
-                )
-                translated = Translated(
-                    original=item.original,
-                    translation=cont.strip(),
-                    language=item.language or detected or "",
-                    target_lang=target,
-                    commit_reason=item.commit_reason,
-                    decision_audio_sec=item.decision_audio_sec,
-                    committed_elapsed_sec=item.committed_elapsed_sec,
-                    translated_elapsed_sec=timing.elapsed(),
-                )
-            else:
-                translated = await stages.translate(
-                    self.parts, item, target_lang=target, context=list(self.said_so_far)
-                )
-                if self.spoken_tokens and translated.target_lang == target:
-                    suffix = align_unspoken_suffix(
-                        self.spoken_tokens, translated.translation.split()
-                    )
-                    translated = dataclasses.replace(translated, translation=" ".join(suffix))
             if translated.original:
                 self.said_so_far.append(translated.original)
             self._reset_open()
@@ -380,23 +452,24 @@ class RevisingCascadePipeline(Pipeline):
             )
         return job, draft_text, detected, timing.elapsed()
 
-    def _apply_revise(self, result: tuple[dict, str, str, float | None]) -> Translated | None:
+    def _apply_revise_to(
+        self, state: dict, result: tuple[dict, str, str, float | None]
+    ) -> Translated | None:
         job, draft_text, detected, done_elapsed = result
         src_lang, target = job["src_lang"], job["target"]
         if not src_lang and detected == target:
             return None
-        self.last_src = job["open_src"]
-        self.last_src_words = job["n_words"]
-        self.last_draft_text = draft_text
-        self.last_draft_lang = src_lang or detected or ""
+        state["last_src"] = job["open_src"]
+        state["last_draft_text"] = draft_text
+        state["last_draft_lang"] = src_lang or detected or ""
         if not draft_text.strip():
             return None
         force_prefix = self.settings["force_prefix"]
         draft_tokens = draft_text.split()
-        self.drafts = (self.drafts + [draft_tokens])[-self.settings["agree_k"] :]
+        state["drafts"] = (state["drafts"] + [draft_tokens])[-self.settings["agree_k"] :]
         new_tokens = next_commit_tokens(
-            self.drafts,
-            [] if force_prefix else self.spoken_tokens,
+            state["drafts"],
+            [] if force_prefix else state["spoken_tokens"],
             agree_k=self.settings["agree_k"],
             mask_k=self.settings["mask_k"],
             min_emit=self.settings["min_emit_words"],
@@ -406,21 +479,39 @@ class RevisingCascadePipeline(Pipeline):
         )
         if not new_tokens:
             return None
-        self.spoken_tokens.extend(new_tokens)
+        state["spoken_tokens"].extend(new_tokens)
         if force_prefix:
             cut = len(new_tokens)
-            self.drafts = [d[cut:] for d in self.drafts if len(d) >= cut]
-            self.last_draft_text = " ".join(draft_tokens[cut:])
+            state["drafts"] = [d[cut:] for d in state["drafts"] if len(d) >= cut]
+            state["last_draft_text"] = " ".join(draft_tokens[cut:])
         return Translated(
             original="",
             translation=" ".join(new_tokens),
-            language=self.last_draft_lang,
+            language=state["last_draft_lang"],
             target_lang=target,
             commit_reason="lcp",
             decision_audio_sec=job["audio_sec"],
             committed_elapsed_sec=job["committed_elapsed"],
             translated_elapsed_sec=done_elapsed,
         )
+
+    def _apply_revise(self, result: tuple[dict, str, str, float | None]) -> Translated | None:
+        state = {
+            "last_src": self.last_src,
+            "last_draft_text": self.last_draft_text,
+            "last_draft_lang": self.last_draft_lang,
+            "drafts": self.drafts,
+            "spoken_tokens": self.spoken_tokens,
+        }
+        out = self._apply_revise_to(state, result)
+        job = result[0]
+        if state["last_src"] == job["open_src"]:
+            self.last_src = state["last_src"]
+            self.last_src_words = job["n_words"]
+            self.last_draft_text = state["last_draft_text"]
+            self.last_draft_lang = state["last_draft_lang"]
+            self.drafts = state["drafts"]
+        return out
 
     async def _harvest_revise(self, *, wait: bool) -> Translated | None:
         task = getattr(self, "_revise_task", None)

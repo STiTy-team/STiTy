@@ -1,0 +1,20 @@
+{
+  "id": "PX-02",
+  "title": "Full Async Hard-Commit MT Queue (async_commit: true) in RevisingCascadePipeline",
+  "status": "done",
+  "decision": "kept",
+  "branch": "agent/kept/PX-02",
+  "date": "2026-12-22",
+  "summary": "Extended PX-01 (async_revise) with opt-in async_commit=true in RevisingCascadePipeline so hard dot/vad commits execute DeepSeek HTTP translation in a strict FIFO background asyncio queue without ever blocking listen()/Cohere ASR on network I/O. On real-time ns_devlong-rt (steady power), blocking RTF dropped -35.8% (0.310 -> 0.199, straight to Cohere's pure-ASR floor), token_emission_ca_ms improved -204.9 ms [-266.3, -143.6] better (1151 -> 953 ms), LongYAAL_CA improved -79 ms (4810 -> 4731 ms), and COMET was +0.0043 n.d. (0.7663 -> 0.7706) with 0 API errors. Verified strict FIFO ordering and non-blocking listen() via unit test; note back-to-back v3_devlong2-rt runs experienced laptop battery/discharging GPU clock variance (2x ASR clock shift even on zero-MT passthrough K4arBf38sHs), while Ux-TMWnmntM showed zero blocking overhead from 191 s of MT HTTP time.",
+  "results_rt": {
+    "ns_devlong_rt": {
+      "blocking_rtf": "0.310 -> 0.199 (-35.8%, scene1 0.354->0.207, scene2 0.279->0.201, scene5 0.332->0.211, scene6 0.339->0.205)",
+      "token_emission_ca_ms": "1151 -> 953 (-204.9 [-266.3, -143.6] better)",
+      "longyaal_ca_ms": "4810 -> 4731 (-79 ms)",
+      "comet": "0.7663 -> 0.7706 (+0.0043 n.d.)",
+      "wer": "0.1159 -> 0.1159 (identical)"
+    },
+    "v3_devlong2_rt_note": "Laptop switched to Discharging battery power during v3_devlong2-rt runs (zero-MT English passthrough K4arBf38sHs jumped from 126.6 s to 169.9-275.2 s); COMET remained 0.8038-0.8093 vs 0.8068 (flat) with 0 errors and strict FIFO order."
+  },
+  "verdict": "KEPT and merged into agent/main. New real-time production mainline config: configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit.yml."
+}

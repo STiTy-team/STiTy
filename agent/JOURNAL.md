@@ -1,5 +1,17 @@
 # Agent journal (newest on top)
 
+## 2026-12-22 — PX-02: Full async hard-commit FIFO MT queue (`async_commit: true`) (KEPT, merged into agent/main)
+
+Extended `PX-01` (`async_revise: true`) with opt-in `async_commit: true` in `RevisingCascadePipeline` (`core/pipeline/revise.py`, verified by `test_async_commit_does_not_block_listen_and_preserves_fifo_order`) so `dot`/`vad` hard commits execute DeepSeek HTTP calls in a strict FIFO background queue without ever blocking `listen()` or Cohere GPU ASR:
+- Real-time `ns_devlong-rt` vs `DS-REV-ASYNC`:
+  - **Blocking RTF: `0.310 -> 0.199` (`-35.8%`, straight down to Cohere's pure-ASR floor across all 4 scenes!)**
+  - **`token_emission_ca_ms`: `1151 -> 953 ms` (`-204.9 ms [-266.3, -143.6]`, `better`!)**
+  - **`LongYAAL_CA`: `4810 -> 4731 ms` (`-79 ms`)**, **COMET: `0.7663 -> 0.7706` (`+0.0043` n.d.)**, `0` API errors.
+- Note on `v3_devlong2-rt`: laptop was on `Discharging` battery power during `v3_devlong2-rt`, causing 2x GPU clock variance even on zero-MT passthrough `K4arBf38sHs` (`126.6 s -> 169.9-275.2 s`), while `Ux-TMWnmntM` stayed clean (`COMET 0.8038-0.8093` vs `0.8068`, `0` errors).
+- Merged into `agent/main` (`agent/kept/PX-02`).
+
+Moving next to **`TR-01-REG`:** purpose-built self-paced simultaneous streaming (`core/components/translation/continuation.py` upgraded with `spoken_register`) paired with training-free **Korean/English morphosyntactic clause chunking** (the zero-training twin of `<SEG>` — 1x API calls instead of 3.5x, zero LCP-2 wait, built-in `OpenSentence` mid-sentence continuity!), evaluated via COMET/LongYAAL + blind `claude-opus-5-6` bilingual judge!
+
 ## 2026-12-22 — DS-BRIDGE-MEM: Mid-sentence bridge, interjection preservation & async session memory (reverted on T1)
 
 Tested bundling `bridge_fragments`, `preserve_interjections`, and non-blocking async `session_memory` on top of `DS-REV`, evaluated with BOTH paired bootstrap COMET/LongYAAL AND blind side-by-side `claude-opus-5-6` bilingual judging (`scratch/opus_blind_eval.py`, strictly dev splits only):
