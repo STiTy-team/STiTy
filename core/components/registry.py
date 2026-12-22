@@ -48,6 +48,7 @@ class Transcribed(Record):
     commit_reason: str
     decision_audio_sec: float
     committed_elapsed_sec: float
+    confidence: float | None = None
 
 
 @dataclass(frozen=True)

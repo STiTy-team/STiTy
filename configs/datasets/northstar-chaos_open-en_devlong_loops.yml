@@ -1,0 +1,9 @@
+meta:
+  version: 1
+  description: "northstar-chaos, calm and chaos versions of 12 conversations with unannounced guests; every language declared; the four conversations where the recognizer got stuck"
+  tags: [northstar-chaos, conversation, longform, agent, dev]
+dataset:
+  name: northstar-chaos
+  longform: true
+  ids: [chaos05, chaos06, chaos08, chaos10]
+target: en

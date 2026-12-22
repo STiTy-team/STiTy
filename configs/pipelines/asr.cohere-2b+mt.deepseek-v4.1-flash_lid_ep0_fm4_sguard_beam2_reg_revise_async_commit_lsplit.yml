@@ -1,0 +1,49 @@
+meta:
+  version: 1
+  description: "LANG-SPLIT (a commit holding two languages is cut at the turn): PX-02 (async_revise + async_commit): Cohere 2.0 FP16 beam=2 + DeepSeek full-duplex non-blocking GPU-ASR + HTTP-MT cascade:revise"
+  tags: [cascade, revise, lcp, clause-snap, force-prefix, tail-mask, max-wait, async-revise, async-commit, cohere-2b, fp16, beam2, deepseek, register, agent]
+pipeline:
+  name: cascade:revise
+  agree_k: 2
+  mask_k: 2
+  min_src_words: 4
+  src_step_words: 2
+  min_emit_words: 3
+  clause_snap: true
+  force_prefix: true
+  tail_mask: true
+  max_wait_words: 4
+  async_revise: true
+  async_commit: true
+  transcription:
+    name: cohere
+    model: CohereLabs/cohere-transcribe-2.0
+    hop_sec: 1.0
+    window_sec: 20.0
+    keep_sec: 6.0
+    agreement: 2
+    endpoint_silence_sec: 0.0
+    detect_language: true
+    language_tail_sec: 3.0
+    min_commit_words: 4
+    script_language_guard: true
+    num_beams: 2
+    split_language_turns: true
+  translation:
+    name: api
+    url: https://openrouter.ai/api/v1
+    key_env: OPENROUTER_API_TOKEN
+    model: deepseek/deepseek-v4.1-flash
+    reasoning_effort: ""
+    context_turns: 1
+    context_on_fragments: true
+    spoken_register: true
+    extra_body:
+      temperature: 0.0
+      usage: {include: true}
+      reasoning: {enabled: false}
+  vad:
+    name: silero
+    min_silence_ms: 800
+commit: punct
+gpu_memory_utilization: 0.30

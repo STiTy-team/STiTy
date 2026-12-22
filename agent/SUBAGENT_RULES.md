@@ -11,7 +11,7 @@ Hard rules:
   Every bench run goes through `agent/bench_local.sh` (it blanks STITY_S3_BUCKET and DISCORD_WEBHOOK_URL).
 - API: OpenRouter only, $5 cap for the work from 2026-12-23 on (`agent/spend.py --since 2026-12-22T15:00 --budget-usd 5`, UTC for midnight KST); every call logs usage.
   Text may go to OpenRouter; audio stays on the machine. If something runs out of GPU memory (6 GB card), stop and report.
-- Finetuning is allowed since 2026-12-23 (user), on data outside northstar only; the KsponSpeech copies on Hugging Face are not used.
+- Finetuning is the last resort (user, 2026-12-23) and only on data outside northstar only; the KsponSpeech copies on Hugging Face are not used.
 - Long jobs run in tmux from a script file:
   `tmux new-session -d -s <name> -c /home/hyoungjoojin/Desktop/projects/skkai/STiTy "bash <script>"`; inside the script
   export `STITY_DATA_ROOT=$HOME/Desktop/projects/skkai/datasets` and `PYTHONUNBUFFERED=1`; signal completion with a marker
@@ -32,7 +32,7 @@ Hard rules:
   contents anywhere. Use `python3 -I` for agent scripts.
 - Screening data: `configs/datasets/northstar_ko+en-en_dev30.yml` (30 items, fixed). Confirmation:
   `northstar_ko+en-en_dev.yml` (89 items) and, for a change accepted on dev, `northstar_ko+en-en_test.yml`.
-  Current mainline pipeline (DS-REV + PX-02): `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit.yml`.
+  Current mainline pipeline: `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc.yml`.
   Original B0-P: `asr.cohere-nano+mt.hy-mt2-1.8b.yml` (@v2). Re-run the mainline base yourself (fast) on the
   same data at the current agent/main commit rather than reusing old run dirs whose code differs.
 - Held-out caveat: northstar scenes 3-4 were contaminated (AS-02 read their failures). Still run them for the

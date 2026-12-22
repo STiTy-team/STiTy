@@ -15,7 +15,12 @@ WORD_START = "▁"
 MIN_FEATURE_FRAMES = 16
 MAX_TOKENS_PER_SEC = 15
 MIN_NEW_TOKENS = 16
+MAX_LOOP_TOKENS = 24
+MIN_LOOPED_TOKENS = 16
+LOOP_REPEATS = 4
+LOOP_RESTART_SEC = 3.0
 HEADER = struct.Struct(">cI")
+LATIN_LANGUAGES = frozenset({"de", "en", "es", "fr", "it", "nl", "pl", "pt", "vi"})
 
 
 def trailing_silence(x: np.ndarray, frame: float = 0.03, thr_db: float = 12.0) -> float:
@@ -37,6 +42,14 @@ def common_prefix(a: list, b: list) -> int:
             break
         n += 1
     return n
+
+
+def ends_in_loop(ids: list[int]) -> bool:
+    for size in range(2, MAX_LOOP_TOKENS + 1):
+        span = max(size * LOOP_REPEATS, MIN_LOOPED_TOKENS)
+        if len(ids) >= span and all(ids[-i] == ids[-i - size] for i in range(1, span - size + 1)):
+            return True
+    return False
 
 
 def most_likely(logprobs: dict[str, float]) -> str:
@@ -111,6 +124,8 @@ class CohereModel:
         self.model.generation_config.max_length = None
         slots = json.loads(Path(cached_file(model_id, "processor_config.json")).read_text())["prompt_slots"]
         self.known_languages = slots["language"]["values"]
+        self.word_scores: list[tuple[float, int]] = []
+        self.latin_language = ""
 
     def prompt(self, lang: str | None) -> list[int]:
         tokens = [
@@ -143,6 +158,20 @@ class CohereModel:
                 groups.append([i])
         decoded = [(self.tok.decode(g).strip(), g) for g in groups]
         return [(text, ids) for text, ids in decoded if text]
+
+    def score_words(self, out, ids: list[int], words: list[tuple[str, list[int]]]) -> list[tuple[float, int]]:
+        beams = getattr(out, "beam_indices", None)
+        logprobs = self.model.compute_transition_scores(
+            out.sequences, out.scores, beams, normalize_logits=beams is None
+        )[0].tolist()
+        spoken = [(i, lp) for i, lp in zip(ids, logprobs) if i not in self.special]
+        scores, at = [], 0
+        for _, group in words:
+            while [i for i, _ in spoken[at : at + len(group)]] != group:
+                at += 1
+            scores.append((sum(lp for _, lp in spoken[at : at + len(group)]), len(group)))
+            at += len(group)
+        return scores
 
     def hypothesis(self, audio: np.ndarray, prefix: list[int], want_alignment: bool, num_beams: int = 1):
         feats = self.processor.feature_extractor(
@@ -206,7 +235,10 @@ class CohereModel:
                 last_hidden_state=encoded.last_hidden_state, attention_mask=encoded.attention_mask
             )
             known = sorted(set(self.known_languages) | set(languages))
-            lang, decode_as = choose_language(self.language_logprobs(encoded, mask, known), languages)
+            logprobs = self.language_logprobs(encoded, mask, known)
+            lang, decode_as = choose_language(logprobs, languages)
+            latin = {code: logprobs[code] for code in languages if code in LATIN_LANGUAGES}
+            self.latin_language = most_likely(latin) if latin else ""
             frames = encoded.last_hidden_state.shape[1]
             keep = tail_frames(frames, len(audio) / SR, tail_sec)
             if keep < frames:
@@ -223,6 +255,7 @@ class CohereModel:
                 "do_sample": False,
                 "max_new_tokens": int(len(audio) / SR * MAX_TOKENS_PER_SEC) + MIN_NEW_TOKENS,
                 "return_dict_in_generate": True,
+                "output_scores": True,
             }
             if num_beams > 1:
                 gen_kwargs["num_beams"] = num_beams
@@ -236,7 +269,9 @@ class CohereModel:
                 flush=True,
             )
             return [], None, lang
-        return self.words(ids), (alignment, mask.cpu()) if want_alignment else None, lang
+        words = self.words(ids)
+        self.word_scores = self.score_words(out, ids, words)
+        return words, (alignment, mask.cpu()) if want_alignment else None, lang
 
     def align(self, texts: list[str], alignment, lang: str | None):
         logits, mask = alignment
@@ -265,8 +300,10 @@ class LocalAgreementStream:
         languages: list[str] | None = None,
         language_tail: float = 0.0,
         num_beams: int = 1,
+        escape_loops: bool = False,
     ):
         self.model, self.lang = model, lang
+        self.escape_loops = escape_loops
         self.languages = languages or []
         self.language_tail = language_tail
         self.num_beams = max(1, int(num_beams))
@@ -281,6 +318,9 @@ class LocalAgreementStream:
         self.last_step = 0
         self.cut = 0
         self.final: list = []
+        self.final_scores: list[tuple[float, int]] = []
+        self.reported = 0
+        self.latin_language = ""
         self.in_window: list = []
         self.history: list = []
         self.partial: list = []
@@ -345,8 +385,12 @@ class LocalAgreementStream:
         need_trim = window_s > self.window
         forced = [i for _, ids in self.in_window for i in ids]
         words, alignment = self._hypothesis(window, forced, need_trim)
+        if self.escape_loops and ends_in_loop(forced + [i for _, ids in words for i in ids]):
+            self._restart(t)
+            return
         n = len(words) if last or self._at_endpoint(window) else self._agreed(words)
         self.final += words[:n]
+        self.final_scores += self._scores(words)[:n]
         self.in_window += words[:n]
         self.partial = words[n:]
         self.history = [h[n:] for h in self.history if common_prefix(h, words) >= n]
@@ -360,7 +404,23 @@ class LocalAgreementStream:
             audio, self.languages, forced, want_alignment, self.language_tail, self.num_beams
         )
         self.lang = lang or self.lang
+        self.latin_language = self.model.latin_language
         return words, alignment
+
+    def _scores(self, words: list) -> list[tuple[float, int]]:
+        return self.model.word_scores if self.languages and words else [(0.0, 0)] * len(words)
+
+    def new_scores(self) -> list[tuple[float, int]]:
+        new = range(self.reported, len(self.final))
+        self.reported = len(self.final)
+        scores: list[tuple[float, int]] = []
+        for i in new:
+            logprob, tokens = self.final_scores[i]
+            if scores and self._continues(self.final[i][1]):
+                logprob, tokens = logprob + scores[-1][0], tokens + scores[-1][1]
+                scores.pop()
+            scores.append((logprob, tokens))
+        return scores
 
     def _at_endpoint(self, window: np.ndarray) -> bool:
         return self.endpoint_silence > 0 and trailing_silence(window) >= self.endpoint_silence
@@ -375,11 +435,16 @@ class LocalAgreementStream:
             n -= 1
         return n
 
+    def _restart(self, t: int) -> None:
+        self.cut = max(self.cut, t - int(LOOP_RESTART_SEC * SR))
+        self.in_window, self.history, self.partial = [], [], []
+
     def _hard_cut(self, t: int) -> None:
         restart = t - int(self.keep * SR)
         head = self.audio[self.cut - self.offset : restart - self.offset]
         words, _ = self._hypothesis(head, [], False)
         self.final += words
+        self.final_scores += self._scores(words)
         self.in_window, self.history, self.partial = [], [], []
         self.cut = restart
 
@@ -454,10 +519,22 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                 elif op == b"A":
                     pcm = np.frombuffer(payload, np.int16).astype(np.float32) / 32768.0
                     final = await loop.run_in_executor(gpu, stream.feed, pcm)
-                    await reply(final=final, pending=stream.partial_text(), language=stream.lang)
+                    await reply(
+                        final=final,
+                        pending=stream.partial_text(),
+                        language=stream.lang,
+                        latin=stream.latin_language,
+                        scores=stream.new_scores(),
+                    )
                 elif op == b"F":
                     final = await loop.run_in_executor(gpu, stream.close)
-                    await reply(final=final, pending="", language=stream.lang)
+                    await reply(
+                        final=final,
+                        pending="",
+                        language=stream.lang,
+                        latin=stream.latin_language,
+                        scores=stream.new_scores(),
+                    )
                     stream = None
         except (asyncio.IncompleteReadError, ConnectionError):
             pass

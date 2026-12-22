@@ -11,7 +11,7 @@ from core.components.translation import translators
 from core.components.vad import detectors
 from core.errors import ConfigError
 from core.utils import audio as audio_mod
-from core.utils import langs, logging, timing
+from core.utils import langs, logging, timing, turns
 
 from . import pipelines, stages
 from .base import Pipeline, RunsPer, Stage
@@ -21,6 +21,8 @@ log = logging.getLogger(__name__)
 
 NON_WORD = re.compile(r"[^\w]")
 CLAUSE_END = re.compile(r"[,;:.?!…。？！]$")
+SENTENCE_END = re.compile(r"[.?!]$")
+PENDING_HOLDBACK_WORDS = 1
 DANGLING_TAIL = frozenset(
     {
         "a", "an", "and", "are", "as", "at", "be", "because", "but", "by",
@@ -39,6 +41,15 @@ DANGLING_TAIL = frozenset(
 
 def norm_token(token: str) -> str:
     return NON_WORD.sub("", token.lower())
+
+
+def draft_source(confirmed: str, pending: str, min_commit_words: int) -> str:
+    sure, unsure = confirmed.split(), pending.split()
+    words = sure + unsure
+    for i, word in enumerate(words):
+        if i + 1 >= min_commit_words and SENTENCE_END.search(word):
+            return " ".join(words[: i + 1])
+    return " ".join(sure + unsure[: max(0, len(unsure) - PENDING_HOLDBACK_WORDS)])
 
 
 def lcp_length(drafts: list[list[str]]) -> int:
@@ -99,6 +110,18 @@ def next_commit_tokens(
     return latest[len(spoken) : safe_len]
 
 
+def is_looping(text: str) -> bool:
+    words = [norm_token(w) for w in text.split()]
+    words = [w for w in words if w]
+    for size in range(1, MAX_LOOP_WORDS + 1):
+        run = 0
+        for i in range(size, len(words)):
+            run = run + 1 if words[i] == words[i - size] else 0
+            if run >= size * (LOOP_REPEATS - 1) and run + size >= MIN_LOOPED_WORDS:
+                return True
+    return False
+
+
 def align_unspoken_suffix(spoken: list[str], final: list[str]) -> list[str]:
     if not spoken:
         return final
@@ -120,6 +143,11 @@ def align_unspoken_suffix(spoken: list[str], final: list[str]) -> list[str]:
     if len(final) <= len(spoken):
         return []
     return final[len(spoken) :]
+
+
+MAX_LOOP_WORDS = 8
+LOOP_REPEATS = 4
+MIN_LOOPED_WORDS = 8
 
 
 @pipelines.register("cascade:revise")
@@ -150,6 +178,8 @@ class RevisingCascadePipeline(Pipeline):
         "max_wait_words": ("max_wait_words", int),
         "async_revise": ("async_revise", bool),
         "async_commit": ("async_commit", bool),
+        "draft_pending": ("draft_pending", bool),
+        "min_confidence": ("min_confidence", float),
     }
 
     @classmethod
@@ -176,6 +206,8 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("max_wait_words", 0)
         out.setdefault("async_revise", False)
         out.setdefault("async_commit", False)
+        out.setdefault("draft_pending", False)
+        out.setdefault("min_confidence", None)
         return out
 
     def start(self, *, languages: list[str], target_lang: str, own_lang: str | None = None) -> None:
@@ -266,7 +298,7 @@ class RevisingCascadePipeline(Pipeline):
             }
             in_flight = self._revise_task
             self._revise_task = None
-            if item.original:
+            if item.original and not self._is_doubtful(item.original, item.confidence, []):
                 self.said_so_far.append(item.original)
             self._reset_open()
             self._commit_tasks.append(
@@ -310,6 +342,8 @@ class RevisingCascadePipeline(Pipeline):
         target = langs.pick_target(
             item.language, lang=self.own_lang or "", target_lang=self.target_lang
         )
+        if not spoken_tokens and self._is_doubtful(item.original, item.confidence, context):
+            return dataclasses.replace(stages.untranslated(item, target), translation="")
         use_prefix = self.settings["force_prefix"] and bool(spoken_tokens)
         translator = self.parts.get("translation")
         if (
@@ -371,17 +405,37 @@ class RevisingCascadePipeline(Pipeline):
                 spoken_tokens=self.spoken_tokens,
                 context=list(self.said_so_far),
             )
-            if translated.original:
+            if translated.original and not self._is_doubtful(item.original, item.confidence, []):
                 self.said_so_far.append(translated.original)
             self._reset_open()
             out.append(translated)
         return out
+
+    def _is_doubtful(self, text: str, confidence: float | None, context: list[str]) -> bool:
+        limit = self.settings["min_confidence"]
+        if limit is None:
+            return False
+        if confidence is not None and confidence < limit:
+            return True
+        is_long = len(text.split()) * LOOP_REPEATS >= MIN_LOOPED_WORDS
+        repeats = context[-(LOOP_REPEATS - 1) :] == [text] * (LOOP_REPEATS - 1)
+        return is_looping(text) or (is_long and repeats)
+
+    @staticmethod
+    def _has_language_turn(tr, text: str) -> bool:
+        words = text.split()
+        heard = [*tr.confirmed_languages, *[tr.word_language_heard()] * len(words)]
+        return bool(turns.language_turns(words, heard[: len(words)]))
 
     def _open_language(self, text: str) -> str:
         tr = self.parts["transcription"]
         word_langs = getattr(tr, "confirmed_languages", None) or []
         candidates = getattr(tr, "candidates", None) or []
         fallback = getattr(tr, "language", "") or ""
+        if getattr(tr, "settings", {}).get("open_languages", False):
+            heard = tr.word_language_heard()
+            words = text.split()
+            return turns.spoken_language(words, (word_langs + [heard] * len(words))[: len(words)])
         script_guard = bool(getattr(tr, "settings", {}).get("script_language_guard", False))
         if script_guard and candidates and any(c.isalpha() for c in text):
             present = [lang for lang in candidates if langs.alphabet_ratio(text, lang) > 0]
@@ -406,7 +460,16 @@ class RevisingCascadePipeline(Pipeline):
             return None
         tr = self.parts["transcription"]
         open_src = (getattr(tr, "confirmed", "") or "").strip()
+        if self.settings["draft_pending"]:
+            min_commit_words = getattr(tr, "settings", {}).get("min_commit_words", 0)
+            open_src = draft_source(open_src, getattr(tr, "pending", "") or "", min_commit_words)
         if not open_src or open_src == self.last_src:
+            return None
+        if self.settings["min_confidence"] is not None and self._is_doubtful(
+            open_src, tr.open_confidence(), self.said_so_far
+        ):
+            return None
+        if getattr(tr, "settings", {}).get("split_language_turns", False) and self._has_language_turn(tr, open_src):
             return None
         n_words = len(open_src.split())
         if n_words < self.settings["min_src_words"]:

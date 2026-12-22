@@ -3,9 +3,10 @@ from types import SimpleNamespace
 from core.components.transcription.cohere.transcriber import (
     CohereTranscriber,
     commit_language,
+    confidence,
     dominant_language,
 )
-from core.components.transcription.cohere.worker import choose_language, most_likely, tail_frames
+from core.components.transcription.cohere.worker import choose_language, ends_in_loop, most_likely, tail_frames
 
 
 def transcriber(languages, detect=True, **settings):
@@ -134,3 +135,26 @@ def test_script_language_guard_overrides_stale_encoder_label_and_flags_foreign_s
 def test_num_beams_defaults_to_greedy():
     assert CohereTranscriber.validate({})["num_beams"] == 1
     assert CohereTranscriber.validate({"num_beams": 4})["num_beams"] == 4
+
+
+def test_a_commit_reports_the_mean_token_logprob_of_its_own_words():
+    t = transcriber(["ko", "en"], min_commit_words=2)
+    t._take({"language": "en", "final": "I agree. But", "pending": "", "scores": [[-0.2, 1], [-0.4, 2], [-3.0, 1]]})
+    t._commit_to_last_sentence_end()
+    assert [(c.original, c.confidence) for c in t._drain()] == [("I agree.", -0.2)]
+    assert t.confirmed_scores == [[-3.0, 1]]
+    assert confidence([]) is None
+
+
+def test_a_latin_word_keeps_a_latin_language_when_the_next_speaker_is_korean():
+    t = transcriber(["ko", "en"], open_languages=True, min_commit_words=2)
+    t._take({"language": "ko", "latin": "en", "final": "Mild is my friend.", "pending": ""})
+    t._commit_to_last_sentence_end()
+    assert [c.language for c in t._drain()] == ["en"]
+
+
+def test_ends_in_loop_needs_a_long_exact_repeat():
+    assert ends_in_loop([9, 9, 7] + [1, 2, 3, 4, 5] * 4)
+    assert not ends_in_loop([1, 2, 3, 4, 5] * 3)
+    assert not ends_in_loop([1, 2] * 4)
+    assert not ends_in_loop([1, 2, 3, 4, 5] * 4 + [8])
