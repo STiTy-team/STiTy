@@ -37,7 +37,7 @@ POLICY_DEFAULTS = {
 }
 CONNECT_TIMEOUT_SEC = 5.0
 HEADER = struct.Struct(">cI")
-SENTENCE_END = re.compile(r"[.?!]$")
+SENTENCE_END = re.compile(r"[.?!。？！]$")
 CLAUSE_PUNCT = re.compile(r"[,;:]$")
 KO_CLAUSE_END = re.compile(
     r"(?:는데|거든요|잖아요|니까|해서|지만|면서|다가|거든|잖아|래서|라서|거나|고서)[,;:]*$"
@@ -66,6 +66,16 @@ def find_clause_cut(words: list[str], min_words: int) -> int:
         if i >= min_words and stem in EN_CLAUSE_LEAD:
             best = max(best, i)
     return best
+
+
+def mean_score(scores: list) -> tuple[float, int]:
+    logprob, tokens = sum(s[0] for s in scores), sum(s[1] for s in scores)
+    return (logprob / tokens, 1) if tokens else (0.0, 0)
+
+
+def confidence(scores: list) -> float | None:
+    logprob, tokens = mean_score(scores)
+    return round(logprob, 3) if tokens else None
 
 
 def dominant_language(word_languages: list[str], fallback: str) -> str:
@@ -174,6 +184,7 @@ class CohereTranscriber(Transcriber):
         self.streaming = False
         self.confirmed = ""
         self.confirmed_languages: list[str] = []
+        self.confirmed_scores: list[tuple[float, int]] = []
         self.pending = ""
         self.fed_samples = 0
         self.partial_seq = 0
@@ -197,9 +208,10 @@ class CohereTranscriber(Transcriber):
         if self.streaming:
             self._take(await self._send(b"F", b""))
             self.streaming = False
-        self._commit(self.confirmed, reason, self.confirmed_languages)
+        self._commit(self.confirmed, reason, self.confirmed_languages, self.confirmed_scores)
         self.confirmed = ""
         self.confirmed_languages = []
+        self.confirmed_scores = []
         self._offer_partial()
         return self._drain()
 
@@ -276,6 +288,8 @@ class CohereTranscriber(Transcriber):
         added = reply["final"].split()
         self.confirmed = " ".join(self.confirmed.split() + added)
         self.confirmed_languages += [self.heard_language] * len(added)
+        scores = reply.get("scores") or []
+        self.confirmed_scores += scores if len(scores) == len(added) else [mean_score(scores)] * len(added)
         self.pending = reply["pending"].strip()
 
     def _commit_to_last_sentence_end(self) -> None:
@@ -284,21 +298,23 @@ class CohereTranscriber(Transcriber):
         if ends:
             cut = ends[-1] + 1
             if cut >= self.settings["min_commit_words"]:
-                self._commit(" ".join(words[:cut]), "dot", self.confirmed_languages[:cut])
+                self._commit(" ".join(words[:cut]), "dot", self.confirmed_languages[:cut], self.confirmed_scores[:cut])
                 self.confirmed = " ".join(words[cut:])
                 self.confirmed_languages = self.confirmed_languages[cut:]
+                self.confirmed_scores = self.confirmed_scores[cut:]
                 return
         clause_cut = find_clause_cut(words, self.settings["clause_commit_min_words"])
         if clause_cut > 0:
-            self._commit(" ".join(words[:clause_cut]), "seg", self.confirmed_languages[:clause_cut])
+            self._commit(" ".join(words[:clause_cut]), "seg", self.confirmed_languages[:clause_cut], self.confirmed_scores[:clause_cut])
             self.confirmed = " ".join(words[clause_cut:])
             self.confirmed_languages = self.confirmed_languages[clause_cut:]
+            self.confirmed_scores = self.confirmed_scores[clause_cut:]
 
-    def _commit(self, text: str, reason: str, word_languages: list[str]) -> None:
+    def _commit(self, text: str, reason: str, word_languages: list[str], scores: list = ()) -> None:
         words = text.split()
         cuts = turns.language_turns(words, word_languages) if self.settings["split_language_turns"] else []
         for start, end in zip([0, *cuts], [*cuts, len(words)]):
-            self._commit_turn(" ".join(words[start:end]), reason, word_languages[start:end])
+            self._commit_turn(" ".join(words[start:end]), reason, word_languages[start:end], scores[start:end])
 
     def language_of(self, text: str, word_languages: list[str]) -> str:
         if self.settings["open_languages"]:
@@ -311,13 +327,14 @@ class CohereTranscriber(Transcriber):
             script_guard=self.settings["script_language_guard"],
         )
 
-    def _commit_turn(self, text: str, reason: str, word_languages: list[str]) -> None:
+    def _commit_turn(self, text: str, reason: str, word_languages: list[str], scores: list = ()) -> None:
         if not text:
             return
         self.out.append(
             Transcribed(
                 original=text,
                 language=self.language_of(text, word_languages),
+                confidence=confidence(scores),
                 commit_reason=reason,
                 decision_audio_sec=round(self.fed_samples / audio_mod.SAMPLING_RATE, 3),
                 committed_elapsed_sec=round(timing.elapsed() or 0.0, 4),

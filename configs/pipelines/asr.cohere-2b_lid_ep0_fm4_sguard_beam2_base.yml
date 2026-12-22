@@ -1,0 +1,34 @@
+meta:
+  version: 1
+  description: "the mainline transcriber alone, no translator"
+  tags: [cascade, revise, lcp, clause-snap, force-prefix, tail-mask, max-wait, cohere-2b, fp16, beam2, deepseek, register, agent]
+pipeline:
+  name: cascade:revise
+  agree_k: 2
+  mask_k: 2
+  min_src_words: 4
+  src_step_words: 2
+  min_emit_words: 3
+  clause_snap: true
+  force_prefix: true
+  tail_mask: true
+  max_wait_words: 4
+  async_revise: false
+  transcription:
+    name: cohere
+    model: CohereLabs/cohere-transcribe-2.0
+    hop_sec: 1.0
+    window_sec: 20.0
+    keep_sec: 6.0
+    agreement: 2
+    endpoint_silence_sec: 0.0
+    detect_language: true
+    language_tail_sec: 3.0
+    min_commit_words: 4
+    script_language_guard: true
+    num_beams: 2
+  vad:
+    name: silero
+    min_silence_ms: 800
+commit: punct
+gpu_memory_utilization: 0.30
