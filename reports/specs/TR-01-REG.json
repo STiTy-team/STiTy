@@ -1,0 +1,18 @@
+{
+  "id": "TR-01-REG",
+  "title": "Zero-Training SEG Twin: Morphosyntactic Clause Chunking + Self-Paced DeepSeek ContinuationTranslation",
+  "status": "done",
+  "decision": "kept-optional-profile",
+  "branch": "agent/kept/TR-01-REG",
+  "date": "2026-12-22",
+  "summary": "Opt-in clause_commit_min_words (Korean connective endings + English commas/subordinators, filler-comma filtered), preserve_backchannels for ContinuationTranslation, and 0.5 s retry backoff in ApiTranslation. TR01SEG7 (clause7 + continuation) is a LATENCY/COST profile: held-out T3 LongYAAL -468 ms (en) / -218 ms (ko), RTF 0.378->0.260 / 0.444->0.313, ~3x fewer API calls, COMET n.d. (+0.0062 / -0.0019). Quality is not better than DS-REV: ns_kodev COMET -0.0166 worse, blind claude-opus-5-6 lost v3_devlong 5-9-1 and v3_ko_devlong 5-9-1 (won ns_dev 9-4-2) mainly on dropped/misaligned short backchannels. DS-REV stays the quality mainline; TR01CONT (continuation without clause cuts) reached the best dev COMET (0.8010 / 0.8514) but with higher LongYAAL (+1312 / +617 ms).",
+  "results_vs_dsrev": {
+    "ns_dev": {"comet": "0.7821 -> 0.7888 (+0.0067 n.d.)", "laal_ms": "3595 -> 3627"},
+    "ns_kodev": {"comet": "0.8632 -> 0.8466 (-0.0166 [-0.0303, -0.0029] worse)", "laal_ms": "3516 -> 3552"},
+    "v3_devlong": {"comet": "-0.0076 n.d.", "longyaal_ms": "5595 -> 4877 (-717)", "mt_calls": "625 -> 210"},
+    "v3_ko_devlong": {"comet": "-0.0003 n.d.", "longyaal_ms": "4452 -> 4226 (-226)", "mt_calls": "856 -> 329"},
+    "t3_v3_en_testlong": {"comet": "0.7525 -> 0.7587 (+0.0062 n.d.)", "longyaal_ms": "4582 -> 4113 (-468)"},
+    "t3_v3_ko_testlong": {"comet": "0.8076 -> 0.8058 (-0.0019 n.d.)", "longyaal_ms": "3986 -> 3768 (-218)"}
+  },
+  "verdict": "Code merged (all opt-in, off by default). configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_clause7_cont_reg.yml is an optional low-latency/low-cost profile, not the new mainline."
+}

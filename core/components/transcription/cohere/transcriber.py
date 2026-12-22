@@ -37,6 +37,34 @@ POLICY_DEFAULTS = {
 CONNECT_TIMEOUT_SEC = 5.0
 HEADER = struct.Struct(">cI")
 SENTENCE_END = re.compile(r"[.?!]$")
+CLAUSE_PUNCT = re.compile(r"[,;:]$")
+KO_CLAUSE_END = re.compile(
+    r"(?:는데|거든요|잖아요|니까|해서|지만|면서|다가|거든|잖아|래서|라서|거나|고서)[,;:]*$"
+)
+EN_CLAUSE_LEAD = frozenset({"because", "although", "whereas", "while", "which", "however"})
+FILLER_COMMA_WORDS = frozenset(
+    {
+        "so", "well", "uh", "um", "like", "okay", "ok", "yeah", "yes", "right",
+        "know", "mean", "어", "아", "음", "그", "뭐", "이제", "근데", "약간",
+    }
+)
+
+
+def find_clause_cut(words: list[str], min_words: int) -> int:
+    if min_words <= 0 or len(words) < min_words:
+        return 0
+    best = 0
+    for i, word in enumerate(words):
+        cut = i + 1
+        stem = word.lower().strip(",;:")
+        if cut >= min_words and (
+            KO_CLAUSE_END.search(word)
+            or (CLAUSE_PUNCT.search(word) and stem not in FILLER_COMMA_WORDS)
+        ):
+            best = cut
+        if i >= min_words and stem in EN_CLAUSE_LEAD:
+            best = max(best, i)
+    return best
 
 
 def dominant_language(word_languages: list[str], fallback: str) -> str:
@@ -88,6 +116,7 @@ class CohereTranscriber(Transcriber):
         "detect_language": ("detect_language", bool),
         "language_tail_sec": ("language_tail_sec", float),
         "min_commit_words": ("min_commit_words", int),
+        "clause_commit_min_words": ("clause_commit_min_words", int),
         "script_language_guard": ("script_language_guard", bool),
         "num_beams": ("num_beams", int),
     }
@@ -103,6 +132,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("detect_language", False)
         out.setdefault("language_tail_sec", 0.0)
         out.setdefault("min_commit_words", 0)
+        out.setdefault("clause_commit_min_words", 0)
         out.setdefault("script_language_guard", False)
         out.setdefault("num_beams", 1)
         for key, value in POLICY_DEFAULTS.items():
@@ -244,14 +274,18 @@ class CohereTranscriber(Transcriber):
     def _commit_to_last_sentence_end(self) -> None:
         words = self.confirmed.split()
         ends = [i for i, word in enumerate(words) if SENTENCE_END.search(word)]
-        if not ends:
-            return
-        cut = ends[-1] + 1
-        if cut < self.settings["min_commit_words"]:
-            return
-        self._commit(" ".join(words[:cut]), "dot", self.confirmed_languages[:cut])
-        self.confirmed = " ".join(words[cut:])
-        self.confirmed_languages = self.confirmed_languages[cut:]
+        if ends:
+            cut = ends[-1] + 1
+            if cut >= self.settings["min_commit_words"]:
+                self._commit(" ".join(words[:cut]), "dot", self.confirmed_languages[:cut])
+                self.confirmed = " ".join(words[cut:])
+                self.confirmed_languages = self.confirmed_languages[cut:]
+                return
+        clause_cut = find_clause_cut(words, self.settings["clause_commit_min_words"])
+        if clause_cut > 0:
+            self._commit(" ".join(words[:clause_cut]), "seg", self.confirmed_languages[:clause_cut])
+            self.confirmed = " ".join(words[clause_cut:])
+            self.confirmed_languages = self.confirmed_languages[clause_cut:]
 
     def _commit(self, text: str, reason: str, word_languages: list[str]) -> None:
         if not text:

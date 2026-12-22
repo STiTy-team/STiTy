@@ -60,6 +60,10 @@ RESPONSE_FORMAT = {
         },
     },
 }
+BACKCHANNEL_NOTE = (
+    "Always translate short backchannels, confirmations, and exclamations (such as Yeah, Right, "
+    "Sure, Exactly, You know?, Mm-hm, 아, 어, 에휴, 아이고, 우와, 진짜?) naturally into the target "
+    "language; leave 'text' empty only when holding back for an upcoming verb or when already covered.")
 MIN_REPEAT_CHARS = 4
 
 SCRIPTS = {
@@ -112,6 +116,7 @@ class ContinuationTranslation(ApiTranslation):
         **ApiTranslation.SETTINGS,
         "max_open_pieces": ("max_open_pieces", int),
         "new_sentence_after_sec": ("new_sentence_after_sec", float),
+        "preserve_backchannels": ("preserve_backchannels", bool),
     }
 
     async def load(self) -> None:
@@ -119,9 +124,16 @@ class ContinuationTranslation(ApiTranslation):
         self.context_turns = self.settings.get("context_turns", 3)
         self.max_open_pieces = self.settings.get("max_open_pieces", 4)
         self.new_sentence_after_sec = self.settings.get("new_sentence_after_sec", 3.0)
+        self.preserve_backchannels = self.settings.get("preserve_backchannels", False)
         self.extra_body = {"response_format": RESPONSE_FORMAT, **self.extra_body}
         self.corrections = 0
         self.start()
+
+    def _system_prompt(self, base: str, *, with_prefix: bool = False) -> str:
+        prompt = super()._system_prompt(base, with_prefix=with_prefix)
+        if getattr(self, "preserve_backchannels", False):
+            return f"{prompt} {BACKCHANNEL_NOTE}"
+        return prompt
 
     def start(self, **_) -> None:
         self.history: list[tuple[str, str]] = []

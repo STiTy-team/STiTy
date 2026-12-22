@@ -1,5 +1,12 @@
 # Agent journal (newest on top)
 
+## 2026-12-22 — TR-01-REG: clause chunking + self-paced continuation (kept as optional low-latency profile)
+
+- `TR01CONT` (continuation, no clause cuts): best dev COMET (`v3_devlong 0.8010`, `v3_ko_devlong 0.8514`) but LongYAAL `+1312 / +617 ms` vs `DS-REV`.
+- `TR01SEG7` (clause7 + continuation + `preserve_backchannels`): T3 LongYAAL `-468 / -218 ms`, RTF `-30%`, ~3x fewer calls, COMET n.d.; `ns_kodev -0.0166` worse; blind `claude-opus-5-6` `ns_dev 9-4-2` but `v3_devlong 5-9-1`, `v3_ko_devlong 5-9-1` (backchannel drops/misalignment).
+- Decision: code merged opt-in; `DS-REV` remains the quality mainline, `TR01SEG7` is the latency/cost profile.
+- Next: fix short-backchannel handling in continuation (emit empty only when covered by an open sentence; otherwise translate), then re-judge.
+
 ## 2026-12-22 — PX-02: Full async hard-commit FIFO MT queue (`async_commit: true`) (KEPT, merged into agent/main)
 
 Extended `PX-01` (`async_revise: true`) with opt-in `async_commit: true` in `RevisingCascadePipeline` (`core/pipeline/revise.py`, verified by `test_async_commit_does_not_block_listen_and_preserves_fifo_order`) so `dot`/`vad` hard commits execute DeepSeek HTTP calls in a strict FIFO background queue without ever blocking `listen()` or Cohere GPU ASR:

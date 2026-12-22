@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import re
@@ -213,6 +214,7 @@ class ApiTranslation(Translator):
             return await self._chat(messages, self.model, allow_empty=allow_empty)
         except Exception as e:  # noqa: BLE001
             log.warning("[TRANS-RETRY] %s, asking %s", e, self.fallback_model)
+            await asyncio.sleep(0.5)
             return await self._chat(messages, self.fallback_model, allow_empty=allow_empty)
 
     async def _chat(self, messages: list[dict], model: str, *, allow_empty: bool = False) -> str:

@@ -1,0 +1,39 @@
+meta:
+  version: 1
+  description: "TR-01-SEG7 (zero-training SEG twin v2): Cohere 2.0 FP16 beam=2 morphosyntactic clause_commit_min_words=7 (filler-filtered) + DeepSeek ContinuationTranslation with preserve_backchannels and spoken_register"
+  tags: [cascade, cohere, cohere-2b, fp16, beam2, continuation, clause-seg, backchannels, deepseek, register, agent]
+pipeline:
+  name: cascade
+  transcription:
+    name: cohere
+    model: CohereLabs/cohere-transcribe-2.0
+    hop_sec: 1.0
+    window_sec: 20.0
+    keep_sec: 6.0
+    agreement: 2
+    endpoint_silence_sec: 0.0
+    detect_language: true
+    language_tail_sec: 3.0
+    min_commit_words: 4
+    clause_commit_min_words: 7
+    script_language_guard: true
+    num_beams: 2
+  translation:
+    name: continuation
+    url: https://openrouter.ai/api/v1
+    key_env: OPENROUTER_API_TOKEN
+    model: deepseek/deepseek-v4.1-flash
+    reasoning_effort: ""
+    context_turns: 2
+    spoken_register: true
+    preserve_backchannels: true
+    max_open_pieces: 6
+    extra_body:
+      temperature: 0.0
+      usage: {include: true}
+      reasoning: {enabled: false}
+  vad:
+    name: silero
+    min_silence_ms: 800
+commit: punct
+gpu_memory_utilization: 0.30
