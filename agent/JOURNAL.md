@@ -1,5 +1,14 @@
 # Agent journal (newest on top)
 
+## 2026-12-22 — ASR-REP-WARMUP: `no_repeat_ngram_size=6` & adaptive warmup hop `1.0 s -> 0.5 s` (reverted on T1)
+
+Tested two opt-in zero-slicing Cohere 2.0 worker settings across noisy (`cafe_rest_items`, `cafe_rest_long`) and clean (`ns_dev`, `ns_devlong`, `v3_devlong`) splits:
+- `REP6` (`no_repeat_ngram_size=6`): improved noisy `cafe_rest_items` (`0.2848 -> 0.2819`, ko `0.3886 -> 0.3829`) slightly, but regressed clean `v3_devlong` (`+0.0053 [+0.0020, +0.0085]` worse) by blocking natural Korean phrase repeats within a 20 s window.
+- `W20H05` (`warmup_sec=2.0, fast_hop_sec=0.5`): slashed `tok_emit` (`-138 to -419 ms`, `better` on all 4 splits) and boosted multi-speaker LID (`+11.2%` clean, `+9.4%` noisy), and slightly improved noisy `cafe_rest_long` (`0.2998 -> 0.2989`), **but `0.5 s` lookahead under `agreement=2` still hurt Korean agglutinative WER on clean longform** (`ns_devlong +0.0144`, `v3_devlong +0.0136` worse, ko `0.1825 -> 0.2082`).
+- Reverted on T1 (`agent/rejected/ASR-REP-WARMUP`).
+
+Now pivoting directly to **`DS-BRIDGE-MEM`** (cross-turn mid-sentence continuation bridge, 감탄사/interjection preservation, and non-blocking async long-term entity/topic session memory, evaluated with COMET/LongYAAL + blind `claude-opus-5-6` bilingual judge), followed by **`TR-01-REG`** (self-paced `continuation.py` + morphosyntactic clause chunking) and **`PX-02`** (full async hard-commit MT queue)!
+
 ## 2026-12-22 — SP-01: Streaming CAM++ speaker-change boundary flush (reverted on T1)
 
 Tested CPU-only streaming 3D-Speaker CAM++ (`silero+spk`, `thr=0.25` and `0.18`, `consec=2`, `min_turn_sec=1.5`) across clean multi-speaker `ns_devlong`, noisy `cafe_rest_long`, and monologue/interview `v3_devlong`.

@@ -1,0 +1,18 @@
+{
+  "id": "ASR-REP-WARMUP",
+  "title": "Cohere 2.0 Decoder Anti-Repetition Guard (no_repeat_ngram_size=6) & Adaptive Warmup Hop (1.0s -> 0.5s)",
+  "status": "done",
+  "decision": "reverted",
+  "branch": "agent/rejected/ASR-REP-WARMUP",
+  "date": "2026-12-22",
+  "summary": "Tested two opt-in Cohere 2.0 worker knobs across noisy (cafe_rest_items, cafe_rest_long) and clean (ns_dev, ns_devlong, v3_devlong) splits: (1) REP6 (no_repeat_ngram_size=6) slightly improved noisy cafe_rest_items (0.2848 -> 0.2819, ko 0.3886 -> 0.3829) but significantly regressed clean v3_devlong (+0.0053 worse) by blocking natural Korean phrase repeats within a 20 s window; (2) W20H05 (warmup_sec=2.0, fast_hop_sec=0.5) slashed tok_emit by -138 to -419 ms (better on all 4 splits) and boosted multi-speaker LID (+11.2% clean, +9.4% noisy), but 0.5 s lookahead still hurt Korean agglutinative WER on clean longform (+0.0144 ns_devlong, +0.0136 v3_devlong worse). Reverted on T1.",
+  "results_vs_beam2": {
+    "REP6_cafe_rest_items": {"wer": "0.2848 -> 0.2819 (-0.0005 mean-item n.d., ko 0.3886 -> 0.3829)"},
+    "REP6_v3_devlong": {"wer": "0.1326 -> 0.1379 (+0.0053 [+0.0020, +0.0085] worse)", "cer": "+0.0028 worse"},
+    "W20H05_ns_dev": {"wer": "0.1438 -> 0.1467 (+0.0025 n.d.)", "tok_emit_ms": "562 -> 370 (-138 ms better)"},
+    "W20H05_ns_devlong": {"wer": "0.1159 -> 0.1312 (+0.0144 worse)", "lid": "0.756 -> 0.868 (+11.2%)", "tok_emit_ms": "720 -> 328 (-381 ms better)"},
+    "W20H05_v3_devlong": {"wer": "0.1326 -> 0.1459 (+0.0136 worse, ko 0.1825 -> 0.2082)", "tok_emit_ms": "645 -> 235 (-386 ms better)"},
+    "W20H05_cafe_rest_long": {"wer": "0.2998 -> 0.2989 (-0.0030 n.d.)", "lid": "0.683 -> 0.777 (+9.4%)", "tok_emit_ms": "988 -> 524 (-419 ms better)"}
+  },
+  "verdict": "Reverted on T1. Cohere 2.0 FP16 beam=2 with hop=1.0, agreement=2 remains our clean-speech optimum; pivot next to DS-BRIDGE-MEM (cross-turn mid-sentence bridge, 감탄사 preservation, async long-term entity/topic memory), TR-01-REG (self-paced continuation + morphosyntactic clauses), and PX-02 (full async commit queue)."
+}
