@@ -16,7 +16,7 @@ from core.pipeline.revise import (
 class PureReviseLogicTest(unittest.TestCase):
     def test_looping_needs_four_repeats_so_real_stutters_pass(self):
         self.assertTrue(is_looping("I don't know. I don't know. I don't know. I don't know."))
-        self.assertTrue(is_looping("음, 음, 음, 음."))
+        self.assertFalse(is_looping("No, no, no, no."))
         self.assertFalse(is_looping("아, 뜨거, 뜨거, 뜨거."))
         self.assertFalse(is_looping("아니요, 아니요. 식당에서는 그냥 그렇게 불러요."))
 
@@ -164,6 +164,22 @@ class _FakeTranslator:
 
 
 class RevisingPipelineEndToEndTest(unittest.TestCase):
+    def test_no_draft_spans_two_languages(self):
+        def job(text):
+            pipe = RevisingCascadePipeline.__new__(RevisingCascadePipeline)
+            pipe.settings = RevisingCascadePipeline.validate({})
+            pipe.own_lang, pipe.target_lang, pipe.said_so_far = "", "en", []
+            pipe._reset_open()
+            tr = SimpleNamespace(
+                settings={"open_languages": True, "split_language_turns": True},
+                confirmed=text, confirmed_languages=["en"] * len(text.split()), word_language_heard=lambda: "en",
+            )
+            pipe.parts = {"translation": object(), "transcription": tr}
+            return pipe._prepare_revise()
+
+        self.assertIsNone(job("Because if you're adding another QA cycle, QA 한 사이클 더 돌리면 되니까"))
+        self.assertEqual(job("QA 한 사이클 더 돌리면 되니까")["src_lang"], "ko")
+
     def test_a_doubtful_commit_stays_silent_unless_its_sentence_was_already_begun(self):
         pipe = RevisingCascadePipeline.__new__(RevisingCascadePipeline)
         pipe.settings = RevisingCascadePipeline.validate({"min_confidence": -0.3})

@@ -117,7 +117,7 @@ def is_looping(text: str) -> bool:
         run = 0
         for i in range(size, len(words)):
             run = run + 1 if words[i] == words[i - size] else 0
-            if run >= size * (LOOP_REPEATS - 1):
+            if run >= size * (LOOP_REPEATS - 1) and run + size >= MIN_LOOPED_WORDS:
                 return True
     return False
 
@@ -147,6 +147,7 @@ def align_unspoken_suffix(spoken: list[str], final: list[str]) -> list[str]:
 
 MAX_LOOP_WORDS = 8
 LOOP_REPEATS = 4
+MIN_LOOPED_WORDS = 8
 
 
 @pipelines.register("cascade:revise")
@@ -418,6 +419,12 @@ class RevisingCascadePipeline(Pipeline):
             return True
         return is_looping(" ".join([*context[-(LOOP_REPEATS - 1) :], text]))
 
+    @staticmethod
+    def _has_language_turn(tr, text: str) -> bool:
+        words = text.split()
+        heard = [*tr.confirmed_languages, *[tr.word_language_heard()] * len(words)]
+        return bool(turns.language_turns(words, heard[: len(words)]))
+
     def _open_language(self, text: str) -> str:
         tr = self.parts["transcription"]
         word_langs = getattr(tr, "confirmed_languages", None) or []
@@ -459,6 +466,8 @@ class RevisingCascadePipeline(Pipeline):
         if self.settings["min_confidence"] is not None and self._is_doubtful(
             open_src, tr.open_confidence(), self.said_so_far
         ):
+            return None
+        if getattr(tr, "settings", {}).get("split_language_turns", False) and self._has_language_turn(tr, open_src):
             return None
         n_words = len(open_src.split())
         if n_words < self.settings["min_src_words"]:
