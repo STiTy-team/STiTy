@@ -1,5 +1,17 @@
 # Agent journal (newest on top)
 
+## 2026-12-22 — SP-01: Streaming CAM++ speaker-change boundary flush (reverted on T1)
+
+Tested CPU-only streaming 3D-Speaker CAM++ (`silero+spk`, `thr=0.25` and `0.18`, `consec=2`, `min_turn_sec=1.5`) across clean multi-speaker `ns_devlong`, noisy `cafe_rest_long`, and monologue/interview `v3_devlong`.
+- Speaker-change flushes gave big multi-speaker LID jumps (`ns_devlong 0.756 -> 0.836 [+8.0%]`, `cafe_rest_long 0.683 -> 0.793 [+11.0%]`) and faster `tok_emit` (`-108 ms`, `-304 ms`, `-61 ms` all `better`).
+- However, because CAM++ needs 1.0 s of Speaker B audio to confirm the change, hard-flushing Cohere's buffer at time `t` sliced directly through Speaker B's opening syllables, degrading WER on every split (`ns_devlong +0.095/+0.057`, `cafe_rest_long +0.108/+0.079`, `v3_devlong +0.014/+0.006` worse).
+- Reverted on T1 (`agent/rejected/SP-01`). Lesson: never hard-flush ASR audio mid-voiced-syllable.
+
+Now moving to three zero-slicing, high-ROI experiments:
+1. **`ASR-REP-WARMUP`:** Cohere 2.0 `no_repeat_ngram_size=4` (to kill noisy cafe English repetition loops like `"I'm sorry." x4` at zero clean cost) + adaptive warmup hop (`warmup_sec=1.5, fast_hop_sec=0.5` to capture `-250 ms` steady-state ASR latency without `AS-08` cold-start WER damage).
+2. **`TR-01-REG`:** Self-paced simultaneous `continuation.py` upgraded with `spoken_register` + Korean/English morphosyntactic clause chunking (zero-training twin of `<SEG>`, 1x API calls, no LCP-2 wait).
+3. **`PX-02`:** Full async hard-commit MT queue in `RevisingCascadePipeline` to hide `850-1350 ms` DeepSeek HTTP wait on real-time pacing!
+
 ## 2026-12-22 — FE-DNS: Causal streaming GTCRN CPU neural denoising (reverted on T1)
 
 Tested causal streaming GTCRN (`gtcrn_simple.onnx`, 524 KB CPU ONNX via `sherpa-onnx`, `~9 ms/200 ms`, `0` GPU VRAM) in always-on and noise-floor-gated (`-34 dBFS`) modes across real DEMAND cafe + MIT restaurant reverb (`cafe_rest_long`, `cafe_rest_items`), heavy cafe + Arvedi hall reverb (`cafe_heavy_long`), and clean regression guards (`ns_devlong`, `ns_dev`).

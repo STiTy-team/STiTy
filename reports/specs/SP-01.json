@@ -1,0 +1,22 @@
+{
+  "id": "SP-01",
+  "title": "Streaming 3D-Speaker CAM++ Speaker-Change Boundary Detection (silero+spk)",
+  "status": "done",
+  "decision": "reverted",
+  "branch": "agent/rejected/SP-01",
+  "date": "2026-12-22",
+  "summary": "Tested CPU-only streaming 3D-Speaker CAM++ (29 MB ONNX, 12 ms/1.0 s) speaker-change flushing (thr=0.25 and 0.18, consec=2) on multi-speaker clean ns_devlong, noisy cafe_rest_long, and monologue v3_devlong. Speaker-change flushes boosted multi-speaker LID dramatically (+8.0% clean 0.756->0.836, +11.0% noisy 0.683->0.793) and cut tok_emit (-108 ms clean, -304 ms noisy, -61 ms v3), but mid-speech buffer flushes sliced Speaker B's opening syllables and significantly degraded WER on all splits (+0.057..+0.108 worse); reverted on T1.",
+  "results_vs_base": {
+    "ns_devlong_spk25": {"wer": "0.1159 -> 0.2146 (+0.0946 worse)", "lid": "0.756 -> 0.836 (+0.080)", "tok_emit_ms": "-107.6 better", "spk_flushes": 66},
+    "ns_devlong_spk18": {"wer": "0.1159 -> 0.1791 (+0.0568 worse)", "lid": "0.756 -> 0.808 (+0.052)", "tok_emit_ms": "-74.0 better", "spk_flushes": 45},
+    "cafe_rest_long_spk25": {"wer": "0.2998 -> 0.4234 (+0.1076 worse)", "lid": "0.683 -> 0.793 (+0.110)", "tok_emit_ms": "-304.4 better", "spk_flushes": 103},
+    "v3_devlong_spk25": {"wer": "0.1326 -> 0.1465 (+0.0139 worse)", "lid": "0.957 -> 0.961", "tok_emit_ms": "-61.3 better", "spk_flushes": 127},
+    "v3_devlong_spk18": {"wer": "0.1326 -> 0.1384 (+0.0057 worse)", "lid": "0.957 -> 0.957", "tok_emit_ms": "-41.9 better", "spk_flushes": 77}
+  },
+  "failure_analysis": [
+    "Because CAM++ requires 1.0 s of new-speaker audio (2 x 0.5 s hops) to confirm a speaker change, firing transcriber.flush() at time t slices directly through Speaker B's opening words (dropping or splitting syllables across two ASR streams).",
+    "On monologues (v3_devlong), pitch/emphasis shifts still triggered 77-127 mid-sentence flushes, hurting WER +0.0057..+0.0139.",
+    "Lesson: never hard-flush Cohere's audio buffer mid-voiced-speech; speaker diarization should only tag committed turns for MT context or flush strictly during detected silence micro-pauses."
+  ],
+  "verdict": "Reverted on T1."
+}
