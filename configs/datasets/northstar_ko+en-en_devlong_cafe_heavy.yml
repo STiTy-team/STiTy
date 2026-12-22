@@ -1,0 +1,17 @@
+meta:
+  version: 1
+  description: "Dev-only northstar-260928 scenes 1,2,5,6 (longform multi-speaker) with HEAVY DEMAND cafe noise + hall reverb (en target)"
+  tags: [northstar, dev, longform, mixed-language, reverb, heavy-noise, stress, agent]
+dataset:
+  name: northstar-260928
+  r2norm: all
+  longform: true
+  ids: [scene1, scene2, scene5, scene6]
+target: en
+augment:
+  room:
+    place: hall
+    level: [0.6, 1.0]
+  noise:
+    place: cafe
+    level: [0.8, 1.0]

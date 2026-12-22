@@ -1,5 +1,17 @@
 # Agent journal (newest on top)
 
+## 2026-12-22 — FE-DNS: Causal streaming GTCRN CPU neural denoising (reverted on T1)
+
+Tested causal streaming GTCRN (`gtcrn_simple.onnx`, 524 KB CPU ONNX via `sherpa-onnx`, `~9 ms/200 ms`, `0` GPU VRAM) in always-on and noise-floor-gated (`-34 dBFS`) modes across real DEMAND cafe + MIT restaurant reverb (`cafe_rest_long`, `cafe_rest_items`), heavy cafe + Arvedi hall reverb (`cafe_heavy_long`), and clean regression guards (`ns_devlong`, `ns_dev`).
+- Both modes significantly regressed longform noisy WER (`cafe_rest_long 0.2998 -> 0.3487 [+0.0474 worse]`, `cafe_heavy_long 0.4425 -> 0.5546 [+0.1147 worse]`), slowed `tok_emit` (`+121..+1017 ms worse`), and cut Silero VAD triggers (`40 -> 17`).
+- Tag audit on `cafe_rest_items` revealed WHY: Cohere 2.0's 48-layer Conformer handles raw noisy speech better on normal speakers (`A/B/C/D +0.025..+0.058`, `INT +0.212`, `DIS +0.059`, `NUM +0.123` worse under GTCRN), while GTCRN only helped quiet/mumbled `MUM` (`1.258 -> 0.813`) and Speaker E (`0.996 -> 0.767`) by breaking **Cohere beam=2 English repetition loops** (`"I'm sorry." x4`, `"I don't know why." x4`).
+- Reverted on T1 (`agent/rejected/FE-DNS`), preserving the dev-only noisy stress dataset YAMLs (`northstar_ko+en-en_dev_cafe_restaurant.yml`, `northstar_ko+en-en_devlong_cafe_heavy.yml`) and `sherpa-onnx` on `agent/main`.
+
+Now believe: do NOT run single-channel tiny neural denoisers ahead of Cohere 2.0 + Silero VAD. Instead, attack the actual measured bottlenecks directly:
+1. **`SP-01` (CAM++ CPU streaming speaker-change detection)** on multi-speaker rapid-handoff & overlapping rooms (`ns_devlong` has 83 speaker switches, 50 `<350 ms` rapid handoffs, 3 direct overlaps!).
+2. **`TR-01-REG` + `CP-SYNTAX` (Self-paced `continuation.py` with `spoken_register` + Korean/English morphosyntactic clause chunking):** the zero-training twin of `<SEG>` — 1x API calls, no LCP-2 wait, handles disfluent/stuttering speech cleanly.
+3. **`ASR-REP` + `AS-WARMUP`:** decoder `no_repeat_ngram_size` to kill noisy cafe repetition loops (`I'm sorry. x4`) at zero clean cost, plus adaptive warmup hop (`1.0 s -> 0.5 s` after 1.5 s) + `PX-02` async commit MT queue!
+
 ## 2026-12-22 — DS-STICKY: Draft-anchored monotonic stability (`sticky_draft: true`) (reverted on T1)
 
 Tested passing `prev_draft` into speculative `cascade:revise` calls to stop DeepSeek paraphrase jitter.

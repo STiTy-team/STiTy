@@ -1,0 +1,21 @@
+{
+  "id": "FE-DNS",
+  "title": "Streaming Causal GTCRN Neural Denoising & Dereverberation Front-End (Always-On & Noise-Floor Gated)",
+  "status": "done",
+  "decision": "reverted",
+  "branch": "agent/rejected/FE-DNS",
+  "date": "2026-12-22",
+  "summary": "Tested causal streaming GTCRN (524 KB CPU ONNX via sherpa-onnx, ~9 ms/200 ms chunk) in always-on and noise-floor-gated (-34 dBFS) modes ahead of Silero VAD + Cohere 2.0 FP16 beam=2 across noisy cafe+restaurant reverb, heavy cafe+hall reverb, item-level noisy stress slices, and clean guards. Both modes significantly degraded longform noisy WER (+0.0474 cafe+restaurant, +0.1147 heavy cafe+hall worse) and slowed token emission (+185..+1017 ms worse); reverted on T1.",
+  "results_vs_base": {
+    "cafe_rest_long_gtcrn": {"wer": "0.2998 -> 0.3487 (+0.0474 [+0.0098, +0.0983] worse)", "cer": "0.2293 -> 0.2655 (+0.0395 worse)", "tok_emit_ms": "988 -> 1237 (+374 ms)"},
+    "cafe_heavy_long_gtcrn": {"wer": "0.4425 -> 0.5546 (+0.1147 [+0.0972, +0.1323] worse)", "cer": "0.3476 -> 0.4559 (+0.1214 worse)", "tok_emit_ms": "1569 -> 2286 (+901 ms worse)"},
+    "cafe_rest_items_gtcrn": {"wer": "0.2848 -> 0.3219 (-0.0061 mean-item n.d., macro worse)", "tok_emit_ms": "757 -> 937 (+232 ms worse)"},
+    "clean_ns_devlong_gtcrn": {"wer": "0.1159 -> 0.1303 (+0.0159 worse)", "tok_emit_ms": "720 -> 887 (+185 ms worse)"},
+    "clean_ns_devlong_gated": {"wer": "0.1159 -> 0.1159 (-0.0012 n.d.)", "tok_emit_ms": "720 -> 827 (+121 ms worse)"}
+  },
+  "stress_tag_audit_cafe_rest_items": {
+    "helped": "Quiet/mumbled MUM (1.258 -> 0.813, -0.445), Speaker E (0.996 -> 0.767, -0.229), OVL (0.699 -> 0.588) by suppressing noisy English repetition loops ('I'm sorry.' x4, 'I don't know why.' x4).",
+    "hurt": "Normal speakers A/B/C/D (+0.025..+0.058), interruptions INT (0.132 -> 0.344, +0.212), stuttering DIS (0.168 -> 0.228, +0.059), numbers NUM (0.328 -> 0.451, +0.123), and suppressed Silero VAD triggers (40 -> 17 on cafe_rest_long)."
+  },
+  "verdict": "Reverted on T1. Cohere 2.0's 48-layer Conformer handles raw noisy audio better than a tiny 48K-param single-channel denoiser; however, the noisy audit exposed severe repetition loops ('I'm sorry.' x4, 'I don't know why.' x4) on quiet noisy speech that can be targeted directly via decoder anti-repetition / hallucination guards without distorting clean speech."
+}

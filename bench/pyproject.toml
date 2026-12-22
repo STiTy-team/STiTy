@@ -36,6 +36,7 @@ dependencies = [
     "nvidia-ml-py",
     "psutil",
     "bitsandbytes",
+    "sherpa-onnx>=2.0.4",
 ]
 
 [dependency-groups]
