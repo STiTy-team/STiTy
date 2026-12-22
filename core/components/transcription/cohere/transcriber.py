@@ -8,7 +8,7 @@ from pathlib import Path
 
 from core.errors import ConfigError, ProcessError
 from core.utils import audio as audio_mod
-from core.utils import cache, langs, logging, timing
+from core.utils import cache, langs, logging, timing, turns
 from core.utils.process import ManagedProcess, uv_command
 
 from .. import transcribers
@@ -119,6 +119,7 @@ class CohereTranscriber(Transcriber):
         "clause_commit_min_words": ("clause_commit_min_words", int),
         "script_language_guard": ("script_language_guard", bool),
         "num_beams": ("num_beams", int),
+        "split_language_turns": ("split_language_turns", bool),
     }
 
     reader = None
@@ -135,6 +136,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("clause_commit_min_words", 0)
         out.setdefault("script_language_guard", False)
         out.setdefault("num_beams", 1)
+        out.setdefault("split_language_turns", False)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -288,6 +290,12 @@ class CohereTranscriber(Transcriber):
             self.confirmed_languages = self.confirmed_languages[clause_cut:]
 
     def _commit(self, text: str, reason: str, word_languages: list[str]) -> None:
+        words = text.split()
+        cuts = turns.language_turns(words) if self.settings["split_language_turns"] else []
+        for start, end in zip([0, *cuts], [*cuts, len(words)]):
+            self._commit_turn(" ".join(words[start:end]), reason, word_languages[start:end])
+
+    def _commit_turn(self, text: str, reason: str, word_languages: list[str]) -> None:
         if not text:
             return
         self.out.append(

@@ -21,6 +21,8 @@ log = logging.getLogger(__name__)
 
 NON_WORD = re.compile(r"[^\w]")
 CLAUSE_END = re.compile(r"[,;:.?!…。？！]$")
+SENTENCE_END = re.compile(r"[.?!]$")
+PENDING_HOLDBACK_WORDS = 1
 DANGLING_TAIL = frozenset(
     {
         "a", "an", "and", "are", "as", "at", "be", "because", "but", "by",
@@ -39,6 +41,15 @@ DANGLING_TAIL = frozenset(
 
 def norm_token(token: str) -> str:
     return NON_WORD.sub("", token.lower())
+
+
+def draft_source(confirmed: str, pending: str, min_commit_words: int) -> str:
+    sure, unsure = confirmed.split(), pending.split()
+    words = sure + unsure
+    for i, word in enumerate(words):
+        if i + 1 >= min_commit_words and SENTENCE_END.search(word):
+            return " ".join(words[: i + 1])
+    return " ".join(sure + unsure[: max(0, len(unsure) - PENDING_HOLDBACK_WORDS)])
 
 
 def lcp_length(drafts: list[list[str]]) -> int:
@@ -150,6 +161,7 @@ class RevisingCascadePipeline(Pipeline):
         "max_wait_words": ("max_wait_words", int),
         "async_revise": ("async_revise", bool),
         "async_commit": ("async_commit", bool),
+        "draft_pending": ("draft_pending", bool),
     }
 
     @classmethod
@@ -176,6 +188,7 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("max_wait_words", 0)
         out.setdefault("async_revise", False)
         out.setdefault("async_commit", False)
+        out.setdefault("draft_pending", False)
         return out
 
     def start(self, *, languages: list[str], target_lang: str, own_lang: str | None = None) -> None:
@@ -406,6 +419,9 @@ class RevisingCascadePipeline(Pipeline):
             return None
         tr = self.parts["transcription"]
         open_src = (getattr(tr, "confirmed", "") or "").strip()
+        if self.settings["draft_pending"]:
+            min_commit_words = getattr(tr, "settings", {}).get("min_commit_words", 0)
+            open_src = draft_source(open_src, getattr(tr, "pending", "") or "", min_commit_words)
         if not open_src or open_src == self.last_src:
             return None
         n_words = len(open_src.split())
