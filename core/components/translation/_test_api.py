@@ -1,7 +1,12 @@
 import asyncio
 import unittest
 
-from core.components.translation.api import SPOKEN_REGISTER_NOTE, ApiTranslation
+from core.components.translation.api import (
+    PREFIX_NOTE,
+    SPOKEN_REGISTER_NOTE,
+    ApiTranslation,
+    strip_spoken_prefix,
+)
 
 
 def _make_api(**settings) -> ApiTranslation:
@@ -50,3 +55,31 @@ class ApiTranslationContextRegisterTest(unittest.TestCase):
         out, lang = asyncio.run(tr.translate("Hello.", "ko", "en", context=[]))
         self.assertEqual((out, lang), ("안녕하세요.", "en"))
         self.assertEqual(tr._seen_translations["Hello."], "안녕하세요.")
+
+
+class ApiTranslationPrefixTest(unittest.TestCase):
+    def test_strip_spoken_prefix_handles_full_partial_char_and_dash(self):
+        self.assertEqual(strip_spoken_prefix("We went to", "-"), "")
+        self.assertEqual(strip_spoken_prefix("We went to", "We went to the park."), "the park.")
+        self.assertEqual(strip_spoken_prefix("We went to the", "to the park today."), "park today.")
+        self.assertEqual(strip_spoken_prefix("제가 어제 갔어요.", "갔어요. 정말 좋았어요."), "정말 좋았어요.")
+        self.assertEqual(strip_spoken_prefix("Hello,", "world!"), "world!")
+
+    def test_translate_with_prefix_uses_continuation_prompt_and_strips_repeat(self):
+        tr = _make_api(context_turns=1, context_on_fragments=True, bilingual_history=True)
+        captured = {}
+
+        async def fake_ask(messages, *, allow_empty=False):
+            captured["messages"] = messages
+            captured["allow_empty"] = allow_empty
+            return "went to the park today."
+
+        tr._ask = fake_ask
+        out, lang = asyncio.run(
+            tr.translate("우리 오늘 공원에 갔어요.", "en", "ko", context=["안녕"], prefix="We went to")
+        )
+        self.assertTrue(captured["allow_empty"])
+        self.assertIn(PREFIX_NOTE, captured["messages"][0]["content"])
+        self.assertIn("Already spoken in English", captured["messages"][1]["content"])
+        self.assertEqual((out, lang), ("the park today.", "ko"))
+        self.assertEqual(tr._seen_translations, {})

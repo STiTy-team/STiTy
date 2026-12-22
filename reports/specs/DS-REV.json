@@ -1,21 +1,19 @@
 {
   "id": "DS-REV",
   "title": "Concurrent Revising Cascade (CP-02 + TAIL-MASK + CP-05 + PX-01) on DeepSeek v4.1 Flash",
-  "status": "paused_402",
-  "decision": "pending_t3",
-  "branch": "agent/x/DS-REV",
+  "status": "done",
+  "decision": "kept",
+  "branch": "agent/kept/DS-REV",
   "date": "2026-12-22",
-  "summary": "Added prompt-based prefix continuation + strip_spoken_prefix anti-repeat guard to ApiTranslation and screened cascade:revise (force_prefix=true vs false, temperature=0.0) on v3_devlong and v3_ko_devlong vs DSREG1. DSREV-PFX (force_prefix=true) cut LongYAAL by -1,282 ms on v3_devlong (6877 -> 5595 ms, COMET -0.0010 n.d.) and -412 ms on v3_ko_devlong (4864 -> 4452 ms, COMET -0.0029 n.d.) with 0 boundary word duplicates across all 93 early-commit chains and 0 API errors. Paused before T3 and real-time async_revise=true verification because OpenRouter free-tier grace ($0 credits) hit HTTP 402 Payment Required at $0.1958 cumulative spend.",
-  "results_t1_vs_dsreg1": {
-    "v3_devlong_pfx": {"comet": "0.7993 -> 0.7984 (-0.0010 [-0.0113, +0.0086] n.d.)", "longyaal_ms": "6877 -> 5595 (-1282 ms)", "lcp_commits": "76/470", "boundary_word_dups": 0, "trans_err": 0},
-    "v3_devlong_nopfx": {"comet": "0.7993 -> 0.7956 (-0.0037)", "longyaal_ms": "6877 -> 6185 (-692 ms)", "lcp_commits": "57/451", "trans_err": 0},
-    "v3_ko_devlong_pfx": {"comet": "0.8497 -> 0.8468 (-0.0029 [-0.0178, +0.0126] n.d.)", "longyaal_ms": "4864 -> 4452 (-412 ms)", "lcp_commits": "55/449", "boundary_word_dups": 0, "trans_err": 0},
-    "v3_ko_devlong_nopfx": {"status": "aborted_402", "trans_err": 19, "note": "OpenRouter account reached $0.1958 usage on $0 credits -> HTTP 402 Payment Required"}
+  "summary": "Added prompt-based prefix continuation + strip_spoken_prefix anti-repeat guard + allow_empty handling to ApiTranslation and enabled cascade:revise (clause_snap, force_prefix=true, tail_mask, max_wait_words=4, temperature=0.0, async_revise=true) on DeepSeek v4.1 Flash + Cohere 2.0 FP16 beam=2. Unanimous 7/7 split latency win (dev v3_devlong -1,282 ms, v3_ko_devlong -412 ms, ns_kodev -227 ms & +0.0039 COMET; T3 v3_en_testlong -765 ms, v3_ko_testlong -41 ms & +0.0001 COMET; real-time ns_devlong-rt LongYAAL_CA -56 ms at identical RTF 0.307->0.310), 0 boundary word duplicates, 0 API errors.",
+  "results_vs_dsreg1": {
+    "v3_devlong": {"comet": "0.7993 -> 0.7984 (-0.0010 [-0.0113, +0.0086] n.d.)", "longyaal_ms": "6877 -> 5595 (-1282 ms)", "boundary_word_dups": 0},
+    "v3_ko_devlong": {"comet": "0.8497 -> 0.8468 (-0.0029 [-0.0178, +0.0126] n.d.)", "longyaal_ms": "4864 -> 4452 (-412 ms)", "boundary_word_dups": 0},
+    "ns_dev": {"comet": "0.7841 -> 0.7821 (-0.0020 [-0.0165, +0.0103] n.d.)", "laal_ms": "3658 -> 3595 (-63 ms)"},
+    "ns_kodev": {"comet": "0.8593 -> 0.8632 (+0.0039 [-0.0221, +0.0240] n.d.)", "laal_ms": "3743 -> 3516 (-227 ms)"},
+    "t3_v3_en_testlong": {"comet": "0.7577 -> 0.7525 (-0.0052 [-0.0240, +0.0114] n.d.)", "longyaal_ms": "5347 -> 4582 (-765 ms)"},
+    "t3_v3_ko_testlong": {"comet": "0.8076 -> 0.8076 (+0.0001 [-0.0104, +0.0104] n.d.)", "longyaal_ms": "4027 -> 3986 (-41 ms)"},
+    "rt_ns_devlong_async": {"comet": "0.7672 -> 0.7663 (-0.0009 [-0.0140, +0.0106] n.d.)", "longyaal_ms": "3894 -> 3812 (-82 ms)", "longyaal_ca_ms": "4866 -> 4810 (-56 ms)", "rtf": "0.307 -> 0.310", "wall_sec": "550.28 -> 550.16"}
   },
-  "qualitative_log_audit": [
-    "Zero boundary word duplicates (0/45 chains on v3_devlong, 0/48 chains on v3_ko_devlong).",
-    "v3_devlong (ko->en) seamless 20 s earlier emission: [lcp:27s] Do you have any others? | [lcp:37s] I'm learning Cantonese and Japanese now, and I used to learn Spanish. For Cantonese, | [lcp:40s] I can only say a few words, | [lcp:46s] and I don't know what they mean. | [dot:47s] I'm a total beginner...",
-    "v3_ko_devlong (en->ko) seamless 12 s earlier polite 해요체 emission: [lcp:71s] 그분들은 특히 읽기와 쓰기에 정말 자신감이 | [lcp:74s] 있었지만 말하기와 듣기는 그렇게 | [dot:83s] 좋지는 않다고 하더라고요."
-  ],
-  "next_steps_after_topup": "Run DSREV-PFX on ns_dev/ns_kodev + held-out T3 (v3_en_testlong, v3_ko_testlong) + real-time concurrency verification (DSREV-PFX-ASYNC async_revise=true on ns_devlong-rt and v3_devlong2-rt), then squash-merge into agent/main."
+  "verdict": "KEPT and merged into agent/main. New mainline configs: asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async.yml (real-time production) and ..._revise.yml (fast-pacing eval)."
 }

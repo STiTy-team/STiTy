@@ -33,6 +33,40 @@ SPOKEN_REGISTER_NOTE = (
     "tone and translate idioms by intended meaning. When translating into Korean, default to "
     "natural polite spoken Korean (해요체), keep the politeness level consistent across turns, "
     "and avoid stiff literal pronouns like '당신' or '나는' when natural Korean omits or softens them.")
+PREFIX_NOTE = (
+    "Part of the translation of the CURRENT line has already been spoken aloud and cannot be "
+    "taken back. Output ONLY the remaining unspoken continuation that directly follows "
+    "'Already spoken' to complete the translation. Never repeat any words from 'Already spoken'. "
+    "If the CURRENT line is already fully translated by 'Already spoken', output a single hyphen -.")
+NON_WORD = re.compile(r"[^\w]")
+MIN_CHAR_OVERLAP = 4
+
+
+def _norm_tok(token: str) -> str:
+    return NON_WORD.sub("", token.lower())
+
+
+def strip_spoken_prefix(prefix: str, reply: str) -> str:
+    text = reply.strip()
+    if text in ("", "-", "—", "–"):
+        return ""
+    said = prefix.strip()
+    if not said:
+        return text
+    p_toks = said.split()
+    r_toks = text.split()
+    pn = [_norm_tok(t) for t in p_toks]
+    rn = [_norm_tok(t) for t in r_toks]
+    if len(rn) >= len(pn) and pn and rn[: len(pn)] == pn:
+        return " ".join(r_toks[len(pn) :]).strip()
+    max_k = min(len(pn), len(rn))
+    for k in range(max_k, 0, -1):
+        if pn[-k:] == rn[:k] and (k >= 2 or len(pn[-1]) >= 3):
+            return " ".join(r_toks[k:]).strip()
+    for size in range(min(len(said), len(text)), MIN_CHAR_OVERLAP - 1, -1):
+        if said.endswith(text[:size]):
+            return text[size:].strip()
+    return text
 
 
 class EmptyReply(Exception):
@@ -100,29 +134,35 @@ class ApiTranslation(Translator):
 
     async def translate(self, text: str, target_lang: str,
                         source_lang: str | None = None,
-                        context: list[str] | None = None) -> tuple[str, str]:
+                        context: list[str] | None = None,
+                        prefix: str = "") -> tuple[str, str]:
         if not text.strip() or not target_lang:
             return "", ""
         if source_lang == target_lang:
             return text, source_lang
-        prompt = self._prompt(text.strip(), target_lang, source_lang, context or [])
+        spoken = prefix.strip()
+        prompt = self._prompt(text.strip(), target_lang, source_lang, context or [], prefix=spoken)
         try:
-            reply = await self._ask(prompt)
+            reply = await (self._ask(prompt, allow_empty=True) if spoken else self._ask(prompt))
         except Exception as e:  # noqa: BLE001
             self.failed += 1
             log.warning("[TRANS-ERROR] %s", e)
             return "", ""
         cleaned = without_reasoning(reply)
+        if spoken:
+            return strip_spoken_prefix(spoken, cleaned), source_lang or ""
         if getattr(self, "bilingual_history", False) and cleaned:
             self._seen_translations[text.strip()] = cleaned
         return cleaned, source_lang or ""
 
-    def _system_prompt(self, base: str) -> str:
+    def _system_prompt(self, base: str, *, with_prefix: bool = False) -> str:
         notes = [SPEECH_NOTE]
         if self.strip_punctuation:
             notes.append(NO_PUNCTUATION_NOTE)
         if getattr(self, "spoken_register", False):
             notes.append(SPOKEN_REGISTER_NOTE)
+        if with_prefix:
+            notes.append(PREFIX_NOTE)
         return " ".join([base, *notes])
 
     def _for_model(self, text: str) -> str:
@@ -131,19 +171,27 @@ class ApiTranslation(Translator):
         return " ".join(PUNCTUATION.sub(" ", text).split())
 
     def _prompt(self, text: str, target_lang: str, source_lang: str | None,
-                context: list[str]) -> list[dict]:
+                context: list[str], *, prefix: str = "") -> list[dict]:
         source, target = language_name(source_lang), language_name(target_lang)
         earlier_turns = self._turns_to_show(text, context)
         text = self._for_model(text)
+        parts: list[str] = []
         if earlier_turns:
             listed = "\n".join(self._format_turn(turn) for turn in earlier_turns)
-            request = (f"Earlier turns of the conversation, oldest first (context only; do NOT "
-                       f"translate these):\n{listed}\n\n"
-                       f"Translate ONLY the line below, which is in {source}, into {target}.\n\n{text}")
+            parts.append(
+                f"Earlier turns of the conversation, oldest first (context only; do NOT "
+                f"translate these):\n{listed}"
+            )
+        if prefix:
+            parts.append(f"Already spoken in {target} (do NOT repeat):\n{prefix}")
+            parts.append(f"CURRENT {source} line:\n{text}")
+            parts.append(f"Output ONLY the unspoken continuation in {target} (or - if already complete):")
+        elif earlier_turns:
+            parts.append(f"Translate ONLY the line below, which is in {source}, into {target}.\n\n{text}")
         else:
-            request = f"Translate the following {source} sentence into {target}.\n\n{text}"
-        return [{"role": "system", "content": self._system_prompt(SYSTEM_PROMPT)},
-                {"role": "user", "content": request}]
+            parts.append(f"Translate the following {source} sentence into {target}.\n\n{text}")
+        return [{"role": "system", "content": self._system_prompt(SYSTEM_PROMPT, with_prefix=bool(prefix))},
+                {"role": "user", "content": "\n\n".join(parts)}]
 
     def _format_turn(self, turn: str) -> str:
         rendered = self._for_model(turn)
@@ -160,14 +208,14 @@ class ApiTranslation(Translator):
             return []
         return context[-self.context_turns:]
 
-    async def _ask(self, messages: list[dict]) -> str:
+    async def _ask(self, messages: list[dict], *, allow_empty: bool = False) -> str:
         try:
-            return await self._chat(messages, self.model)
+            return await self._chat(messages, self.model, allow_empty=allow_empty)
         except Exception as e:  # noqa: BLE001
             log.warning("[TRANS-RETRY] %s, asking %s", e, self.fallback_model)
-            return await self._chat(messages, self.fallback_model)
+            return await self._chat(messages, self.fallback_model, allow_empty=allow_empty)
 
-    async def _chat(self, messages: list[dict], model: str) -> str:
+    async def _chat(self, messages: list[dict], model: str, *, allow_empty: bool = False) -> str:
         body = {"model": model, "messages": messages, "max_tokens": self.max_tokens,
                 **self.extra_body}
         if self.reasoning_effort:
@@ -178,7 +226,7 @@ class ApiTranslation(Translator):
         choice = data["choices"][0]
         self._record_usage(data, model, choice.get("finish_reason"))
         content = choice["message"].get("content") or ""
-        if not without_reasoning(content):
+        if not allow_empty and not without_reasoning(content):
             raise EmptyReply(f"empty reply from {model} (finish_reason={choice.get('finish_reason')})")
         return content
 

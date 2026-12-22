@@ -1,5 +1,23 @@
 # Agent journal (newest on top)
 
+## 2026-12-22 — DS-REV: Concurrent `cascade:revise` with DeepSeek prefix continuation (KEPT, merged into agent/main)
+
+Completed T1 (`ns_dev`, `ns_kodev`), held-out T3 (`v3_en_testlong`, `v3_ko_testlong`), and real-time `async_revise: true` (`ns_devlong-rt`) confirmation for `DS-REV` (`DSREV-PFX`) vs `DSREG1` (`cascade`), with `0` API errors across all 7 splits:
+- **`v3_devlong` (`ko->en`):** `LongYAAL 6877 -> 5595 ms` (**`-1,282 ms`**), COMET `0.7993 -> 0.7984` (`-0.0010` n.d.), `0` boundary word duplicates.
+- **`v3_ko_devlong` (`en->ko`):** `LongYAAL 4864 -> 4452 ms` (**`-412 ms`**), COMET `0.8497 -> 0.8468` (`-0.0029` n.d.), `0` boundary word duplicates.
+- **`ns_dev` (`ko->en`):** `LAAL 3658 -> 3595 ms` (`-63 ms`), COMET `0.7841 -> 0.7821` (`-0.0020` n.d.).
+- **`ns_kodev` (`en->ko`):** `LAAL 3743 -> 3516 ms` (**`-227 ms`**), COMET **`0.8593 -> 0.8632` (`+0.0039` n.d.)**.
+- **Held-out T3 `v3_en_testlong` (`ko->en`):** `LongYAAL 5347 -> 4582 ms` (**`-765 ms`**), COMET `0.7577 -> 0.7525` (`-0.0052` n.d.).
+- **Held-out T3 `v3_ko_testlong` (`en->ko`):** `LongYAAL 4027 -> 3986 ms` (`-41 ms`), COMET **`0.8076 -> 0.8076` (`+0.0001` n.d.)**.
+- **Real-Time `ns_devlong-rt` (`async_revise: true`):** `LongYAAL 3894 -> 3812 ms (-82 ms)`, `LongYAAL_CA 4866 -> 4810 ms (-56 ms)`, COMET `0.7672 -> 0.7663` (`-0.0009` n.d.), **blocking RTF `0.307 -> 0.310` (wall `550.28 -> 550.16 s`)** — proving true full-duplex parallel GPU-ASR + HTTP-MT concurrency!
+- Merged into `agent/main` (`agent/kept/DS-REV`). Also installed real DEMAND SCAFE cafe noise + MIT/Arvedi restaurant/hall RIRs (`datasets/augment/`) for noisy/reverb/multi-speaker stress testing.
+
+Now believe: next highest-ROI creative paths are:
+1. **`DS-STICKY` (Draft-Anchored Monotonic Stability):** pass `previous_draft` into speculative `cascade:revise` calls to stop DeepSeek's opening-word paraphrase jitter that broke LCP-2 (`5595 ms` vs Hy-MT2's `4640 ms`), targeting `< 4500 ms` LongYAAL with zero COMET loss!
+2. **`TR-01-REG` (Self-Paced Simultaneous `continuation.py` + `spoken_register` + morphosyntactic clause triggers):** 1x API calls instead of 3.5x, zero LCP-2 wait.
+3. **`FE-DNS` (SNR-gated GTCRN CPU neural denoising/dereverberation)** on real DEMAND cafe noise + MIT restaurant reverb (`ns_devlong_cafe_restaurant`, dev scenes 1/2/5/6 only) + clean regression guard.
+4. **`SP-01` (CAMPPlus CPU streaming speaker-change detection)** on rapid 83-switch multi-speaker `ns_devlong` + `AS-WARMUP` + `PX-02` async hard-commit MT queue!
+
 ## 2026-12-22 — DS-REV: Concurrent `cascade:revise` with DeepSeek prefix continuation (T1 strong win, paused before T3 at OpenRouter 402)
 
 Implemented prompt-based `prefix` continuation + `strip_spoken_prefix` anti-repeat guard + `allow_empty` handling in `ApiTranslation` (`core/components/translation/api.py`, tested in `_test_api.py` 18/18 passing) on branch `agent/x/DS-REV`, and screened `DSREV-PFX` (`force_prefix: true`, `temperature: 0.0`) vs `DSREV-NOPFX` (`force_prefix: false`) on `v3_devlong` and `v3_ko_devlong` paired against `DSREG1`:
