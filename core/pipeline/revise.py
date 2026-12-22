@@ -11,7 +11,7 @@ from core.components.translation import translators
 from core.components.vad import detectors
 from core.errors import ConfigError
 from core.utils import audio as audio_mod
-from core.utils import langs, logging, timing
+from core.utils import langs, logging, timing, turns
 
 from . import pipelines, stages
 from .base import Pipeline, RunsPer, Stage
@@ -395,6 +395,10 @@ class RevisingCascadePipeline(Pipeline):
         word_langs = getattr(tr, "confirmed_languages", None) or []
         candidates = getattr(tr, "candidates", None) or []
         fallback = getattr(tr, "language", "") or ""
+        if getattr(tr, "settings", {}).get("open_languages", False):
+            heard = getattr(tr, "heard_language", "")
+            words = text.split()
+            return turns.spoken_language(words, (word_langs + [heard] * len(words))[: len(words)])
         script_guard = bool(getattr(tr, "settings", {}).get("script_language_guard", False))
         if script_guard and candidates and any(c.isalpha() for c in text):
             present = [lang for lang in candidates if langs.alphabet_ratio(text, lang) > 0]

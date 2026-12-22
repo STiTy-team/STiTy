@@ -26,6 +26,7 @@ WORKER_LOG = Path(tempfile.gettempdir()) / f"{WORKER_NAME}.log"
 STREAMING_LANGUAGES = frozenset(
     {"ar", "de", "el", "en", "es", "fr", "it", "ko", "nl", "pl", "pt", "vi"}
 )
+OPEN_LANGUAGES = sorted(STREAMING_LANGUAGES | {"ja", "zh"})
 POLICY_DEFAULTS = {
     "hop_sec": 1.0,
     "poll_sec": 0.1,
@@ -120,6 +121,7 @@ class CohereTranscriber(Transcriber):
         "script_language_guard": ("script_language_guard", bool),
         "num_beams": ("num_beams", int),
         "split_language_turns": ("split_language_turns", bool),
+        "open_languages": ("open_languages", bool),
     }
 
     reader = None
@@ -137,6 +139,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("script_language_guard", False)
         out.setdefault("num_beams", 1)
         out.setdefault("split_language_turns", False)
+        out.setdefault("open_languages", False)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -157,7 +160,9 @@ class CohereTranscriber(Transcriber):
 
     def start(self, languages: list[str] | None = None, **_) -> None:
         codes = [code for code in map(langs.norm_code, languages or ()) if code]
-        unstreamable = sorted(set(codes) - STREAMING_LANGUAGES)
+        if self.settings["open_languages"]:
+            codes = OPEN_LANGUAGES
+        unstreamable = sorted(set(codes) - set(OPEN_LANGUAGES if self.settings["open_languages"] else STREAMING_LANGUAGES))
         if unstreamable:
             raise ConfigError(
                 f"cohere streams {sorted(STREAMING_LANGUAGES)}, not {unstreamable}: "
@@ -291,9 +296,20 @@ class CohereTranscriber(Transcriber):
 
     def _commit(self, text: str, reason: str, word_languages: list[str]) -> None:
         words = text.split()
-        cuts = turns.language_turns(words) if self.settings["split_language_turns"] else []
+        cuts = turns.language_turns(words, word_languages) if self.settings["split_language_turns"] else []
         for start, end in zip([0, *cuts], [*cuts, len(words)]):
             self._commit_turn(" ".join(words[start:end]), reason, word_languages[start:end])
+
+    def language_of(self, text: str, word_languages: list[str]) -> str:
+        if self.settings["open_languages"]:
+            return turns.spoken_language(text.split(), word_languages)
+        return commit_language(
+            text,
+            word_languages,
+            self.candidates,
+            self.language,
+            script_guard=self.settings["script_language_guard"],
+        )
 
     def _commit_turn(self, text: str, reason: str, word_languages: list[str]) -> None:
         if not text:
@@ -301,13 +317,7 @@ class CohereTranscriber(Transcriber):
         self.out.append(
             Transcribed(
                 original=text,
-                language=commit_language(
-                    text,
-                    word_languages,
-                    self.candidates,
-                    self.language,
-                    script_guard=self.settings["script_language_guard"],
-                ),
+                language=self.language_of(text, word_languages),
                 commit_reason=reason,
                 decision_audio_sec=round(self.fed_samples / audio_mod.SAMPLING_RATE, 3),
                 committed_elapsed_sec=round(timing.elapsed() or 0.0, 4),

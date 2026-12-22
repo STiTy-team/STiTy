@@ -1,0 +1,8 @@
+meta:
+  version: 1
+  description: "northstar-chaos, calm and chaos versions of 12 conversations with unannounced guests; the pipeline is told ko+en only"
+  tags: [northstar-chaos, conversation, longform, agent, dev]
+dataset:
+  name: northstar-chaos-koen
+  longform: true
+target: en

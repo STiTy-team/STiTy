@@ -1,4 +1,4 @@
-from core.utils.turns import language_turns
+from core.utils.turns import language_turns, spoken_language
 
 
 def turns(text):
@@ -30,3 +30,21 @@ def test_long_unpunctuated_runs_are_separated():
 
 def test_one_language_is_never_cut():
     assert turns("Hello. How are you? Fine, thanks.") == ["Hello. How are you? Fine, thanks."]
+
+
+def test_a_guest_in_another_script_or_latin_language_is_a_turn():
+    assert turns("걱정 마세요. すみません、メニューをください。") == ["걱정 마세요.", "すみません、メニューをください。"]
+    words = "Where is it? ¿Me puedes pasar la sal?".split()
+    assert language_turns(words, ["en"] * 3 + ["es"] * 5) == [3]
+
+
+def test_a_latin_guest_is_not_called_english():
+    words = "Perdona, ¿me puedes pasar la sal?".split()
+    assert spoken_language(words, ["es"] * 6) == "es"
+    assert spoken_language(words, ["ko"] * 6) == ""
+
+
+def test_script_decides_when_it_can():
+    assert spoken_language("意味が あるように".split(), ["en", "en"]) == "ja"
+    assert spoken_language(["请问这个菜辣不辣?"], ["ja"]) == "zh"
+    assert spoken_language("부산도 KTX로 두 시간".split(), ["en"] * 4) == "ko"
