@@ -1,0 +1,4 @@
+m-v4pro|--set 'model="deepseek/deepseek-v4-pro-0813"'
+m-gem31fl|--set 'model="google/gemini-3.1-flash-lite"'
+m-haiku55|--set 'model="anthropic/claude-haiku-5.5"'
+m-mistral5f|--set 'model="mistralai/mistral-5-flash"'

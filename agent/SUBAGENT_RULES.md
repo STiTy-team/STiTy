@@ -1,7 +1,7 @@
 # Rules for every experiment subagent (read before doing anything)
 
-Repo: /home/hyoungjoojin/Desktop/skkai/STiTy. Mainline: local branch `agent/main`. Operating prompt (long; read
-by line ranges): /home/hyoungjoojin/.claude/projects/-home-hyoungjoojin-Desktop-skkai-STiTy/c8eb0b5c-62fc-4db0-9e97-9bfe28a31388/tool-results/b3fuhql4b.txt
+Repo: /home/hyoungjoojin/Desktop/projects/skkai/STiTy. Mainline: local branch `agent/main`. Operating prompt (long; read
+by line ranges): stity-bench-agent-prompt.md (repo root)
 — sections 1 (rules), 6.3–6.6 (statistics, acceptance, anti-gaming), 7.9 (reports), 8 (failure playbook),
 9.1–9.4 (loop, ladder, code rules, git workflow). Also read agent/SETTINGS.md, the top of agent/JOURNAL.md,
 agent/HELDOUT.md, agent/ASK.md, reports/index.md.
@@ -9,10 +9,12 @@ agent/HELDOUT.md, agent/ASK.md, reports/index.md.
 Hard rules:
 - Nothing leaves the machine: no git push, no S3, no `make configs-push`, no Discord, no bench-manager queueing.
   Every bench run goes through `agent/bench_local.sh` (it blanks STITY_S3_BUCKET and DISCORD_WEBHOOK_URL).
-- $0 API budget, local models only. If something runs out of GPU memory (6 GB card), stop and report.
+- API: OpenRouter only, $5 cap for the work from 2026-12-23 on (`agent/spend.py --since 2026-12-22T15:00 --budget-usd 5`, UTC for midnight KST); every call logs usage.
+  Text may go to OpenRouter; audio stays on the machine. If something runs out of GPU memory (6 GB card), stop and report.
+- Finetuning is allowed since 2026-12-23 (user), on data outside northstar only; the KsponSpeech copies on Hugging Face are not used.
 - Long jobs run in tmux from a script file:
-  `tmux new-session -d -s <name> -c /home/hyoungjoojin/Desktop/skkai/STiTy "bash <script>"`; inside the script
-  export `STITY_DATA_ROOT=$HOME/Desktop/skkai/datasets` and `PYTHONUNBUFFERED=1`; signal completion with a marker
+  `tmux new-session -d -s <name> -c /home/hyoungjoojin/Desktop/projects/skkai/STiTy "bash <script>"`; inside the script
+  export `STITY_DATA_ROOT=$HOME/Desktop/projects/skkai/datasets` and `PYTHONUNBUFFERED=1`; signal completion with a marker
   file, never a PID. Wait with the Monitor tool or a `run_in_background` until-loop.
 - One GPU job at a time; check `nvidia-smi` first. Do not kill processes you did not start.
 - Held out: never read transcripts, translations or failure lists of `test_ids` in agent/splits_northstar.json
@@ -26,11 +28,11 @@ Hard rules:
   agent/kept/<ID>. Rejected or inconclusive: branch renamed agent/rejected/<ID>, report copied to agent/main.
 - Every experiment leaves reports/specs/<ID>.json + reports/<ID>.html (agent/make_report.py), a line in
   reports/index.md, agent/ledger.jsonl lines (append only), a journal entry at the top of agent/JOURNAL.md.
-- Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No API keys or .env
+- Commit messages end with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`. No API keys or .env
   contents anywhere. Use `python3 -I` for agent scripts.
 - Screening data: `configs/datasets/northstar_ko+en-en_dev30.yml` (30 items, fixed). Confirmation:
   `northstar_ko+en-en_dev.yml` (89 items) and, for a change accepted on dev, `northstar_ko+en-en_test.yml`.
-  Current mainline pipeline (AS-02 + TR-CTX + AS-EP + FRAG-MERGE + ASR-2B-Q4 + CP-02 + LANG-GUARD + TAIL-MASK + CP-05 + PX-01): `configs/pipelines/asr.cohere-2b-4bit+mt.hy-mt2-1.8b-4bit_lid_ctx0_ep0_fm4_revise-prefix_sguard_tmask_mw4_async.yml`.
+  Current mainline pipeline (DS-REV + PX-02): `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit.yml`.
   Original B0-P: `asr.cohere-nano+mt.hy-mt2-1.8b.yml` (@v2). Re-run the mainline base yourself (fast) on the
   same data at the current agent/main commit rather than reusing old run dirs whose code differs.
 - Held-out caveat: northstar scenes 3-4 were contaminated (AS-02 read their failures). Still run them for the

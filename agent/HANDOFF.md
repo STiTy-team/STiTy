@@ -52,11 +52,8 @@
 - **`FE-03`** (`agent/rejected/FE-03`, seq 45): Causal 200 ms chunk-wise AGC + 80 Hz HPF — chunk gain pumping hurt utterance starts (`ns_106`, `ns_081`, `ns_115`) and delayed Silero VAD silence triggers (`ns_devlong tok_emit +63.9/+95.8 ms` worse).
 - **`HG-02` (audited & skipped)**: Dev `events.jsonl` audit showed `94.6–99.9%` Silero VAD coverage and `0` silence-gap commits across `ns_dev`, `ns_devlong`, and `v3_devlong`.
 
-### Ready to Resume After OpenRouter Credit Top-Up
-- **`DS-REV`** (`agent/x/DS-REV@b0f6b7bb`, `reports/DS-REV.html`, seq 47): Prompt prefix-continuation + `strip_spoken_prefix` anti-repeat guard in `ApiTranslation` (`force_prefix: true`, `temperature: 0.0`, `18/18` unit tests passing). T1 already proved **`-1,282 ms` LongYAAL on `v3_devlong`** (`-0.0010` COMET n.d.) and **`-412 ms` on `v3_ko_devlong`** (`-0.0029` COMET n.d.) with **`0` boundary word duplicates** across all 93 early-commit chains.
-- **OpenRouter status**: `.env` now holds only the valid key (`...257d`); cumulative usage reached **`$0.1958`** (`5,720` calls) on `$0` credits, triggering `HTTP 402 Payment Required` during run 4 (`DSREV-NOPFX-v3_ko_devlong`).
-- **Immediate next steps once credits are charged (~$1–5 is plenty for dozens of full runs)**:
-  1. Checkout `agent/x/DS-REV` and run `DSREV-PFX` on `ns_dev` + `ns_kodev` + held-out T3 (`v3_en_testlong`, `v3_ko_testlong`).
-  2. Run real-time pacing (`ns_devlong-rt`, `v3_devlong2-rt`, `STITY_BENCH_PACE` unset) comparing `DSREG1` (`cascade`), `DSREV-PFX` (`async_revise: false`), and `DSREV-PFX-ASYNC` (`async_revise: true`) to confirm concurrent GPU-ASR + HTTP-MT RTF and `LongYAAL_CA` / TTS backlog wins; squash-merge `DS-REV` into `agent/main`.
-  3. Head-to-head benchmark `translation: continuation` (`TR-01`, `core/components/translation/continuation.py`) vs `DS-REV`.
-  4. Next ledger seq = **48**. Never push to remote or inspect held-out T3 transcripts.
+## 4. In progress (2026-12-23, `agent/x/MT-ORACLE`)
+
+- `agent/mt_lab.py` swaps the translator over fixed ASR commits of a dev run; `agent/asr_lab*.py` decode the same dev spans offline.
+- Dev finding: into English the largest COMET loss is Korean recognition itself, not the translator or the streaming policy.
+- Next: a second or different recognizer on the same spans, then a decision on an ASR finetune.

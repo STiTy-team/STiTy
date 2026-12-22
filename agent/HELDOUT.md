@@ -14,3 +14,6 @@ What was seen of its test videos: during candidate vetting (DS-01), about 13 sub
 and Fa9WJMrQLvw and 3 sentence pairs of each were read to check the tracks were human and in sync; for
 UTWFBdPI6m4 and hawZXivP9aE nothing but titles. The hygiene check printed numbers only for test videos.
 No system output on test videos has been read.
+
+2026-12-23: while checking the v3 manifest format, `head` printed the reference transcript and translation of the first three
+items of 2VYaFU_jUQk (0000-0002, test). No system output was seen; no change is designed from them.

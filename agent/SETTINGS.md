@@ -22,3 +22,6 @@ Update 2026-12-21 (user direction):
 - Fixed MT model: `deepseek/deepseek-v4.1-flash` via OpenRouter (`OPENROUTER_API_TOKEN` in `.env`; Letsur key was invalid/401).
 - Datasets path: `STITY_DATA_ROOT=/home/hyoungjoojin/Desktop/projects/skkai/datasets` (moved from `~/Desktop/archive/skkai/datasets` on 2026-12-22).
 - Current phase: full-system optimization on Cohere 2.0 FP16 (`beam=2`) + DeepSeek v4.1 Flash (OpenRouter), spanning front-end/hallucination modules (`FE-03`, `HG-02`), ASR, commit controller + parallel execution (`cascade:revise`, `PX-01`), and translation (`TR-06`, `CX-01`, `TR-01`).
+
+Update 2026-12-23 (user direction): OpenRouter spend capped at $5 from this date; finetuning allowed; other recognizers and
+translators may be tried; judge the transcripts and translations as well as the scores. Audio is not sent to external services.
