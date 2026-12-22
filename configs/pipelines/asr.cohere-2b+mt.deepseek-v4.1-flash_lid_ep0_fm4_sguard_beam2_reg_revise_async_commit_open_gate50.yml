@@ -31,7 +31,6 @@ pipeline:
     num_beams: 2
     split_language_turns: true
     open_languages: true
-    escape_loops: true
   translation:
     name: api
     url: https://openrouter.ai/api/v1
