@@ -23,6 +23,11 @@ NBEST_NOTE = ("The recognizer's other hypotheses for the same audio are listed a
               "conversation to decide what was really said, then translate only that. Never mention the alternatives.")
 
 
+GLOSSARY_ASK = ("A live Korean-English interpreter is about to work in this setting: {scene}\nList the 60 words and expressions "
+                "most likely to come up that speech recognition tends to mishear (dishes, drinks, job titles used as address, slang, "
+                "business and product terms). One per line as: Korean = English. No other text.")
+GLOSSARY_NOTE = ("Session glossary. If a word in the line sounds like a Korean glossary entry and that entry fits the sentence, "
+                 "take it as that entry; otherwise ignore the glossary.")
 NOTES = {
     "repair": ("When a word does not fit the conversation or is not a real word, assume it was misheard: work out which "
                "similar-sounding word the speaker must have said and translate that word. Never translate a misheard word "
@@ -64,6 +69,11 @@ async def translate(args):
     kind = settings.pop("kind", kind)
     translator = build(translators, kind, settings)
     await translator.load()
+    if args.glossary:
+        terms = await translator._ask([{"role": "user", "content": GLOSSARY_ASK.format(scene=args.glossary)}])
+        print("GLOSSARY " + " / ".join(terms.splitlines()))
+        with_terms = translator._system_prompt
+        translator._system_prompt = lambda base, **kw: with_terms(base, **kw) + " " + GLOSSARY_NOTE + "\n" + terms
     if args.note:
         base_prompt = translator._system_prompt
         translator._system_prompt = lambda base, **kw: base_prompt(base, **kw) + " " + NOTES[args.note]
@@ -167,6 +177,7 @@ t.add_argument("--target", required=True)
 t.add_argument("--source", default="asr", help="asr | ref | lab:<key>")
 t.add_argument("--name", required=True)
 t.add_argument("--set", action="append", default=[])
+t.add_argument("--glossary", help="one-line description of the setting, as a user would type it at session start")
 t.add_argument("--note", choices=sorted(NOTES))
 t.add_argument("--parallel", type=int, default=12)
 t.add_argument("--budget-usd", type=float, default=5.0)
