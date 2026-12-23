@@ -19,6 +19,7 @@ MIN_NEW_TOKENS = 16
 MAX_LOOP_TOKENS = 24
 MIN_LOOPED_TOKENS = 16
 LOOP_REPEATS = 4
+MAX_TOKENS_AFTER_LOOP = 4
 LOOP_RESTART_SEC = 3.0
 GAP_LIMITS = ((8, -0.5), (3, -0.25))
 UNSPACED = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]")
@@ -47,6 +48,10 @@ def common_prefix(a: list, b: list) -> int:
             break
         n += 1
     return n
+
+
+def ends_near_loop(ids: list[int]) -> bool:
+    return any(ends_in_loop(ids[: len(ids) - k]) for k in range(MAX_TOKENS_AFTER_LOOP + 1))
 
 
 def ends_in_loop(ids: list[int]) -> bool:
@@ -447,7 +452,7 @@ class LocalAgreementStream:
         need_trim = window_s > self.window
         forced = [i for _, ids in self.in_window for i in ids]
         words, alignment = self._hypothesis(window, forced, need_trim or self.recover_gap > 0)
-        if self.escape_loops and ends_in_loop(forced + [i for _, ids in words for i in ids]):
+        if self.escape_loops and ends_near_loop(forced + [i for _, ids in words for i in ids]):
             self._restart(t)
             return
         n = len(words) if last or self._at_endpoint(window) else self._agreed(words)

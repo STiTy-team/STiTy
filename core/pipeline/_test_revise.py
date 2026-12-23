@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from core.components.registry import Transcribed, Translated
 from core.pipeline.revise import (
+    outside_loops,
     RevisingCascadePipeline,
     align_unspoken_suffix,
     is_looping,
@@ -452,6 +453,38 @@ class RevisingPipelineEndToEndTest(unittest.TestCase):
         self.assertLess(elapsed, 0.05)
         trans = [x.translation for x in all_ev if isinstance(x, Translated)]
         self.assertEqual(trans, ["MT:첫 문장입니다.", "MT:둘째 문장입니다."])
+
+
+class LoopRemovalTest(unittest.TestCase):
+    def test_only_the_loop_is_removed(self):
+        self.assertEqual(outside_loops("It's not in. " * 5), "")
+        self.assertEqual(outside_loops("어, " + "그 사장님, " * 5 + "뭐라고요? 잘 먹겠습니다."), "어, 뭐라고요? 잘 먹겠습니다.")
+        self.assertEqual(outside_loops("啊," + "你好," * 8 + "比较喜欢韩国的文化。"), "啊, 比较喜欢韩国的文化。")
+        self.assertEqual(outside_loops("네, 네, 알겠습니다."), "네, 네, 알겠습니다.")
+
+    def test_speech_around_a_loop_is_still_translated(self):
+        class MT:
+            def start(self, **_):
+                pass
+
+            async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+                return f"MT:{text}", source_lang or "ko"
+
+        looped = "그 사장님, " * 5
+        tr = _FakeTranscriber(
+            [("", [], [Transcribed(text, "ko", "dot", 1.0, 1.0, -0.1)]) for text in (looped + "지금은 정말 잘 먹겠습니다.", looped)]
+        )
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({"min_confidence": -0.5}), parts={"transcription": tr, "translation": MT()}, cfg=None
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            return await pipe.listen(b"\x00" * 3200) + await pipe.listen(b"\x00" * 3200) + await pipe.finish()
+
+        spoken = [x for x in asyncio.run(run()) if isinstance(x, Translated)]
+        self.assertEqual([x.translation for x in spoken], ["MT:지금은 정말 잘 먹겠습니다.", ""])
+        self.assertEqual(spoken[0].original, looped + "지금은 정말 잘 먹겠습니다.")
 
 
 if __name__ == "__main__":

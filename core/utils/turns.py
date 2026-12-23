@@ -13,7 +13,7 @@ LATIN_LANGUAGES = frozenset({"de", "en", "es", "fr", "it", "nl", "pl", "pt", "vi
 SENTENCE_END = re.compile(r"[.?!…。？！]$")
 CLAUSE_END = re.compile(r"[,;:、，]$")
 UNSPACED = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]")
-UNSPACED_SENTENCE = re.compile(r"(?<=[。？！])(?![。？！」』”’])|(?<=[.?!])(?=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff])")
+UNSPACED_CLAUSE = re.compile(r"(?<=[。？！，、])(?![。？！，、」』”’])|(?<=[.?!,])(?=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff])")
 NEEDLESS_SPACE = re.compile(
     r"(?<=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff])\s+(?=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff,.?!、，。？！])"
     r"|(?<=[、，。？！])\s+(?=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff])"
@@ -23,8 +23,8 @@ MIN_WORDS_AT_CLAUSE_END = 3
 MIN_WORDS_WITHOUT_PUNCTUATION = 5
 
 
-def sentences_in(word: str) -> list[str]:
-    return [part for part in UNSPACED_SENTENCE.split(word) if part] if UNSPACED.search(word) else [word]
+def clauses_in(word: str) -> list[str]:
+    return [part for part in UNSPACED_CLAUSE.split(word) if part] if UNSPACED.search(word) else [word]
 
 
 def without_needless_spaces(text: str) -> str:

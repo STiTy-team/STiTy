@@ -68,15 +68,25 @@ def find_clause_cut(words: list[str], min_words: int) -> int:
     return best
 
 
+def find_run_on_cut(words: list[str], max_words: int) -> int:
+    length = turns.word_count(" ".join(words))
+    if max_words <= 0 or length < max_words:
+        return 0
+    for cut in range(len(words) - 1, 0, -1):
+        if turns.CLAUSE_END.search(words[cut - 1]) and turns.word_count(" ".join(words[:cut])) >= max_words / 2:
+            return cut
+    return len(words) if length >= 2 * max_words else 0
+
+
 def mean_score(scores: list) -> tuple[float, int]:
     logprob, tokens = sum(s[0] for s in scores), sum(s[1] for s in scores)
     return (logprob / tokens, 1) if tokens else (0.0, 0)
 
 
-def split_sentences(words: list[str], scores: list) -> tuple[list[str], list]:
+def split_clauses(words: list[str], scores: list) -> tuple[list[str], list]:
     parts, part_scores = [], []
     for word, score in zip(words, scores):
-        for part in turns.sentences_in(word):
+        for part in turns.clauses_in(word):
             share = len(part) / len(word)
             parts.append(part)
             part_scores.append(score if part == word else (score[0] * share, score[1] * share))
@@ -138,6 +148,7 @@ class CohereTranscriber(Transcriber):
         "language_tail_sec": ("language_tail_sec", float),
         "min_commit_words": ("min_commit_words", int),
         "clause_commit_min_words": ("clause_commit_min_words", int),
+        "max_commit_words": ("max_commit_words", int),
         "script_language_guard": ("script_language_guard", bool),
         "num_beams": ("num_beams", int),
         "split_language_turns": ("split_language_turns", bool),
@@ -158,6 +169,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("language_tail_sec", 0.0)
         out.setdefault("min_commit_words", 0)
         out.setdefault("clause_commit_min_words", 0)
+        out.setdefault("max_commit_words", 0)
         out.setdefault("script_language_guard", False)
         out.setdefault("num_beams", 1)
         out.setdefault("split_language_turns", False)
@@ -305,7 +317,7 @@ class CohereTranscriber(Transcriber):
         added = reply["final"].split()
         scores = reply.get("scores") or []
         scores = scores if len(scores) == len(added) else [mean_score(scores)] * len(added)
-        added, scores = split_sentences(added, scores)
+        added, scores = split_clauses(added, scores)
         self.confirmed = " ".join(self.confirmed.split() + added)
         self.latin_language = reply.get("latin") or self.latin_language
         self.confirmed_languages += [self.word_language_heard()] * len(added)
@@ -331,7 +343,9 @@ class CohereTranscriber(Transcriber):
                 self.confirmed_languages = self.confirmed_languages[cut:]
                 self.confirmed_scores = self.confirmed_scores[cut:]
                 return
-        clause_cut = find_clause_cut(words, self.settings["clause_commit_min_words"])
+        clause_cut = find_clause_cut(words, self.settings["clause_commit_min_words"]) or find_run_on_cut(
+            words, self.settings["max_commit_words"]
+        )
         if clause_cut > 0:
             self._commit(" ".join(words[:clause_cut]), "seg", self.confirmed_languages[:clause_cut], self.confirmed_scores[:clause_cut])
             self.confirmed = " ".join(words[clause_cut:])

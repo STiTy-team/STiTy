@@ -7,6 +7,7 @@ from core.components.transcription.cohere.transcriber import (
     commit_language,
     confidence,
     dominant_language,
+    find_run_on_cut,
 )
 from core.components.transcription.cohere.worker import (
     SR,
@@ -15,6 +16,7 @@ from core.components.transcription.cohere.worker import (
     choose_language,
     echo_free,
     ends_in_loop,
+    ends_near_loop,
     find_gaps,
     is_real_speech,
     most_likely,
@@ -276,3 +278,26 @@ def test_forced_cut_repeats_nothing_already_confirmed():
 def test_speech_never_confirmed_is_kept_when_the_window_moves_on():
     s = stream_of(lambda seconds: chr(0x4E00 + int(seconds)) * 1 + "听韩国就想起来什么呢就是韩国人很注重打扮", clock=21)
     assert "韩国人很注重打扮" in s.final_text()
+
+
+def test_a_loop_is_seen_behind_a_changing_last_word():
+    looped = [1, 2, 3] * 6
+    assert ends_near_loop(looped) and ends_near_loop(looped + [7, 8])
+    assert not ends_near_loop(looped + [7, 8, 9, 10, 11, 12])
+
+
+def test_a_run_on_is_cut_at_its_last_clause():
+    words = "one two three four, five six seven, eight nine".split()
+    assert find_run_on_cut(words, 10) == 0
+    assert find_run_on_cut(words, 8) == 7
+    assert find_run_on_cut(words, 0) == 0
+    assert find_run_on_cut(["word"] * 15, 8) == 0
+    assert find_run_on_cut(["word"] * 16, 8) == 16
+
+
+def test_unspaced_run_on_is_committed_clause_by_clause():
+    t = transcriber(["ko", "en"], open_languages=True, min_commit_words=4, max_commit_words=8)
+    t._take({"final": "很团结,对,确实韩国人比较团结,嗯,注重外表", "pending": "", "language": "zh"})
+    t._commit_to_last_sentence_end()
+    assert [(c.original, c.commit_reason) for c in t.out] == [("很团结,对,确实韩国人比较团结,嗯,", "seg")]
+    assert t.confirmed == "注重外表"

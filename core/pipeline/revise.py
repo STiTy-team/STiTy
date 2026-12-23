@@ -25,6 +25,9 @@ SENTENCE_END = re.compile(r"[.?!]$")
 PENDING_HOLDBACK_WORDS = 1
 MIN_NEWCOMER_WORDS = 2
 UNSPACED = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+LOOP_WORD = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]|[^\s\u3040-\u30ff\u4e00-\u9fff]+")
+LOOP_EDGE = " ,.!?;:、，。！？"
+MIN_WORDS_OUTSIDE_LOOP = 4
 DANGLING_TAIL = frozenset(
     {
         "a", "an", "and", "are", "as", "at", "be", "because", "but", "by",
@@ -117,16 +120,28 @@ def spoken_length(text: str) -> float:
     return unspaced / 2 if unspaced else len(text.split())
 
 
-def is_looping(text: str) -> bool:
-    words = [norm_token(w) for w in UNSPACED.sub(r" \g<0> ", text).split()]
-    words = [w for w in words if w]
+def find_loop(text: str) -> tuple[int, int] | None:
+    found = [(norm_token(m.group()), m.start(), m.end()) for m in LOOP_WORD.finditer(text)]
+    found = [word for word in found if word[0]]
+    longest = None
     for size in range(1, MAX_LOOP_WORDS + 1):
         run = 0
-        for i in range(size, len(words)):
-            run = run + 1 if words[i] == words[i - size] else 0
+        for i in range(size, len(found)):
+            run = run + 1 if found[i][0] == found[i - size][0] else 0
             if run >= size * (LOOP_REPEATS - 1) and run + size >= MIN_LOOPED_WORDS:
-                return True
-    return False
+                if longest is None or run + size > longest[0]:
+                    longest = (run + size, found[i - run - size + 1][1], found[i][2])
+    return longest and longest[1:]
+
+
+def is_looping(text: str) -> bool:
+    return find_loop(text) is not None
+
+
+def outside_loops(text: str) -> str:
+    while loop := find_loop(text):
+        text = f"{text[: loop[0]].rstrip()} {text[loop[1] :].lstrip(LOOP_EDGE)}".strip()
+    return text
 
 
 def align_unspoken_suffix(spoken: list[str], final: list[str]) -> list[str]:
@@ -358,6 +373,19 @@ class RevisingCascadePipeline(Pipeline):
         target = langs.pick_target(
             item.language, lang=self.own_lang or "", target_lang=self.target_lang
         )
+        if not spoken_tokens and self.settings["min_confidence"] is not None and is_looping(item.original):
+            rest = outside_loops(item.original)
+            if turns.word_count(rest) >= MIN_WORDS_OUTSIDE_LOOP:
+                translated = await self._translate_one(
+                    dataclasses.replace(item, original=rest),
+                    last_src="",
+                    last_draft_text="",
+                    last_draft_lang="",
+                    spoken_tokens=[],
+                    context=context,
+                    met_languages=met_languages,
+                )
+                return dataclasses.replace(translated, original=item.original)
         if not spoken_tokens and (
             self._is_doubtful(item.original, item.confidence, context) or self._is_unproven(item, met_languages)
         ):
