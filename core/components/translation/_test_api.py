@@ -20,6 +20,43 @@ def _make_api(**settings) -> ApiTranslation:
     return tr
 
 
+class SecondTryTest(unittest.TestCase):
+    def ask(self, replies, patience=0.02):
+        tr = _make_api(**({"second_try_after_sec": patience} if patience else {}))
+        tr.model = tr.fallback_model = "m"
+        finished, asked = [], []
+
+        async def chat(messages, model, *, allow_empty=False):
+            delay, reply = replies[len(asked)]
+            asked.append(reply)
+            await asyncio.sleep(delay)
+            finished.append(reply)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        async def run():
+            tr._chat = chat
+            answer = await tr._first_reply([], allow_empty=False)
+            if tr._requests:
+                await asyncio.wait(tr._requests)
+            return answer
+
+        return asyncio.run(run()), len(asked), len(finished)
+
+    def test_a_quick_reply_is_asked_once(self):
+        self.assertEqual(self.ask([(0, "quick")]), ("quick", 1, 1))
+
+    def test_a_slow_reply_is_overtaken_and_still_finishes_so_its_cost_is_logged(self):
+        self.assertEqual(self.ask([(0.2, "slow"), (0.01, "second")]), ("second", 2, 2))
+
+    def test_the_first_reply_wins_when_the_second_fails(self):
+        self.assertEqual(self.ask([(0.06, "slow"), (0, RuntimeError("busy"))]), ("slow", 2, 2))
+
+    def test_off_by_default(self):
+        self.assertEqual(self.ask([(0.05, "slow"), (0, "second")], patience=None), ("slow", 1, 1))
+
+
 class ApiTranslationContextRegisterTest(unittest.TestCase):
     def test_defaults_preserve_existing_behavior(self):
         tr = _make_api(context_turns=2)

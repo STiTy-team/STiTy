@@ -2,15 +2,15 @@
 
 ## 1. Current Mainline (`agent/main`) — Cohere Transcribe 2.0 (FP16) + DeepSeek v4.1 Flash (OpenRouter)
 
-- **Quality + real-time mainline config** (`DS-REV` + `PX-02` + `OPEN-LANG` + `CONF-GATE` + `LOOP-ESCAPE` + `GAP-FILL` + `NEWCOMER` + `MIXED` + `CJK-STREAM` + `RUN-ON` + `SCRIPT-SWITCH` + `UNCLEAR`, merged):
-  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30_unclear25.yml`
+- **Quality + real-time mainline config** (`DS-REV` + `PX-02` + `OPEN-LANG` + `CONF-GATE` + `LOOP-ESCAPE` + `GAP-FILL` + `NEWCOMER` + `MIXED` + `CJK-STREAM` + `RUN-ON` + `SCRIPT-SWITCH` + `UNCLEAR` + `CONNECTIVE` + `DRAFT-PENDING` + `SECOND-TRY`, merged):
+  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try2.yml`
   (`cascade:revise`, `force_prefix`, `async_revise`, `async_commit`; real-time blocking RTF 0.199 on ns_devlong-rt)
 - **Optional low-latency/low-cost profile** (`TR-01-REG`, merged opt-in):
   `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_clause7_cont_reg.yml`
   (held-out T3 LongYAAL -468/-218 ms, ~3x fewer API calls, COMET n.d., weaker on short backchannels)
 - **Pure-ASR config**: `configs/pipelines/asr.cohere-2b+mt.none_lid_ep0_fm4_sguard_beam2.yml`
 - **Ruled out this cycle (do not re-test as-is)**: `AS-07`, `AS-08`, `AS-02B`, `FE-03`, `DS-STICKY`, `FE-DNS`, `SP-01`, `ASR-REP-WARMUP`, `DS-BRIDGE-MEM` (bundle). `HG-02` audited: no headroom.
-- **Tools**: `claude -p --model opus` works; `opus_blind_eval.py` (in the conversation scratch dir) is a blind judge, dev splits only. Next ledger seq = **76**. OpenRouter key limit is $5; check the rest with `agent/spend.py`.
+- **Tools**: `claude -p --model opus` works; `opus_blind_eval.py` (in the conversation scratch dir) is a blind judge, dev splits only. Next ledger seq = **83**. OpenRouter key limit is $5; check the rest with `agent/spend.py`.
 - **Architecture (6 GB RTX 1000 Ada Laptop GPU, ~4.8 GB VRAM for FP16 Cohere 2.0 standalone, OpenRouter DeepSeek v4.1 Flash MT)**:
   - **VAD**: `silero` (`min_silence_ms: 800`)
   - **ASR**: `CohereLabs/cohere-transcribe-2.0` (2B, FP16 `quant: none`), `hop_sec: 1.0`, `window_sec: 20.0`, `keep_sec: 6.0`, `agreement: 2`, `endpoint_silence_sec: 0.0`, `detect_language: true`, `language_tail_sec: 3.0`, `min_commit_words: 4`, `script_language_guard: true`, **`num_beams: 2`** (`ASR-2B-BEAM`)
@@ -76,3 +76,12 @@
 - COMET counts the text of unclear lines: use `agent/outcome_report.py RUN --show` for what is spoken.
 - The server and the app do not use the mark yet.
 - Do not re-test as is: WPE echo removal, decoding with the home languages only, a stricter limit for guest languages, a voice detector or loudness alone as a gate.
+
+## 6. Delay (2026-12-23, ledger 76-82)
+
+- `cut_at_connectives`: a Korean run-on without commas is cut after a connective ending among its last 4 words. Looking further back lets words of the next clause be spoken too early.
+- `draft_pending`: early translation also reads words heard once. Long dev set 5.32 -> 4.69 s together with the backup request.
+- `second_try_after_sec: 2.0`: a second request when no reply came; tail only.
+- Live northstar with computing 4.82 -> 4.37 s. Held-out Korean to English shows no clear change in delay.
+- LongYAAL on held-out Korean to English rests on one video and moves 0.4 s between repeats of the same pipeline: repeat both sides. `agent/emission_time.py` compares lines that were cut the same way.
+- Do not re-test as is: cutting at 20 words (splits number lists), overlapping voices as a gate.

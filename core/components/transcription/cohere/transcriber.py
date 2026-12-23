@@ -68,13 +68,21 @@ def find_clause_cut(words: list[str], min_words: int) -> int:
     return best
 
 
-def find_run_on_cut(words: list[str], max_words: int) -> int:
+MAX_WORDS_AFTER_CONNECTIVE = 4
+
+
+def find_run_on_cut(words: list[str], max_words: int, at_connectives: bool = False) -> int:
     length = turns.word_count(" ".join(words))
     if max_words <= 0 or length < max_words:
         return 0
-    for cut in range(len(words) - 1, 0, -1):
-        if turns.CLAUSE_END.search(words[cut - 1]) and turns.word_count(" ".join(words[:cut])) >= max_words / 2:
-            return cut
+    ends_clause = [lambda i: turns.CLAUSE_END.search(words[i - 1])]
+    if at_connectives:
+        first = 1 if length >= 2 * max_words else len(words) - MAX_WORDS_AFTER_CONNECTIVE
+        ends_clause.append(lambda i: i >= first and turns.joins_korean_clauses(words[i - 1], words[i]))
+    for is_end in ends_clause:
+        for cut in range(len(words) - 1, 0, -1):
+            if is_end(cut) and turns.word_count(" ".join(words[:cut])) >= max_words / 2:
+                return cut
     return len(words) if length >= 2 * max_words else 0
 
 
@@ -149,6 +157,7 @@ class CohereTranscriber(Transcriber):
         "min_commit_words": ("min_commit_words", int),
         "clause_commit_min_words": ("clause_commit_min_words", int),
         "max_commit_words": ("max_commit_words", int),
+        "cut_at_connectives": ("cut_at_connectives", bool),
         "script_language_guard": ("script_language_guard", bool),
         "num_beams": ("num_beams", int),
         "split_language_turns": ("split_language_turns", bool),
@@ -170,6 +179,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("min_commit_words", 0)
         out.setdefault("clause_commit_min_words", 0)
         out.setdefault("max_commit_words", 0)
+        out.setdefault("cut_at_connectives", False)
         out.setdefault("script_language_guard", False)
         out.setdefault("num_beams", 1)
         out.setdefault("split_language_turns", False)
@@ -344,7 +354,7 @@ class CohereTranscriber(Transcriber):
                 self.confirmed_scores = self.confirmed_scores[cut:]
                 return
         clause_cut = find_clause_cut(words, self.settings["clause_commit_min_words"]) or find_run_on_cut(
-            words, self.settings["max_commit_words"]
+            words, self.settings["max_commit_words"], self.settings["cut_at_connectives"]
         )
         if clause_cut > 0:
             self._commit(" ".join(words[:clause_cut]), "seg", self.confirmed_languages[:clause_cut], self.confirmed_scores[:clause_cut])

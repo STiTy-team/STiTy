@@ -70,6 +70,9 @@ def strip_spoken_prefix(prefix: str, reply: str) -> str:
     return text
 
 
+LATE_REPLY_WAIT_SEC = 5.0
+
+
 class EmptyReply(Exception):
     pass
 
@@ -84,6 +87,7 @@ class ApiTranslation(Translator):
         "context_turns": ("context_turns", int),
         "max_tokens": ("max_tokens", int),
         "timeout_sec": ("timeout_sec", float),
+        "second_try_after_sec": ("second_try_after_sec", float),
         "usage_path": ("usage_path", str),
         "extra_body": ("extra_body", dict),
         "fallback_model": ("fallback_model", str),
@@ -123,10 +127,16 @@ class ApiTranslation(Translator):
             headers={"Authorization": f"Bearer {key}"})
         log.info("[LOAD] api translation %s at %s", self.model, self.url)
 
+    def __init__(self, settings: dict, *, cfg):
+        super().__init__(settings, cfg=cfg)
+        self._requests: set[asyncio.Task] = set()
+
     def start(self, **_) -> None:
         self._seen_translations = {}
 
     async def close(self) -> None:
+        if self._requests:
+            await asyncio.wait(self._requests, timeout=LATE_REPLY_WAIT_SEC)
         log.info("[USAGE] calls=%d failed=%d cost_usd=%.4f", self.calls, self.failed, self.cost_usd)
         try:
             await self.client.aclose()
@@ -211,11 +221,34 @@ class ApiTranslation(Translator):
 
     async def _ask(self, messages: list[dict], *, allow_empty: bool = False) -> str:
         try:
-            return await self._chat(messages, self.model, allow_empty=allow_empty)
+            return await self._first_reply(messages, allow_empty=allow_empty)
         except Exception as e:  # noqa: BLE001
             log.warning("[TRANS-RETRY] %s, asking %s", e, self.fallback_model)
             await asyncio.sleep(0.5)
             return await self._chat(messages, self.fallback_model, allow_empty=allow_empty)
+
+    def _request(self, messages: list[dict], allow_empty: bool) -> asyncio.Task:
+        task = asyncio.create_task(self._chat(messages, self.model, allow_empty=allow_empty))
+        self._requests.add(task)
+        task.add_done_callback(self._requests.discard)
+        task.add_done_callback(lambda t: t.cancelled() or t.exception())
+        return task
+
+    async def _first_reply(self, messages: list[dict], *, allow_empty: bool) -> str:
+        patience = self.settings.get("second_try_after_sec")
+        if not patience:
+            return await self._chat(messages, self.model, allow_empty=allow_empty)
+        waiting = {self._request(messages, allow_empty)}
+        done, _ = await asyncio.wait(waiting, timeout=patience)
+        if not done:
+            log.info("[TRANS-SECOND-TRY] no reply after %.1fs", patience)
+            waiting.add(self._request(messages, allow_empty))
+        while waiting:
+            done, waiting = await asyncio.wait(waiting, return_when=asyncio.FIRST_COMPLETED)
+            answered = [t for t in done if not t.exception()]
+            if answered:
+                return answered[0].result()
+        return done.pop().result()
 
     async def _chat(self, messages: list[dict], model: str, *, allow_empty: bool = False) -> str:
         body = {"model": model, "messages": messages, "max_tokens": self.max_tokens,
