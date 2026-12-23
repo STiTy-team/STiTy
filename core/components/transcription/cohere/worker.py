@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import gc
 import json
+import re
 import struct
 import sys
 import traceback
@@ -19,6 +20,8 @@ MAX_LOOP_TOKENS = 24
 MIN_LOOPED_TOKENS = 16
 LOOP_REPEATS = 4
 LOOP_RESTART_SEC = 3.0
+GAP_LIMITS = ((8, -0.5), (3, -0.25))
+UNSPACED = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 HEADER = struct.Struct(">cI")
 LATIN_LANGUAGES = frozenset({"de", "en", "es", "fr", "it", "nl", "pl", "pt", "vi"})
 
@@ -50,6 +53,37 @@ def ends_in_loop(ids: list[int]) -> bool:
         if len(ids) >= span and all(ids[-i] == ids[-i - size] for i in range(1, span - size + 1)):
             return True
     return False
+
+
+def find_gaps(spans: list, first: int, min_gap: float) -> list[tuple[int, float, float]]:
+    gaps = []
+    for k in range(first, len(spans)):
+        start = spans[k - 1][1] if k else 0.0
+        if spans[k][0] - start >= min_gap:
+            gaps.append((k, start, spans[k][0]))
+    return gaps
+
+
+def spoken_length(text: str) -> float:
+    unspaced = len(UNSPACED.findall(text))
+    return unspaced / 2 if unspaced else len(text.split())
+
+
+def is_real_speech(text: str, confidence: float) -> bool:
+    return any(spoken_length(text) >= words and confidence >= limit for words, limit in GAP_LIMITS)
+
+
+def bare(text: str) -> str:
+    return "".join(c for c in text.lower() if c.isalnum())
+
+
+def echo_free(found: list[str], before: str, after: str) -> slice:
+    start, end = 0, len(found)
+    while start < end and bare(found[start]) == bare(before):
+        start += 1
+    while start < end and bare(found[end - 1]) == bare(after):
+        end -= 1
+    return slice(start, end)
 
 
 def most_likely(logprobs: dict[str, float]) -> str:
@@ -301,9 +335,11 @@ class LocalAgreementStream:
         language_tail: float = 0.0,
         num_beams: int = 1,
         escape_loops: bool = False,
+        recover_gap: float = 0.0,
     ):
         self.model, self.lang = model, lang
         self.escape_loops = escape_loops
+        self.recover_gap = recover_gap
         self.languages = languages or []
         self.language_tail = language_tail
         self.num_beams = max(1, int(num_beams))
@@ -384,14 +420,17 @@ class LocalAgreementStream:
         window_s = len(window) / SR
         need_trim = window_s > self.window
         forced = [i for _, ids in self.in_window for i in ids]
-        words, alignment = self._hypothesis(window, forced, need_trim)
+        words, alignment = self._hypothesis(window, forced, need_trim or self.recover_gap > 0)
         if self.escape_loops and ends_in_loop(forced + [i for _, ids in words for i in ids]):
             self._restart(t)
             return
         n = len(words) if last or self._at_endpoint(window) else self._agreed(words)
-        self.final += words[:n]
-        self.final_scores += self._scores(words)[:n]
-        self.in_window += words[:n]
+        confirmed, scores = words[:n], self._scores(words)[:n]
+        if self.recover_gap > 0 and n and alignment is not None:
+            confirmed, scores = self._fill_gaps(window, words, n, scores, alignment)
+        self.final += confirmed
+        self.final_scores += scores
+        self.in_window += confirmed
         self.partial = words[n:]
         self.history = [h[n:] for h in self.history if common_prefix(h, words) >= n]
         if need_trim and not last and alignment is not None:
@@ -406,6 +445,39 @@ class LocalAgreementStream:
         self.lang = lang or self.lang
         self.latin_language = self.model.latin_language
         return words, alignment
+
+    def _fill_gaps(self, window: np.ndarray, words: list, n: int, scores: list, alignment) -> tuple[list, list]:
+        known = len(self.in_window)
+        spans = self._spans(alignment, self.in_window + words)
+        if spans is None:
+            return words[:n], scores
+        gaps = {k - known: (start, end) for k, start, end in find_gaps(spans[: known + n], known, self.recover_gap)}
+        latin, filled, filled_scores = self.latin_language, [], []
+        for k, word in enumerate(words[:n]):
+            if k in gaps:
+                start, end = gaps[k]
+                found, found_scores = self._decode_gap(window[int(start * SR) : int(end * SR)])
+                before = (self.in_window + filled)[-1:]
+                kept = echo_free([text for text, _ in found], before[0][0] if before else "", word[0])
+                filled += found[kept]
+                filled_scores += found_scores[kept]
+            filled.append(word)
+            filled_scores.append(scores[k])
+        self.latin_language = latin
+        return filled, filled_scores
+
+    def _decode_gap(self, audio: np.ndarray) -> tuple[list, list]:
+        words, _, lang = self.model.hypothesis_in(audio, self.languages, [], False, 0.0, self.num_beams)
+        scores = self.model.word_scores if words else []
+        tokens = sum(n for _, n in scores)
+        confidence = sum(s for s, _ in scores) / tokens if tokens else 0.0
+        sure = is_real_speech(self._join(words), confidence) and not ends_in_loop([i for _, ids in words for i in ids])
+        print(
+            f"[GAP] {len(audio) / SR:.1f}s {lang} {confidence:.2f} {'kept' if sure else 'dropped'}: {self._join(words)}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return (words, scores) if sure else ([], [])
 
     def _scores(self, words: list) -> list[tuple[float, int]]:
         return self.model.word_scores if self.languages and words else [(0.0, 0)] * len(words)
@@ -452,7 +524,7 @@ class LocalAgreementStream:
         if not self.in_window:
             self.cut = t - int(self.keep * SR)
             return
-        spans = self._spans(alignment)
+        spans = self._spans(alignment, self.in_window)
         if spans is None:
             return
         following = [ids for _, ids in self.in_window[1:]] + [[]]
@@ -465,8 +537,7 @@ class LocalAgreementStream:
         self.in_window = self.in_window[k + 1 :]
         self.history = []
 
-    def _spans(self, alignment):
-        units = self.in_window
+    def _spans(self, alignment, units: list):
         groups = self._word_groups(units)
         texts = ["".join(units[i][0] for i in g) for g in groups]
         timed = [k for k, text in enumerate(texts) if any(c.isalnum() for c in text)]

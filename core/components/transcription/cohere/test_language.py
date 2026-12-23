@@ -6,7 +6,15 @@ from core.components.transcription.cohere.transcriber import (
     confidence,
     dominant_language,
 )
-from core.components.transcription.cohere.worker import choose_language, ends_in_loop, most_likely, tail_frames
+from core.components.transcription.cohere.worker import (
+    choose_language,
+    echo_free,
+    ends_in_loop,
+    find_gaps,
+    is_real_speech,
+    most_likely,
+    tail_frames,
+)
 
 
 def transcriber(languages, detect=True, **settings):
@@ -158,3 +166,26 @@ def test_ends_in_loop_needs_a_long_exact_repeat():
     assert not ends_in_loop([1, 2, 3, 4, 5] * 3)
     assert not ends_in_loop([1, 2] * 4)
     assert not ends_in_loop([1, 2, 3, 4, 5] * 4 + [8])
+
+
+def test_find_gaps_reports_only_new_words_after_a_long_hole():
+    spans = [(1.5, 1.8), (1.9, 2.2), (4.0, 4.4), (4.5, 4.9)]
+    assert find_gaps(spans, 0, 1.0) == [(0, 0.0, 1.5), (2, 2.2, 4.0)]
+    assert find_gaps(spans, 1, 1.0) == [(2, 2.2, 4.0)]
+    assert find_gaps(spans, 3, 1.0) == []
+
+
+def test_echo_free_drops_edge_words_heard_twice():
+    found = ["Okay,", "마이크", "씨", "He's"]
+    assert found[echo_free(found, "okay", "he's")] == ["마이크", "씨"]
+    assert found[echo_free(found, "", "")] == found
+    assert ["Yes."][echo_free(["Yes."], "yes", "")] == []
+
+
+def test_is_real_speech_wants_more_confidence_from_shorter_lines():
+    assert is_real_speech("괜찮으세요? 에어컨 때문에.", -0.02)
+    assert is_real_speech("Oh, thank you so much, this is lovely. Cheers.", -0.43)
+    assert not is_real_speech("Thank you.", -0.12)
+    assert not is_real_speech("ハハハハ!", -0.03)
+    assert not is_real_speech("あっとこっとこっとこ。", -0.35)
+    assert not is_real_speech("", 0.0)

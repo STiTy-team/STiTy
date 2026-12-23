@@ -23,6 +23,8 @@ NON_WORD = re.compile(r"[^\w]")
 CLAUSE_END = re.compile(r"[,;:.?!…。？！]$")
 SENTENCE_END = re.compile(r"[.?!]$")
 PENDING_HOLDBACK_WORDS = 1
+MIN_NEWCOMER_WORDS = 2
+UNSPACED = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 DANGLING_TAIL = frozenset(
     {
         "a", "an", "and", "are", "as", "at", "be", "because", "but", "by",
@@ -110,6 +112,11 @@ def next_commit_tokens(
     return latest[len(spoken) : safe_len]
 
 
+def spoken_length(text: str) -> float:
+    unspaced = len(UNSPACED.findall(text))
+    return unspaced / 2 if unspaced else len(text.split())
+
+
 def is_looping(text: str) -> bool:
     words = [norm_token(w) for w in text.split()]
     words = [w for w in words if w]
@@ -180,6 +187,8 @@ class RevisingCascadePipeline(Pipeline):
         "async_commit": ("async_commit", bool),
         "draft_pending": ("draft_pending", bool),
         "min_confidence": ("min_confidence", float),
+        "newcomer_confidence": ("newcomer_confidence", float),
+        "translate_mixed": ("translate_mixed", bool),
     }
 
     @classmethod
@@ -208,6 +217,8 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("async_commit", False)
         out.setdefault("draft_pending", False)
         out.setdefault("min_confidence", None)
+        out.setdefault("newcomer_confidence", None)
+        out.setdefault("translate_mixed", False)
         return out
 
     def start(self, *, languages: list[str], target_lang: str, own_lang: str | None = None) -> None:
@@ -217,6 +228,7 @@ class RevisingCascadePipeline(Pipeline):
         self.said_so_far: list[str] = []
         self._reset_open()
         super().start(languages=languages, target_lang=target_lang)
+        self.met_languages = frozenset(langs.norm_code(code) for code in (*languages, target_lang, own_lang) if code)
 
     async def close(self) -> None:
         self._cancel_revise()
@@ -295,11 +307,11 @@ class RevisingCascadePipeline(Pipeline):
                 "drafts": [list(d) for d in self.drafts],
                 "spoken_tokens": list(self.spoken_tokens),
                 "context": list(self.said_so_far),
+                "met_languages": self.met_languages,
             }
             in_flight = self._revise_task
             self._revise_task = None
-            if item.original and not self._is_doubtful(item.original, item.confidence, []):
-                self.said_so_far.append(item.original)
+            self._remember(item, item.original)
             self._reset_open()
             self._commit_tasks.append(
                 asyncio.create_task(self._run_commit(item, snap, in_flight))
@@ -325,6 +337,7 @@ class RevisingCascadePipeline(Pipeline):
             last_draft_lang=snap["last_draft_lang"],
             spoken_tokens=snap["spoken_tokens"],
             context=snap["context"],
+            met_languages=snap["met_languages"],
         )
         emitted.append(translated)
         return emitted
@@ -338,12 +351,18 @@ class RevisingCascadePipeline(Pipeline):
         last_draft_lang: str,
         spoken_tokens: list[str],
         context: list[str],
+        met_languages: frozenset[str] = frozenset(),
     ) -> Translated:
         target = langs.pick_target(
             item.language, lang=self.own_lang or "", target_lang=self.target_lang
         )
-        if not spoken_tokens and self._is_doubtful(item.original, item.confidence, context):
+        if not spoken_tokens and (
+            self._is_doubtful(item.original, item.confidence, context) or self._is_unproven(item, met_languages)
+        ):
             return dataclasses.replace(stages.untranslated(item, target), translation="")
+        spoken_language = item.language
+        if self.settings["translate_mixed"] and spoken_language == target and turns.has_foreign_words(item.original, target):
+            item = dataclasses.replace(item, language="")
         use_prefix = self.settings["force_prefix"] and bool(spoken_tokens)
         translator = self.parts.get("translation")
         if (
@@ -358,7 +377,7 @@ class RevisingCascadePipeline(Pipeline):
             return Translated(
                 original=item.original,
                 translation=text_out,
-                language=item.language or last_draft_lang,
+                language=spoken_language or last_draft_lang,
                 target_lang=target,
                 commit_reason=item.commit_reason,
                 decision_audio_sec=item.decision_audio_sec,
@@ -376,7 +395,7 @@ class RevisingCascadePipeline(Pipeline):
             return Translated(
                 original=item.original,
                 translation=cont.strip(),
-                language=item.language or detected or "",
+                language=spoken_language or detected or "",
                 target_lang=target,
                 commit_reason=item.commit_reason,
                 decision_audio_sec=item.decision_audio_sec,
@@ -389,7 +408,7 @@ class RevisingCascadePipeline(Pipeline):
         if spoken_tokens and translated.target_lang == target:
             suffix = align_unspoken_suffix(spoken_tokens, translated.translation.split())
             translated = dataclasses.replace(translated, translation=" ".join(suffix))
-        return translated
+        return dataclasses.replace(translated, language=spoken_language or translated.language)
 
     async def _translated(self, produced: list) -> list:
         out = []
@@ -404,9 +423,9 @@ class RevisingCascadePipeline(Pipeline):
                 last_draft_lang=self.last_draft_lang,
                 spoken_tokens=self.spoken_tokens,
                 context=list(self.said_so_far),
+                met_languages=self.met_languages,
             )
-            if translated.original and not self._is_doubtful(item.original, item.confidence, []):
-                self.said_so_far.append(translated.original)
+            self._remember(item, translated.original)
             self._reset_open()
             out.append(translated)
         return out
@@ -420,6 +439,19 @@ class RevisingCascadePipeline(Pipeline):
         is_long = len(text.split()) * LOOP_REPEATS >= MIN_LOOPED_WORDS
         repeats = context[-(LOOP_REPEATS - 1) :] == [text] * (LOOP_REPEATS - 1)
         return is_looping(text) or (is_long and repeats)
+
+    def _is_unproven(self, item: Transcribed, met: frozenset[str]) -> bool:
+        limit = self.settings["newcomer_confidence"]
+        if limit is None or item.confidence is None or not item.language or item.language in met:
+            return False
+        return item.confidence < limit or spoken_length(item.original) < MIN_NEWCOMER_WORDS
+
+    def _remember(self, item: Transcribed, original: str) -> None:
+        if not original or self._is_doubtful(item.original, item.confidence, []) or self._is_unproven(item, self.met_languages):
+            return
+        self.said_so_far.append(original)
+        if item.language:
+            self.met_languages |= {item.language}
 
     @staticmethod
     def _has_language_turn(tr, text: str) -> bool:
@@ -477,6 +509,8 @@ class RevisingCascadePipeline(Pipeline):
         if self.last_src and n_words - self.last_src_words < self.settings["src_step_words"]:
             return None
         src_lang = self._open_language(open_src)
+        if src_lang and self.settings["newcomer_confidence"] is not None and src_lang not in self.met_languages:
+            return None
         target = langs.pick_target(
             src_lang, lang=self.own_lang or "", target_lang=self.target_lang
         )

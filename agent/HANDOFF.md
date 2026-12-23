@@ -2,15 +2,15 @@
 
 ## 1. Current Mainline (`agent/main`) — Cohere Transcribe 2.0 (FP16) + DeepSeek v4.1 Flash (OpenRouter)
 
-- **Quality + real-time mainline config** (`DS-REV` + `PX-02` + `OPEN-LANG` + `CONF-GATE` + `LOOP-ESCAPE`, merged):
-  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc.yml`
+- **Quality + real-time mainline config** (`DS-REV` + `PX-02` + `OPEN-LANG` + `CONF-GATE` + `LOOP-ESCAPE` + `GAP-FILL` + `NEWCOMER` + `MIXED`, merged):
+  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed.yml`
   (`cascade:revise`, `force_prefix`, `async_revise`, `async_commit`; real-time blocking RTF 0.199 on ns_devlong-rt)
 - **Optional low-latency/low-cost profile** (`TR-01-REG`, merged opt-in):
   `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_clause7_cont_reg.yml`
   (held-out T3 LongYAAL -468/-218 ms, ~3x fewer API calls, COMET n.d., weaker on short backchannels)
 - **Pure-ASR config**: `configs/pipelines/asr.cohere-2b+mt.none_lid_ep0_fm4_sguard_beam2.yml`
 - **Ruled out this cycle (do not re-test as-is)**: `AS-07`, `AS-08`, `AS-02B`, `FE-03`, `DS-STICKY`, `FE-DNS`, `SP-01`, `ASR-REP-WARMUP`, `DS-BRIDGE-MEM` (bundle). `HG-02` audited: no headroom.
-- **Tools**: `claude -p --model opus` works; `opus_blind_eval.py` (in the conversation scratch dir) is a blind judge, dev splits only. Next ledger seq = **64**. OpenRouter balance is about $19.4 of $20.
+- **Tools**: `claude -p --model opus` works; `opus_blind_eval.py` (in the conversation scratch dir) is a blind judge, dev splits only. Next ledger seq = **69**. OpenRouter balance is about $19.4 of $20.
 - **Architecture (6 GB RTX 1000 Ada Laptop GPU, ~4.8 GB VRAM for FP16 Cohere 2.0 standalone, OpenRouter DeepSeek v4.1 Flash MT)**:
   - **VAD**: `silero` (`min_silence_ms: 800`)
   - **ASR**: `CohereLabs/cohere-transcribe-2.0` (2B, FP16 `quant: none`), `hop_sec: 1.0`, `window_sec: 20.0`, `keep_sec: 6.0`, `agreement: 2`, `endpoint_silence_sec: 0.0`, `detect_language: true`, `language_tail_sec: 3.0`, `min_commit_words: 4`, `script_language_guard: true`, **`num_beams: 2`** (`ASR-2B-BEAM`)
@@ -58,6 +58,11 @@
 - Against the previous mainline: chaos guests COMET .642 -> .807, chaos hosts .591 -> .617 (n.s.), original northstar .7706 -> .7714, delay +0.16 s.
 - Do not re-test as is: best-scoring transcript of 14 parallel decodes, a -0.3 gate, a second decode of doubtful commits, agreement between sampled decodes, 5-best or glossary in the prompt.
 - Speaker-to-language dictionary (`agent/speaker_prior.py`, CAM++ on CPU): simulated on cut turns, chaos hosts 88.6% -> 92.7%; not in the pipeline.
-- Next: quiet voices in noise, labels of commits that mix two languages, the added 0.16 s, noise-only input, held-out T3.
+- Later the same day (ledger 64-68): stretches without words are decoded again (`recover_gap_sec`), an unannounced language must first arrive in a confident line (`newcomer_confidence`), lines that keep foreign words are translated (`translate_mixed`). Held-out T3 against the mainline before open languages: en -.006, ko +.002 (both n.s.), WER .2019 -> .2022.
+- Chaos averages move by .014 between runs with the same transcripts: judge by the turns whose transcript changed (`agent/context_gap.py`, `agent/failures.py`).
+- Silencing an invented line raises LongYAAL by itself (`agent/silence_delay.py`): blank the same lines on both sides before comparing delay.
+- Denoisers do not help Cohere in any mix or order (`agent/front_lab.py`). Turns 5-20 dB under the noise are mostly unreadable; the readable target is echo at 0 dB (error .39 against .09 in a dry room, few conversations).
+- One microphone only (user, 2026-12-23).
+- Next: echo removal, confusions between Latin-script languages, noise-only input.
 - Tools: `agent/chaos_report.py`, `agent/stream_gate.py`, `agent/race_report.py`, `agent/gate_report.py`, `agent/mt_lab.py`.
 - Finetuning is the last resort (user, 2026-12-23).

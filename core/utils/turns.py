@@ -39,6 +39,10 @@ def spoken_language(words: list[str], heard: list[str]) -> str:
     return "" if lang == "latin" else lang
 
 
+def has_foreign_words(text: str, target: str) -> bool:
+    return target in LATIN_LANGUAGES and any(word_language(word) in LETTERS for word in text.split())
+
+
 def script(lang: str) -> str:
     return lang if lang in LETTERS or not lang else "latin"
 

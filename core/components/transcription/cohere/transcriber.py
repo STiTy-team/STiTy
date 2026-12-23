@@ -133,6 +133,7 @@ class CohereTranscriber(Transcriber):
         "split_language_turns": ("split_language_turns", bool),
         "open_languages": ("open_languages", bool),
         "escape_loops": ("escape_loops", bool),
+        "recover_gap_sec": ("recover_gap_sec", float),
     }
 
     reader = None
@@ -152,6 +153,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("split_language_turns", False)
         out.setdefault("open_languages", False)
         out.setdefault("escape_loops", False)
+        out.setdefault("recover_gap_sec", 0.0)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -267,6 +269,7 @@ class CohereTranscriber(Transcriber):
         policy = {key.removesuffix("_sec"): self.settings[key] for key in POLICY_DEFAULTS}
         policy["num_beams"] = self.settings["num_beams"]
         policy["escape_loops"] = self.settings["escape_loops"]
+        policy["recover_gap"] = self.settings["recover_gap_sec"]
         start = {
             "language": self.language or None,
             "languages": self.candidates,
