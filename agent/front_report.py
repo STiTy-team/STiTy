@@ -28,12 +28,16 @@ def miss(ref, hyp):
 names = list(rows[0]["out"])
 err = {(r["id"], r["context"]): {k: miss(norm(turns[r["id"]]["reference"]["transcript"]), norm(r["out"][k][0])) for k in names} for r in rows}
 mean = lambda v: sum(v) / max(1, len(v))
-for context in (0, 10):
+for context in sorted({c for _, c in err}):
     ids = [i for i, c in err if c == context]
     cells = {"calm": [i for i in ids if i[:4] == "calm"], "chaos": [i for i in ids if i[:5] == "chaos"]}
     chaos = cells["chaos"]
     for tag in ("quiet", "overlap", "stutter"):
         cells[tag] = [i for i in chaos if tag in turns[i]["tags"]]
+    for name, room in (("echo", True), ("no echo", False)):
+        cells[name] = [i for i in chaos if turns[i]["scene"]["room"] == room and "quiet" not in turns[i]["tags"]]
+    cells["echo 0dB"] = [i for i in cells["echo"] if turns[i]["scene"]["snr_db"] == 0]
+    cells["regulars"] = [i for i in chaos if "guest" not in turns[i]["tags"]]
     cells["plain"] = [i for i in chaos if len(turns[i]["tags"]) == 1]
     for db in (0, 5, 10, 15):
         cells[f"{db}dB"] = [i for i in chaos if turns[i]["scene"]["snr_db"] == db]
