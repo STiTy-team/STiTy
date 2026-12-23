@@ -203,7 +203,7 @@ class RevisingCascadePipeline(Pipeline):
         "draft_pending": ("draft_pending", bool),
         "min_confidence": ("min_confidence", float),
         "newcomer_confidence": ("newcomer_confidence", float),
-        "guest_confidence": ("guest_confidence", float),
+        "unclear_confidence": ("unclear_confidence", float),
         "translate_mixed": ("translate_mixed", bool),
     }
 
@@ -234,7 +234,7 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("draft_pending", False)
         out.setdefault("min_confidence", None)
         out.setdefault("newcomer_confidence", None)
-        out.setdefault("guest_confidence", None)
+        out.setdefault("unclear_confidence", None)
         out.setdefault("translate_mixed", False)
         return out
 
@@ -359,7 +359,13 @@ class RevisingCascadePipeline(Pipeline):
         emitted.append(translated)
         return emitted
 
-    async def _translate_one(
+    async def _translate_one(self, item: Transcribed, *, spoken_tokens: list[str], **state) -> Translated:
+        translated = await self._translate_sure(item, spoken_tokens=spoken_tokens, **state)
+        shows_unproven = self.settings["unclear_confidence"] is not None and self._is_unproven(item, state.get("met_languages", frozenset()))
+        unclear = not spoken_tokens and bool(translated.translation) and (self._is_unclear(item.confidence) or shows_unproven)
+        return dataclasses.replace(translated, unclear=True) if unclear else translated
+
+    async def _translate_sure(
         self,
         item: Transcribed,
         *,
@@ -376,7 +382,7 @@ class RevisingCascadePipeline(Pipeline):
         if not spoken_tokens and self.settings["min_confidence"] is not None and is_looping(item.original):
             rest = outside_loops(item.original)
             if turns.word_count(rest) >= MIN_WORDS_OUTSIDE_LOOP:
-                translated = await self._translate_one(
+                translated = await self._translate_sure(
                     dataclasses.replace(item, original=rest),
                     last_src="",
                     last_draft_text="",
@@ -387,7 +393,8 @@ class RevisingCascadePipeline(Pipeline):
                 )
                 return dataclasses.replace(translated, original=item.original)
         if not spoken_tokens and (
-            self._is_doubtful(item.original, item.confidence, context) or self._is_unproven(item, met_languages)
+            self._is_doubtful(item.original, item.confidence, context)
+            or (self.settings["unclear_confidence"] is None and self._is_unproven(item, met_languages))
         ):
             return dataclasses.replace(stages.untranslated(item, target), translation="")
         spoken_language = item.language
@@ -475,12 +482,12 @@ class RevisingCascadePipeline(Pipeline):
         if limit is None or item.confidence is None or not item.language or item.language in self.home_languages:
             return False
         if item.language in met:
-            return self._is_faint_guest(item.language, item.confidence)
+            return False
         return item.confidence < limit or spoken_length(item.original) < MIN_NEWCOMER_WORDS
 
-    def _is_faint_guest(self, language: str, confidence: float | None) -> bool:
-        limit = self.settings["guest_confidence"]
-        return limit is not None and confidence is not None and language not in self.home_languages and confidence < limit
+    def _is_unclear(self, confidence: float | None) -> bool:
+        limit = self.settings["unclear_confidence"]
+        return limit is not None and confidence is not None and confidence < limit
 
     def _remember(self, item: Transcribed, original: str) -> None:
         if not original or self._is_doubtful(item.original, item.confidence, []) or self._is_unproven(item, self.met_languages):
@@ -548,7 +555,7 @@ class RevisingCascadePipeline(Pipeline):
         src_lang = self._open_language(words_src)
         if src_lang and self.settings["newcomer_confidence"] is not None and src_lang not in self.met_languages:
             return None
-        if src_lang and self.settings["guest_confidence"] is not None and self._is_faint_guest(src_lang, tr.open_confidence()):
+        if self.settings["unclear_confidence"] is not None and self._is_unclear(tr.open_confidence()):
             return None
         target = langs.pick_target(
             src_lang, lang=self.own_lang or "", target_lang=self.target_lang

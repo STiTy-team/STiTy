@@ -10,6 +10,7 @@ from core.components.transcription.cohere.transcriber import (
     find_run_on_cut,
 )
 from core.components.transcription.cohere.worker import (
+    sure_of_script,
     SR,
     CohereModel,
     LocalAgreementStream,
@@ -301,3 +302,12 @@ def test_unspaced_run_on_is_committed_clause_by_clause():
     t._commit_to_last_sentence_end()
     assert [(c.original, c.commit_reason) for c in t.out] == [("很团结,对,确实韩国人比较团结,嗯,", "seg")]
     assert t.confirmed == "注重外表"
+
+
+def test_switch_to_unspaced_script_waits_until_it_is_sure():
+    shaky, sure = [(-0.6, 1)] * 3, [(-0.1, 1)] * 3
+    assert sure_of_script(["昨", "日", "も"], shaky, "100시간,") == 0
+    assert sure_of_script(["시간", "昨", "日"], shaky, "100") == 1
+    assert sure_of_script(["昨", "日", "も"], sure, "100시간,") == 3
+    assert sure_of_script(["昨", "日", "も"], shaky, "は") == 3
+    assert sure_of_script(["영어도", "하고"], shaky[:2], "") == 2

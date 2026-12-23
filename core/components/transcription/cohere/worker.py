@@ -22,6 +22,7 @@ LOOP_REPEATS = 4
 MAX_TOKENS_AFTER_LOOP = 4
 LOOP_RESTART_SEC = 3.0
 GAP_LIMITS = ((8, -0.5), (3, -0.25))
+MIN_SCRIPT_SWITCH_CONFIDENCE = -0.25
 UNSPACED = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]")
 UNFINISHED = "\ufffd"
 ANY_SPACED_LANGUAGE = "en"
@@ -97,6 +98,15 @@ def parts_unspaced(before: str, after: str) -> bool:
     if not before or not after or not after[0].isalnum():
         return False
     return bool(UNSPACED.match(after) or UNSPACED.match(before[-1]))
+
+
+def sure_of_script(texts: list[str], scores: list[tuple[float, int]], before: str) -> int:
+    for i, text in enumerate(texts):
+        if UNSPACED.search(text) and not UNSPACED.search(texts[i - 1] if i else before):
+            tokens = sum(n for _, n in scores[i:])
+            if tokens and sum(s for s, _ in scores[i:]) / tokens < MIN_SCRIPT_SWITCH_CONFIDENCE:
+                return i
+    return len(texts)
 
 
 def most_likely(logprobs: dict[str, float]) -> str:
@@ -455,8 +465,13 @@ class LocalAgreementStream:
         if self.escape_loops and ends_near_loop(forced + [i for _, ids in words for i in ids]):
             self._restart(t)
             return
-        n = len(words) if last or self._at_endpoint(window) else self._agreed(words)
-        confirmed, scores = words[:n], self._scores(words)[:n]
+        ends = last or self._at_endpoint(window)
+        n = len(words) if ends else self._agreed(words)
+        scores = self._scores(words)[:n]
+        if not ends:
+            before = self.final[-1][0] if self.final else ""
+            n = sure_of_script([text for text, _ in words[:n]], scores, before)
+        confirmed, scores = words[:n], scores[:n]
         if self.recover_gap > 0 and n and alignment is not None:
             confirmed, scores = self._fill_gaps(window, words, n, scores, alignment)
         self.final += confirmed
