@@ -2,15 +2,15 @@
 
 ## 1. Current Mainline (`agent/main`) — Cohere Transcribe 2.0 (FP16) + DeepSeek v4.1 Flash (OpenRouter)
 
-- **Quality + real-time mainline config** (`DS-REV` + `PX-02` + `OPEN-LANG` + `CONF-GATE` + `LOOP-ESCAPE` + `GAP-FILL` + `NEWCOMER` + `MIXED` + `CJK-STREAM` + `RUN-ON` + `SCRIPT-SWITCH` + `UNCLEAR` + `CONNECTIVE` + `DRAFT-PENDING` + `SECOND-TRY` + `UNMARKED-END`, merged):
-  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try2_uend.yml`
+- **Quality + real-time mainline config** (`DS-REV` + `PX-02` + `OPEN-LANG` + `CONF-GATE` + `LOOP-ESCAPE` + `GAP-FILL` + `NEWCOMER` + `MIXED` + `CJK-STREAM` + `RUN-ON` + `SCRIPT-SWITCH` + `UNCLEAR` + `CONNECTIVE` + `DRAFT-PENDING` + `SECOND-TRY` + `UNMARKED-END` + `PROVIDER`, merged):
+  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try2_uend_prov.yml`
   (`cascade:revise`, `force_prefix`, `async_revise`, `async_commit`; real-time blocking RTF 0.199 on ns_devlong-rt)
 - **Optional low-latency/low-cost profile** (`TR-01-REG`, merged opt-in):
   `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_clause7_cont_reg.yml`
   (held-out T3 LongYAAL -468/-218 ms, ~3x fewer API calls, COMET n.d., weaker on short backchannels)
 - **Pure-ASR config**: `configs/pipelines/asr.cohere-2b+mt.none_lid_ep0_fm4_sguard_beam2.yml`
 - **Ruled out this cycle (do not re-test as-is)**: `AS-07`, `AS-08`, `AS-02B`, `FE-03`, `DS-STICKY`, `FE-DNS`, `SP-01`, `ASR-REP-WARMUP`, `DS-BRIDGE-MEM` (bundle). `HG-02` audited: no headroom.
-- **Tools**: `claude -p --model opus` works; `opus_blind_eval.py` (in the conversation scratch dir) is a blind judge, dev splits only. Next ledger seq = **89**. OpenRouter key limit is $5; check the rest with `agent/spend.py`.
+- **Tools**: `claude -p --model opus` works; `opus_blind_eval.py` (in the conversation scratch dir) is a blind judge, dev splits only. Next ledger seq = **91**. OpenRouter key limit is $5; check the rest with `agent/spend.py`.
 - **Architecture (6 GB RTX 1000 Ada Laptop GPU, ~4.8 GB VRAM for FP16 Cohere 2.0 standalone, OpenRouter DeepSeek v4.1 Flash MT)**:
   - **VAD**: `silero` (`min_silence_ms: 800`)
   - **ASR**: `CohereLabs/cohere-transcribe-2.0` (2B, FP16 `quant: none`), `hop_sec: 1.0`, `window_sec: 20.0`, `keep_sec: 6.0`, `agreement: 2`, `endpoint_silence_sec: 0.0`, `detect_language: true`, `language_tail_sec: 3.0`, `min_commit_words: 4`, `script_language_guard: true`, **`num_beams: 2`** (`ASR-2B-BEAM`)
@@ -89,3 +89,4 @@
 - Picking the best of the recognizer's 5 alternatives has little headroom (`agent/nbest_ceiling.py`).
 - `cut_at_unmarked_ends`: a Korean sentence without its period is cut when an opener (그래서, 근데, ...) follows. Rare: 5 cuts on the long dev set, none on northstar or held-out data.
 - Decoding committed lines again without the live prefix does not lower word errors (`agent/redecode_lab.py`).
+- `provider: {order: [inference-net/fp8, cohere/fp8], allow_fallbacks: true}`: OpenRouter has 27 endpoints for this model and picks one per request. A steady one makes replies faster (slow end 1.24 -> 0.63 s), live delay with computing 4.45 -> 4.26 s. It does not make early translations more frequent. Each call logs who answered.

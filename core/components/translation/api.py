@@ -272,7 +272,7 @@ class ApiTranslation(Translator):
         self.cost_usd += cost
         line = {"t": time.time(), "model": model,
                 "in": usage.get("prompt_tokens"), "out": usage.get("completion_tokens"),
-                "cost": cost, "finish": finish_reason}
+                "cost": cost, "finish": finish_reason, "provider": data.get("provider")}
         with self.usage_path.open("a") as f:
             f.write(json.dumps(line) + "\n")
         log.info("[USAGE-CALL] %s", json.dumps(line))
