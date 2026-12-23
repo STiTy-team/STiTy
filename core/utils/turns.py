@@ -21,6 +21,7 @@ NEEDLESS_SPACE = re.compile(
 )
 KOREAN_CONNECTIVE = re.compile(r"(?:[는은인한던]데|니까|지만|거든요?|[아어해]서|다가)$")
 KOREAN_CLAUSE_OPENERS = frozenset({"그래서", "그러니까", "그니까", "근데", "그런데", "하지만", "그렇지만", "그리고", "그러면서"})
+KOREAN_SENTENCE_ENDING = re.compile(r"(?:[았었했겠였]어|거야|이야|잖아|[았었했겠였]다|습니다|[아어여해세네예]요|죠)$")
 MIN_WORDS_AT_CLAUSE_END = 3
 MIN_WORDS_WITHOUT_PUNCTUATION = 5
 
@@ -29,6 +30,10 @@ def joins_korean_clauses(before: str, after: str) -> bool:
     if before in KOREAN_CLAUSE_OPENERS:
         return False
     return after in KOREAN_CLAUSE_OPENERS or bool(KOREAN_CONNECTIVE.search(before))
+
+
+def ends_korean_sentence(before: str, after: str) -> bool:
+    return after in KOREAN_CLAUSE_OPENERS and bool(KOREAN_SENTENCE_ENDING.search(before))
 
 
 def clauses_in(word: str) -> list[str]:
