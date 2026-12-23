@@ -1,6 +1,7 @@
 """Real street recordings through the live transcriber (no translator call): every commit with its score and the gates' verdict.
 usage: uv run --project bench python agent/wild_run.py PIPELINE.yml AUDIO_DIR OUT.jsonl"""
 import asyncio
+import dataclasses
 import json
 import sys
 from pathlib import Path
@@ -13,7 +14,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from bench import config  # noqa: E402
 from core.pipeline import build  # noqa: E402
+from core.pipeline.revise import MIN_WORDS_OUTSIDE_LOOP, outside_loops  # noqa: E402
 from core.utils import audio, stream  # noqa: E402
+from core.utils.turns import word_count  # noqa: E402
 
 SR = 16000
 
@@ -25,12 +28,21 @@ async def main():
     cfg = config.from_text(Path(sys.argv[1]).stem, yaml.safe_dump(spec, allow_unicode=True, sort_keys=False), "northstar_ko+en-en_devlong", dataset)
     pipeline = build(cfg)
     await pipeline.load()
-    judge = pipeline._translate_one
+    judge, inside = pipeline._translate_one, False
 
     async def verdict(item, **state):
-        held = pipeline._is_doubtful(item.original, item.confidence, state["context"]) or pipeline._is_unproven(item, state["met_languages"])
-        verdicts.append(bool(held))
-        return await judge(item, **state)
+        nonlocal inside
+        if inside:
+            return await judge(item, **state)
+        rest = outside_loops(item.original)
+        kept = rest if word_count(rest) >= MIN_WORDS_OUTSIDE_LOOP else item.original
+        doubtful = pipeline._is_doubtful(kept, item.confidence, state["context"])
+        verdicts.append(bool(doubtful or pipeline._is_unproven(dataclasses.replace(item, original=kept), state["met_languages"])))
+        inside = True
+        try:
+            return await judge(item, **state)
+        finally:
+            inside = False
 
     pipeline._translate_one = verdict
     with open(sys.argv[3], "w") as out:
