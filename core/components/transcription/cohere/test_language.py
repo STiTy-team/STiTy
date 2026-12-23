@@ -311,3 +311,11 @@ def test_switch_to_unspaced_script_waits_until_it_is_sure():
     assert sure_of_script(["昨", "日", "も"], sure, "100시간,") == 3
     assert sure_of_script(["昨", "日", "も"], shaky, "は") == 3
     assert sure_of_script(["영어도", "하고"], shaky[:2], "") == 2
+
+
+def test_korean_run_on_without_commas_is_cut_at_a_connective():
+    words = "길거리에서 그런 사람을 봤는데 그래서 막 인사해 보는 거야".split()
+    assert find_run_on_cut(words, 8) == 0
+    assert find_run_on_cut(words, 8, at_connectives=True) == 4
+    assert find_run_on_cut("뉴욕에는 사람들이 되게 다양해 그래서 막 인사해 보는 거야".split(), 8, at_connectives=True) == 4
+    assert find_run_on_cut("one two three four five six, seven eight nine".split(), 8, at_connectives=True) == 6
