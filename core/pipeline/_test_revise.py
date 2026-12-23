@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from core.components.registry import Transcribed, Translated
 from core.pipeline.revise import (
+    outside_loops,
     RevisingCascadePipeline,
     align_unspoken_suffix,
     is_looping,
@@ -207,6 +208,7 @@ class RevisingPipelineEndToEndTest(unittest.TestCase):
             pipe.settings = RevisingCascadePipeline.validate({"min_confidence": -0.5, **settings})
             pipe.parts, pipe.own_lang, pipe.target_lang = {"translation": _FakeTranslator({t: "said" for t, _, _ in lines})}, "", "en"
             pipe.said_so_far, pipe.met_languages = [], frozenset({"ko", "en"})
+            pipe.home_languages = pipe.met_languages
             pipe._reset_open()
             items = [Transcribed(text, lang, "dot", 1.0, 0.0, score) for text, lang, score in lines]
             return [bool(x.translation) for x in asyncio.run(pipe._translated(items)) if hasattr(x, "translation")]
@@ -450,6 +452,75 @@ class RevisingPipelineEndToEndTest(unittest.TestCase):
         self.assertLess(elapsed, 0.05)
         trans = [x.translation for x in all_ev if isinstance(x, Translated)]
         self.assertEqual(trans, ["MT:첫 문장입니다.", "MT:둘째 문장입니다."])
+
+
+class LoopRemovalTest(unittest.TestCase):
+    def test_only_the_loop_is_removed(self):
+        self.assertEqual(outside_loops("It's not in. " * 5), "")
+        self.assertEqual(outside_loops("어, " + "그 사장님, " * 5 + "뭐라고요? 잘 먹겠습니다."), "어, 뭐라고요? 잘 먹겠습니다.")
+        self.assertEqual(outside_loops("啊," + "你好," * 8 + "比较喜欢韩国的文化。"), "啊, 比较喜欢韩国的文化。")
+        self.assertEqual(outside_loops("네, 네, 알겠습니다."), "네, 네, 알겠습니다.")
+
+    def test_speech_around_a_loop_is_still_translated(self):
+        class MT:
+            def start(self, **_):
+                pass
+
+            async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+                return f"MT:{text}", source_lang or "ko"
+
+        looped = "그 사장님, " * 5
+        tr = _FakeTranscriber(
+            [("", [], [Transcribed(text, "ko", "dot", 1.0, 1.0, -0.1)]) for text in (looped + "지금은 정말 잘 먹겠습니다.", looped)]
+        )
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({"min_confidence": -0.5}), parts={"transcription": tr, "translation": MT()}, cfg=None
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            return await pipe.listen(b"\x00" * 3200) + await pipe.listen(b"\x00" * 3200) + await pipe.finish()
+
+        spoken = [x for x in asyncio.run(run()) if isinstance(x, Translated)]
+        self.assertEqual([x.translation for x in spoken], ["MT:지금은 정말 잘 먹겠습니다.", ""])
+        self.assertEqual(spoken[0].original, looped + "지금은 정말 잘 먹겠습니다.")
+
+
+class UnclearLineTest(unittest.TestCase):
+    def outcomes(self, lines, **settings):
+        class MT:
+            def start(self, **_):
+                pass
+
+            async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+                return f"MT:{text}", source_lang or "ko"
+
+        tr = _FakeTranscriber([("", [], [Transcribed(*line[:2], "dot", 1.0, 1.0, line[2])]) for line in lines])
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({"min_confidence": -0.5, "newcomer_confidence": -0.25, **settings}),
+            parts={"transcription": tr, "translation": MT()},
+            cfg=None,
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            return [x for _ in lines for x in await pipe.listen(b"\x00" * 3200) if isinstance(x, Translated)]
+
+        return ["silent" if not x.translation else "unclear" if x.unclear else "spoken" for x in asyncio.run(run())]
+
+    LINES = [
+        ("오늘 정말 반갑습니다.", "ko", -0.1),
+        ("오늘 정말 반갑습니다.", "ko", -0.3),
+        ("오늘 정말 반갑습니다.", "ko", -0.6),
+        ("Cái món thôi các em hiểu không?", "vi", -0.26),
+        ("Oui.", "fr", -0.05),
+    ]
+
+    def test_lines_heard_poorly_are_translated_but_marked(self):
+        self.assertEqual(self.outcomes(self.LINES, unclear_confidence=-0.2), ["spoken", "unclear", "silent", "unclear", "unclear"])
+
+    def test_without_the_setting_nothing_is_marked(self):
+        self.assertEqual(self.outcomes(self.LINES), ["spoken", "spoken", "silent", "silent", "silent"])
 
 
 if __name__ == "__main__":

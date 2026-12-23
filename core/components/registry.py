@@ -61,6 +61,7 @@ class Translated(Record):
     decision_audio_sec: float
     committed_elapsed_sec: float
     translated_elapsed_sec: float | None = None
+    unclear: bool = False
 
 
 @dataclass(frozen=True)

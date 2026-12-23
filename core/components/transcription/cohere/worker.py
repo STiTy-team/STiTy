@@ -19,9 +19,13 @@ MIN_NEW_TOKENS = 16
 MAX_LOOP_TOKENS = 24
 MIN_LOOPED_TOKENS = 16
 LOOP_REPEATS = 4
+MAX_TOKENS_AFTER_LOOP = 4
 LOOP_RESTART_SEC = 3.0
 GAP_LIMITS = ((8, -0.5), (3, -0.25))
-UNSPACED = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+MIN_SCRIPT_SWITCH_CONFIDENCE = -0.25
+UNSPACED = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]")
+UNFINISHED = "\ufffd"
+ANY_SPACED_LANGUAGE = "en"
 HEADER = struct.Struct(">cI")
 LATIN_LANGUAGES = frozenset({"de", "en", "es", "fr", "it", "nl", "pl", "pt", "vi"})
 
@@ -45,6 +49,10 @@ def common_prefix(a: list, b: list) -> int:
             break
         n += 1
     return n
+
+
+def ends_near_loop(ids: list[int]) -> bool:
+    return any(ends_in_loop(ids[: len(ids) - k]) for k in range(MAX_TOKENS_AFTER_LOOP + 1))
 
 
 def ends_in_loop(ids: list[int]) -> bool:
@@ -84,6 +92,21 @@ def echo_free(found: list[str], before: str, after: str) -> slice:
     while start < end and bare(found[end - 1]) == bare(after):
         end -= 1
     return slice(start, end)
+
+
+def parts_unspaced(before: str, after: str) -> bool:
+    if not before or not after or not after[0].isalnum():
+        return False
+    return bool(UNSPACED.match(after) or UNSPACED.match(before[-1]))
+
+
+def sure_of_script(texts: list[str], scores: list[tuple[float, int]], before: str) -> int:
+    for i, text in enumerate(texts):
+        if UNSPACED.search(text) and not UNSPACED.search(texts[i - 1] if i else before):
+            tokens = sum(n for _, n in scores[i:])
+            if tokens and sum(s for s, _ in scores[i:]) / tokens < MIN_SCRIPT_SWITCH_CONFIDENCE:
+                return i
+    return len(texts)
 
 
 def most_likely(logprobs: dict[str, float]) -> str:
@@ -191,7 +214,24 @@ class CohereModel:
             else:
                 groups.append([i])
         decoded = [(self.tok.decode(g).strip(), g) for g in groups]
-        return [(text, ids) for text, ids in decoded if text]
+        return [unit for text, ids in decoded if text for unit in self.split_unspaced(text, ids)]
+
+    def split_unspaced(self, text: str, ids: list[int]) -> list[tuple[str, list[int]]]:
+        if not UNSPACED.search(text):
+            return [(text, ids)]
+        units, letter = [("", [])], []
+        for i in ids:
+            letter.append(i)
+            piece = self.tok.decode(letter).strip()
+            if UNFINISHED in piece:
+                continue
+            if parts_unspaced(units[-1][0], piece):
+                units.append((piece, letter))
+            else:
+                units[-1] = (units[-1][0] + piece, units[-1][1] + letter)
+            letter = []
+        units[-1] = (units[-1][0], units[-1][1] + letter)
+        return units
 
     def score_words(self, out, ids: list[int], words: list[tuple[str, list[int]]]) -> list[tuple[float, int]]:
         beams = getattr(out, "beam_indices", None)
@@ -390,10 +430,11 @@ class LocalAgreementStream:
     def _continues(self, ids: list[int]) -> bool:
         return bool(ids) and not self.model.starts_word(ids[0])
 
-    def _word_groups(self, units) -> list[list[int]]:
+    def _word_groups(self, units, by_letter: bool = False) -> list[list[int]]:
         groups: list[list[int]] = []
-        for i, (_, ids) in enumerate(units):
-            if groups and self._continues(ids):
+        for i, (text, ids) in enumerate(units):
+            splits = by_letter and i and parts_unspaced(units[i - 1][0], text)
+            if groups and self._continues(ids) and not splits:
                 groups[-1].append(i)
             else:
                 groups.append([i])
@@ -421,11 +462,16 @@ class LocalAgreementStream:
         need_trim = window_s > self.window
         forced = [i for _, ids in self.in_window for i in ids]
         words, alignment = self._hypothesis(window, forced, need_trim or self.recover_gap > 0)
-        if self.escape_loops and ends_in_loop(forced + [i for _, ids in words for i in ids]):
+        if self.escape_loops and ends_near_loop(forced + [i for _, ids in words for i in ids]):
             self._restart(t)
             return
-        n = len(words) if last or self._at_endpoint(window) else self._agreed(words)
-        confirmed, scores = words[:n], self._scores(words)[:n]
+        ends = last or self._at_endpoint(window)
+        n = len(words) if ends else self._agreed(words)
+        scores = self._scores(words)[:n]
+        if not ends:
+            before = self.final[-1][0] if self.final else ""
+            n = sure_of_script([text for text, _ in words[:n]], scores, before)
+        confirmed, scores = words[:n], scores[:n]
         if self.recover_gap > 0 and n and alignment is not None:
             confirmed, scores = self._fill_gaps(window, words, n, scores, alignment)
         self.final += confirmed
@@ -514,21 +560,32 @@ class LocalAgreementStream:
     def _hard_cut(self, t: int) -> None:
         restart = t - int(self.keep * SR)
         head = self.audio[self.cut - self.offset : restart - self.offset]
-        words, _ = self._hypothesis(head, [], False)
+        if self.in_window:
+            head, restart = self._window(t), t
+        words, _ = self._hypothesis(head, [i for _, ids in self.in_window for i in ids], False)
         self.final += words
         self.final_scores += self._scores(words)
         self.in_window, self.history, self.partial = [], [], []
         self.cut = restart
 
+    def _keep_unconfirmed(self, t: int) -> None:
+        restart = t - int(self.keep * SR)
+        if self.partial and self.languages:
+            words, scores = self._decode_gap(self.audio[self.cut - self.offset : restart - self.offset])
+            self.final += words
+            self.final_scores += scores
+        self.history, self.partial = [], []
+        self.cut = restart
+
     def _trim(self, alignment, t: int, window_s: float) -> None:
         if not self.in_window:
-            self.cut = t - int(self.keep * SR)
+            self._keep_unconfirmed(t)
             return
         spans = self._spans(alignment, self.in_window)
         if spans is None:
             return
-        following = [ids for _, ids in self.in_window[1:]] + [[]]
-        ends_word = [not self._continues(ids) for ids in following]
+        last_units = {group[-1] for group in self._word_groups(self.in_window, by_letter=True)}
+        ends_word = [i in last_units for i in range(len(self.in_window))]
         cut = best_cut(spans, ends_word, window_s, self.keep)
         if cut is None:
             return
@@ -538,12 +595,12 @@ class LocalAgreementStream:
         self.history = []
 
     def _spans(self, alignment, units: list):
-        groups = self._word_groups(units)
+        groups = self._word_groups(units, by_letter=True)
         texts = ["".join(units[i][0] for i in g) for g in groups]
         timed = [k for k, text in enumerate(texts) if any(c.isalnum() for c in text)]
         if not timed:
             return None
-        times = self.model.align([texts[k] for k in timed], alignment, self.lang)
+        times = self.model.align([texts[k] for k in timed], alignment, ANY_SPACED_LANGUAGE)
         if times is None:
             return None
         by_word = dict(zip(timed, times))

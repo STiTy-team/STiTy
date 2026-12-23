@@ -12,8 +12,30 @@ LATIN = re.compile(r"[A-Za-z\u00c0-\u024f\u1e00-\u1eff]")
 LATIN_LANGUAGES = frozenset({"de", "en", "es", "fr", "it", "nl", "pl", "pt", "vi"})
 SENTENCE_END = re.compile(r"[.?!…。？！]$")
 CLAUSE_END = re.compile(r"[,;:、，]$")
+UNSPACED = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]")
+UNSPACED_CLAUSE = re.compile(r"(?<=[。？！，、])(?![。？！，、」』”’])|(?<=[.?!,])(?=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff])")
+NEEDLESS_SPACE = re.compile(
+    r"(?<=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff])\s+(?=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff,.?!、，。？！])"
+    r"|(?<=[、，。？！])\s+(?=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff])"
+    r"|(?<=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff][,.?!])\s+(?=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff])"
+)
 MIN_WORDS_AT_CLAUSE_END = 3
 MIN_WORDS_WITHOUT_PUNCTUATION = 5
+
+
+def clauses_in(word: str) -> list[str]:
+    return [part for part in UNSPACED_CLAUSE.split(word) if part] if UNSPACED.search(word) else [word]
+
+
+def without_needless_spaces(text: str) -> str:
+    return NEEDLESS_SPACE.sub("", text)
+
+
+def word_count(text: str) -> float:
+    unspaced = len(UNSPACED.findall(text))
+    if not unspaced:
+        return len(text.split())
+    return unspaced / 2 + sum(any(c.isalnum() for c in word) for word in UNSPACED.sub(" ", text).split())
 
 
 def word_language(word: str, heard: str = "en") -> str:
