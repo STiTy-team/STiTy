@@ -68,13 +68,17 @@ def find_clause_cut(words: list[str], min_words: int) -> int:
     return best
 
 
+MAX_WORDS_AFTER_CONNECTIVE = 4
+
+
 def find_run_on_cut(words: list[str], max_words: int, at_connectives: bool = False) -> int:
     length = turns.word_count(" ".join(words))
     if max_words <= 0 or length < max_words:
         return 0
     ends_clause = [lambda i: turns.CLAUSE_END.search(words[i - 1])]
     if at_connectives:
-        ends_clause.append(lambda i: turns.joins_korean_clauses(words[i - 1], words[i]))
+        first = 1 if length >= 2 * max_words else len(words) - MAX_WORDS_AFTER_CONNECTIVE
+        ends_clause.append(lambda i: i >= first and turns.joins_korean_clauses(words[i - 1], words[i]))
     for is_end in ends_clause:
         for cut in range(len(words) - 1, 0, -1):
             if is_end(cut) and turns.word_count(" ".join(words[:cut])) >= max_words / 2:

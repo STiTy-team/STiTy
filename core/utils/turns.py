@@ -19,7 +19,7 @@ NEEDLESS_SPACE = re.compile(
     r"|(?<=[、，。？！])\s+(?=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff])"
     r"|(?<=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff][,.?!])\s+(?=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff])"
 )
-KOREAN_CONNECTIVE = re.compile(r"(?:[는은인한던]데|니까|지만|거든요?|면서|[아어해]서|다가)$")
+KOREAN_CONNECTIVE = re.compile(r"(?:[는은인한던]데|니까|지만|거든요?|[아어해]서|다가)$")
 KOREAN_CLAUSE_OPENERS = frozenset({"그래서", "그러니까", "그니까", "근데", "그런데", "하지만", "그렇지만", "그리고", "그러면서"})
 MIN_WORDS_AT_CLAUSE_END = 3
 MIN_WORDS_WITHOUT_PUNCTUATION = 5
