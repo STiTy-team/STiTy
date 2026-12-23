@@ -188,6 +188,7 @@ class RevisingCascadePipeline(Pipeline):
         "draft_pending": ("draft_pending", bool),
         "min_confidence": ("min_confidence", float),
         "newcomer_confidence": ("newcomer_confidence", float),
+        "translate_mixed": ("translate_mixed", bool),
     }
 
     @classmethod
@@ -217,6 +218,7 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("draft_pending", False)
         out.setdefault("min_confidence", None)
         out.setdefault("newcomer_confidence", None)
+        out.setdefault("translate_mixed", False)
         return out
 
     def start(self, *, languages: list[str], target_lang: str, own_lang: str | None = None) -> None:
@@ -358,6 +360,9 @@ class RevisingCascadePipeline(Pipeline):
             self._is_doubtful(item.original, item.confidence, context) or self._is_unproven(item, met_languages)
         ):
             return dataclasses.replace(stages.untranslated(item, target), translation="")
+        spoken_language = item.language
+        if self.settings["translate_mixed"] and spoken_language == target and turns.has_foreign_words(item.original, target):
+            item = dataclasses.replace(item, language="")
         use_prefix = self.settings["force_prefix"] and bool(spoken_tokens)
         translator = self.parts.get("translation")
         if (
@@ -372,7 +377,7 @@ class RevisingCascadePipeline(Pipeline):
             return Translated(
                 original=item.original,
                 translation=text_out,
-                language=item.language or last_draft_lang,
+                language=spoken_language or last_draft_lang,
                 target_lang=target,
                 commit_reason=item.commit_reason,
                 decision_audio_sec=item.decision_audio_sec,
@@ -390,7 +395,7 @@ class RevisingCascadePipeline(Pipeline):
             return Translated(
                 original=item.original,
                 translation=cont.strip(),
-                language=item.language or detected or "",
+                language=spoken_language or detected or "",
                 target_lang=target,
                 commit_reason=item.commit_reason,
                 decision_audio_sec=item.decision_audio_sec,
@@ -403,7 +408,7 @@ class RevisingCascadePipeline(Pipeline):
         if spoken_tokens and translated.target_lang == target:
             suffix = align_unspoken_suffix(spoken_tokens, translated.translation.split())
             translated = dataclasses.replace(translated, translation=" ".join(suffix))
-        return translated
+        return dataclasses.replace(translated, language=spoken_language or translated.language)
 
     async def _translated(self, produced: list) -> list:
         out = []
