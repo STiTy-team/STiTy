@@ -4,7 +4,7 @@ cd "$(git rev-parse --show-toplevel)"
 run_of() { ls -d agent/runs/*-"$1"-fast | tail -1; }
 sets=(ns_devlong); [ "$1" = all ] && sets=(v3_devlong)
 for s in "${sets[@]}"; do
-  a=$(run_of M3-$s); b=$(run_of ${CAND:-UEND}-$s); echo "== $s"
+  a=$(run_of ${BASE:-M3}-$s); b=$(run_of ${CAND:-UEND}-$s); echo "== $s"
   python3 -I agent/compare.py "$a" "$b" | python3 -I -c "
 import json,sys
 for k,v in json.load(sys.stdin)['metrics'].items():
