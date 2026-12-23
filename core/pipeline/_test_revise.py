@@ -207,6 +207,7 @@ class RevisingPipelineEndToEndTest(unittest.TestCase):
             pipe.settings = RevisingCascadePipeline.validate({"min_confidence": -0.5, **settings})
             pipe.parts, pipe.own_lang, pipe.target_lang = {"translation": _FakeTranslator({t: "said" for t, _, _ in lines})}, "", "en"
             pipe.said_so_far, pipe.met_languages = [], frozenset({"ko", "en"})
+            pipe.home_languages = pipe.met_languages
             pipe._reset_open()
             items = [Transcribed(text, lang, "dot", 1.0, 0.0, score) for text, lang, score in lines]
             return [bool(x.translation) for x in asyncio.run(pipe._translated(items)) if hasattr(x, "translation")]
@@ -220,6 +221,7 @@ class RevisingPipelineEndToEndTest(unittest.TestCase):
         ]
         self.assertEqual(spoken(lines, newcomer_confidence=-0.25), [False, False, True, True, True])
         self.assertEqual(spoken(lines), [True] * 5)
+        self.assertEqual(spoken(lines, newcomer_confidence=-0.25, guest_confidence=-0.2), [False, False, True, True, False])
 
     def test_a_line_in_the_target_language_with_foreign_words_is_translated(self):
         def said(text, lang="en", target="en", **settings):

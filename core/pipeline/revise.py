@@ -188,6 +188,7 @@ class RevisingCascadePipeline(Pipeline):
         "draft_pending": ("draft_pending", bool),
         "min_confidence": ("min_confidence", float),
         "newcomer_confidence": ("newcomer_confidence", float),
+        "guest_confidence": ("guest_confidence", float),
         "translate_mixed": ("translate_mixed", bool),
     }
 
@@ -218,6 +219,7 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("draft_pending", False)
         out.setdefault("min_confidence", None)
         out.setdefault("newcomer_confidence", None)
+        out.setdefault("guest_confidence", None)
         out.setdefault("translate_mixed", False)
         return out
 
@@ -228,7 +230,7 @@ class RevisingCascadePipeline(Pipeline):
         self.said_so_far: list[str] = []
         self._reset_open()
         super().start(languages=languages, target_lang=target_lang)
-        self.met_languages = frozenset(langs.norm_code(code) for code in (*languages, target_lang, own_lang) if code)
+        self.met_languages = self.home_languages = frozenset(langs.norm_code(code) for code in (*languages, target_lang, own_lang) if code)
 
     async def close(self) -> None:
         self._cancel_revise()
@@ -442,9 +444,15 @@ class RevisingCascadePipeline(Pipeline):
 
     def _is_unproven(self, item: Transcribed, met: frozenset[str]) -> bool:
         limit = self.settings["newcomer_confidence"]
-        if limit is None or item.confidence is None or not item.language or item.language in met:
+        if limit is None or item.confidence is None or not item.language or item.language in self.home_languages:
             return False
+        if item.language in met:
+            return self._is_faint_guest(item.language, item.confidence)
         return item.confidence < limit or spoken_length(item.original) < MIN_NEWCOMER_WORDS
+
+    def _is_faint_guest(self, language: str, confidence: float | None) -> bool:
+        limit = self.settings["guest_confidence"]
+        return limit is not None and confidence is not None and language not in self.home_languages and confidence < limit
 
     def _remember(self, item: Transcribed, original: str) -> None:
         if not original or self._is_doubtful(item.original, item.confidence, []) or self._is_unproven(item, self.met_languages):
@@ -510,6 +518,8 @@ class RevisingCascadePipeline(Pipeline):
             return None
         src_lang = self._open_language(open_src)
         if src_lang and self.settings["newcomer_confidence"] is not None and src_lang not in self.met_languages:
+            return None
+        if src_lang and self.settings["guest_confidence"] is not None and self._is_faint_guest(src_lang, tr.open_confidence()):
             return None
         target = langs.pick_target(
             src_lang, lang=self.own_lang or "", target_lang=self.target_lang
