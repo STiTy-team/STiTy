@@ -7,6 +7,7 @@ by line ranges): stity-bench-agent-prompt.md (repo root)
 agent/HELDOUT.md, agent/ASK.md, reports/index.md.
 
 Hard rules:
+- Read `agent/FINAL_PIPELINE_PLAN.md`; never edit, move or delete it. No changes to `server/` or `mobile/` (user, 2026-12-23).
 - Nothing leaves the machine: no git push, no S3, no `make configs-push`, no Discord, no bench-manager queueing.
   Every bench run goes through `agent/bench_local.sh` (it blanks STITY_S3_BUCKET and DISCORD_WEBHOOK_URL).
 - API: OpenRouter only, $5 cap for the work from 2026-12-23 on (`agent/spend.py --since 2026-12-22T15:00 --budget-usd 5`, UTC for midnight KST); every call logs usage.
