@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import numpy as np
+
 from core.components.transcription.cohere.transcriber import (
     CohereTranscriber,
     commit_language,
@@ -7,6 +9,9 @@ from core.components.transcription.cohere.transcriber import (
     dominant_language,
 )
 from core.components.transcription.cohere.worker import (
+    SR,
+    CohereModel,
+    LocalAgreementStream,
     choose_language,
     echo_free,
     ends_in_loop,
@@ -189,3 +194,85 @@ def test_is_real_speech_wants_more_confidence_from_shorter_lines():
     assert not is_real_speech("ハハハハ!", -0.03)
     assert not is_real_speech("あっとこっとこっとこ。", -0.35)
     assert not is_real_speech("", 0.0)
+
+
+class Tokens:
+    def __init__(self, *pieces):
+        self.pieces = pieces
+
+    def decode(self, ids):
+        raw = b"".join(self.pieces[i] if isinstance(self.pieces[i], bytes) else self.pieces[i].replace("▁", " ").encode() for i in ids)
+        return raw.decode("utf-8", errors="replace")
+
+    def convert_ids_to_tokens(self, i):
+        piece = self.pieces[i]
+        return piece if isinstance(piece, str) else "<0x>"
+
+
+def model_with(*pieces):
+    m = CohereModel.__new__(CohereModel)
+    m.tok, m.special = Tokens(*pieces), set()
+    return m
+
+
+def test_unspaced_text_is_confirmed_letter_by_letter():
+    m = model_with("▁一", "听", b"\xe9", b"\x9f", b"\xa9", "国", "?", "就是", "▁Big", "▁B", "ang", "啊", "▁저는", "内", "입니다")
+    units = m.words(list(range(15)))
+    assert [text for text, _ in units] == ["一", "听", "韩", "国?", "就是", "Big", "Bang", "啊", "저는", "内", "입니다"]
+    assert [i for _, ids in units for i in ids] == list(range(15))
+
+
+def test_spaced_text_keeps_whole_words():
+    m = model_with("▁Gener", "ation", ",", "▁안녕", "하세요", ".")
+    assert [text for text, _ in m.words(list(range(6)))] == ["Generation,", "안녕하세요."]
+
+
+def test_unspaced_sentences_are_committed_as_they_end():
+    t = transcriber(["ko", "en"], open_languages=True, min_commit_words=4)
+    t._take({"final": "什么?就是韩国", "pending": "人", "language": "zh", "scores": [[-1.0, 7]]})
+    t._commit_to_last_sentence_end()
+    assert t.out == []
+    t._take({"final": "人很注重打扮。哦", "pending": "", "language": "zh", "scores": [[-1.0, 8]]})
+    t._commit_to_last_sentence_end()
+    assert [(c.original, c.language) for c in t.out] == [("什么?就是韩国人很注重打扮。", "zh")]
+    assert t.confirmed == "哦" and len(t.confirmed_scores) == len(t.confirmed_languages) == 1
+
+
+def stream_of(windows, clock=30):
+    class Model:
+        word_scores, latin_language = [], ""
+        prompt = staticmethod(lambda lang: [])
+        starts_word = staticmethod(lambda i: False)
+
+        def hypothesis_in(self, audio, languages, forced, *_):
+            text = windows(len(audio) / SR)[len(forced):]
+            words = [(c, [ord(c)]) for c in text]
+            self.word_scores = [(-0.1, 1)] * len(words)
+            return words, object(), "zh"
+
+        def align(self, texts, alignment, lang):
+            return None
+
+    s = LocalAgreementStream(
+        Model(), None, hop=1.0, poll=1.0, window=20.0, keep=6.0, agreement=2, endpoint_silence=0.0, languages=["zh", "ko"]
+    )
+    for _ in range(clock):
+        s.feed(np.zeros(SR, np.float32))
+    return s
+
+
+def test_growing_unspaced_text_is_confirmed_while_it_grows():
+    speech = "一听韩国就想起来什么呢就是韩国人很注重打扮"
+    s = stream_of(lambda seconds: speech[: int(seconds)], clock=12)
+    assert s.final_text() == speech[:10]
+
+
+def test_forced_cut_repeats_nothing_already_confirmed():
+    speech = "".join(chr(0x4E00 + i) for i in range(40))
+    s = stream_of(lambda seconds: speech[: int(seconds)], clock=31)
+    assert s.final_text() == speech[:31]
+
+
+def test_speech_never_confirmed_is_kept_when_the_window_moves_on():
+    s = stream_of(lambda seconds: chr(0x4E00 + int(seconds)) * 1 + "听韩国就想起来什么呢就是韩国人很注重打扮", clock=21)
+    assert "韩国人很注重打扮" in s.final_text()

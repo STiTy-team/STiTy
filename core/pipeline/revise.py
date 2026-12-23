@@ -118,7 +118,7 @@ def spoken_length(text: str) -> float:
 
 
 def is_looping(text: str) -> bool:
-    words = [norm_token(w) for w in text.split()]
+    words = [norm_token(w) for w in UNSPACED.sub(r" \g<0> ", text).split()]
     words = [w for w in words if w]
     for size in range(1, MAX_LOOP_WORDS + 1):
         run = 0
@@ -499,24 +499,25 @@ class RevisingCascadePipeline(Pipeline):
         if translator is None:
             return None
         tr = self.parts["transcription"]
-        open_src = (getattr(tr, "confirmed", "") or "").strip()
+        words_src = (getattr(tr, "confirmed", "") or "").strip()
         if self.settings["draft_pending"]:
             min_commit_words = getattr(tr, "settings", {}).get("min_commit_words", 0)
-            open_src = draft_source(open_src, getattr(tr, "pending", "") or "", min_commit_words)
+            words_src = draft_source(words_src, getattr(tr, "pending", "") or "", min_commit_words)
+        open_src = turns.without_needless_spaces(words_src)
         if not open_src or open_src == self.last_src:
             return None
         if self.settings["min_confidence"] is not None and self._is_doubtful(
             open_src, tr.open_confidence(), self.said_so_far
         ):
             return None
-        if getattr(tr, "settings", {}).get("split_language_turns", False) and self._has_language_turn(tr, open_src):
+        if getattr(tr, "settings", {}).get("split_language_turns", False) and self._has_language_turn(tr, words_src):
             return None
-        n_words = len(open_src.split())
+        n_words = turns.word_count(open_src)
         if n_words < self.settings["min_src_words"]:
             return None
         if self.last_src and n_words - self.last_src_words < self.settings["src_step_words"]:
             return None
-        src_lang = self._open_language(open_src)
+        src_lang = self._open_language(words_src)
         if src_lang and self.settings["newcomer_confidence"] is not None and src_lang not in self.met_languages:
             return None
         if src_lang and self.settings["guest_confidence"] is not None and self._is_faint_guest(src_lang, tr.open_confidence()):

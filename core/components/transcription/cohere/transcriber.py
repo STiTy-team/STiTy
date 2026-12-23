@@ -73,6 +73,16 @@ def mean_score(scores: list) -> tuple[float, int]:
     return (logprob / tokens, 1) if tokens else (0.0, 0)
 
 
+def split_sentences(words: list[str], scores: list) -> tuple[list[str], list]:
+    parts, part_scores = [], []
+    for word, score in zip(words, scores):
+        for part in turns.sentences_in(word):
+            share = len(part) / len(word)
+            parts.append(part)
+            part_scores.append(score if part == word else (score[0] * share, score[1] * share))
+    return parts, part_scores
+
+
 def confidence(scores: list) -> float | None:
     logprob, tokens = mean_score(scores)
     return round(logprob, 3) if tokens else None
@@ -293,11 +303,13 @@ class CohereTranscriber(Transcriber):
     def _take(self, reply: dict) -> None:
         self.heard_language = reply.get("language") or self.language
         added = reply["final"].split()
+        scores = reply.get("scores") or []
+        scores = scores if len(scores) == len(added) else [mean_score(scores)] * len(added)
+        added, scores = split_sentences(added, scores)
         self.confirmed = " ".join(self.confirmed.split() + added)
         self.latin_language = reply.get("latin") or self.latin_language
         self.confirmed_languages += [self.word_language_heard()] * len(added)
-        scores = reply.get("scores") or []
-        self.confirmed_scores += scores if len(scores) == len(added) else [mean_score(scores)] * len(added)
+        self.confirmed_scores += scores
         self.pending = reply["pending"].strip()
 
     def word_language_heard(self) -> str:
@@ -313,7 +325,7 @@ class CohereTranscriber(Transcriber):
         ends = [i for i, word in enumerate(words) if SENTENCE_END.search(word)]
         if ends:
             cut = ends[-1] + 1
-            if cut >= self.settings["min_commit_words"]:
+            if turns.word_count(" ".join(words[:cut])) >= self.settings["min_commit_words"]:
                 self._commit(" ".join(words[:cut]), "dot", self.confirmed_languages[:cut], self.confirmed_scores[:cut])
                 self.confirmed = " ".join(words[cut:])
                 self.confirmed_languages = self.confirmed_languages[cut:]
@@ -348,7 +360,7 @@ class CohereTranscriber(Transcriber):
             return
         self.out.append(
             Transcribed(
-                original=text,
+                original=turns.without_needless_spaces(text),
                 language=self.language_of(text, word_languages),
                 confidence=confidence(scores),
                 commit_reason=reason,
@@ -358,7 +370,7 @@ class CohereTranscriber(Transcriber):
         )
 
     def _offer_partial(self) -> None:
-        text = f"{self.confirmed} {self.pending}".strip()
+        text = turns.without_needless_spaces(f"{self.confirmed} {self.pending}".strip())
         if text == self.partial_text:
             return
         self.partial_text = text
