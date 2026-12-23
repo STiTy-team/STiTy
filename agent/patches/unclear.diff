@@ -1,0 +1,146 @@
+diff --color -ruN -x __pycache__ -x .pytest_cache base/core/components/registry.py unclear/core/components/registry.py
+--- base/core/components/registry.py	2026-12-23 16:40:08.000000000 +0900
++++ unclear/core/components/registry.py	2026-12-23 16:40:48.911300039 +0900
+@@ -61,6 +61,7 @@
+     decision_audio_sec: float
+     committed_elapsed_sec: float
+     translated_elapsed_sec: float | None = None
++    unclear: bool = False
+ 
+ 
+ @dataclass(frozen=True)
+diff --color -ruN -x __pycache__ -x .pytest_cache base/core/pipeline/revise.py unclear/core/pipeline/revise.py
+--- base/core/pipeline/revise.py	2026-12-23 16:40:08.000000000 +0900
++++ unclear/core/pipeline/revise.py	2026-12-23 16:40:48.911570302 +0900
+@@ -203,7 +203,7 @@
+         "draft_pending": ("draft_pending", bool),
+         "min_confidence": ("min_confidence", float),
+         "newcomer_confidence": ("newcomer_confidence", float),
+-        "guest_confidence": ("guest_confidence", float),
++        "unclear_confidence": ("unclear_confidence", float),
+         "translate_mixed": ("translate_mixed", bool),
+     }
+ 
+@@ -234,7 +234,7 @@
+         out.setdefault("draft_pending", False)
+         out.setdefault("min_confidence", None)
+         out.setdefault("newcomer_confidence", None)
+-        out.setdefault("guest_confidence", None)
++        out.setdefault("unclear_confidence", None)
+         out.setdefault("translate_mixed", False)
+         return out
+ 
+@@ -359,7 +359,13 @@
+         emitted.append(translated)
+         return emitted
+ 
+-    async def _translate_one(
++    async def _translate_one(self, item: Transcribed, *, spoken_tokens: list[str], **state) -> Translated:
++        translated = await self._translate_sure(item, spoken_tokens=spoken_tokens, **state)
++        shows_unproven = self.settings["unclear_confidence"] is not None and self._is_unproven(item, state.get("met_languages", frozenset()))
++        unclear = not spoken_tokens and bool(translated.translation) and (self._is_unclear(item.confidence) or shows_unproven)
++        return dataclasses.replace(translated, unclear=True) if unclear else translated
++
++    async def _translate_sure(
+         self,
+         item: Transcribed,
+         *,
+@@ -376,7 +382,7 @@
+         if not spoken_tokens and self.settings["min_confidence"] is not None and is_looping(item.original):
+             rest = outside_loops(item.original)
+             if turns.word_count(rest) >= MIN_WORDS_OUTSIDE_LOOP:
+-                translated = await self._translate_one(
++                translated = await self._translate_sure(
+                     dataclasses.replace(item, original=rest),
+                     last_src="",
+                     last_draft_text="",
+@@ -387,7 +393,8 @@
+                 )
+                 return dataclasses.replace(translated, original=item.original)
+         if not spoken_tokens and (
+-            self._is_doubtful(item.original, item.confidence, context) or self._is_unproven(item, met_languages)
++            self._is_doubtful(item.original, item.confidence, context)
++            or (self.settings["unclear_confidence"] is None and self._is_unproven(item, met_languages))
+         ):
+             return dataclasses.replace(stages.untranslated(item, target), translation="")
+         spoken_language = item.language
+@@ -475,12 +482,12 @@
+         if limit is None or item.confidence is None or not item.language or item.language in self.home_languages:
+             return False
+         if item.language in met:
+-            return self._is_faint_guest(item.language, item.confidence)
++            return False
+         return item.confidence < limit or spoken_length(item.original) < MIN_NEWCOMER_WORDS
+ 
+-    def _is_faint_guest(self, language: str, confidence: float | None) -> bool:
+-        limit = self.settings["guest_confidence"]
+-        return limit is not None and confidence is not None and language not in self.home_languages and confidence < limit
++    def _is_unclear(self, confidence: float | None) -> bool:
++        limit = self.settings["unclear_confidence"]
++        return limit is not None and confidence is not None and confidence < limit
+ 
+     def _remember(self, item: Transcribed, original: str) -> None:
+         if not original or self._is_doubtful(item.original, item.confidence, []) or self._is_unproven(item, self.met_languages):
+@@ -548,7 +555,7 @@
+         src_lang = self._open_language(words_src)
+         if src_lang and self.settings["newcomer_confidence"] is not None and src_lang not in self.met_languages:
+             return None
+-        if src_lang and self.settings["guest_confidence"] is not None and self._is_faint_guest(src_lang, tr.open_confidence()):
++        if self.settings["unclear_confidence"] is not None and self._is_unclear(tr.open_confidence()):
+             return None
+         target = langs.pick_target(
+             src_lang, lang=self.own_lang or "", target_lang=self.target_lang
+diff --color -ruN -x __pycache__ -x .pytest_cache base/core/pipeline/_test_revise.py unclear/core/pipeline/_test_revise.py
+--- base/core/pipeline/_test_revise.py	2026-12-23 16:40:08.000000000 +0900
++++ unclear/core/pipeline/_test_revise.py	2026-12-23 16:40:48.911664943 +0900
+@@ -222,7 +222,6 @@
+         ]
+         self.assertEqual(spoken(lines, newcomer_confidence=-0.25), [False, False, True, True, True])
+         self.assertEqual(spoken(lines), [True] * 5)
+-        self.assertEqual(spoken(lines, newcomer_confidence=-0.25, guest_confidence=-0.2), [False, False, True, True, False])
+ 
+     def test_a_line_in_the_target_language_with_foreign_words_is_translated(self):
+         def said(text, lang="en", target="en", **settings):
+@@ -487,5 +486,42 @@
+         self.assertEqual(spoken[0].original, looped + "지금은 정말 잘 먹겠습니다.")
+ 
+ 
++class UnclearLineTest(unittest.TestCase):
++    def outcomes(self, lines, **settings):
++        class MT:
++            def start(self, **_):
++                pass
++
++            async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
++                return f"MT:{text}", source_lang or "ko"
++
++        tr = _FakeTranscriber([("", [], [Transcribed(*line[:2], "dot", 1.0, 1.0, line[2])]) for line in lines])
++        pipe = RevisingCascadePipeline(
++            RevisingCascadePipeline.validate({"min_confidence": -0.5, "newcomer_confidence": -0.25, **settings}),
++            parts={"transcription": tr, "translation": MT()},
++            cfg=None,
++        )
++        pipe.start(languages=["ko", "en"], target_lang="en")
++
++        async def run():
++            return [x for _ in lines for x in await pipe.listen(b"\x00" * 3200) if isinstance(x, Translated)]
++
++        return ["silent" if not x.translation else "unclear" if x.unclear else "spoken" for x in asyncio.run(run())]
++
++    LINES = [
++        ("오늘 정말 반갑습니다.", "ko", -0.1),
++        ("오늘 정말 반갑습니다.", "ko", -0.3),
++        ("오늘 정말 반갑습니다.", "ko", -0.6),
++        ("Cái món thôi các em hiểu không?", "vi", -0.26),
++        ("Oui.", "fr", -0.05),
++    ]
++
++    def test_lines_heard_poorly_are_translated_but_marked(self):
++        self.assertEqual(self.outcomes(self.LINES, unclear_confidence=-0.2), ["spoken", "unclear", "silent", "unclear", "unclear"])
++
++    def test_without_the_setting_nothing_is_marked(self):
++        self.assertEqual(self.outcomes(self.LINES), ["spoken", "spoken", "silent", "silent", "silent"])
++
++
+ if __name__ == "__main__":
+     unittest.main()
