@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import gc
 import json
+import re
 import struct
 import sys
 import traceback
@@ -19,7 +20,8 @@ MAX_LOOP_TOKENS = 24
 MIN_LOOPED_TOKENS = 16
 LOOP_REPEATS = 4
 LOOP_RESTART_SEC = 3.0
-MIN_GAP_CONFIDENCE = -0.35
+GAP_LIMITS = ((8, -0.5), (3, -0.25))
+UNSPACED = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 HEADER = struct.Struct(">cI")
 LATIN_LANGUAGES = frozenset({"de", "en", "es", "fr", "it", "nl", "pl", "pt", "vi"})
 
@@ -60,6 +62,15 @@ def find_gaps(spans: list, first: int, min_gap: float) -> list[tuple[int, float,
         if spans[k][0] - start >= min_gap:
             gaps.append((k, start, spans[k][0]))
     return gaps
+
+
+def spoken_length(text: str) -> float:
+    unspaced = len(UNSPACED.findall(text))
+    return unspaced / 2 if unspaced else len(text.split())
+
+
+def is_real_speech(text: str, confidence: float) -> bool:
+    return any(spoken_length(text) >= words and confidence >= limit for words, limit in GAP_LIMITS)
 
 
 def bare(text: str) -> str:
@@ -460,7 +471,7 @@ class LocalAgreementStream:
         scores = self.model.word_scores if words else []
         tokens = sum(n for _, n in scores)
         confidence = sum(s for s, _ in scores) / tokens if tokens else 0.0
-        sure = bool(words) and confidence >= MIN_GAP_CONFIDENCE and not ends_in_loop([i for _, ids in words for i in ids])
+        sure = is_real_speech(self._join(words), confidence) and not ends_in_loop([i for _, ids in words for i in ids])
         print(
             f"[GAP] {len(audio) / SR:.1f}s {lang} {confidence:.2f} {'kept' if sure else 'dropped'}: {self._join(words)}",
             file=sys.stderr,

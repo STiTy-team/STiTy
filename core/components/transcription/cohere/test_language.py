@@ -11,6 +11,7 @@ from core.components.transcription.cohere.worker import (
     echo_free,
     ends_in_loop,
     find_gaps,
+    is_real_speech,
     most_likely,
     tail_frames,
 )
@@ -179,3 +180,12 @@ def test_echo_free_drops_edge_words_heard_twice():
     assert found[echo_free(found, "okay", "he's")] == ["마이크", "씨"]
     assert found[echo_free(found, "", "")] == found
     assert ["Yes."][echo_free(["Yes."], "yes", "")] == []
+
+
+def test_is_real_speech_wants_more_confidence_from_shorter_lines():
+    assert is_real_speech("괜찮으세요? 에어컨 때문에.", -0.02)
+    assert is_real_speech("Oh, thank you so much, this is lovely. Cheers.", -0.43)
+    assert not is_real_speech("Thank you.", -0.12)
+    assert not is_real_speech("ハハハハ!", -0.03)
+    assert not is_real_speech("あっとこっとこっとこ。", -0.35)
+    assert not is_real_speech("", 0.0)

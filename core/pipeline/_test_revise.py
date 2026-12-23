@@ -201,6 +201,26 @@ class RevisingPipelineEndToEndTest(unittest.TestCase):
         self.assertEqual(sure.translation, "Oh dear.")
         self.assertTrue(begun.translation)
 
+    def test_a_language_nobody_announced_must_arrive_in_a_confident_line(self):
+        def spoken(lines, **settings):
+            pipe = RevisingCascadePipeline.__new__(RevisingCascadePipeline)
+            pipe.settings = RevisingCascadePipeline.validate({"min_confidence": -0.5, **settings})
+            pipe.parts, pipe.own_lang, pipe.target_lang = {"translation": _FakeTranslator({t: "said" for t, _, _ in lines})}, "", "en"
+            pipe.said_so_far, pipe.met_languages = [], frozenset({"ko", "en"})
+            pipe._reset_open()
+            items = [Transcribed(text, lang, "dot", 1.0, 0.0, score) for text, lang, score in lines]
+            return [bool(x.translation) for x in asyncio.run(pipe._translated(items)) if hasattr(x, "translation")]
+
+        lines = [
+            ("Non, elles ont...", "fr", -0.27),
+            ("うん。", "ja", -0.01),
+            ("뭐 먹었노? 아 너 먹었지.", "ko", -0.4),
+            ("ヘブライ人家族はほとんど戸外で暮らしていました。", "ja", -0.05),
+            ("うん。", "ja", -0.3),
+        ]
+        self.assertEqual(spoken(lines, newcomer_confidence=-0.25), [False, False, True, True, True])
+        self.assertEqual(spoken(lines), [True] * 5)
+
     def test_emits_lcp_prefix_early_then_only_suffix_on_close(self):
         s1 = "만약 우리가 출시를 다음"
         s2 = "만약 우리가 출시를 다음 주로 미루면"
