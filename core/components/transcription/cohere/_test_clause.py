@@ -1,6 +1,6 @@
 import unittest
 
-from core.components.transcription.cohere.transcriber import CohereTranscriber, find_clause_cut
+from core.components.transcription.cohere.transcriber import CohereTranscriber, find_clause_cut, find_unmarked_end
 
 
 class ClauseCommitTest(unittest.TestCase):
@@ -22,3 +22,10 @@ class ClauseCommitTest(unittest.TestCase):
     def test_filler_comma_is_skipped(self):
         words = ["So,", "I", "think,", "um,", "well,", "we", "should", "wait"]
         self.assertEqual(find_clause_cut(words, 5), 0)
+
+
+def test_a_sentence_without_its_period_is_cut_before_the_next_one():
+    assert find_unmarked_end("한국어를 좀 배우면 재밌겠다 그러니까 한국 사람".split(), 4) == 4
+    assert find_unmarked_end("이렇게 얘기를 했어 그래서 외국어를".split(), 4) == 0
+    assert find_unmarked_end("한국어를 좀 배우면 좋은데 그래서 한국 사람".split(), 4) == 0
+    assert find_unmarked_end("한국어를 좀 배우면 재밌겠다 이렇게 생각했어".split(), 4) == 0

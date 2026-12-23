@@ -71,6 +71,13 @@ def find_clause_cut(words: list[str], min_words: int) -> int:
 MAX_WORDS_AFTER_CONNECTIVE = 4
 
 
+def find_unmarked_end(words: list[str], min_words: int) -> int:
+    for cut in range(1, len(words)):
+        if turns.ends_korean_sentence(words[cut - 1], words[cut]) and turns.word_count(" ".join(words[:cut])) >= min_words:
+            return cut
+    return 0
+
+
 def find_run_on_cut(words: list[str], max_words: int, at_connectives: bool = False) -> int:
     length = turns.word_count(" ".join(words))
     if max_words <= 0 or length < max_words:
@@ -158,6 +165,7 @@ class CohereTranscriber(Transcriber):
         "clause_commit_min_words": ("clause_commit_min_words", int),
         "max_commit_words": ("max_commit_words", int),
         "cut_at_connectives": ("cut_at_connectives", bool),
+        "cut_at_unmarked_ends": ("cut_at_unmarked_ends", bool),
         "script_language_guard": ("script_language_guard", bool),
         "num_beams": ("num_beams", int),
         "split_language_turns": ("split_language_turns", bool),
@@ -180,6 +188,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("clause_commit_min_words", 0)
         out.setdefault("max_commit_words", 0)
         out.setdefault("cut_at_connectives", False)
+        out.setdefault("cut_at_unmarked_ends", False)
         out.setdefault("script_language_guard", False)
         out.setdefault("num_beams", 1)
         out.setdefault("split_language_turns", False)
@@ -353,9 +362,11 @@ class CohereTranscriber(Transcriber):
                 self.confirmed_languages = self.confirmed_languages[cut:]
                 self.confirmed_scores = self.confirmed_scores[cut:]
                 return
-        clause_cut = find_clause_cut(words, self.settings["clause_commit_min_words"]) or find_run_on_cut(
-            words, self.settings["max_commit_words"], self.settings["cut_at_connectives"]
-        )
+        clause_cut = find_clause_cut(words, self.settings["clause_commit_min_words"])
+        if not clause_cut and self.settings["cut_at_unmarked_ends"]:
+            clause_cut = find_unmarked_end(words, max(self.settings["min_commit_words"], 1))
+        if not clause_cut:
+            clause_cut = find_run_on_cut(words, self.settings["max_commit_words"], self.settings["cut_at_connectives"])
         if clause_cut > 0:
             self._commit(" ".join(words[:clause_cut]), "seg", self.confirmed_languages[:clause_cut], self.confirmed_scores[:clause_cut])
             self.confirmed = " ".join(words[clause_cut:])
