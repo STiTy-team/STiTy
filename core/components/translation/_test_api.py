@@ -18,9 +18,7 @@ def _make_api(**settings) -> ApiTranslation:
     tr.context_turns = settings.get("context_turns", 1)
     tr.strip_punctuation = settings.get("strip_punctuation", False)
     tr.context_on_fragments = settings.get("context_on_fragments", False)
-    tr.bilingual_history = settings.get("bilingual_history", False)
     tr.spoken_register = settings.get("spoken_register", False)
-    tr.start()
     return tr
 
 
@@ -116,30 +114,9 @@ class ApiTranslationContextRegisterTest(unittest.TestCase):
         tr = _make_api(context_turns=3, context_on_fragments=True)
         self.assertEqual(tr._turns_to_show("trailing fragment", ["a", "b", "c", "d"]), ["b", "c", "d"])
 
-    def test_bilingual_history_formats_prior_translations_and_resets_on_start(self):
-        tr = _make_api(context_turns=3, context_on_fragments=True, bilingual_history=True)
-        tr._seen_translations["Hello there."] = "안녕하세요."
-        msgs = tr._prompt("How are you?", "ko", "en", ["네, 반갑습니다.", "Hello there."])
-        user = msgs[1]["content"]
-        self.assertIn("- 네, 반갑습니다.", user)
-        self.assertIn("- Hello there. => 안녕하세요.", user)
-        tr.start()
-        self.assertEqual(tr._seen_translations, {})
-
     def test_spoken_register_note_is_opt_in(self):
         tr = _make_api(spoken_register=True)
         self.assertIn(SPOKEN_REGISTER_NOTE, tr._system_prompt("BASE"))
-
-    def test_translate_records_bilingual_history(self):
-        tr = _make_api(context_turns=2, bilingual_history=True)
-
-        async def fake_ask(_messages):
-            return "안녕하세요."
-
-        tr._ask = fake_ask
-        out, lang = asyncio.run(tr.translate("Hello.", "ko", "en", context=[]))
-        self.assertEqual((out, lang), ("안녕하세요.", "en"))
-        self.assertEqual(tr._seen_translations["Hello."], "안녕하세요.")
 
 
 class ApiTranslationPrefixTest(unittest.TestCase):
@@ -151,7 +128,7 @@ class ApiTranslationPrefixTest(unittest.TestCase):
         self.assertEqual(strip_spoken_prefix("Hello,", "world!"), "world!")
 
     def test_translate_with_prefix_uses_continuation_prompt_and_strips_repeat(self):
-        tr = _make_api(context_turns=1, context_on_fragments=True, bilingual_history=True)
+        tr = _make_api(context_turns=1, context_on_fragments=True)
         captured = {}
 
         async def fake_ask(messages, *, allow_empty=False):
@@ -167,4 +144,3 @@ class ApiTranslationPrefixTest(unittest.TestCase):
         self.assertIn(PREFIX_NOTE, captured["messages"][0]["content"])
         self.assertIn("Already spoken in English", captured["messages"][1]["content"])
         self.assertEqual((out, lang), ("the park today.", "ko"))
-        self.assertEqual(tr._seen_translations, {})

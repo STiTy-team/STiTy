@@ -277,10 +277,7 @@ class CohereTranscriber(Transcriber):
         if self.streaming:
             self._take(await self._heard(b"F", b""))
             self.streaming = False
-        self._commit(self.confirmed, reason, self.confirmed_languages, self.confirmed_scores)
-        self.confirmed = ""
-        self.confirmed_languages = []
-        self.confirmed_scores = []
+        self._commit_confirmed(reason)
         self._settle()
         self._offer_partial()
         return self._drain()
@@ -304,14 +301,11 @@ class CohereTranscriber(Transcriber):
         await self._start_worker_unless_running()
         self.reader, self.writer, _ = await self._connect()
         await self._open_stream()
-        self.confirmed, self.confirmed_languages, self.confirmed_scores = "", [], []
+        self._drop_confirmed(len(self.confirmed_languages))
         reply = await self._send(b"A", self.unsettled)
         self._take(reply)
-        words = self.confirmed.split()
-        again = count_already_said(self.said, words)
-        self.confirmed = " ".join(words[again:])
-        self.confirmed_languages = self.confirmed_languages[again:]
-        self.confirmed_scores = self.confirmed_scores[again:]
+        again = count_already_said(self.said, self.confirmed.split())
+        self._drop_confirmed(again)
         log.info("[ASR-RECOVER] replayed %.1fs, %d words already said", len(self.unsettled) / seconds(1), again)
         return reply
 
@@ -406,26 +400,30 @@ class CohereTranscriber(Transcriber):
         return confidence(self.confirmed_scores)
 
     def _commit_to_last_sentence_end(self) -> None:
+        cut, reason = self._find_cut(self.confirmed.split())
+        if cut:
+            self._commit_confirmed(reason, cut)
+
+    def _find_cut(self, words: list[str]) -> tuple[int, str]:
+        kw = self.settings
+        end = max((i for i, word in enumerate(words, 1) if SENTENCE_END.search(word)), default=0)
+        if end and turns.word_count(" ".join(words[:end])) >= kw["min_commit_words"]:
+            return end, "dot"
+        cut = find_clause_cut(words, kw["clause_commit_min_words"])
+        if not cut and kw["cut_at_unmarked_ends"]:
+            cut = find_unmarked_end(words, max(kw["min_commit_words"], 1))
+        return cut or find_run_on_cut(words, kw["max_commit_words"], kw["cut_at_connectives"]), "seg"
+
+    def _commit_confirmed(self, reason: str, cut: int | None = None) -> None:
         words = self.confirmed.split()
-        ends = [i for i, word in enumerate(words) if SENTENCE_END.search(word)]
-        if ends:
-            cut = ends[-1] + 1
-            if turns.word_count(" ".join(words[:cut])) >= self.settings["min_commit_words"]:
-                self._commit(" ".join(words[:cut]), "dot", self.confirmed_languages[:cut], self.confirmed_scores[:cut])
-                self.confirmed = " ".join(words[cut:])
-                self.confirmed_languages = self.confirmed_languages[cut:]
-                self.confirmed_scores = self.confirmed_scores[cut:]
-                return
-        clause_cut = find_clause_cut(words, self.settings["clause_commit_min_words"])
-        if not clause_cut and self.settings["cut_at_unmarked_ends"]:
-            clause_cut = find_unmarked_end(words, max(self.settings["min_commit_words"], 1))
-        if not clause_cut:
-            clause_cut = find_run_on_cut(words, self.settings["max_commit_words"], self.settings["cut_at_connectives"])
-        if clause_cut > 0:
-            self._commit(" ".join(words[:clause_cut]), "seg", self.confirmed_languages[:clause_cut], self.confirmed_scores[:clause_cut])
-            self.confirmed = " ".join(words[clause_cut:])
-            self.confirmed_languages = self.confirmed_languages[clause_cut:]
-            self.confirmed_scores = self.confirmed_scores[clause_cut:]
+        cut = len(words) if cut is None else cut
+        self._commit(" ".join(words[:cut]), reason, self.confirmed_languages[:cut], self.confirmed_scores[:cut])
+        self._drop_confirmed(cut)
+
+    def _drop_confirmed(self, cut: int) -> None:
+        self.confirmed = " ".join(self.confirmed.split()[cut:])
+        self.confirmed_languages = self.confirmed_languages[cut:]
+        self.confirmed_scores = self.confirmed_scores[cut:]
 
     def _commit(self, text: str, reason: str, word_languages: list[str], scores: list = ()) -> None:
         words = text.split()

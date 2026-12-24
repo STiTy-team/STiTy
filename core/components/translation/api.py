@@ -113,7 +113,6 @@ class ApiTranslation(Translator):
         "fallback_model": ("fallback_model", str),
         "strip_punctuation": ("strip_punctuation", bool),
         "context_on_fragments": ("context_on_fragments", bool),
-        "bilingual_history": ("bilingual_history", bool),
         "spoken_register": ("spoken_register", bool),
     }
 
@@ -135,13 +134,11 @@ class ApiTranslation(Translator):
         self.fallback_model = self.settings.get("fallback_model", self.model)
         self.strip_punctuation = self.settings.get("strip_punctuation", False)
         self.context_on_fragments = self.settings.get("context_on_fragments", False)
-        self.bilingual_history = self.settings.get("bilingual_history", False)
         self.spoken_register = self.settings.get("spoken_register", False)
         self.usage_path = Path(self.settings.get("usage_path", DEFAULT_USAGE_PATH))
         self.calls = 0
         self.failed = 0
         self.cost_usd = 0.0
-        self._seen_translations: dict[str, str] = {}
         self.client = httpx.AsyncClient(
             timeout=self.settings.get("timeout_sec", 20.0),
             headers={"Authorization": f"Bearer {key}"})
@@ -150,9 +147,6 @@ class ApiTranslation(Translator):
     def __init__(self, settings: dict, *, cfg):
         super().__init__(settings, cfg=cfg)
         self._requests: set[asyncio.Task] = set()
-
-    def start(self, **_) -> None:
-        self._seen_translations = {}
 
     async def close(self) -> None:
         if self._requests:
@@ -182,8 +176,6 @@ class ApiTranslation(Translator):
         cleaned = without_reasoning(reply)
         if spoken:
             return strip_spoken_prefix(spoken, cleaned), source_lang or ""
-        if getattr(self, "bilingual_history", False) and cleaned:
-            self._seen_translations[text.strip()] = cleaned
         return cleaned, source_lang or ""
 
     def _system_prompt(self, base: str, *, with_prefix: bool = False) -> str:
@@ -208,7 +200,7 @@ class ApiTranslation(Translator):
         text = self._for_model(text)
         parts: list[str] = []
         if earlier_turns:
-            listed = "\n".join(self._format_turn(turn) for turn in earlier_turns)
+            listed = "\n".join(f"- {self._for_model(turn)}" for turn in earlier_turns)
             parts.append(
                 f"Earlier turns of the conversation, oldest first (context only; do NOT "
                 f"translate these):\n{listed}"
@@ -223,14 +215,6 @@ class ApiTranslation(Translator):
             parts.append(f"Translate the following {source} sentence into {target}.\n\n{text}")
         return [{"role": "system", "content": self._system_prompt(SYSTEM_PROMPT, with_prefix=bool(prefix))},
                 {"role": "user", "content": "\n\n".join(parts)}]
-
-    def _format_turn(self, turn: str) -> str:
-        rendered = self._for_model(turn)
-        if getattr(self, "bilingual_history", False):
-            prior = getattr(self, "_seen_translations", {}).get(turn.strip())
-            if prior:
-                return f"- {rendered} => {prior}"
-        return f"- {rendered}"
 
     def _turns_to_show(self, text: str, context: list[str]) -> list[str]:
         if not self.context_turns:
