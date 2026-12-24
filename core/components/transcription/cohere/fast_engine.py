@@ -317,7 +317,11 @@ class FastCohereEngine:
 
     @torch.no_grad()
     def encode(self, features: torch.Tensor, mask: torch.Tensor, want_alignment: bool):
-        encoded = self.encoder_fn(features, attention_mask=mask, output_hidden_states=[self.align_layer])
+        encoded = self.encoder_fn(
+            features.contiguous(),
+            attention_mask=mask.bool().contiguous(),
+            output_hidden_states=[self.align_layer],
+        )
         alignment = self.model.get_word_timestamp_logits(encoded) if want_alignment else None
         enc_hidden = encoded.last_hidden_state
         enc_proj = self.proj(enc_hidden)
@@ -515,12 +519,12 @@ class FastCohereEngine:
         if not self.device.type == "cuda":
             return
         n_mels = self.model.config.encoder_config.num_mel_bins
-        for n_frames in (200, 600):
+        for n_frames in (51, 601):
             feats = torch.zeros((1, n_frames, n_mels), device=self.device, dtype=self.dtype)
-            mask = torch.ones((1, n_frames), device=self.device, dtype=torch.long)
+            mask = torch.ones((1, n_frames), device=self.device, dtype=torch.bool)
             self.encode(feats, mask, True)
         if self.use_graphs:
-            for bucket in (128, 256, 384):
+            for bucket in ENC_BUCKETS:
                 self._ensure_graph(num_beams, bucket)
         torch.cuda.synchronize()
 
