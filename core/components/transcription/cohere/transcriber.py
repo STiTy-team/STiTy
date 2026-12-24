@@ -4,6 +4,7 @@ import re
 import struct
 import tempfile
 from collections import Counter
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from core.errors import ConfigError, ProcessError
@@ -22,6 +23,11 @@ DEFAULT_MODEL = "CohereLabs/cohere-transcribe-2.0-nano"
 DEFAULT_PORT = 8767
 HOST = "127.0.0.1"
 WORKER_NAME = "cohere-worker"
+REPLY_TIMEOUT_SEC = 30.0
+REPLAY_MAX_SEC = 30.0
+REPLAY_TAIL_SEC = 2.0
+SAID_WORDS_KEPT = 8
+MAX_MISHEARD_AT_END = 2
 WORKER_LOG = Path(tempfile.gettempdir()) / f"{WORKER_NAME}.log"
 STREAMING_LANGUAGES = frozenset(
     {"ar", "de", "el", "en", "es", "fr", "it", "ko", "nl", "pl", "pt", "vi"}
@@ -106,6 +112,20 @@ def split_clauses(words: list[str], scores: list) -> tuple[list[str], list]:
             parts.append(part)
             part_scores.append(score if part == word else (score[0] * share, score[1] * share))
     return parts, part_scores
+
+
+def seconds(n: float) -> int:
+    return int(n * audio_mod.SAMPLING_RATE) * 2
+
+
+def bare(words: list[str]) -> list[str]:
+    return [re.sub(r"[^\w]", "", word.lower()) for word in words]
+
+
+def count_already_said(said: list[str], heard: list[str]) -> int:
+    blocks = SequenceMatcher(None, bare(said), bare(heard), autojunk=False).get_matching_blocks()
+    ends = [(b.b + b.size, len(said) - b.a - b.size) for b in blocks if b.size]
+    return max((min(end + left, len(heard)) for end, left in ends if left <= MAX_MISHEARD_AT_END), default=0)
 
 
 def confidence(scores: list) -> float | None:
@@ -233,17 +253,20 @@ class CohereTranscriber(Transcriber):
         self.confirmed_scores: list[tuple[float, int]] = []
         self.pending = ""
         self.fed_samples = 0
+        self.unsettled = b""
+        self.said: list[str] = []
         self.partial_seq = 0
         self.partial_text = ""
         self.out: list = []
 
     async def transcribe(self, audio: bytes) -> list:
-        if not self.streaming:
-            await self._open_stream()
         self.fed_samples += len(audio) // 2
-        self._take(await self._send(b"A", audio))
+        self.unsettled = (self.unsettled + audio)[-seconds(REPLAY_MAX_SEC) :]
+        self._take(await self._heard(b"A", audio))
         if self.cfg.stity.commit.enable_dot_commit:
             self._commit_to_last_sentence_end()
+        if not self.confirmed and not self.pending:
+            self._settle()
         self._offer_partial()
         return self._drain()
 
@@ -252,14 +275,45 @@ class CohereTranscriber(Transcriber):
 
     async def finish(self, reason: str = "finish", speech: Speech | None = None) -> list:
         if self.streaming:
-            self._take(await self._send(b"F", b""))
+            self._take(await self._heard(b"F", b""))
             self.streaming = False
         self._commit(self.confirmed, reason, self.confirmed_languages, self.confirmed_scores)
         self.confirmed = ""
         self.confirmed_languages = []
         self.confirmed_scores = []
+        self._settle()
         self._offer_partial()
         return self._drain()
+
+    def _settle(self) -> None:
+        self.unsettled = self.unsettled[-seconds(REPLAY_TAIL_SEC) :]
+        self.said = self.said[-SAID_WORDS_KEPT:]
+
+    async def _heard(self, op: bytes, payload: bytes) -> dict:
+        try:
+            if not self.streaming:
+                await self._open_stream()
+            return await self._send(op, payload)
+        except (ProcessError, OSError, TimeoutError) as e:
+            log.warning("[ASR-RECOVER] %s: %s", type(e).__name__, e)
+        reply = await self._replay()
+        return await self._send(op, payload) if op == b"F" else {**reply, "final": "", "scores": []}
+
+    async def _replay(self) -> dict:
+        await self.close()
+        await self._start_worker_unless_running()
+        self.reader, self.writer, _ = await self._connect()
+        await self._open_stream()
+        self.confirmed, self.confirmed_languages, self.confirmed_scores = "", [], []
+        reply = await self._send(b"A", self.unsettled)
+        self._take(reply)
+        words = self.confirmed.split()
+        again = count_already_said(self.said, words)
+        self.confirmed = " ".join(words[again:])
+        self.confirmed_languages = self.confirmed_languages[again:]
+        self.confirmed_scores = self.confirmed_scores[again:]
+        log.info("[ASR-RECOVER] replayed %.1fs, %d words already said", len(self.unsettled) / seconds(1), again)
+        return reply
 
     async def _start_worker_unless_running(self) -> None:
         if await self._worker_is_up():
@@ -323,7 +377,7 @@ class CohereTranscriber(Transcriber):
     async def _send(self, op: bytes, payload: bytes) -> dict:
         self.writer.write(HEADER.pack(op, len(payload)) + payload)
         await self.writer.drain()
-        line = await self.reader.readline()
+        line = await asyncio.wait_for(self.reader.readline(), REPLY_TIMEOUT_SEC)
         if not line:
             raise ProcessError(f"cohere worker closed the connection; see {WORKER_LOG}")
         reply = json.loads(line)
@@ -375,6 +429,7 @@ class CohereTranscriber(Transcriber):
 
     def _commit(self, text: str, reason: str, word_languages: list[str], scores: list = ()) -> None:
         words = text.split()
+        self.said += words
         cuts = turns.language_turns(words, word_languages) if self.settings["split_language_turns"] else []
         for start, end in zip([0, *cuts], [*cuts, len(words)]):
             self._commit_turn(" ".join(words[start:end]), reason, word_languages[start:end], scores[start:end])

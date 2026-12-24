@@ -1,6 +1,7 @@
 import asyncio
 import dataclasses
 import unittest
+from unittest.mock import patch
 from types import SimpleNamespace
 
 from core.components.registry import Transcribed, Translated
@@ -521,6 +522,43 @@ class UnclearLineTest(unittest.TestCase):
 
     def test_without_the_setting_nothing_is_marked(self):
         self.assertEqual(self.outcomes(self.LINES), ["spoken", "spoken", "silent", "silent", "silent"])
+
+
+class FailedDraftTest(unittest.TestCase):
+    line = "내일 아침에 회사로 가야 해요."
+
+    def translation_after(self, first_reply):
+        replies = [first_reply, "I have to go to work tomorrow morning."]
+        tr = _FakeTranscriber([(self.line, ["ko"] * 5, []), ("", [], [Transcribed(self.line, "ko", "dot", 5.0, 5.0)])])
+
+        class MT(_FakeTranslator):
+            async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+                delay, reply = replies.pop(0) if isinstance(replies[0], tuple) else (0, replies.pop(0))
+                await asyncio.sleep(delay)
+                return reply, source_lang or ""
+
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({"min_src_words": 4}),
+            parts={"transcription": tr, "translation": MT({})},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            await pipe.listen(b"\x00" * 6400)
+            return await pipe.listen(b"\x00" * 6400)
+
+        return [x.translation for x in asyncio.run(run()) if isinstance(x, Translated) and x.original]
+
+    def test_a_line_is_asked_again_when_its_draft_failed(self):
+        self.assertEqual(self.translation_after(""), ["I have to go to work tomorrow morning."])
+
+    def test_a_good_draft_of_the_whole_line_is_reused(self):
+        self.assertEqual(self.translation_after("Off to work tomorrow."), ["Off to work tomorrow."])
+
+    def test_a_stalled_draft_is_given_up(self):
+        with patch("core.pipeline.revise.DRAFT_PATIENCE_SEC", 0.01):
+            self.assertEqual(self.translation_after((0.5, "late")), ["I have to go to work tomorrow morning."])
 
 
 if __name__ == "__main__":

@@ -23,6 +23,7 @@ NON_WORD = re.compile(r"[^\w]")
 CLAUSE_END = re.compile(r"[,;:.?!…。？！]$")
 SENTENCE_END = re.compile(r"[.?!]$")
 PENDING_HOLDBACK_WORDS = 1
+DRAFT_PATIENCE_SEC = 4.0
 MIN_NEWCOMER_WORDS = 2
 UNSPACED = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 LOOP_WORD = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]|[^\s\u3040-\u30ff\u4e00-\u9fff]+")
@@ -370,7 +371,7 @@ class RevisingCascadePipeline(Pipeline):
         item: Transcribed,
         *,
         last_src: str,
-        last_draft_text: str,
+        last_draft_text: str | None,
         last_draft_lang: str,
         spoken_tokens: list[str],
         context: list[str],
@@ -578,21 +579,14 @@ class RevisingCascadePipeline(Pipeline):
 
     async def _run_revise(self, job: dict) -> tuple[dict, str, str, float | None]:
         translator = self.parts["translation"]
-        if job["prefix"]:
-            draft_text, detected = await translator.translate(
-                job["open_src"],
-                job["target"],
-                job["src_lang"] or None,
-                context=job["context"],
-                prefix=job["prefix"],
-            )
-        else:
-            draft_text, detected = await translator.translate(
-                job["open_src"],
-                job["target"],
-                job["src_lang"] or None,
-                context=job["context"],
-            )
+        spoken = {"prefix": job["prefix"]} if job["prefix"] else {}
+        draft = translator.translate(
+            job["open_src"], job["target"], job["src_lang"] or None, context=job["context"], **spoken
+        )
+        try:
+            draft_text, detected = await asyncio.wait_for(draft, DRAFT_PATIENCE_SEC)
+        except TimeoutError:
+            draft_text, detected = "", ""
         return job, draft_text, detected, timing.elapsed()
 
     def _apply_revise_to(
@@ -603,7 +597,7 @@ class RevisingCascadePipeline(Pipeline):
         if not src_lang and detected == target:
             return None
         state["last_src"] = job["open_src"]
-        state["last_draft_text"] = draft_text
+        state["last_draft_text"] = draft_text.strip() or None
         state["last_draft_lang"] = src_lang or detected or ""
         if not draft_text.strip():
             return None

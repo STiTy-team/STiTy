@@ -1,5 +1,8 @@
 import asyncio
 import unittest
+from unittest.mock import patch
+
+import httpx
 
 from core.components.translation.api import (
     PREFIX_NOTE,
@@ -63,6 +66,43 @@ class SecondTryTest(unittest.TestCase):
 
     def test_off_by_default(self):
         self.assertEqual(self.ask([(0.05, "slow"), (0, "second")], patience=None), ("slow", 1, 1))
+
+
+class KeepTryingTest(unittest.TestCase):
+    def ask(self, errors, keep_trying):
+        tr = _make_api(keep_trying_sec=keep_trying)
+        tr.model = tr.fallback_model = "m"
+        asked = []
+
+        async def chat(messages, model, *, allow_empty=False, elsewhere=False):
+            asked.append(elsewhere)
+            if len(asked) <= len(errors):
+                raise errors[len(asked) - 1]
+            return "ok"
+
+        async def no_wait(_):
+            pass
+
+        tr._chat = chat
+        with patch("core.components.translation.api.asyncio.sleep", no_wait):
+            try:
+                return asyncio.run(tr._ask([])), asked
+            except Exception as e:  # noqa: BLE001
+                return type(e).__name__, asked
+
+    def refused(self, status):
+        request = httpx.Request("POST", "http://x")
+        return httpx.HTTPStatusError("refused", request=request, response=httpx.Response(status, request=request))
+
+    def test_a_network_drop_is_outlasted_and_providers_alternate(self):
+        self.assertEqual(self.ask([httpx.ConnectError("no network")] * 4, 10.0), ("ok", [False, True, False, True, False]))
+
+    def test_two_tries_when_told_not_to_keep_trying(self):
+        self.assertEqual(self.ask([httpx.ConnectError("no network")] * 4, 0.0), ("ConnectError", [False, True]))
+
+    def test_a_refusal_that_will_not_pass_is_not_repeated(self):
+        self.assertEqual(self.ask([self.refused(402)] * 4, 10.0), ("HTTPStatusError", [False, True]))
+        self.assertEqual(self.ask([self.refused(503)] * 3, 10.0)[0], "ok")
 
 
 class ApiTranslationContextRegisterTest(unittest.TestCase):

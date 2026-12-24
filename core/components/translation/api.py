@@ -71,6 +71,17 @@ def strip_spoken_prefix(prefix: str, reply: str) -> str:
 
 
 LATE_REPLY_WAIT_SEC = 5.0
+KEEP_TRYING_SEC = 10.0
+LONGEST_PAUSE_SEC = 2.0
+PASSING_STATUS = frozenset({408, 425, 429})
+
+
+def may_pass(error: Exception) -> bool:
+    import httpx
+
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code >= 500 or error.response.status_code in PASSING_STATUS
+    return isinstance(error, httpx.TransportError)
 
 
 def next_provider_first(body: dict) -> dict:
@@ -96,6 +107,7 @@ class ApiTranslation(Translator):
         "max_tokens": ("max_tokens", int),
         "timeout_sec": ("timeout_sec", float),
         "second_try_after_sec": ("second_try_after_sec", float),
+        "keep_trying_sec": ("keep_trying_sec", float),
         "usage_path": ("usage_path", str),
         "extra_body": ("extra_body", dict),
         "fallback_model": ("fallback_model", str),
@@ -231,9 +243,18 @@ class ApiTranslation(Translator):
         try:
             return await self._first_reply(messages, allow_empty=allow_empty)
         except Exception as e:  # noqa: BLE001
-            log.warning("[TRANS-RETRY] %s, asking %s", e, self.fallback_model)
-            await asyncio.sleep(0.5)
-            return await self._chat(messages, self.fallback_model, allow_empty=allow_empty, elsewhere=True)
+            log.warning("[TRANS-RETRY] %r, asking %s", e, self.fallback_model)
+        give_up_at = time.monotonic() + self.settings.get("keep_trying_sec", KEEP_TRYING_SEC)
+        pause, elsewhere = 0.5, True
+        while True:
+            await asyncio.sleep(pause)
+            try:
+                return await self._chat(messages, self.fallback_model, allow_empty=allow_empty, elsewhere=elsewhere)
+            except Exception as e:  # noqa: BLE001
+                if not may_pass(e) or time.monotonic() + pause > give_up_at:
+                    raise
+                log.warning("[TRANS-RETRY] %r, trying again", e)
+            pause, elsewhere = min(2 * pause, LONGEST_PAUSE_SEC), not elsewhere
 
     def _request(self, messages: list[dict], allow_empty: bool, elsewhere: bool = False) -> asyncio.Task:
         task = asyncio.create_task(self._chat(messages, self.model, allow_empty=allow_empty, elsewhere=elsewhere))
