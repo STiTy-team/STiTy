@@ -2,15 +2,15 @@
 
 ## 1. Current Mainline (`agent/main`) — Cohere Transcribe 2.0 (FP16) + DeepSeek v4.1 Flash (OpenRouter)
 
-- **Quality + real-time mainline config** (`DS-REV` + `PX-02` + `OPEN-LANG` + `CONF-GATE` + `LOOP-ESCAPE` + `GAP-FILL` + `NEWCOMER` + `MIXED` + `CJK-STREAM` + `RUN-ON` + `SCRIPT-SWITCH` + `UNCLEAR` + `CONNECTIVE` + `DRAFT-PENDING` + `SECOND-TRY` + `UNMARKED-END` + `PROVIDER` + `HOP05-A3` + `FALLBACK` + `REHEAR` + `HEAD-START`, merged):
-  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try2_uend_prov_hop05a3_rehear_ahead.yml`
-  (`cascade:revise`, `force_prefix`, `async_revise`, `async_commit`; real-time blocking RTF 0.199 on ns_devlong-rt)
+- **Quality + real-time mainline config** (`DS-REV` + `PX-02` + `OPEN-LANG` + `CONF-GATE` + `LOOP-ESCAPE` + `GAP-FILL` + `NEWCOMER` + `MIXED` + `CJK-STREAM` + `RUN-ON` + `SCRIPT-SWITCH` + `UNCLEAR` + `CONNECTIVE` + `DRAFT-PENDING` + `SECOND-TRY` + `UNMARKED-END` + `PROVIDER` + `HOP05-A3` + `FALLBACK` + `REHEAR` + `HEAD-START` + `FAST-ENGINE`, merged):
+  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try2_uend_prov_hop05a3_rehear_ahead_fastbf16.yml`
+  (`cascade:revise`, `force_prefix`, `async_revise`, `async_commit`, `quant: fast_bf16`; live `longyaal_ca_ms` 3,665 ms on `ns_devlong`, held-out WER 0.2035)
 - **Optional low-latency/low-cost profile** (`TR-01-REG`, merged opt-in):
   `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_clause7_cont_reg.yml`
   (held-out T3 LongYAAL -468/-218 ms, ~3x fewer API calls, COMET n.d., weaker on short backchannels)
 - **Pure-ASR config**: `configs/pipelines/asr.cohere-2b+mt.none_lid_ep0_fm4_sguard_beam2.yml`
 - **Ruled out this cycle (do not re-test as-is)**: `AS-07`, `AS-08`, `AS-02B`, `FE-03`, `DS-STICKY`, `FE-DNS`, `SP-01`, `ASR-REP-WARMUP`, `DS-BRIDGE-MEM` (bundle). `HG-02` audited: no headroom.
-- **Tools**: `claude -p --model opus` works; `opus_blind_eval.py` (in the conversation scratch dir) is a blind judge, dev splits only. Next ledger seq = **104**. OpenRouter key limit is $5; check the rest with `agent/spend.py`.
+- **Tools**: `claude -p --model opus` works; `opus_blind_eval.py` (in the conversation scratch dir) is a blind judge, dev splits only. Next ledger seq = **105**. OpenRouter key limit is $5; check the rest with `agent/spend.py`.
 - **Architecture (6 GB RTX 1000 Ada Laptop GPU, ~4.8 GB VRAM for FP16 Cohere 2.0 standalone, OpenRouter DeepSeek v4.1 Flash MT)**:
   - **VAD**: `silero` (`min_silence_ms: 800`)
   - **ASR**: `CohereLabs/cohere-transcribe-2.0` (2B, FP16 `quant: none`), `hop_sec: 1.0`, `window_sec: 20.0`, `keep_sec: 6.0`, `agreement: 2`, `endpoint_silence_sec: 0.0`, `detect_language: true`, `language_tail_sec: 3.0`, `min_commit_words: 4`, `script_language_guard: true`, **`num_beams: 2`** (`ASR-2B-BEAM`)
@@ -118,4 +118,8 @@
 - Known weak spots: delay (3.8 s live against about 3.0 s shipped), no lead on northstar scenes 3-4 into English, names, "won" heard as "one", very short replies, lines lost in outages over 10 s, no test with people or a live microphone.
 - Research report with ranked next steps: `reports/Realtime speech translation next steps.md`. Side-by-side text against the shipped pipelines, dev scenes: `python3 -I agent/baseline_talk.py vela-en`.
 - Prompt for the next agent: `agent/NEXT_AGENT_PROMPT.md`.
-- Waiting for the user: is about .2 points more word error worth 0.3-0.4 s less delay; what lead counts as large; new recordings with human ratings; grey unconfirmed text, voice output.
+## 10. Kernel/Inference Optimization & Continued Loop (2026-12-25, ledger 104+)
+
+- **`FAST-ENGINE` (`fast_bf16`, merged, ledger 104)**: `core/components/transcription/cohere/fast_engine.py` — native BF16 weights + exact `BatchNorm1d`-into-`depthwise_conv` folding across 48 Conformer blocks + `torch.compile` on Conformer blocks + fused decoder QKV & Gate/Up + precomputed cross-attention K/V shared with full/tail LID + explicit `torch.cuda.CUDAGraph()` beam-2 decoding. Live `ns_devlong` computation-aware delay `3,789 -> 3,665 ms` (two identical repeats, `-124 ms`), audio-clock delay `3,350 -> 3,322 ms`, live GPU util `19% -> 15%`, `v3_devlong` COMET `+0.0126` better, held-out `v3` WER **`0.2062 -> 0.2035` (`-0.0027 [-0.0045, -0.0008]` clearly better)**, held-out COMET `0.7531 -> 0.7560` (en) and `0.8051 -> 0.8065` (ko). Also includes `fast_fp8` (Triton W8A16 FP8 GEMV + `sm_89` `_scaled_mm`, 2,485 MB peak VRAM vs 4,258 MB) for co-hosting local outage-fallback MT.
+- **Zero-cost replay lab (`agent/replay_lab.py`, `agent/commit_policy_lab.py`)**: on 742 sentences across all 8 dev scenes (`ns_devlong` + `v3_devlong`), safe confirmation ceiling is **1.59 s mean / 1.50 s median**, and 39.3% of decode steps hit punctuation/case flicker resets. Weakest-link token margin (`min_margin >= 1.5` + `beam2` bare agreement + 1+ word after, 2x exact) fired 398/742 sentences with 0 bare errors and 0 exact errors (0.92 s avg saved). Non-northstar `hike-longform` (13,461 words, 8 domains) built in `datasets/hike-longform`.
+
