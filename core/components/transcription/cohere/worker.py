@@ -25,6 +25,7 @@ GAP_LIMITS = ((8, -0.5), (3, -0.25))
 MIN_SCRIPT_SWITCH_CONFIDENCE = -0.25
 UNSPACED = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]")
 UNFINISHED = "\ufffd"
+SENTENCE_END = re.compile(r"[.?!。？！]$")
 ANY_SPACED_LANGUAGE = "en"
 HEADER = struct.Struct(">cI")
 LATIN_LANGUAGES = frozenset({"de", "en", "es", "fr", "it", "nl", "pl", "pt", "vi"})
@@ -376,10 +377,12 @@ class LocalAgreementStream:
         num_beams: int = 1,
         escape_loops: bool = False,
         recover_gap: float = 0.0,
+        sure_end: float | None = None,
     ):
         self.model, self.lang = model, lang
         self.escape_loops = escape_loops
         self.recover_gap = recover_gap
+        self.sure_end = sure_end
         self.languages = languages or []
         self.language_tail = language_tail
         self.num_beams = max(1, int(num_beams))
@@ -467,7 +470,10 @@ class LocalAgreementStream:
             return
         ends = last or self._at_endpoint(window)
         n = len(words) if ends else self._agreed(words)
-        scores = self._scores(words)[:n]
+        scores = self._scores(words)
+        if not ends and self.sure_end is not None:
+            n = max(n, self._surely_ended(words, scores))
+        scores = scores[:n]
         if not ends:
             before = self.final[-1][0] if self.final else ""
             n = sure_of_script([text for text, _ in words[:n]], scores, before)
@@ -552,6 +558,16 @@ class LocalAgreementStream:
         if n and any(len(h) <= n for h in self.history) and not identical:
             n -= 1
         return n
+
+    def _surely_ended(self, words: list, scores: list) -> int:
+        if len(self.history) < 2:
+            return 0
+        for end in range(min(common_prefix(self.history[-2], words), len(words) - 1), 0, -1):
+            if SENTENCE_END.search(words[end - 1][0]) and not self._continues(words[end][1]):
+                tokens = sum(count for _, count in scores[:end])
+                if tokens and sum(logprob for logprob, _ in scores[:end]) / tokens >= self.sure_end:
+                    return end
+        return 0
 
     def _restart(self, t: int) -> None:
         self.cut = max(self.cut, t - int(LOOP_RESTART_SEC * SR))
