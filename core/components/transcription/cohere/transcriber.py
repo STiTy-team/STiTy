@@ -28,6 +28,7 @@ REPLAY_MAX_SEC = 30.0
 REPLAY_TAIL_SEC = 2.0
 SAID_WORDS_KEPT = 8
 MAX_MISHEARD_AT_END = 2
+MIN_NEWCOMER_WORDS = 2
 WORKER_LOG = Path(tempfile.gettempdir()) / f"{WORKER_NAME}.log"
 STREAMING_LANGUAGES = frozenset(
     {"ar", "de", "el", "en", "es", "fr", "it", "ko", "nl", "pl", "pt", "vi"}
@@ -192,6 +193,7 @@ class CohereTranscriber(Transcriber):
         "open_languages": ("open_languages", bool),
         "escape_loops": ("escape_loops", bool),
         "recover_gap_sec": ("recover_gap_sec", float),
+        "rehear_confidence": ("rehear_confidence", float),
     }
 
     reader = None
@@ -215,6 +217,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("open_languages", False)
         out.setdefault("escape_loops", False)
         out.setdefault("recover_gap_sec", 0.0)
+        out.setdefault("rehear_confidence", None)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -235,6 +238,8 @@ class CohereTranscriber(Transcriber):
 
     def start(self, languages: list[str] | None = None, **_) -> None:
         codes = [code for code in map(langs.norm_code, languages or ()) if code]
+        self.home_languages = codes
+        self.met_languages = set(codes)
         if self.settings["open_languages"]:
             codes = OPEN_LANGUAGES
         unstreamable = sorted(set(codes) - set(OPEN_LANGUAGES if self.settings["open_languages"] else STREAMING_LANGUAGES))
@@ -277,10 +282,45 @@ class CohereTranscriber(Transcriber):
         if self.streaming:
             self._take(await self._heard(b"F", b""))
             self.streaming = False
+            if self._is_unproven():
+                await self._rehear_at_home()
         self._commit_confirmed(reason)
         self._settle()
         self._offer_partial()
         return self._drain()
+
+    def _is_unproven(self) -> bool:
+        limit = self.settings["rehear_confidence"]
+        if limit is None or not self.confirmed or not self.home_languages:
+            return False
+        language = self.language_of(self.confirmed, self.confirmed_languages)
+        if language in self.met_languages:
+            return False
+        if self.open_confidence() is not None and self.open_confidence() >= limit and turns.word_count(self.confirmed) >= MIN_NEWCOMER_WORDS:
+            self.met_languages.add(language)
+            return False
+        return True
+
+    async def _rehear_at_home(self) -> None:
+        first = self.confirmed, self.confirmed_languages, self.confirmed_scores, self.heard_language, self.latin_language
+        candidates = self.candidates
+        self.candidates = self.home_languages
+        self._drop_confirmed(len(self.confirmed_languages))
+        try:
+            await self._open_stream()
+            self._take(await self._send(b"A", self.unsettled))
+            self._take(await self._send(b"F", b""))
+            self._drop_confirmed(count_already_said(self.said, self.confirmed.split()))
+        except (ProcessError, OSError, TimeoutError) as e:
+            log.warning("[ASR-REHEAR] %s: %s", type(e).__name__, e)
+            self._drop_confirmed(len(self.confirmed_languages))
+        self.candidates, self.streaming = candidates, False
+        score = self.open_confidence()
+        language = self.language_of(self.confirmed, self.confirmed_languages) if self.confirmed else ""
+        accepted = language in self.home_languages and score is not None and score >= self.settings["rehear_confidence"]
+        log.info("[ASR-REHEAR] %s %r -> %r (%s, %s)", "took" if accepted else "kept", first[0], self.confirmed, language, score)
+        if not accepted:
+            self.confirmed, self.confirmed_languages, self.confirmed_scores, self.heard_language, self.latin_language = first
 
     def _settle(self) -> None:
         self.unsettled = self.unsettled[-seconds(REPLAY_TAIL_SEC) :]

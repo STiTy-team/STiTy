@@ -80,3 +80,40 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(count_already_said("we met at noon.".split(), "met at noon Then we".split()), 3)
         self.assertEqual(count_already_said("we met at noon.".split(), "we met at moon. Then".split()), 4)
         self.assertEqual(count_already_said(["Yes."], "Then we left".split()), 0)
+
+
+class RehearTest(unittest.TestCase):
+    def lines(self, first, again, said=()):
+        async def run():
+            settings = {"model": "m", "detect_language": True, "open_languages": True, "rehear_confidence": -0.25}
+            cfg = SimpleNamespace(stity=SimpleNamespace(commit=SimpleNamespace(enable_dot_commit=True)))
+            t = CohereTranscriber(CohereTranscriber.validate(settings), cfg=cfg)
+            t.start(languages=["ko", "en"])
+            t.said, asked = list(said), []
+
+            async def send(op, payload):
+                if op == b"S":
+                    asked.append(json.loads(payload)["languages"])
+                text, language, score = first if len(asked) == 1 else again
+                words = text.split() if op == b"F" else []
+                return {"final": " ".join(words), "pending": "", "language": language, "scores": [[score, 1]] * len(words)}
+
+            t._send = send
+            await t.transcribe(SECOND)
+            out = [(x.original, x.language) for x in await t.finish("vad") if x.type == "transcribed"]
+            return out, len(asked), asked[-1]
+
+        return asyncio.run(run())
+
+    def test_one_word_in_an_unmet_language_is_heard_again_in_the_conversations_own(self):
+        self.assertEqual(self.lines(("うん。", "ja", -0.1), ("응.", "ko", -0.1)), ([("응.", "ko")], 2, ["ko", "en"]))
+
+    def test_an_unsure_second_hearing_changes_nothing(self):
+        self.assertEqual(self.lines(("うん。", "ja", -0.1), ("응.", "ko", -0.6))[0], [("うん。", "ja")])
+
+    def test_words_of_the_line_before_are_not_said_twice(self):
+        self.assertEqual(self.lines(("うん。", "ja", -0.1), ("갔어요. 응.", "ko", -0.1), ["어제", "갔어요."])[0], [("응.", "ko")])
+
+    def test_a_clear_line_or_an_own_language_is_not_heard_again(self):
+        self.assertEqual(self.lines(("Où est la gare ?", "fr", -0.1), ("x", "en", 0.0))[1], 1)
+        self.assertEqual(self.lines(("응.", "ko", -0.9), ("x", "en", 0.0))[1], 1)

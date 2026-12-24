@@ -1,10 +1,11 @@
 """Score saved northstar whole-scene runs with one answer key and today's scorer. Numbers only, no text is printed.
-usage: python agent/rescore.py KEY_RUN OUT_DIR NAME=RUN [NAME=RUN ...]   (env: bench/metrics/comet for COMET, NO_COMET=1 for the rest only)
+usage: python agent/rescore.py KEY_RUN OUT_DIR NAME=RUN [NAME=RUN ...]   (env: bench; NO_COMET=1 skips COMET)
 KEY_RUN gives the reference; runs of either translation direction may be mixed;
 RUN may be RUN,RUN when the scenes were measured in two runs."""
 import json
 import os
 import random
+import subprocess
 import sys
 from pathlib import Path
 from statistics import mean
@@ -37,9 +38,10 @@ for arg in sys.argv[3:]:
     wanted += [s for i in rows for s in sentences[i]]
 
 if not os.environ.get("NO_COMET"):
-    from bench.metrics.comet.__main__ import sentence_scores
-
-    for s, value in zip(wanted, sentence_scores(wanted)):
+    (out / "sentences.json").write_text(json.dumps(wanted, ensure_ascii=False))
+    code = "import json,sys; from pathlib import Path; from bench.metrics.comet.__main__ import sentence_scores as f; d=Path(sys.argv[1]); (d/'scores.json').write_text(json.dumps(f(json.loads((d/'sentences.json').read_text()))))"
+    subprocess.run(["uv", "run", "--project", "bench/metrics/comet", "python", "-c", code, str(out.resolve())], cwd=ROOT, check=True, env={k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"})
+    for s, value in zip(wanted, json.loads((out / "scores.json").read_text()), strict=True):
         s["comet"] = value
 
 table = {}
