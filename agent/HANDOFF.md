@@ -2,15 +2,15 @@
 
 ## 1. Current Mainline (`agent/main`) — Cohere Transcribe 2.0 (FP16) + DeepSeek v4.1 Flash (OpenRouter)
 
-- **Quality + real-time mainline config** (`DS-REV` + `PX-02` + `OPEN-LANG` + `CONF-GATE` + `LOOP-ESCAPE` + `GAP-FILL` + `NEWCOMER` + `MIXED` + `CJK-STREAM` + `RUN-ON` + `SCRIPT-SWITCH` + `UNCLEAR` + `CONNECTIVE` + `DRAFT-PENDING` + `SECOND-TRY` + `UNMARKED-END` + `PROVIDER` + `HOP05-A3`, merged):
-  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try2_uend_prov_hop05a3.yml`
+- **Quality + real-time mainline config** (`DS-REV` + `PX-02` + `OPEN-LANG` + `CONF-GATE` + `LOOP-ESCAPE` + `GAP-FILL` + `NEWCOMER` + `MIXED` + `CJK-STREAM` + `RUN-ON` + `SCRIPT-SWITCH` + `UNCLEAR` + `CONNECTIVE` + `DRAFT-PENDING` + `SECOND-TRY` + `UNMARKED-END` + `PROVIDER` + `HOP05-A3` + `FALLBACK` + `REHEAR`, merged):
+  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try2_uend_prov_hop05a3_rehear.yml`
   (`cascade:revise`, `force_prefix`, `async_revise`, `async_commit`; real-time blocking RTF 0.199 on ns_devlong-rt)
 - **Optional low-latency/low-cost profile** (`TR-01-REG`, merged opt-in):
   `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_clause7_cont_reg.yml`
   (held-out T3 LongYAAL -468/-218 ms, ~3x fewer API calls, COMET n.d., weaker on short backchannels)
 - **Pure-ASR config**: `configs/pipelines/asr.cohere-2b+mt.none_lid_ep0_fm4_sguard_beam2.yml`
 - **Ruled out this cycle (do not re-test as-is)**: `AS-07`, `AS-08`, `AS-02B`, `FE-03`, `DS-STICKY`, `FE-DNS`, `SP-01`, `ASR-REP-WARMUP`, `DS-BRIDGE-MEM` (bundle). `HG-02` audited: no headroom.
-- **Tools**: `claude -p --model opus` works; `opus_blind_eval.py` (in the conversation scratch dir) is a blind judge, dev splits only. Next ledger seq = **97**. OpenRouter key limit is $5; check the rest with `agent/spend.py`.
+- **Tools**: `claude -p --model opus` works; `opus_blind_eval.py` (in the conversation scratch dir) is a blind judge, dev splits only. Next ledger seq = **100**. OpenRouter key limit is $5; check the rest with `agent/spend.py`.
 - **Architecture (6 GB RTX 1000 Ada Laptop GPU, ~4.8 GB VRAM for FP16 Cohere 2.0 standalone, OpenRouter DeepSeek v4.1 Flash MT)**:
   - **VAD**: `silero` (`min_silence_ms: 800`)
   - **ASR**: `CohereLabs/cohere-transcribe-2.0` (2B, FP16 `quant: none`), `hop_sec: 1.0`, `window_sec: 20.0`, `keep_sec: 6.0`, `agreement: 2`, `endpoint_silence_sec: 0.0`, `detect_language: true`, `language_tail_sec: 3.0`, `min_commit_words: 4`, `script_language_guard: true`, **`num_beams: 2`** (`ASR-2B-BEAM`)
@@ -95,3 +95,10 @@
 - Not worth a rule: lines ending on a word that cannot end a sentence (13 of 242, mostly real pauses), wrong Latin-language labels (1 of 146).
 - Denser drafting (`agent/rejected/DRAFT-STEP1`): a draft at every new word with 2 matching drafts is 0.7 s faster on the long dev set but changes meanings (열흘 -> two weeks); with 3 matching drafts it is not faster.
 - The 0.5 s decode was checked on chaos and street recordings after its merge: no more false lines (1 of 14 against 3 of 18). Chinese lines are joined more often (62 -> 47 lines, longest wait 15 -> 17 s).
+
+## 7. Fallbacks and the comparison with the shipped pipelines (2026-12-24, ledger 97-99)
+
+- A finished line is asked for up to 10 s when the network or a provider fails, a draft is given up after 4 s, a failed draft is never reused, and a lost recognizer is started again and hears the unfinished audio once more (about 10 s pause). `agent/drop_lab.py`, `agent/kill_lab.py`.
+- `rehear_confidence: -0.25`: an unsure foreign line, or a short first one, is heard again with the conversation's own languages; taken only when that is surer than -0.25. Chaos: 2 lines changed, both right. Nothing changed on held-out data.
+- Shipped pipelines: saved S3 runs (`agent/s3_runs.py`, `agent/s3_get.py`), rescored on one answer key with `agent/shipped_score.sh`. All six northstar scenes, `asr.qwen-seg-koen+mt.qwen3.5-4b` / `vela@v2` / ours: WER .197 / .198 / .129, COMET into English .684 / .708 / .753, into Korean .663 / .743 / .863, delay with computing 2.95 / 3.07 / 3.90 s and 2.81 / 2.98 / 3.93 s (different machines).
+- Behind on held-out scenes 3-4 into English (.677 against .702, 22 sentences, not clear): 3 sentences have no translation. These scenes were inspected by counts and labels; do not tune on them again.
