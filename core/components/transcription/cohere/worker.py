@@ -150,7 +150,12 @@ class CohereModel:
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.processor = AutoProcessor.from_pretrained(model_id)
         self.tok = self.processor.tokenizer
-        if self.quant in ("4bit", "8bit") and self.device.startswith("cuda"):
+        self.fast_engine = None
+        if self.quant in ("fast_bf16", "fast_fp8") and self.device.startswith("cuda"):
+            from fast_engine import build_fast_engine
+
+            self.model, self.fast_engine = build_fast_engine(model_id, self.device, self.quant)
+        elif self.quant in ("4bit", "8bit") and self.device.startswith("cuda"):
             from transformers import BitsAndBytesConfig
 
             skip = ["lm_head", "proj_out", "alignment_head"]
@@ -168,7 +173,11 @@ class CohereModel:
                 model_id, quantization_config=qc, device_map=self.device, dtype=torch.bfloat16
             ).eval()
         else:
-            dtype = torch.float16 if self.device.startswith("cuda") else torch.float32
+            dtype = (
+                torch.bfloat16
+                if self.quant == "bf16" and self.device.startswith("cuda")
+                else (torch.float16 if self.device.startswith("cuda") else torch.float32)
+            )
             self.model = (
                 CohereAsrV2ForConditionalGeneration.from_pretrained(model_id, dtype=dtype)
                 .to(self.device)
@@ -183,7 +192,11 @@ class CohereModel:
         slots = json.loads(Path(cached_file(model_id, "processor_config.json")).read_text())["prompt_slots"]
         self.known_languages = slots["language"]["values"]
         self.word_scores: list[tuple[float, int]] = []
+        self.word_margins: list[float] = []
+        self.beam2_words: list[str] = []
         self.latin_language = ""
+        self._lang_token_ids = {lang: self.prompt(lang)[-1] for lang in self.known_languages}
+        self._prompt_head = self.prompt(None)[:-1]
 
     def prompt(self, lang: str | None) -> list[int]:
         tokens = [
@@ -282,6 +295,76 @@ class CohereModel:
             return [], None
         return self.words(ids), (out.alignment_logits, mask.cpu()) if want_alignment else None
 
+    def score_tokens(self, ids: list[int], token_lps: list[float], words: list[tuple[str, list[int]]]) -> list[tuple[float, int]]:
+        spoken = [(i, lp) for i, lp in zip(ids, token_lps) if i not in self.special]
+        scores, at = [], 0
+        for _, group in words:
+            while [i for i, _ in spoken[at : at + len(group)]] != group:
+                at += 1
+            scores.append((sum(lp for _, lp in spoken[at : at + len(group)]), len(group)))
+            at += len(group)
+        return scores
+
+    def margin_tokens(self, ids: list[int], token_margins: list[float], words: list[tuple[str, list[int]]]) -> list[float]:
+        spoken = [(i, m) for i, m in zip(ids, token_margins) if i not in self.special]
+        margins, at = [], 0
+        for _, group in words:
+            while [i for i, _ in spoken[at : at + len(group)]] != group:
+                at += 1
+            margins.append(min(m for _, m in spoken[at : at + len(group)]))
+            at += len(group)
+        return margins
+
+    def _fast_hypothesis_in(
+        self,
+        audio: np.ndarray,
+        languages: list[str],
+        forced: list[int],
+        want_alignment: bool,
+        tail_sec: float = 0.0,
+        num_beams: int = 1,
+    ):
+        feats = self.processor.feature_extractor(
+            audio, sampling_rate=SR, return_tensors="pt", return_attention_mask=True
+        )
+        if feats.input_features.shape[1] < MIN_FEATURE_FRAMES:
+            return [], None, None
+        features = feats.input_features.to(self.device, self.fast_engine.dtype)
+        mask = feats.attention_mask.to(self.device)
+        frames, ck_list, cv_list, alignment = self.fast_engine.encode(features, mask, want_alignment)
+        known = sorted(set(self.known_languages) | set(languages))
+        for code in known:
+            if code not in self._lang_token_ids:
+                self._lang_token_ids[code] = self.prompt(code)[-1]
+        logprobs = self.fast_engine.language_logprobs(
+            ck_list, cv_list, self._prompt_head, {code: self._lang_token_ids[code] for code in known}
+        )
+        lang, decode_as = choose_language(logprobs, languages)
+        latin = {code: logprobs[code] for code in languages if code in LATIN_LANGUAGES}
+        self.latin_language = most_likely(latin) if latin else ""
+        keep = tail_frames(frames, len(audio) / SR, tail_sec)
+        if keep < frames:
+            tail_lp = self.fast_engine.language_logprobs(
+                ck_list, cv_list, self._prompt_head, {code: self._lang_token_ids[code] for code in languages}, cross_slice=keep
+            )
+            lang = most_likely(tail_lp)
+        prefix = self.prompt(decode_as) + forced
+        max_new = int(len(audio) / SR * MAX_TOKENS_PER_SEC) + MIN_NEW_TOKENS
+        ids, tok_lps, tok_margins, ids2 = self.fast_engine.decode(prefix, ck_list, cv_list, max_new, num_beams=num_beams)
+        if self.eos not in ids:
+            print(
+                f"[DEGENERATE] {len(ids)} tokens for {len(audio) / SR:.1f}s of audio without an end; "
+                f"dropped: {self.tok.decode(ids[-24:])!r}",
+                file=sys.stderr,
+                flush=True,
+            )
+            return [], None, lang
+        words = self.words(ids)
+        self.word_scores = self.score_tokens(ids, tok_lps, words)
+        self.word_margins = self.margin_tokens(ids, tok_margins, words)
+        self.beam2_words = [w for w, _ in self.words(ids2)] if ids2 else []
+        return words, (alignment, mask.cpu()) if want_alignment else None, lang
+
     def hypothesis_in(
         self,
         audio: np.ndarray,
@@ -291,6 +374,8 @@ class CohereModel:
         tail_sec: float = 0.0,
         num_beams: int = 1,
     ):
+        if self.fast_engine is not None and num_beams in (1, 2):
+            return self._fast_hypothesis_in(audio, languages, forced, want_alignment, tail_sec, num_beams)
         from transformers.models.cohere_asr_v2.modeling_cohere_asr_v2 import CohereAsrV2EncoderModelOutput
 
         feats = self.processor.feature_extractor(
