@@ -464,7 +464,7 @@ class FastCohereEngine:
         for rank, (v, tid) in enumerate(zip(vals0, idx0)):
             if tid == self.eos:
                 if rank < 2:
-                    finished.append((v / (pref_len + 1), [tid], [v], [m0]))
+                    finished.append((v, [tid], [v], [m0]))
             elif len(active_seqs) < 2:
                 active_scores.append(v)
                 active_seqs.append([tid])
@@ -499,7 +499,7 @@ class FastCohereEngine:
                 tmg = active_margins[bi] + [b_margins[bi]]
                 if tid == self.eos:
                     if rank < 2:
-                        finished.append((score / (pref_len + len(seq)), seq, tlp, tmg))
+                        finished.append((score / len(seq), seq, tlp, tmg))
                 elif len(new_seqs) < 2:
                     new_scores.append(score)
                     new_seqs.append(seq)
@@ -509,7 +509,7 @@ class FastCohereEngine:
 
             if len(finished) >= 2:
                 finished.sort(key=lambda x: -x[0])
-                if finished[1][0] >= ((max(new_scores) / (pref_len + step + 1)) if new_scores else -1e9):
+                if finished[1][0] >= ((max(new_scores) / (step + 1)) if new_scores else -1e9):
                     break
             if not new_seqs:
                 break

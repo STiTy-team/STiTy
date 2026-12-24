@@ -10,9 +10,9 @@ cd "$(git rev-parse --show-toplevel)"
 set -a; . ./.env; set +a
 export STITY_DATA_ROOT=$HOME/Desktop/projects/skkai/datasets
 CFG=configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try2_uend_prov_hop05a3_rehear_ahead_fastbf16.yml
-rm -f agent/logs/FAST_DEV.done
-STITY_BENCH_PACE=fast bash agent/bench_local.sh "$CFG" northstar_ko+en-en_devlong FASTBF16-ns_devlong
-STITY_BENCH_PACE=fast bash agent/bench_local.sh "$CFG" northstar-v3_ko+en-en_devlong FASTBF16-v3_devlong
-bash agent/bench_local.sh "$CFG" northstar_ko+en-en_devlong RT-FASTBF16-1
-bash agent/bench_local.sh "$CFG" northstar_ko+en-en_devlong RT-FASTBF16-2
-touch agent/logs/FAST_DEV.done
+rm -f agent/logs/FAST2_DEV.done
+STITY_BENCH_PACE=fast bash agent/bench_local.sh "$CFG" northstar_ko+en-en_devlong FAST2-ns_devlong
+STITY_BENCH_PACE=fast bash agent/bench_local.sh "$CFG" northstar-v3_ko+en-en_devlong FAST2-v3_devlong
+bash agent/bench_local.sh "$CFG" northstar_ko+en-en_devlong RT-FAST2-1
+bash agent/bench_local.sh "$CFG" northstar_ko+en-en_devlong RT-FAST2-2
+touch agent/logs/FAST2_DEV.done
