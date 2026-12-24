@@ -6,6 +6,7 @@ from core.components.translation.api import (
     SPOKEN_REGISTER_NOTE,
     ApiTranslation,
     strip_spoken_prefix,
+    next_provider_first,
 )
 
 
@@ -26,7 +27,8 @@ class SecondTryTest(unittest.TestCase):
         tr.model = tr.fallback_model = "m"
         finished, asked = [], []
 
-        async def chat(messages, model, *, allow_empty=False):
+        async def chat(messages, model, *, allow_empty=False, elsewhere=False):
+            self.assertEqual(elsewhere, bool(asked))
             delay, reply = replies[len(asked)]
             asked.append(reply)
             await asyncio.sleep(delay)
@@ -52,6 +54,12 @@ class SecondTryTest(unittest.TestCase):
 
     def test_the_first_reply_wins_when_the_second_fails(self):
         self.assertEqual(self.ask([(0.06, "slow"), (0, RuntimeError("busy"))]), ("slow", 2, 2))
+
+    def test_the_backup_request_puts_the_next_provider_first(self):
+        body = {"temperature": 0.0, "provider": {"order": ["a", "b"], "allow_fallbacks": True}}
+        self.assertEqual(next_provider_first(body)["provider"], {"order": ["b", "a"], "allow_fallbacks": True})
+        self.assertEqual(body["provider"]["order"], ["a", "b"])
+        self.assertEqual(next_provider_first({"temperature": 0.0}), {"temperature": 0.0})
 
     def test_off_by_default(self):
         self.assertEqual(self.ask([(0.05, "slow"), (0, "second")], patience=None), ("slow", 1, 1))
