@@ -195,6 +195,7 @@ class CohereTranscriber(Transcriber):
         "recover_gap_sec": ("recover_gap_sec", float),
         "rehear_confidence": ("rehear_confidence", float),
         "sure_end_confidence": ("sure_end_confidence", float),
+        "sure_end_margin": ("sure_end_margin", float),
     }
 
     reader = None
@@ -220,6 +221,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("recover_gap_sec", 0.0)
         out.setdefault("rehear_confidence", None)
         out.setdefault("sure_end_confidence", None)
+        out.setdefault("sure_end_margin", None)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -405,6 +407,7 @@ class CohereTranscriber(Transcriber):
         policy["escape_loops"] = self.settings["escape_loops"]
         policy["recover_gap"] = self.settings["recover_gap_sec"]
         policy["sure_end"] = self.settings["sure_end_confidence"]
+        policy["sure_end_margin"] = self.settings["sure_end_margin"]
         start = {
             "language": self.language or None,
             "languages": self.candidates,

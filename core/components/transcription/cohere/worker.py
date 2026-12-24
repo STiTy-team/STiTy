@@ -463,11 +463,13 @@ class LocalAgreementStream:
         escape_loops: bool = False,
         recover_gap: float = 0.0,
         sure_end: float | None = None,
+        sure_end_margin: float | None = None,
     ):
         self.model, self.lang = model, lang
         self.escape_loops = escape_loops
         self.recover_gap = recover_gap
         self.sure_end = sure_end
+        self.sure_end_margin = sure_end_margin
         self.languages = languages or []
         self.language_tail = language_tail
         self.num_beams = max(1, int(num_beams))
@@ -558,6 +560,8 @@ class LocalAgreementStream:
         scores = self._scores(words)
         if not ends and self.sure_end is not None:
             n = max(n, self._surely_ended(words, scores))
+        if not ends and self.sure_end_margin is not None:
+            n = max(n, self._surely_ended_by_margin(words))
         scores = scores[:n]
         if not ends:
             before = self.final[-1][0] if self.final else ""
@@ -652,6 +656,24 @@ class LocalAgreementStream:
                 tokens = sum(count for _, count in scores[:end])
                 if tokens and sum(logprob for logprob, _ in scores[:end]) / tokens >= self.sure_end:
                     return end
+        return 0
+
+    def _surely_ended_by_margin(self, words: list) -> int:
+        margins = getattr(self.model, "word_margins", None) or []
+        beam2 = getattr(self.model, "beam2_words", None) or []
+        if len(self.history) < 2 or len(margins) < len(words):
+            return 0
+        for end in range(min(common_prefix(self.history[-2], words), len(words) - 1), 0, -1):
+            if not (SENTENCE_END.search(words[end - 1][0]) and not self._continues(words[end][1])):
+                continue
+            seg_words = [text for text, _ in words[:end]]
+            if any(any(ch.isdigit() for ch in text) for text in seg_words):
+                continue
+            if min(margins[:end]) < self.sure_end_margin:
+                continue
+            if len(beam2) < end or [bare(text) for text in beam2[:end]] != [bare(text) for text in seg_words]:
+                continue
+            return end
         return 0
 
     def _restart(self, t: int) -> None:
