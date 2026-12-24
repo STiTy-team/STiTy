@@ -294,12 +294,15 @@ class CohereTranscriber(Transcriber):
         if limit is None or not self.confirmed or not self.home_languages:
             return False
         language = self.language_of(self.confirmed, self.confirmed_languages)
-        if language in self.met_languages:
+        if language in self.home_languages:
             return False
-        if self.open_confidence() is not None and self.open_confidence() >= limit and turns.word_count(self.confirmed) >= MIN_NEWCOMER_WORDS:
-            self.met_languages.add(language)
-            return False
-        return True
+        score = self.open_confidence()
+        if score is None or score < limit:
+            return True
+        if language not in self.met_languages and turns.word_count(self.confirmed) < MIN_NEWCOMER_WORDS:
+            return True
+        self.met_languages.add(language)
+        return False
 
     async def _rehear_at_home(self) -> None:
         first = self.confirmed, self.confirmed_languages, self.confirmed_scores, self.heard_language, self.latin_language

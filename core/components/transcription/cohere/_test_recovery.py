@@ -83,13 +83,14 @@ class RecoveryTest(unittest.TestCase):
 
 
 class RehearTest(unittest.TestCase):
-    def lines(self, first, again, said=()):
+    def lines(self, first, again, said=(), met=()):
         async def run():
             settings = {"model": "m", "detect_language": True, "open_languages": True, "rehear_confidence": -0.25}
             cfg = SimpleNamespace(stity=SimpleNamespace(commit=SimpleNamespace(enable_dot_commit=True)))
             t = CohereTranscriber(CohereTranscriber.validate(settings), cfg=cfg)
             t.start(languages=["ko", "en"])
             t.said, asked = list(said), []
+            t.met_languages |= set(met)
 
             async def send(op, payload):
                 if op == b"S":
@@ -117,3 +118,7 @@ class RehearTest(unittest.TestCase):
     def test_a_clear_line_or_an_own_language_is_not_heard_again(self):
         self.assertEqual(self.lines(("Où est la gare ?", "fr", -0.1), ("x", "en", 0.0))[1], 1)
         self.assertEqual(self.lines(("응.", "ko", -0.9), ("x", "en", 0.0))[1], 1)
+
+    def test_an_unsure_line_is_heard_again_even_when_its_language_was_met(self):
+        self.assertEqual(self.lines(("Merci beaucoup.", "fr", -0.6), ("맥주 볶음.", "ko", -0.1), met=["fr"])[0], [("맥주 볶음.", "ko")])
+        self.assertEqual(self.lines(("Merci.", "fr", -0.1), ("x", "en", 0.0), met=["fr"])[1], 1)
