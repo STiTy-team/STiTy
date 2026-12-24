@@ -1,0 +1,14 @@
+# Brief: the system, and what is already ruled out (internal; never put any of this in a search query or web request)
+
+**System.** Real-time, irreversible speech translation of live conversation from ONE microphone (no multi-device ideas). Korean <-> English first, other languages may appear unannounced. Student project.
+Silero VAD (800 ms silence) -> Cohere Transcribe 2.0 (2B, FP16, beam 2), an offline model re-decoded every 0.5 s on a window up to 20 s with a forced prefix; three matching decodes confirm a word (LocalAgreement-3) -> lines are cut at sentence ends -> DeepSeek v4.1 Flash through an API translates, with early drafts sent while the sentence is still open (LCP agreement of drafts) -> TTS (not in the benchmark so far).
+**Hardware.** One laptop GPU with 6 GB (recognizer uses ~4.8 GB). API budget about $5 in total. Audio stays on the machine; text may go to an API.
+
+**Numbers (six conversation scenes, two shipped pipelines / ours).** WER .197 / .198 / .129. COMET into English .684 / .708 / .753, into Korean .663 / .743 / .863. Delay including computing about 3.0 / 3.0 / 3.8-3.9 s. So: quality is ahead, delay is behind.
+**Where the delay is.** A sentence is heard in full ~0.4 s after its last word, then waits ~1.4 s for confirmation; translation is ready at the cut for 56 of 81 lines, the others wait ~0.5 s.
+**Weak spots.** That confirmation wait; short utterances under 4 words; several sentences in one line; overlap; Chinese lines joined; confusion between Latin-script languages; proper names; evaluation on small sets (COMET moves about .01 between repeats).
+
+**Already tried without gain (do not propose as is; a clearly different version is welcome if you say what differs).**
+Agreement 2 with 1 s hop for lower error; confirming a sentence on its 2nd matching decode when confident (0.3-0.6 s faster, but word error +0.0014 on held-out data, clearly worse); decoding without the forced prefix; holding back the last 0.35 s; energy endpointing; extra decode at a pause; denoisers and gain control in front of the recognizer; WPE echo removal; forced language decoding; n-best reranking; n-best or glossary in the MT prompt; re-decoding finished lines; denser drafting with 2 matching drafts; filler removal; more than 1 previous turn as MT context; session memo for MT; voice activity or loudness alone as a noise gate; overlap detection as a gate; best of many sampled decodes; cutting at 20 words.
+**Already in.** Confidence gating with an "unclear" mark, loop escape, filling of long wordless gaps, language identification per window, backup request to a second provider, request sent before the cut, recovery after network or recognizer failure.
+**Preferences.** Finetuning is a last resort but may be described. Simpler components and fallbacks count as improvements.
