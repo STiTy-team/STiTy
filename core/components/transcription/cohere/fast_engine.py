@@ -246,8 +246,22 @@ class FastCohereEngine:
         self.graphs: dict[tuple[int, int], torch.cuda.CUDAGraph] = {}
 
         self._step_compiled = torch.compile(self._step_body, mode="default", fullgraph=True) if use_graphs else self._step_body
-        self.encoder_fn = torch.compile(model.model.encoder, dynamic=True) if compile_encoder else model.model.encoder
+        self.enc = model.model.encoder
+        self._enc_blocks_fn = torch.compile(self._run_encoder_blocks, dynamic=True) if compile_encoder else self._run_encoder_blocks
         self.align_layer = model.config.alignment_head_config.word_timestamp_layer + 1
+
+    def _run_encoder_blocks(self, hidden_states, cos, sin):
+        align_out = None
+        for idx, layer in enumerate(self.enc.layers):
+            hidden_states = layer(
+                hidden_states,
+                attention_mask=None,
+                conv_mask=None,
+                position_embeddings=(cos, sin),
+            )
+            if idx + 1 == self.align_layer:
+                align_out = hidden_states
+        return self.enc.out_norm(hidden_states), align_out
 
     def _step_body(self, tok_ids, pos_idx, self_mask, ck_buf, cv_buf, cmask):
         bsz = tok_ids.shape[0]
@@ -317,13 +331,19 @@ class FastCohereEngine:
 
     @torch.no_grad()
     def encode(self, features: torch.Tensor, mask: torch.Tensor, want_alignment: bool):
-        encoded = self.encoder_fn(
-            features.contiguous(),
-            attention_mask=mask.bool().contiguous(),
-            output_hidden_states=[self.align_layer],
-        )
-        alignment = self.model.get_word_timestamp_logits(encoded) if want_alignment else None
-        enc_hidden = encoded.last_hidden_state
+        from transformers.models.cohere_asr_v2.modeling_cohere_asr_v2 import CohereAsrV2AlignmentLogits
+
+        features = features.contiguous()
+        mask = mask.bool().contiguous()
+        hidden_states = self.enc.subsampler(features, mask)
+        t_enc = hidden_states.shape[1]
+        pos_ids = torch.arange(t_enc, device=hidden_states.device)[None]
+        cos, sin = self.enc.rotary_emb(hidden_states, pos_ids)
+        enc_hidden, align_hidden = self._enc_blocks_fn(hidden_states, cos, sin)
+        alignment = None
+        if want_alignment:
+            head = self.model.alignment_head.word_timestamp_head[str(self.model.config.alignment_head_config.word_timestamp_layer)]
+            alignment = CohereAsrV2AlignmentLogits(word_timestamp_logits=head(align_hidden.to(head.weight.dtype)))
         enc_proj = self.proj(enc_hidden)
         bsz, src_len, _ = enc_proj.shape
         ck_list, cv_list = [], []
@@ -331,7 +351,7 @@ class FastCohereEngine:
             ca = layer.encoder_attn
             ck_list.append(ca.k_norm(ca.k_proj(enc_proj).view(bsz, src_len, self.n_heads, self.head_dim)).transpose(1, 2))
             cv_list.append(ca.v_proj(enc_proj).view(bsz, src_len, self.n_heads, self.head_dim).transpose(1, 2))
-        return enc_hidden.shape[1], ck_list, cv_list, alignment
+        return t_enc, ck_list, cv_list, alignment
 
     @torch.no_grad()
     def prefill(self, input_ids: torch.Tensor, ck_list, cv_list, *, write_cache: bool, cross_slice: int | None = None) -> torch.Tensor:
@@ -519,7 +539,7 @@ class FastCohereEngine:
         if not self.device.type == "cuda":
             return
         n_mels = self.model.config.encoder_config.num_mel_bins
-        for n_frames in (51, 601):
+        for n_frames in (100, 600):
             feats = torch.zeros((1, n_frames, n_mels), device=self.device, dtype=self.dtype)
             mask = torch.ones((1, n_frames), device=self.device, dtype=torch.bool)
             self.encode(feats, mask, True)
