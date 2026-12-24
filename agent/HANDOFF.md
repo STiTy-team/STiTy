@@ -10,7 +10,7 @@
   (held-out T3 LongYAAL -468/-218 ms, ~3x fewer API calls, COMET n.d., weaker on short backchannels)
 - **Pure-ASR config**: `configs/pipelines/asr.cohere-2b+mt.none_lid_ep0_fm4_sguard_beam2.yml`
 - **Ruled out this cycle (do not re-test as-is)**: `AS-07`, `AS-08`, `AS-02B`, `FE-03`, `DS-STICKY`, `FE-DNS`, `SP-01`, `ASR-REP-WARMUP`, `DS-BRIDGE-MEM` (bundle). `HG-02` audited: no headroom.
-- **Tools**: `claude -p --model opus` works; `opus_blind_eval.py` (in the conversation scratch dir) is a blind judge, dev splits only. Next ledger seq = **96**. OpenRouter key limit is $5; check the rest with `agent/spend.py`.
+- **Tools**: `claude -p --model opus` works; `opus_blind_eval.py` (in the conversation scratch dir) is a blind judge, dev splits only. Next ledger seq = **97**. OpenRouter key limit is $5; check the rest with `agent/spend.py`.
 - **Architecture (6 GB RTX 1000 Ada Laptop GPU, ~4.8 GB VRAM for FP16 Cohere 2.0 standalone, OpenRouter DeepSeek v4.1 Flash MT)**:
   - **VAD**: `silero` (`min_silence_ms: 800`)
   - **ASR**: `CohereLabs/cohere-transcribe-2.0` (2B, FP16 `quant: none`), `hop_sec: 1.0`, `window_sec: 20.0`, `keep_sec: 6.0`, `agreement: 2`, `endpoint_silence_sec: 0.0`, `detect_language: true`, `language_tail_sec: 3.0`, `min_commit_words: 4`, `script_language_guard: true`, **`num_beams: 2`** (`ASR-2B-BEAM`)
@@ -94,3 +94,4 @@
 - The backup request after 2 s, and the retry after an error, put the next provider first. A full outage was not tested.
 - Not worth a rule: lines ending on a word that cannot end a sentence (13 of 242, mostly real pauses), wrong Latin-language labels (1 of 146).
 - Denser drafting (`agent/rejected/DRAFT-STEP1`): a draft at every new word with 2 matching drafts is 0.7 s faster on the long dev set but changes meanings (열흘 -> two weeks); with 3 matching drafts it is not faster.
+- The 0.5 s decode was checked on chaos and street recordings after its merge: no more false lines (1 of 14 against 3 of 18). Chinese lines are joined more often (62 -> 47 lines, longest wait 15 -> 17 s).
