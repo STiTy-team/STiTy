@@ -561,5 +561,63 @@ class FailedDraftTest(unittest.TestCase):
             self.assertEqual(self.translation_after((0.5, "late")), ["I have to go to work tomorrow morning."])
 
 
+class HeadStartTest(unittest.TestCase):
+    whole = "내일 아침에 회사로 다시 가야 해요."
+
+    def run_line(self, line, head_start, slow=0.0):
+        words = self.whole.split()
+        steps = [(" ".join(words[:5]), ["ko"] * 5, []), (self.whole, ["ko"] * 6, []), ("", [], [Transcribed(line, "ko", "dot", 1.0, 1.0)])]
+        calls, cancelled = [], []
+
+        class MT(_FakeTranslator):
+            async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+                calls.append((text, prefix))
+                try:
+                    await asyncio.sleep(slow if len(calls) == 2 else 0)
+                except asyncio.CancelledError:
+                    cancelled.append(text)
+                    raise
+                return f"reply {len(calls)}", "ko"
+
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({"min_src_words": 4, "async_revise": True, "async_commit": True, "head_start": head_start}),
+            parts={"transcription": _FakeTranscriber(steps), "translation": MT({})},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            out = []
+            for _ in steps:
+                out += await pipe.listen(b"\x00" * 6400)
+                await asyncio.sleep(0.01)
+            return out + await pipe._harvest_commits(wait=True)
+
+        out = [x for x in asyncio.run(run()) if isinstance(x, Translated)]
+        return [(x.original, x.translation) for x in out], [text for text, _ in calls], cancelled
+
+    def test_a_sentence_completed_by_one_word_is_ready_when_it_is_cut(self):
+        out, calls, _ = self.run_line(self.whole, True)
+        self.assertEqual((out, len(calls)), ([(self.whole, "reply 2")], 2))
+        self.assertEqual(calls[-1], self.whole)
+
+    def test_without_it_the_line_is_asked_only_after_the_cut(self):
+        out, calls, _ = self.run_line(self.whole, False)
+        self.assertEqual((out, len(calls)), ([(self.whole, "reply 2")], 2))
+
+    def test_a_head_start_for_other_words_is_dropped_at_once(self):
+        other = "내일 아침에 회사로 다시 갈 거예요."
+        out, calls, cancelled = self.run_line(other, True, slow=5.0)
+        self.assertEqual((out, calls[-1], cancelled), ([(other, "reply 3")], other, [self.whole]))
+
+    def test_it_never_counts_as_a_draft(self):
+        pipe = RevisingCascadePipeline(RevisingCascadePipeline.validate({}), parts={}, cfg=SimpleNamespace())
+        pipe._reset_open()
+        pipe.last_src, pipe.last_src_words, pipe.drafts = "a b c d", 4, [["x", "y"]]
+        job = {"open_src": "a b c d e.", "n_words": 5, "ahead": True, "src_lang": "ko", "target": "en"}
+        self.assertIsNone(pipe._apply_revise((job, "x y z", "ko", 1.0)))
+        self.assertEqual((pipe.drafts, pipe.last_src_words, pipe.last_draft_text), ([["x", "y"]], 4, "x y z"))
+
+
 if __name__ == "__main__":
     unittest.main()

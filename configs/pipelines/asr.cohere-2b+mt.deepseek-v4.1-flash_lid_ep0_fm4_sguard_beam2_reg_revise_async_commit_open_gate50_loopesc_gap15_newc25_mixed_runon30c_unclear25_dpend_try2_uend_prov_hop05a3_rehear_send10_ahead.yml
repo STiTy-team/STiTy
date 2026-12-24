@@ -1,0 +1,65 @@
+meta:
+  version: 1
+  description: "Mainline; long stretches without words are decoded again on their own, and an unannounced language must first arrive in a confident line; a line that mixes scripts is always translated; a run-on of 30 words is cut at its last clause or at a Korean connective; a line heard poorly is translated but marked unclear; early translation also reads words heard once; a translation without a reply after 2 s is asked again; a Korean sentence without its period is cut before the next one; translation requests go to one steady provider first; decoded every 0.5 s, three matching decodes confirm"
+  tags: [cascade, revise, lcp, clause-snap, force-prefix, tail-mask, max-wait, async-revise, async-commit, cohere-2b, fp16, beam2, deepseek, register, agent]
+pipeline:
+  name: cascade:revise
+  agree_k: 2
+  mask_k: 2
+  min_src_words: 4
+  src_step_words: 2
+  min_emit_words: 3
+  clause_snap: true
+  force_prefix: true
+  tail_mask: true
+  max_wait_words: 4
+  async_revise: true
+  async_commit: true
+  draft_pending: true
+  head_start: true
+  min_confidence: -0.5
+  newcomer_confidence: -0.25
+  unclear_confidence: -0.25
+  translate_mixed: true
+  transcription:
+    name: cohere
+    model: CohereLabs/cohere-transcribe-2.0
+    hop_sec: 0.5
+    window_sec: 20.0
+    keep_sec: 6.0
+    agreement: 3
+    endpoint_silence_sec: 0.0
+    detect_language: true
+    language_tail_sec: 3.0
+    min_commit_words: 4
+    max_commit_words: 30
+    cut_at_connectives: true
+    cut_at_unmarked_ends: true
+    script_language_guard: true
+    num_beams: 2
+    split_language_turns: true
+    open_languages: true
+    escape_loops: true
+    recover_gap_sec: 1.5
+    rehear_confidence: -0.25
+    sure_end_confidence: -0.1
+  translation:
+    name: api
+    url: https://openrouter.ai/api/v1
+    key_env: OPENROUTER_API_TOKEN
+    model: deepseek/deepseek-v4.1-flash
+    reasoning_effort: ""
+    context_turns: 1
+    context_on_fragments: true
+    spoken_register: true
+    second_try_after_sec: 2.0
+    extra_body:
+      temperature: 0.0
+      provider: {order: [inference-net/fp8, cohere/fp8], allow_fallbacks: true}
+      usage: {include: true}
+      reasoning: {enabled: false}
+  vad:
+    name: silero
+    min_silence_ms: 800
+commit: punct
+gpu_memory_utilization: 0.30

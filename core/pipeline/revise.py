@@ -202,6 +202,7 @@ class RevisingCascadePipeline(Pipeline):
         "async_revise": ("async_revise", bool),
         "async_commit": ("async_commit", bool),
         "draft_pending": ("draft_pending", bool),
+        "head_start": ("head_start", bool),
         "min_confidence": ("min_confidence", float),
         "newcomer_confidence": ("newcomer_confidence", float),
         "unclear_confidence": ("unclear_confidence", float),
@@ -233,6 +234,7 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("async_revise", False)
         out.setdefault("async_commit", False)
         out.setdefault("draft_pending", False)
+        out.setdefault("head_start", False)
         out.setdefault("min_confidence", None)
         out.setdefault("newcomer_confidence", None)
         out.setdefault("unclear_confidence", None)
@@ -257,6 +259,7 @@ class RevisingCascadePipeline(Pipeline):
         if task is not None and not task.done():
             task.cancel()
         self._revise_task = None
+        self._ahead_of = ""
         for ctask in getattr(self, "_commit_tasks", ()):
             if not ctask.done():
                 ctask.cancel()
@@ -302,6 +305,7 @@ class RevisingCascadePipeline(Pipeline):
             job = self._prepare_revise()
             if job is not None:
                 self._revise_task = asyncio.create_task(self._run_revise(job))
+                self._ahead_of = job["open_src"] if job["ahead"] else ""
         return out
 
     async def finish(self) -> list:
@@ -329,6 +333,9 @@ class RevisingCascadePipeline(Pipeline):
             }
             in_flight = self._revise_task
             self._revise_task = None
+            if in_flight is not None and self._ahead_of and self._ahead_of != item.original.strip():
+                in_flight.cancel()
+                in_flight = None
             self._remember(item, item.original)
             self._reset_open()
             self._commit_tasks.append(
@@ -551,7 +558,8 @@ class RevisingCascadePipeline(Pipeline):
         n_words = turns.word_count(open_src)
         if n_words < self.settings["min_src_words"]:
             return None
-        if self.last_src and n_words - self.last_src_words < self.settings["src_step_words"]:
+        ahead = bool(self.last_src) and n_words - self.last_src_words < self.settings["src_step_words"]
+        if ahead and not (self.settings["head_start"] and SENTENCE_END.search(open_src)):
             return None
         src_lang = self._open_language(words_src)
         if src_lang and self.settings["newcomer_confidence"] is not None and src_lang not in self.met_languages:
@@ -569,6 +577,7 @@ class RevisingCascadePipeline(Pipeline):
         return {
             "open_src": open_src,
             "n_words": n_words,
+            "ahead": ahead,
             "src_lang": src_lang,
             "target": target,
             "audio_sec": round(fed / audio_mod.SAMPLING_RATE, 3),
@@ -599,7 +608,7 @@ class RevisingCascadePipeline(Pipeline):
         state["last_src"] = job["open_src"]
         state["last_draft_text"] = draft_text.strip() or None
         state["last_draft_lang"] = src_lang or detected or ""
-        if not draft_text.strip():
+        if job["ahead"] or not draft_text.strip():
             return None
         force_prefix = self.settings["force_prefix"]
         draft_tokens = draft_text.split()
@@ -644,7 +653,8 @@ class RevisingCascadePipeline(Pipeline):
         job = result[0]
         if state["last_src"] == job["open_src"]:
             self.last_src = state["last_src"]
-            self.last_src_words = job["n_words"]
+            if not job["ahead"]:
+                self.last_src_words = job["n_words"]
             self.last_draft_text = state["last_draft_text"]
             self.last_draft_lang = state["last_draft_lang"]
             self.drafts = state["drafts"]
