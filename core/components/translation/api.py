@@ -73,6 +73,14 @@ def strip_spoken_prefix(prefix: str, reply: str) -> str:
 LATE_REPLY_WAIT_SEC = 5.0
 
 
+def next_provider_first(body: dict) -> dict:
+    provider = body.get("provider") or {}
+    order = provider.get("order") or []
+    if len(order) < 2:
+        return body
+    return {**body, "provider": {**provider, "order": [*order[1:], order[0]]}}
+
+
 class EmptyReply(Exception):
     pass
 
@@ -225,10 +233,10 @@ class ApiTranslation(Translator):
         except Exception as e:  # noqa: BLE001
             log.warning("[TRANS-RETRY] %s, asking %s", e, self.fallback_model)
             await asyncio.sleep(0.5)
-            return await self._chat(messages, self.fallback_model, allow_empty=allow_empty)
+            return await self._chat(messages, self.fallback_model, allow_empty=allow_empty, elsewhere=True)
 
-    def _request(self, messages: list[dict], allow_empty: bool) -> asyncio.Task:
-        task = asyncio.create_task(self._chat(messages, self.model, allow_empty=allow_empty))
+    def _request(self, messages: list[dict], allow_empty: bool, elsewhere: bool = False) -> asyncio.Task:
+        task = asyncio.create_task(self._chat(messages, self.model, allow_empty=allow_empty, elsewhere=elsewhere))
         self._requests.add(task)
         task.add_done_callback(self._requests.discard)
         task.add_done_callback(lambda t: t.cancelled() or t.exception())
@@ -242,7 +250,7 @@ class ApiTranslation(Translator):
         done, _ = await asyncio.wait(waiting, timeout=patience)
         if not done:
             log.info("[TRANS-SECOND-TRY] no reply after %.1fs", patience)
-            waiting.add(self._request(messages, allow_empty))
+            waiting.add(self._request(messages, allow_empty, elsewhere=True))
         while waiting:
             done, waiting = await asyncio.wait(waiting, return_when=asyncio.FIRST_COMPLETED)
             answered = [t for t in done if not t.exception()]
@@ -250,9 +258,9 @@ class ApiTranslation(Translator):
                 return answered[0].result()
         return done.pop().result()
 
-    async def _chat(self, messages: list[dict], model: str, *, allow_empty: bool = False) -> str:
+    async def _chat(self, messages: list[dict], model: str, *, allow_empty: bool = False, elsewhere: bool = False) -> str:
         body = {"model": model, "messages": messages, "max_tokens": self.max_tokens,
-                **self.extra_body}
+                **(next_provider_first(self.extra_body) if elsewhere else self.extra_body)}
         if self.reasoning_effort:
             body["reasoning_effort"] = self.reasoning_effort
         response = await self.client.post(f"{self.url}/chat/completions", json=body)
