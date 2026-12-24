@@ -2,15 +2,15 @@
 
 ## 1. Current Mainline (`agent/main`) — Cohere Transcribe 2.0 (FP16) + DeepSeek v4.1 Flash (OpenRouter)
 
-- **Quality + real-time mainline config** (`DS-REV` + `PX-02` + `OPEN-LANG` + `CONF-GATE` + `LOOP-ESCAPE` + `GAP-FILL` + `NEWCOMER` + `MIXED` + `CJK-STREAM` + `RUN-ON` + `SCRIPT-SWITCH` + `UNCLEAR` + `CONNECTIVE` + `DRAFT-PENDING` + `SECOND-TRY` + `UNMARKED-END` + `PROVIDER` + `HOP05-A3` + `FALLBACK` + `REHEAR`, merged):
-  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try2_uend_prov_hop05a3_rehear.yml`
+- **Quality + real-time mainline config** (`DS-REV` + `PX-02` + `OPEN-LANG` + `CONF-GATE` + `LOOP-ESCAPE` + `GAP-FILL` + `NEWCOMER` + `MIXED` + `CJK-STREAM` + `RUN-ON` + `SCRIPT-SWITCH` + `UNCLEAR` + `CONNECTIVE` + `DRAFT-PENDING` + `SECOND-TRY` + `UNMARKED-END` + `PROVIDER` + `HOP05-A3` + `FALLBACK` + `REHEAR` + `HEAD-START`, merged):
+  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try2_uend_prov_hop05a3_rehear_ahead.yml`
   (`cascade:revise`, `force_prefix`, `async_revise`, `async_commit`; real-time blocking RTF 0.199 on ns_devlong-rt)
 - **Optional low-latency/low-cost profile** (`TR-01-REG`, merged opt-in):
   `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_clause7_cont_reg.yml`
   (held-out T3 LongYAAL -468/-218 ms, ~3x fewer API calls, COMET n.d., weaker on short backchannels)
 - **Pure-ASR config**: `configs/pipelines/asr.cohere-2b+mt.none_lid_ep0_fm4_sguard_beam2.yml`
 - **Ruled out this cycle (do not re-test as-is)**: `AS-07`, `AS-08`, `AS-02B`, `FE-03`, `DS-STICKY`, `FE-DNS`, `SP-01`, `ASR-REP-WARMUP`, `DS-BRIDGE-MEM` (bundle). `HG-02` audited: no headroom.
-- **Tools**: `claude -p --model opus` works; `opus_blind_eval.py` (in the conversation scratch dir) is a blind judge, dev splits only. Next ledger seq = **100**. OpenRouter key limit is $5; check the rest with `agent/spend.py`.
+- **Tools**: `claude -p --model opus` works; `opus_blind_eval.py` (in the conversation scratch dir) is a blind judge, dev splits only. Next ledger seq = **102**. OpenRouter key limit is $5; check the rest with `agent/spend.py`.
 - **Architecture (6 GB RTX 1000 Ada Laptop GPU, ~4.8 GB VRAM for FP16 Cohere 2.0 standalone, OpenRouter DeepSeek v4.1 Flash MT)**:
   - **VAD**: `silero` (`min_silence_ms: 800`)
   - **ASR**: `CohereLabs/cohere-transcribe-2.0` (2B, FP16 `quant: none`), `hop_sec: 1.0`, `window_sec: 20.0`, `keep_sec: 6.0`, `agreement: 2`, `endpoint_silence_sec: 0.0`, `detect_language: true`, `language_tail_sec: 3.0`, `min_commit_words: 4`, `script_language_guard: true`, **`num_beams: 2`** (`ASR-2B-BEAM`)
@@ -102,3 +102,9 @@
 - `rehear_confidence: -0.25`: an unsure foreign line, or a short first one, is heard again with the conversation's own languages; taken only when that is surer than -0.25. Chaos: 2 lines changed, both right. Nothing changed on held-out data.
 - Shipped pipelines: saved S3 runs (`agent/s3_runs.py`, `agent/s3_get.py`), rescored on one answer key with `agent/shipped_score.sh`. All six northstar scenes, `asr.qwen-seg-koen+mt.qwen3.5-4b` / `vela@v2` / ours: WER .197 / .198 / .129, COMET into English .684 / .708 / .753, into Korean .663 / .743 / .863, delay with computing 2.95 / 3.07 / 3.90 s and 2.81 / 2.98 / 3.93 s (different machines).
 - Behind on held-out scenes 3-4 into English (.677 against .702, 22 sentences, not clear): 3 sentences have no translation. These scenes were inspected by counts and labels; do not tune on them again.
+
+## 8. Where the delay comes from (2026-12-24, ledger 100-101)
+
+- `agent/wait_lab.py`: a line is heard in full about 0.4 s after its last word, then waits 1.4 s for its third matching hearing. Cutting at the first full hearing would be the floor: 3.31 -> 1.95 s on northstar.
+- `head_start: true`: a complete sentence is sent to the translator before it is cut and used only if the line matches exactly. Lines identical, translations ready at the cut 23 -> 56 of 81, live delay with computing 3.96 -> 3.79 s, 19% more API calls. `agent/reuse_lab.py`.
+- `sure_end_confidence: -0.1` (off in the mainline): two matching hearings are enough when speech went on and the recognizer is sure. 0.4-0.7 s faster everywhere, but held-out WER +0.0016 (clearly worse), so not merged under the rule fixed before the run. Together with `head_start`: 3.32 s live.
