@@ -4,7 +4,7 @@
 
 **How to read the labels.** *Vendor*: the maker's own claim. *Authors*: a paper's or project's own result, mostly preprints. *Independent*: measured by someone else. *Search excerpt*: the page was not opened. *Inference*: our reasoning, untested. *Ours*: from this repository's ledger and reports. Delay numbers from different sources use different definitions and cannot be compared.
 
-**Pending.** An experiment is finishing that confirms a sentence end on its third matching hearing; until now the last word often needed a fourth. Its result is not known. It may already collect part of the savings in path A, so measure every path A idea against the new baseline, whichever way it goes.
+**Result that arrived after this report was written.** Confirming a sentence end on its third matching hearing cut live delay from 3.79 to 3.38 s and looked clean on dev, but held-out word error was clearly worse (.2062 to .2080), so it was not merged (ledger 103). The baseline for path A is unchanged. It is the third early-cut rule to pass dev and fail held-out, so path A also needs dev recordings that show this kind of error. Where the text below calls this experiment pending, read this paragraph instead.
 
 ## Ranked ideas
 
