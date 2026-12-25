@@ -9,9 +9,12 @@
 - **Cloud/Edge 6 GB co-hosted + tail-latency/outage-resilient config** (`COMPILED-FP8` 2.65 GB ASR + preloaded `Hy-MT2-1.8B` 4-bit racing cloud API at `1.5 s`, merged):
   `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try1_uend_prov_hop05a3_rehear_ahead_fastfp8_mm15b2_fharv_spec_espeak_cemit_s1_fb4bit.yml`
   - Proven during a live OpenRouter degradation: capped max MT stall **`43.8 s → 1.9 s`** (23× lower), `0` dropped lines, `0.0665` CER, `5,324 MiB` peak VRAM, automatic breaker open/recovery.
+- **100% Local Zero-API-Cost / Private simultaneous config** (`COMPILED-FP8` + local `Hy-MT2-1.8B` 4-bit on single 6 GB GPU, Exp 123):
+  `configs/pipelines/asr.cohere-2b+mt.hy-mt2-1.8b_lid_ep0_fm4_sguard_beam2_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_uend_hop05a3_rehear_ahead_fastfp8_mm15b2_fharv_spec_espeak_cemit_s1_local4bit.yml`
+  - Live `ns_devlong`: **`$0.00` API cost**, **`124 ms` mean MT lag** (`max 1,846 ms`), **`2,736.5 ms` audio-clock** (`23.0%` simultaneous: `28` `lcp` + `18` `early`), WER `0.1149` / CER `0.0665`, COMET `0.7435` (still `+0.060` over `shipped_qwen` and `+0.037` over `vela@v2`), `5,334 MiB` peak VRAM.
 - **Full-stack modular production architecture (`core/` → `server/` → `mobile/`):**
-  - `core/pipeline/{quality_gate,commit_controller,memory,revise}.py`: standalone `QualityGate`, `CommitController`, `ConversationMemory`, and `RevisingTranslationProcessor` (`RunsPer.TARGET_LANG`) wired into `RevisingCascadePipeline.STAGES` for 1-room-ASR → N-target-language server scaling.
-  - `server/` + `mobile/`: live provisional grey translations (`partial.translation` + solid `partial.committedTranslation`), immediate mid-sentence `lcp`/`early` TTS without duplication, and `unclear: true` muted UI + TTS suppression (**345/345 tests green**).
+  - `core/pipeline/{quality_gate,commit_controller,memory,revising_processor,revise}.py`: clean single-responsibility modules with `RevisingTranslationProcessor` (`RunsPer.TARGET_LANG`) wired into `RevisingCascadePipeline.STAGES` for 1-room-ASR → N-target-language server scaling.
+  - `server/` + `mobile/`: live provisional grey translations (`partial.translation` + solid `partial.committedTranslation`), immediate mid-sentence `lcp`/`early` TTS without duplication, and `unclear: true` muted UI + TTS suppression (**346/346 tests green**).
 - **Optional low-latency/low-cost profile** (`TR-01-REG`, merged opt-in):
   `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_clause7_cont_reg.yml`
   (held-out T3 LongYAAL -468/-218 ms, ~3x fewer API calls, COMET n.d., weaker on short backchannels)
