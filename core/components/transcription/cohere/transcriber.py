@@ -196,6 +196,8 @@ class CohereTranscriber(Transcriber):
         "rehear_confidence": ("rehear_confidence", float),
         "sure_end_confidence": ("sure_end_confidence", float),
         "sure_end_margin": ("sure_end_margin", float),
+        "sure_mid_margin": ("sure_mid_margin", float),
+        "eol_edge_sec": ("eol_edge_sec", float),
         "speculative_decode": ("speculative_decode", bool),
         "early_speak": ("early_speak", bool),
     }
@@ -224,6 +226,8 @@ class CohereTranscriber(Transcriber):
         out.setdefault("rehear_confidence", None)
         out.setdefault("sure_end_confidence", None)
         out.setdefault("sure_end_margin", None)
+        out.setdefault("sure_mid_margin", None)
+        out.setdefault("eol_edge_sec", 0.0)
         out.setdefault("speculative_decode", False)
         out.setdefault("early_speak", False)
         for key, value in POLICY_DEFAULTS.items():
@@ -417,6 +421,8 @@ class CohereTranscriber(Transcriber):
         policy["recover_gap"] = self.settings["recover_gap_sec"]
         policy["sure_end"] = self.settings["sure_end_confidence"]
         policy["sure_end_margin"] = self.settings["sure_end_margin"]
+        policy["sure_mid_margin"] = self.settings["sure_mid_margin"]
+        policy["eol_edge_sec"] = self.settings["eol_edge_sec"]
         policy["speculative_decode"] = self.settings["speculative_decode"]
         policy["early_speak"] = self.settings["early_speak"]
         start = {

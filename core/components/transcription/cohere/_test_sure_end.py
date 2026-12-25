@@ -71,7 +71,7 @@ class SureEndMarginTest(unittest.TestCase):
         def wrapped(*args):
             words, align, lang = orig(*args)
             model.word_margins = margins[: len(words)]
-            model.beam2_words = beam2[: len(words)] if beam2 is not None else [w for w, _ in words]
+            model.beam2_words = list(beam2) if beam2 is not None else [w for w, _ in words]
             return words, align, lang
 
         model.hypothesis_in = wrapped
@@ -108,7 +108,7 @@ class EarlySpeakSignalTest(unittest.TestCase):
         def wrapped(*args):
             words, align, lang = orig(*args)
             model.word_margins = [0.5] * len(words)
-            model.beam2_words = beam2[: len(words)] if beam2 is not None else [w for w, _ in words]
+            model.beam2_words = list(beam2) if beam2 is not None else [w for w, _ in words]
             return words, align, lang
 
         model.hypothesis_in = wrapped
@@ -154,3 +154,92 @@ class EarlySpeakSignalTest(unittest.TestCase):
         self.assertEqual(r_b2, ["", ""])
         _, r_dig, _ = self.run_stream(["Call 010. Then", "Call 010. Then we"])
         self.assertEqual(r_dig, ["", ""])
+
+
+class SureMidAndEolEdgeTest(unittest.TestCase):
+    def _run(
+        self,
+        hearings,
+        *,
+        margins=None,
+        beam2=None,
+        sure_mid_margin=None,
+        eol_edge_sec=0.0,
+        sure_end_margin=1.5,
+        spans_end=0.4,
+    ):
+        model = Model(hearings, -0.05)
+        orig = model.hypothesis_in
+
+        def wrapped(*args, **kwargs):
+            words, _, lang = orig(*args[:3])
+            model.word_margins = (margins if margins is not None else [3.0] * len(words))[: len(words)]
+            model.beam2_words = list(beam2) if beam2 is not None else [w for w, _ in words]
+            return words, ("fake_align", None), lang
+
+        def fake_align(texts, alignment, lang):
+            return [(0.0, spans_end) for _ in texts]
+
+        model.hypothesis_in = wrapped
+        model.align = fake_align
+        s = LocalAgreementStream(
+            model,
+            None,
+            hop=0.5,
+            poll=0.5,
+            window=20.0,
+            keep=6.0,
+            agreement=3,
+            endpoint_silence=0.0,
+            languages=["en", "ko"],
+            sure_end_margin=sure_end_margin,
+            sure_mid_margin=sure_mid_margin,
+            eol_edge_sec=eol_edge_sec,
+        )
+        for _ in hearings:
+            s.feed(np.zeros(SR // 2, np.float32))
+        return s.final_text()
+
+    def test_sure_mid_margin_confirms_high_margin_prefix_on_second_hearing(self):
+        hearings = ["We met at noon today", "We met at noon today and"]
+        self.assertEqual(self._run(hearings, sure_mid_margin=None), "")
+        self.assertEqual(self._run(hearings, sure_mid_margin=2.0), "We met at noon")
+
+    def test_sure_mid_margin_stops_at_low_margin_and_digits(self):
+        hearings = ["We met 010 noon today", "We met 010 noon today and"]
+        self.assertEqual(self._run(hearings, sure_mid_margin=2.0), "We met")
+        hearings2 = ["We met at noon today", "We met at noon today and"]
+        self.assertEqual(
+            self._run(hearings2, margins=[3.0, 3.0, 1.2, 3.0, 3.0, 3.0], sure_mid_margin=2.0),
+            "We met",
+        )
+
+    def test_sure_mid_margin_works_without_beam2_for_speculative_decode(self):
+        hearings = ["We met at noon today", "We met at noon today and"]
+        self.assertEqual(self._run(hearings, beam2=[], sure_mid_margin=2.0), "We met at noon")
+
+    def test_eol_edge_confirms_finished_sentence_away_from_audio_edge(self):
+        hearings = ["We met at noon.", "We met at noon."]
+        self.assertEqual(self._run(hearings, eol_edge_sec=0.0, spans_end=0.5), "")
+        self.assertEqual(self._run(hearings, eol_edge_sec=0.3, spans_end=0.5), "We met at noon.")
+
+    def test_eol_edge_holds_when_too_close_to_edge_or_too_short_or_connective(self):
+        hearings = ["We met at noon.", "We met at noon."]
+        self.assertEqual(self._run(hearings, eol_edge_sec=0.3, spans_end=0.85), "")
+        self.assertEqual(self._run(["Wait wait.", "Wait wait."], eol_edge_sec=0.3, spans_end=0.4), "")
+        self.assertEqual(
+            self._run(["어제 카페에 갔는데.", "어제 카페에 갔는데."], eol_edge_sec=0.3, spans_end=0.4),
+            "",
+        )
+        self.assertEqual(
+            self._run(["Call 010 now.", "Call 010 now."], eol_edge_sec=0.3, spans_end=0.4),
+            "",
+        )
+        self.assertEqual(
+            self._run(hearings, beam2=["We", "met", "at", "moon", "."], eol_edge_sec=0.3, spans_end=0.4),
+            "",
+        )
+        self.assertEqual(
+            self._run(hearings, beam2=["We", "met", "at", "noon", ".", "And"], eol_edge_sec=0.3, spans_end=0.4),
+            "",
+        )

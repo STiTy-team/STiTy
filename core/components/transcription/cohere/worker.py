@@ -28,6 +28,8 @@ UNFINISHED = "\ufffd"
 SENTENCE_END = re.compile(r"[.?!。？！]$")
 KO_CLAUSE_CONNECTIVE = re.compile(r"(?:는데|니까|해서|지만|면서|다가|거나|고서)[.?!。？！]*$")
 EARLY_SPEAK_SILENCE_SEC = 0.30
+EOL_EDGE_MIN_WORDS = 3
+DEFAULT_EOL_EDGE_MARGIN = 1.5
 ANY_SPACED_LANGUAGE = "en"
 HEADER = struct.Struct(">cI")
 LATIN_LANGUAGES = frozenset({"de", "en", "es", "fr", "it", "nl", "pl", "pt", "vi"})
@@ -511,6 +513,8 @@ class LocalAgreementStream:
         recover_gap: float = 0.0,
         sure_end: float | None = None,
         sure_end_margin: float | None = None,
+        sure_mid_margin: float | None = None,
+        eol_edge_sec: float = 0.0,
         speculative_decode: bool = False,
         early_speak: bool = False,
     ):
@@ -519,6 +523,8 @@ class LocalAgreementStream:
         self.recover_gap = recover_gap
         self.sure_end = sure_end
         self.sure_end_margin = sure_end_margin
+        self.sure_mid_margin = sure_mid_margin
+        self.eol_edge_sec = max(0.0, float(eol_edge_sec or 0.0))
         self.speculative_decode = speculative_decode
         self.early_speak = early_speak
         self.languages = languages or []
@@ -609,7 +615,8 @@ class LocalAgreementStream:
         need_trim = window_s > self.window
         forced = [i for _, ids in self.in_window for i in ids]
         draft = self._spec_draft()
-        words, alignment = self._hypothesis(window, forced, need_trim or self.recover_gap > 0, draft=draft)
+        want_align = need_trim or self.recover_gap > 0 or self.eol_edge_sec > 0
+        words, alignment = self._hypothesis(window, forced, want_align, draft=draft)
         if self.escape_loops and ends_near_loop(forced + [i for _, ids in words for i in ids]):
             self._restart(t)
             return
@@ -620,6 +627,12 @@ class LocalAgreementStream:
             n = max(n, self._surely_ended(words, scores))
         if not ends and self.sure_end_margin is not None:
             n = max(n, self._surely_ended_by_margin(words))
+        if not ends and self.sure_mid_margin is not None:
+            n = max(n, self._surely_mid_by_margin(words))
+        cached_spans = None
+        if not ends and self.eol_edge_sec > 0:
+            eol_n, cached_spans = self._surely_eol_by_edge(words, alignment, window_s)
+            n = max(n, eol_n)
         if not ends and self.early_speak:
             ready_end, ready_eol = self._ready_early_end(words, n, window)
             if ready_end > n:
@@ -634,7 +647,7 @@ class LocalAgreementStream:
             n = sure_of_script([text for text, _ in words[:n]], scores, before)
         confirmed, scores = words[:n], scores[:n]
         if self.recover_gap > 0 and n and alignment is not None:
-            confirmed, scores = self._fill_gaps(window, words, n, scores, alignment)
+            confirmed, scores = self._fill_gaps(window, words, n, scores, alignment, cached_spans)
         self.final += confirmed
         self.final_scores += scores
         self.in_window += confirmed
@@ -655,7 +668,8 @@ class LocalAgreementStream:
             return self.model.hypothesis(audio, self.prompt + forced, want_alignment, self.num_beams)
         if draft:
             verify = self.sure_end_margin if len(self.history) >= 1 else None
-            prev = self.history[-1] if (getattr(self, "early_speak", False) and self.history) else None
+            need_prev = getattr(self, "early_speak", False) or getattr(self, "eol_edge_sec", 0.0) > 0
+            prev = self.history[-1] if (need_prev and self.history) else None
             words, alignment, lang = self.model.hypothesis_in(
                 audio, self.languages, forced, want_alignment, self.language_tail, self.num_beams,
                 draft=draft, verify_margin=verify, verify_early_prev=prev,
@@ -668,9 +682,12 @@ class LocalAgreementStream:
         self.latin_language = self.model.latin_language
         return words, alignment
 
-    def _fill_gaps(self, window: np.ndarray, words: list, n: int, scores: list, alignment) -> tuple[list, list]:
+    def _fill_gaps(
+        self, window: np.ndarray, words: list, n: int, scores: list, alignment, spans=None
+    ) -> tuple[list, list]:
         known = len(self.in_window)
-        spans = self._spans(alignment, self.in_window + words)
+        if spans is None:
+            spans = self._spans(alignment, self.in_window + words)
         if spans is None:
             return words[:n], scores
         gaps = {k - known: (start, end) for k, start, end in find_gaps(spans[: known + n], known, self.recover_gap)}
@@ -756,6 +773,50 @@ class LocalAgreementStream:
                 continue
             return end
         return 0
+
+    def _surely_mid_by_margin(self, words: list) -> int:
+        margins = getattr(self.model, "word_margins", None) or []
+        beam2 = getattr(self.model, "beam2_words", None) or []
+        if len(self.history) < 2 or len(margins) < len(words):
+            return 0
+        prev = self.history[-2]
+        cp = min(common_prefix(prev, words), len(words) - 1, len(prev) - 1)
+        best = 0
+        for i in range(cp):
+            text = words[i][0]
+            if any(ch.isdigit() for ch in text) or margins[i] < self.sure_mid_margin:
+                break
+            if SENTENCE_END.search(text) and beam2 and (i >= len(beam2) or bare(beam2[i]) != bare(text)):
+                break
+            if not self._continues(words[i + 1][1]) and not self._continues(prev[i + 1][1]):
+                best = i + 1
+        return best
+
+    def _surely_eol_by_edge(self, words: list, alignment, window_s: float) -> tuple[int, list | None]:
+        if len(self.history) < 2 or not words or alignment is None:
+            return 0, None
+        if common_prefix(self.history[-2], words) < len(words):
+            return 0, None
+        if not SENTENCE_END.search(words[-1][0]):
+            return 0, None
+        alnum_words = [w for w in self._merge(words) if any(c.isalnum() for c in w)]
+        if len(alnum_words) < EOL_EDGE_MIN_WORDS or KO_CLAUSE_CONNECTIVE.search(alnum_words[-1]):
+            return 0, None
+        seg_words = [text for text, _ in words]
+        if any(any(ch.isdigit() for ch in text) for text in seg_words):
+            return 0, None
+        margins = getattr(self.model, "word_margins", None) or []
+        beam2 = getattr(self.model, "beam2_words", None) or []
+        min_margin = self.sure_end_margin if self.sure_end_margin is not None else DEFAULT_EOL_EDGE_MARGIN
+        if len(margins) < len(words) or min(margins[: len(words)]) < min_margin:
+            return 0, None
+        if len(beam2) != len(words) or [bare(text) for text in beam2] != [bare(text) for text in seg_words]:
+            return 0, None
+        spans = self._spans(alignment, self.in_window + words)
+        if spans is None or len(spans) < len(self.in_window) + len(words):
+            return 0, spans
+        _, end_t = spans[len(self.in_window) + len(words) - 1]
+        return (len(words) if window_s - end_t >= self.eol_edge_sec else 0), spans
 
     def _ready_early_end(self, words: list, n: int, window: np.ndarray) -> tuple[int, int]:
         beam2 = getattr(self.model, "beam2_words", None) or []
