@@ -1,3 +1,5 @@
+import inspect
+
 from core.utils import cache
 from core.utils import logging
 
@@ -64,7 +66,8 @@ class LocalTranslation(Translator):
             return "", ""
         self.calls += 1
         try:
-            if prefix:
+            accepts_prefix = "prefix" in inspect.signature(self.translator.translate).parameters
+            if prefix and accepts_prefix:
                 return await self.translator.translate(
                     text, target_lang, source_lang, context=context, prefix=prefix
                 )

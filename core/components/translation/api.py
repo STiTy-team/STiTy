@@ -76,6 +76,7 @@ LONGEST_PAUSE_SEC = 2.0
 DEFAULT_FALLBACK_AFTER_SEC = 3.0
 DEFAULT_BREAKER_FAILURES = 2
 DEFAULT_BREAKER_PROBE_SEC = 5.0
+DEFAULT_LOCAL_TIMEOUT_SEC = 10.0
 PASSING_STATUS = frozenset({408, 425, 429})
 
 
@@ -160,6 +161,7 @@ class ApiTranslation(Translator):
 
     def _init_fallback(self, cfg: dict | None) -> None:
         self._fallback_cfg = dict(cfg) if cfg else None
+        self._fallback_disabled = False
         self._local = None
         self._local_lock = None
         self._consecutive_failures = 0
@@ -170,10 +172,11 @@ class ApiTranslation(Translator):
         self._fallback_after_sec = float((cfg or {}).get("fallback_after_sec", DEFAULT_FALLBACK_AFTER_SEC))
         self._breaker_failures = max(1, int((cfg or {}).get("breaker_failures", DEFAULT_BREAKER_FAILURES)))
         self._breaker_probe_sec = float((cfg or {}).get("breaker_probe_sec", DEFAULT_BREAKER_PROBE_SEC))
+        self._local_timeout_sec = float((cfg or {}).get("local_timeout_sec", DEFAULT_LOCAL_TIMEOUT_SEC))
 
     @property
     def degraded(self) -> bool:
-        return self._fallback_cfg is not None and self._breaker_open
+        return self._fallback_cfg is not None and not self._fallback_disabled and self._breaker_open
 
     def _event(self) -> asyncio.Event:
         if self._breaker_event is None:
@@ -205,13 +208,15 @@ class ApiTranslation(Translator):
     async def _ensure_local(self):
         if self._local is not None:
             return self._local
-        if self._fallback_cfg is None:
+        if self._fallback_cfg is None or self._fallback_disabled:
             return None
         if self._local_lock is None:
             self._local_lock = asyncio.Lock()
         async with self._local_lock:
             if self._local is not None:
                 return self._local
+            if self._fallback_disabled:
+                return None
             try:
                 from .local import LocalTranslation
 
@@ -220,11 +225,17 @@ class ApiTranslation(Translator):
                     for k, v in self._fallback_cfg.items()
                     if k in LocalTranslation.SETTINGS
                 }
-                local = LocalTranslation(LocalTranslation.validate(local_opts), cfg=self.cfg)
+                local = LocalTranslation(
+                    LocalTranslation.validate(local_opts, kind="translation"), cfg=self.cfg
+                )
                 await local.load()
                 self._local = local
             except Exception as e:  # noqa: BLE001
-                log.warning("[TRANS-FALLBACK-LOAD-ERROR] %s", e)
+                self._fallback_disabled = True
+                self._breaker_open = False
+                if self._breaker_event is not None:
+                    self._breaker_event.clear()
+                log.warning("[TRANS-FALLBACK-LOAD-ERROR] %s; disabling local fallback", e)
                 return None
         return self._local
 
@@ -240,8 +251,9 @@ class ApiTranslation(Translator):
         if local is None:
             return "", ""
         try:
-            out, lang = await local.translate(
-                text, target_lang, source_lang, context=context, prefix=spoken
+            out, lang = await asyncio.wait_for(
+                local.translate(text, target_lang, source_lang, context=context, prefix=spoken),
+                timeout=self._local_timeout_sec,
             )
         except Exception as e:  # noqa: BLE001
             log.warning("[TRANS-FALLBACK-ERROR] %s", e)
@@ -253,10 +265,12 @@ class ApiTranslation(Translator):
             except Exception:  # noqa: BLE001
                 pass
             return "", ""
-        self.fallback_calls += 1
         cleaned = without_reasoning(out)
         if spoken:
             cleaned = strip_spoken_prefix(spoken, cleaned)
+        if not cleaned:
+            return "", ""
+        self.fallback_calls += 1
         log.info("[TRANS-FALLBACK] %s -> %s (%d chars)", source_lang or lang, target_lang, len(cleaned))
         return cleaned, source_lang or lang or ""
 
@@ -309,7 +323,7 @@ class ApiTranslation(Translator):
         spoken = prefix.strip()
         ctx = context or []
         prompt = self._prompt(text.strip(), target_lang, source_lang, ctx, prefix=spoken)
-        if self._fallback_cfg is None:
+        if self._fallback_cfg is None or self._fallback_disabled:
             try:
                 reply = await (self._ask(prompt, allow_empty=True) if spoken else self._ask(prompt))
             except Exception as e:  # noqa: BLE001
@@ -335,9 +349,13 @@ class ApiTranslation(Translator):
     ) -> tuple[str, str]:
         if self._breaker_open:
             self._maybe_schedule_probe(prompt, allow_empty=bool(spoken))
-            return await self._translate_local(text, target_lang, source_lang, context, spoken)
+            out, lang = await self._translate_local(text, target_lang, source_lang, context, spoken)
+            if out:
+                return out, lang
         started = time.monotonic()
         api_task = asyncio.create_task(self._ask(prompt, allow_empty=bool(spoken)))
+        self._requests.add(api_task)
+        api_task.add_done_callback(self._requests.discard)
         api_task.add_done_callback(lambda t: t.cancelled() or t.exception())
         breaker_wait = asyncio.create_task(self._event().wait())
         try:
@@ -347,7 +365,6 @@ class ApiTranslation(Translator):
                 return_when=asyncio.FIRST_COMPLETED,
             )
         except asyncio.CancelledError:
-            api_task.cancel()
             breaker_wait.cancel()
             if time.monotonic() - started >= self._fallback_after_sec:
                 self._record_api_failure("cancelled_slow")
@@ -372,6 +389,7 @@ class ApiTranslation(Translator):
             self._translate_local(text, target_lang, source_lang, context, spoken)
         )
         local_task.add_done_callback(lambda t: t.cancelled() or t.exception())
+        api_failed = False
         local_empty = False
         try:
             while True:
@@ -383,6 +401,7 @@ class ApiTranslation(Translator):
                     try:
                         reply = api_task.result()
                     except Exception as e:  # noqa: BLE001
+                        api_failed = True
                         self.failed += 1
                         self._record_api_failure(type(e).__name__)
                         if local_task.done():
@@ -400,14 +419,13 @@ class ApiTranslation(Translator):
                     if not res[0] and not api_task.done():
                         local_empty = True
                         continue
-                    if not api_task.done():
-                        api_task.cancel()
-                    self._record_api_failure("timeout_race")
+                    if not api_failed:
+                        self._record_api_failure("timeout_race")
                     return res
         except asyncio.CancelledError:
-            api_task.cancel()
             local_task.cancel()
-            self._record_api_failure("cancelled_race")
+            if not api_failed:
+                self._record_api_failure("cancelled_race")
             raise
         if local_empty:
             return "", ""

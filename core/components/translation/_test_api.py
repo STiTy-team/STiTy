@@ -317,3 +317,62 @@ class LocalFallbackTest(unittest.TestCase):
             self.assertTrue(tr.degraded)
 
         asyncio.run(run())
+
+    def test_failed_local_load_disables_fallback_and_still_uses_api(self):
+        tr = _make_api(local_fallback={"model": "bad", "preload": False, "breaker_failures": 1})
+        tr.model = tr.fallback_model = "m"
+        tr.failed = 0
+
+        async def broken_load(self_local):
+            raise RuntimeError("weights missing")
+
+        api_calls = 0
+
+        async def ask(_messages, *, allow_empty=False):
+            nonlocal api_calls
+            api_calls += 1
+            if api_calls == 1:
+                raise httpx.ConnectError("brief blip")
+            return "CLOUD_BACK"
+
+        tr._ask = ask
+        with patch("core.components.translation.local.LocalTranslation.load", broken_load):
+            r1 = asyncio.run(tr.translate("첫 문장.", "en", "ko"))
+            self.assertTrue(tr._fallback_disabled)
+            self.assertFalse(tr.degraded)
+            r2 = asyncio.run(tr.translate("둘째 문장.", "en", "ko"))
+        self.assertEqual(r1, ("", ""))
+        self.assertEqual(r2, ("CLOUD_BACK", "ko"))
+        self.assertEqual(api_calls, 2)
+
+    def test_single_request_error_during_race_counts_only_once(self):
+        local = _FakeLocal(reply="LOCAL", delay=0.05)
+        tr = self._make_fb(local, fallback_after_sec=0.02, breaker_failures=2)
+
+        async def delayed_error(_messages, *, allow_empty=False):
+            await asyncio.sleep(0.035)
+            raise httpx.ConnectError("down")
+
+        tr._ask = delayed_error
+        out, lang = asyncio.run(tr.translate("한 번만 세야 해요.", "en", "ko"))
+        self.assertEqual((out, lang), ("LOCAL", "ko"))
+        self.assertEqual(tr._consecutive_failures, 1)
+        self.assertFalse(tr.degraded)
+
+    def test_local_wrapper_handles_seq2seq_without_prefix_arg(self):
+        from core.components.translation.local import LocalTranslation
+
+        class Seq2SeqStub:
+            async def translate(self, text, target_code, source_code=None, context=None):
+                return "We went to the park today.", source_code or "ko"
+
+        local = LocalTranslation({"model": "google/madlad400-3b-mt"}, cfg=None)
+        local.translator = Seq2SeqStub()
+        tr = self._make_fb(local)
+
+        async def fail(_messages, *, allow_empty=False):
+            raise httpx.ConnectError("down")
+
+        tr._ask = fail
+        out, lang = asyncio.run(tr.translate("우리 공원에 갔어요.", "en", "ko", prefix="We went to"))
+        self.assertEqual((out, lang), ("the park today.", "ko"))
