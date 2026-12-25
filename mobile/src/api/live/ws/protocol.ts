@@ -30,6 +30,9 @@ const partialSchema = z.object({
   text: z.string().default(''),
   language: z.string().default(''),
   seq: z.number().optional(),
+  translation: z.string().optional(),
+  committedTranslation: z.string().optional(),
+  targetLang: z.string().optional(),
 });
 
 const finalSchema = z.object({
@@ -45,6 +48,7 @@ const finalSchema = z.object({
   segmentId: z.union([z.string(), z.number()]).transform(String).optional(),
   /** Present once the server separates speakers. */
   speaker: z.string().optional(),
+  unclear: z.boolean().optional(),
 });
 
 const foldSchema = z.object({

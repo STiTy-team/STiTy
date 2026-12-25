@@ -9,11 +9,17 @@ export type TranscriptEntry = {
   fromPartial: boolean;
   /** When it was committed, in epoch ms. */
   time: number;
+  /** Low-confidence / doubtful line: rendered muted and not spoken aloud. */
+  unclear?: boolean;
 };
 
 export type LivePartial = {
   text: string;
   language: string;
+  /** Live provisional (replaceable) translation tail while the sentence is still open. */
+  translation?: string;
+  /** Already-committed mid-sentence translation prefix locked in by the commit controller. */
+  committedTranslation?: string;
 };
 
 /** A setting changed while the conversation was running. */

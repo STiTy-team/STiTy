@@ -23,6 +23,8 @@ type Props = {
   language: string;
   text: string;
   translation: string;
+  committedTranslation?: string;
+  unclear?: boolean;
   mine: boolean;
   /** False in a room: its mics are mixed, so my language doesn't mean I said it. */
   speakerKnown: boolean;
@@ -37,6 +39,8 @@ export const TranscriptItem = memo(function TranscriptItem({
   language,
   text,
   translation,
+  committedTranslation,
+  unclear,
   mine,
   speakerKnown,
   entrance,
@@ -57,8 +61,10 @@ export const TranscriptItem = memo(function TranscriptItem({
     transform: [{ translateY: offset.value }],
   }));
 
-  const headline = mine ? text : translation || text;
-  const secondary = mine ? translation : translation ? text : '';
+  const hasLiveTranslation = live && Boolean(committedTranslation || translation);
+  const liveCombinedTranslation = [committedTranslation, translation].filter(Boolean).join(' ');
+  const headline = mine ? text : liveCombinedTranslation || text;
+  const secondary = mine ? liveCombinedTranslation : liveCombinedTranslation ? text : '';
   const code = language.toUpperCase();
   const me = mine && speakerKnown;
 
@@ -74,14 +80,29 @@ export const TranscriptItem = memo(function TranscriptItem({
           {live ? t('conversation.transcribing') : languageName(t, language)}
         </Text>
       </View>
-      <Text
-        style={[mine ? styles.spoken : styles.translation, live && styles.live]}
-        accessibilityLiveRegion={live ? 'polite' : 'none'}
-      >
-        {headline}
-        {live && <Text style={styles.ellipsis}> …</Text>}
-      </Text>
-      {!!secondary && <Text style={styles.secondary}>{secondary}</Text>}
+      {hasLiveTranslation && !mine ? (
+        <Text style={styles.translation} accessibilityLiveRegion="polite">
+          {!!committedTranslation && <Text>{committedTranslation}</Text>}
+          {!!committedTranslation && !!translation && ' '}
+          {!!translation && <Text style={styles.live}>{translation}</Text>}
+          <Text style={styles.ellipsis}> …</Text>
+        </Text>
+      ) : (
+        <Text
+          style={[
+            mine ? styles.spoken : styles.translation,
+            live && styles.live,
+            unclear && styles.unclear,
+          ]}
+          accessibilityLiveRegion={live ? 'polite' : 'none'}
+        >
+          {headline}
+          {live && <Text style={styles.ellipsis}> …</Text>}
+        </Text>
+      )}
+      {!!secondary && (
+        <Text style={[styles.secondary, unclear && styles.unclear]}>{secondary}</Text>
+      )}
     </Animated.View>
   );
 });
@@ -112,6 +133,7 @@ const useStyles = makeStyles((colors) => ({
   translation: { ...typography.translation, color: colors.text },
   spoken: { ...typography.bodyStrong, color: colors.text },
   live: { color: colors.textTertiary },
+  unclear: { color: colors.textTertiary, fontStyle: 'italic' },
   ellipsis: { color: colors.textTertiary },
   secondary: { ...typography.caption, color: colors.textTertiary, marginTop: spacing.xs },
 }));

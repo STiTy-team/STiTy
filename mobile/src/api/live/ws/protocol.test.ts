@@ -51,6 +51,38 @@ describe('session additions', () => {
       ),
     ).toMatchObject({ segmentId: '7', speaker: 'spk-2' });
   });
+
+  it('parses provisional translations on partial and unclear flag on final', () => {
+    expect(
+      parseServerMessage(
+        JSON.stringify({
+          type: 'partial',
+          text: '어제 카페에 갔는데',
+          language: 'ko',
+          committedTranslation: 'Yesterday I went to a cafe,',
+          translation: 'and it was crowded',
+          targetLang: 'en',
+        }),
+      ),
+    ).toMatchObject({
+      type: 'partial',
+      text: '어제 카페에 갔는데',
+      committedTranslation: 'Yesterday I went to a cafe,',
+      translation: 'and it was crowded',
+      targetLang: 'en',
+    });
+    expect(
+      parseServerMessage(
+        JSON.stringify({
+          type: 'final',
+          original: '아이고.',
+          translation: 'Oh dear.',
+          language: 'ko',
+          unclear: true,
+        }),
+      ),
+    ).toMatchObject({ type: 'final', unclear: true });
+  });
 });
 
 describe('encodeClientMessage', () => {

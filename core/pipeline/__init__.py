@@ -87,7 +87,12 @@ async def build_part(cfg, kind: str):
 
 async def build_processor(cfg, stage: Stage) -> Processor:
     parts = {kind: await build_part(cfg, kind) for kind in stage.parts}
-    return stage.processor({kind: part for kind, part in parts.items() if part is not None})
+    filtered = {kind: part for kind, part in parts.items() if part is not None}
+    pipeline_settings = cfg.stity.resolved.get("pipeline", {})
+    try:
+        return stage.processor(filtered, settings=pipeline_settings)
+    except TypeError:
+        return stage.processor(filtered)
 
 
 def describe(cfg) -> dict:

@@ -36,7 +36,9 @@ class SegmentTimeline:
 
     def stamp(self, record: object, heard_from: float, heard_to: float) -> ConversationEvent | None:
         if isinstance(record, Translated) and not record.original:
-            return None
+            if not record.translation.strip():
+                return None
+            return self._stamp_stream(record, heard_to)
         if isinstance(record, (Translated, Folded)):
             return self._stamp_stream(record, heard_to)
         if isinstance(record, Partial):
@@ -88,11 +90,21 @@ class PartialTranscript:
     text: str
     language: str
     seq: int
+    translation: str = ""
+    committed_translation: str = ""
+    target_lang: str = ""
 
     @classmethod
     def of(cls, event: ConversationEvent) -> Self:
         record = event.record
-        return cls(text=record.text, language=record.language, seq=record.seq)
+        return cls(
+            text=record.text,
+            language=record.language,
+            seq=record.seq,
+            translation=getattr(record, "translation", ""),
+            committed_translation=getattr(record, "committed_translation", ""),
+            target_lang=getattr(record, "target_lang", ""),
+        )
 
 
 @dataclass(frozen=True)
@@ -106,6 +118,7 @@ class FinalOutput:
     target_lang: str
     commit_reason: str
     sources: tuple[SegmentSource, ...] = ()
+    unclear: bool = False
 
     @classmethod
     def of(cls, event: ConversationEvent) -> Self:
@@ -120,6 +133,7 @@ class FinalOutput:
             target_lang=getattr(record, "target_lang", ""),
             commit_reason=record.commit_reason,
             sources=event.sources,
+            unclear=bool(getattr(record, "unclear", False)),
         )
 
 

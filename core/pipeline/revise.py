@@ -5,7 +5,7 @@ import re
 
 from core.components.correction import correctors
 from core.components.mixer import mixers
-from core.components.registry import Transcribed, Translated
+from core.components.registry import Partial, Transcribed, Translated
 from core.components.transcription import transcribers
 from core.components.translation import translators
 from core.components.vad import detectors
@@ -14,201 +14,301 @@ from core.utils import audio as audio_mod
 from core.utils import langs, logging, timing, turns
 
 from . import pipelines, stages
-from .base import Pipeline, RunsPer, Stage
-from .cascade import SpeechProcessor, TranslationProcessor
+from .base import Pipeline, Processor, RunsPer, Stage
+from .cascade import SpeechProcessor
+from .commit_controller import (
+    ASCII_LETTER,
+    CLAUSE_END,
+    DANGLING_TAIL,
+    EN_FILLER_COMMA,
+    HANGUL_CHAR,
+    KO_CLAUSE_EXCLUDE,
+    KO_NUMBER_WORD,
+    KO_SAFE_CLAUSE_END,
+    PENDING_HOLDBACK_WORDS,
+    SENTENCE_END,
+    VAD_EARLY_SILENCE_SEC,
+    CommitController,
+    align_unspoken_suffix,
+    bare_words,
+    draft_source,
+    find_safe_clause_cut,
+    has_unstable_number_tail,
+    lcp_length,
+    next_commit_tokens,
+)
+from .memory import ConversationMemory
+from .quality_gate import (
+    LOOP_EDGE,
+    LOOP_REPEATS,
+    LOOP_WORD,
+    MAX_LOOP_WORDS,
+    MIN_LOOPED_WORDS,
+    MIN_NEWCOMER_WORDS,
+    MIN_WORDS_OUTSIDE_LOOP,
+    NON_WORD,
+    UNSPACED,
+    QualityGate,
+    find_loop,
+    is_looping,
+    norm_token,
+    outside_loops,
+    spoken_length,
+)
 
 log = logging.getLogger(__name__)
 
-NON_WORD = re.compile(r"[^\w]")
-CLAUSE_END = re.compile(r"[,;:.?!…。？！]$")
-SENTENCE_END = re.compile(r"[.?!]$")
-HANGUL_CHAR = re.compile(r"[\uac00-\ud7a3]")
-ASCII_LETTER = re.compile(r"[A-Za-z]")
-KO_SAFE_CLAUSE_END = re.compile(
-    r"(?:는데|거든요|잖아요|니까|지만|면서|다가|거든|잖아|래서|라서|거나|고서|해서)[,;:]*$"
-)
-KO_CLAUSE_EXCLUDE = re.compile(r"(?:대해서|통해서|위해서|그래서|바다가)[,;:]*$")
-KO_NUMBER_WORD = re.compile(
-    r"(?:열흘|하루|이틀|사흘|나흘|닷새|엿새|이레|여드레|아흐레|하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉|열|스물|서른|마흔|쉰|백|천|만|\d)"
-)
-EN_FILLER_COMMA = frozenset(
-    {"so", "well", "uh", "um", "like", "okay", "ok", "yeah", "yes", "right", "know", "mean"}
-)
-VAD_EARLY_SILENCE_SEC = 0.25
-PENDING_HOLDBACK_WORDS = 1
 DRAFT_PATIENCE_SEC = 4.0
-MIN_NEWCOMER_WORDS = 2
-UNSPACED = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
-LOOP_WORD = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]|[^\s\u3040-\u30ff\u4e00-\u9fff]+")
-LOOP_EDGE = " ,.!?;:、，。！？"
-MIN_WORDS_OUTSIDE_LOOP = 4
-DANGLING_TAIL = frozenset(
-    {
-        "a", "an", "and", "are", "as", "at", "be", "because", "but", "by",
-        "can", "could", "did", "do", "does", "for", "from", "had", "has",
-        "have", "he", "her", "his", "how", "i", "if", "in", "into", "is",
-        "it", "its", "just", "like", "my", "no", "not", "of", "on", "or",
-        "our", "really", "she", "should", "so", "that", "the", "their",
-        "they", "this", "to", "very", "was", "we", "were", "what", "when",
-        "where", "which", "while", "who", "will", "with", "would", "you",
-        "your", "그", "이", "저", "더", "좀", "잘", "안", "못", "매우",
-        "정말", "아주", "너무", "그리고", "하지만", "그러나", "그래서",
-        "또는", "및", "약", "한",
-    }
-)
 
 
-def norm_token(token: str) -> str:
-    return NON_WORD.sub("", token.lower())
+class RevisingTranslationProcessor(Processor):
+    def start(self, *, languages: list[str], target_lang: str = "") -> None:
+        super().start(languages=languages, target_lang=target_lang)
+        self.cfg_settings = RevisingCascadePipeline.validate(dict(self.settings))
+        self.target_lang = target_lang
+        self.gate = QualityGate(
+            min_confidence=self.cfg_settings["min_confidence"],
+            newcomer_confidence=self.cfg_settings["newcomer_confidence"],
+            unclear_confidence=self.cfg_settings["unclear_confidence"],
+        )
+        self.memory = ConversationMemory()
+        self.memory.reset(languages=languages, target_lang=target_lang)
+        self.controller = CommitController(self.cfg_settings)
 
+    def accepts(self, item) -> bool:
+        return isinstance(item, (Partial, Transcribed))
 
-def bare_words(text: str) -> list[str]:
-    return [tok for tok in (norm_token(w) for w in text.split()) if tok]
+    async def process(self, item) -> list:
+        if isinstance(item, Partial):
+            return await self._process_partial(item)
+        if isinstance(item, Transcribed):
+            return [await self._process_transcribed(item)]
+        return []
 
+    def skip(self, item) -> None:
+        if isinstance(item, Transcribed):
+            self.memory.remember(item, item.original, self.gate)
+            self.controller.reset()
 
-def find_safe_clause_cut(words: list[str], min_words: int, already_cut: int = 0) -> int:
-    if min_words <= 0 or len(words) < max(min_words, already_cut) + 1:
-        return 0
-    best = 0
-    for i in range(max(min_words, already_cut + 1) - 1, len(words) - 1):
-        w = words[i]
-        if SENTENCE_END.search(w):
-            return 0
-        if KO_SAFE_CLAUSE_END.search(w) and not KO_CLAUSE_EXCLUDE.search(w):
-            best = i + 1
-        elif w.endswith(",") and ASCII_LETTER.search(w) and not HANGUL_CHAR.search(w):
-            if norm_token(w) not in EN_FILLER_COMMA:
-                best = i + 1
-    return best
-
-
-def has_unstable_number_tail(text: str) -> bool:
-    tail = text.split()[-2:]
-    return any(KO_NUMBER_WORD.search(w) for w in tail)
-
-
-def draft_source(confirmed: str, pending: str, min_commit_words: int) -> str:
-    sure, unsure = confirmed.split(), pending.split()
-    words = sure + unsure
-    for i, word in enumerate(words):
-        if i + 1 >= min_commit_words and SENTENCE_END.search(word):
-            return " ".join(words[: i + 1])
-    return " ".join(sure + unsure[: max(0, len(unsure) - PENDING_HOLDBACK_WORDS)])
-
-
-def lcp_length(drafts: list[list[str]]) -> int:
-    if not drafts:
-        return 0
-    limit = min(len(d) for d in drafts)
-    n = 0
-    while n < limit:
-        first = norm_token(drafts[0][n])
-        if all(
-            (norm_token(d[n]) == first if first else d[n] == drafts[0][n]) for d in drafts[1:]
+    async def _process_partial(self, item: Partial) -> list:
+        translator = self.parts.get("translation")
+        if translator is None or getattr(translator, "degraded", False) or not self.target_lang:
+            return []
+        if item.target_lang or (item.language and item.language == self.target_lang):
+            return []
+        if not item.text.strip():
+            self.controller.reset()
+            return [
+                Partial(
+                    text="",
+                    language=item.language,
+                    seq=item.seq,
+                    translation="",
+                    committed_translation="",
+                    target_lang=self.target_lang,
+                )
+            ]
+        if self.gate.is_doubtful(item.text, item.confidence, self.memory.said_so_far):
+            return []
+        if self.gate.is_unclear(item.confidence):
+            return []
+        confirmed = item.confirmed.strip()
+        pending = item.pending.strip()
+        words_src = (
+            draft_source(confirmed, pending, 4)
+            if self.cfg_settings["draft_pending"] and (confirmed or pending)
+            else item.text.strip()
+        )
+        clause_cut = 0
+        if self.cfg_settings["clause_emit"]:
+            cand_words = (f"{confirmed} {pending}".strip() or item.text.strip()).split()
+            cut = find_safe_clause_cut(
+                cand_words,
+                self.cfg_settings["clause_min_words"],
+                self.controller.clause_emitted_words,
+            )
+            if cut > 0:
+                clause_src = " ".join(cand_words[:cut])
+                confirmed_len = len(confirmed.split()) if confirmed else 0
+                if cut <= confirmed_len or (
+                    clause_src == self.controller.seen_clause_src
+                    and item.decode_step != self.controller.seen_clause_step
+                ):
+                    words_src = clause_src
+                    clause_cut = cut
+                elif clause_src != self.controller.seen_clause_src:
+                    self.controller.seen_clause_src = clause_src
+                    self.controller.seen_clause_step = item.decode_step
+        open_src = turns.without_needless_spaces(words_src)
+        n_words = turns.word_count(open_src)
+        if not open_src or open_src == self.controller.last_src:
+            return []
+        if not clause_cut and n_words < self.cfg_settings["min_src_words"]:
+            return []
+        if (
+            not clause_cut
+            and self.controller.last_src
+            and n_words - self.controller.last_src_words < self.cfg_settings["src_step_words"]
+            and not (self.cfg_settings["head_start"] and SENTENCE_END.search(open_src))
         ):
-            n += 1
-        else:
-            break
-    return n
-
-
-def next_commit_tokens(
-    drafts: list[list[str]],
-    spoken: list[str],
-    *,
-    agree_k: int,
-    mask_k: int,
-    min_emit: int,
-    clause_snap: bool = False,
-    tail_mask: bool = False,
-    max_wait_words: int = 0,
-) -> list[str]:
-    if len(drafts) < agree_k:
-        return []
-    window = drafts[-agree_k:]
-    latest = window[-1]
-    lcp = lcp_length(window)
-    safe_len = min(lcp, len(latest) - mask_k) if tail_mask else lcp - mask_k
-    if safe_len < len(spoken) + min_emit:
-        return []
-    for i, tok in enumerate(spoken):
-        if norm_token(latest[i]) != norm_token(tok):
             return []
-    if clause_snap:
-        ends = [
-            i + 1
-            for i in range(len(spoken), safe_len)
-            if CLAUSE_END.search(latest[i])
-        ]
-        if ends:
-            safe_len = ends[-1]
-        elif max_wait_words > 0 and safe_len - len(spoken) >= max_wait_words:
-            while safe_len > len(spoken) + min_emit and norm_token(latest[safe_len - 1]) in DANGLING_TAIL:
-                safe_len -= 1
-            if norm_token(latest[safe_len - 1]) in DANGLING_TAIL:
-                return []
-        else:
+        force_prefix = self.cfg_settings["force_prefix"]
+        prefix = " ".join(self.controller.spoken_tokens) if force_prefix and self.controller.spoken_tokens else ""
+        kw = {"prefix": prefix} if prefix else {}
+        try:
+            draft_text, detected = await asyncio.wait_for(
+                translator.translate(
+                    open_src,
+                    self.target_lang,
+                    item.language or None,
+                    context=self.memory.context_snapshot(),
+                    **kw,
+                ),
+                DRAFT_PATIENCE_SEC,
+            )
+        except (TimeoutError, Exception):
             return []
-        if safe_len < len(spoken) + min_emit:
+        if not draft_text.strip() or (not item.language and detected == self.target_lang):
             return []
-    return latest[len(spoken) : safe_len]
+        lang = item.language or detected or ""
+        new_tokens, provisional_tail = self.controller.evaluate_draft(
+            open_src, n_words, draft_text, lang, clause_cut=clause_cut
+        )
+        out: list = []
+        now = round(timing.elapsed() or 0.0, 4)
+        if new_tokens:
+            out.append(
+                Translated(
+                    original="",
+                    translation=" ".join(new_tokens),
+                    language=lang,
+                    target_lang=self.target_lang,
+                    commit_reason="lcp",
+                    decision_audio_sec=0.0,
+                    committed_elapsed_sec=now,
+                    translated_elapsed_sec=now,
+                )
+            )
+        elif self.cfg_settings["early_speak"] and not self.controller.early_emitted_src:
+            ready_end = item.ready_end.strip()
+            if not ready_end and item.ready_end_eol.strip() and item.vad_silence_sec >= VAD_EARLY_SILENCE_SEC:
+                ready_end = item.ready_end_eol.strip()
+            if ready_end:
+                ready_words = (
+                    f"{confirmed}{ready_end}"
+                    if confirmed and ready_end[0] in ".?!。？！"
+                    else f"{confirmed} {ready_end}".strip()
+                )
+                ready_src = turns.without_needless_spaces(ready_words)
+                if ready_src == open_src and provisional_tail:
+                    toks = provisional_tail.split()
+                    self.controller.spoken_tokens.extend(toks)
+                    self.controller.early_emitted_src = ready_src
+                    self.controller.last_draft_text = ""
+                    self.controller.drafts = []
+                    provisional_tail = ""
+                    out.append(
+                        Translated(
+                            original="",
+                            translation=" ".join(toks),
+                            language=lang,
+                            target_lang=self.target_lang,
+                            commit_reason="early",
+                            decision_audio_sec=0.0,
+                            committed_elapsed_sec=now,
+                            translated_elapsed_sec=now,
+                        )
+                    )
+        out.append(
+            Partial(
+                text=item.text,
+                language=lang,
+                seq=item.seq,
+                translation=provisional_tail,
+                committed_translation=" ".join(self.controller.spoken_tokens),
+                target_lang=self.target_lang,
+            )
+        )
+        return out
 
-
-def spoken_length(text: str) -> float:
-    unspaced = len(UNSPACED.findall(text))
-    return unspaced / 2 if unspaced else len(text.split())
-
-
-def find_loop(text: str) -> tuple[int, int] | None:
-    found = [(norm_token(m.group()), m.start(), m.end()) for m in LOOP_WORD.finditer(text)]
-    found = [word for word in found if word[0]]
-    longest = None
-    for size in range(1, MAX_LOOP_WORDS + 1):
-        run = 0
-        for i in range(size, len(found)):
-            run = run + 1 if found[i][0] == found[i - size][0] else 0
-            if run >= size * (LOOP_REPEATS - 1) and run + size >= MIN_LOOPED_WORDS:
-                if longest is None or run + size > longest[0]:
-                    longest = (run + size, found[i - run - size + 1][1], found[i][2])
-    return longest and longest[1:]
-
-
-def is_looping(text: str) -> bool:
-    return find_loop(text) is not None
-
-
-def outside_loops(text: str) -> str:
-    while loop := find_loop(text):
-        text = f"{text[: loop[0]].rstrip()} {text[loop[1] :].lstrip(LOOP_EDGE)}".strip()
-    return text
-
-
-def align_unspoken_suffix(spoken: list[str], final: list[str]) -> list[str]:
-    if not spoken:
-        return final
-    if not final:
-        return []
-    sn = [norm_token(t) for t in spoken]
-    fn = [norm_token(t) for t in final]
-    if len(fn) >= len(sn) and fn[: len(sn)] == sn:
-        return final[len(sn) :]
-    limit = min(len(fn), int(len(sn) * 1.5) + 4)
-    blocks = [
-        b
-        for b in difflib.SequenceMatcher(None, sn, fn[:limit], autojunk=False).get_matching_blocks()
-        if b.size >= 2 or (b.size == 1 and b.a == 0 and b.b == 0)
-    ]
-    if blocks:
-        best = max(blocks, key=lambda b: (b.a + b.size, b.size))
-        return final[best.b + best.size :]
-    if len(final) <= len(spoken):
-        return []
-    return final[len(spoken) :]
-
-
-MAX_LOOP_WORDS = 8
-LOOP_REPEATS = 4
-MIN_LOOPED_WORDS = 8
+    async def _process_transcribed(self, item: Transcribed) -> Translated:
+        spoken = list(self.controller.spoken_tokens)
+        action = self.controller.reconcile_early_commit(item.original)
+        last_src = self.controller.last_src
+        last_draft = self.controller.last_draft_text
+        last_lang = self.controller.last_draft_lang
+        context = self.memory.context_snapshot()
+        self.memory.remember(item, item.original, self.gate)
+        self.controller.reset()
+        shows_unproven = self.cfg_settings["unclear_confidence"] is not None and self.gate.is_unproven(
+            item, self.memory.met_languages, self.memory.home_languages
+        )
+        unclear = not spoken and (self.gate.is_unclear(item.confidence) or shows_unproven)
+        if not spoken and self.cfg_settings["min_confidence"] is not None and is_looping(item.original):
+            rest = outside_loops(item.original)
+            if turns.word_count(rest) >= MIN_WORDS_OUTSIDE_LOOP:
+                item = dataclasses.replace(item, original=rest)
+        if not spoken and (
+            self.gate.is_doubtful(item.original, item.confidence, context)
+            or (
+                self.cfg_settings["unclear_confidence"] is None
+                and self.gate.is_unproven(item, self.memory.met_languages, self.memory.home_languages)
+            )
+        ):
+            return dataclasses.replace(stages.untranslated(item, self.target_lang), translation="")
+        if action in ("skip_exact", "skip_close"):
+            return Translated(
+                original=item.original,
+                translation="",
+                language=item.language or last_lang,
+                target_lang=self.target_lang,
+                commit_reason=item.commit_reason,
+                decision_audio_sec=item.decision_audio_sec,
+                committed_elapsed_sec=item.committed_elapsed_sec,
+                translated_elapsed_sec=timing.elapsed(),
+            )
+        use_prefix = self.cfg_settings["force_prefix"] and bool(spoken)
+        if item.original.strip() and item.original.strip() == last_src and last_draft:
+            text_out = last_draft
+            if not use_prefix and spoken:
+                text_out = " ".join(align_unspoken_suffix(spoken, text_out.split()))
+            res = Translated(
+                original=item.original,
+                translation=text_out,
+                language=item.language or last_lang,
+                target_lang=self.target_lang,
+                commit_reason=item.commit_reason,
+                decision_audio_sec=item.decision_audio_sec,
+                committed_elapsed_sec=item.committed_elapsed_sec,
+                translated_elapsed_sec=timing.elapsed(),
+            )
+            return dataclasses.replace(res, unclear=True) if unclear and res.translation else res
+        translator = self.parts.get("translation")
+        if use_prefix and translator is not None and self.target_lang and item.language != self.target_lang:
+            cont, detected = await translator.translate(
+                item.original,
+                self.target_lang,
+                item.language or None,
+                context=context,
+                prefix=" ".join(spoken),
+            )
+            return Translated(
+                original=item.original,
+                translation=cont.strip(),
+                language=item.language or detected or "",
+                target_lang=self.target_lang,
+                commit_reason=item.commit_reason,
+                decision_audio_sec=item.decision_audio_sec,
+                committed_elapsed_sec=item.committed_elapsed_sec,
+                translated_elapsed_sec=timing.elapsed(),
+            )
+        translated = await stages.translate(
+            self.parts, item, target_lang=self.target_lang, context=context
+        )
+        if spoken and translated.target_lang == self.target_lang:
+            suffix = align_unspoken_suffix(spoken, translated.translation.split())
+            translated = dataclasses.replace(translated, translation=" ".join(suffix))
+        return dataclasses.replace(translated, unclear=True) if unclear and translated.translation else translated
 
 
 @pipelines.register("cascade:revise")
@@ -224,7 +324,7 @@ class RevisingCascadePipeline(Pipeline):
         Stage(
             parts=("correction", "translation"),
             runs_per=RunsPer.TARGET_LANG,
-            processor=TranslationProcessor,
+            processor=RevisingTranslationProcessor,
         ),
     )
     SETTINGS = {

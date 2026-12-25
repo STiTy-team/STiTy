@@ -171,13 +171,23 @@ class PartialMessage(Message):
     text: str
     language: str
     seq: int
+    translation: str | None = None
+    committed_translation: str | None = None
+    target_lang: str | None = None
+
+    def encode(self) -> dict:
+        return self.model_dump(by_alias=True, exclude_none=True)
 
     @classmethod
     def of(cls, transcript: PartialTranscript) -> Self:
+        has_target = bool(transcript.target_lang)
         return cls(
             text=transcript.text,
             language=transcript.language,
             seq=transcript.seq,
+            translation=transcript.translation if has_target else None,
+            committed_translation=transcript.committed_translation if has_target else None,
+            target_lang=transcript.target_lang or None,
         )
 
 
@@ -196,6 +206,7 @@ class FinalMessage(Message):
     language: str
     target_lang: str
     commit_reason: str
+    unclear: bool = False
     sources: list[SourceMessage] = []
 
     @classmethod
@@ -209,6 +220,7 @@ class FinalMessage(Message):
             language=transcript.language,
             target_lang=transcript.target_lang,
             commit_reason=transcript.commit_reason,
+            unclear=transcript.unclear,
             sources=[
                 SourceMessage(participant_id=s.participant_id, share=s.share)
                 for s in transcript.sources

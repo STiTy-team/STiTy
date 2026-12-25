@@ -25,8 +25,9 @@ class Processor:
     context may still want to see.
     """
 
-    def __init__(self, parts: dict[str, Component]):
+    def __init__(self, parts: dict[str, Component], *, settings: dict | None = None):
         self.parts = parts
+        self.settings = settings or {}
 
     def start(self, *, languages: list[str], target_lang: str = "") -> None:
         stages.start(self.parts, languages=languages, target_lang=target_lang)

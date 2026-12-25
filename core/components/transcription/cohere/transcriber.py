@@ -526,7 +526,19 @@ class CohereTranscriber(Transcriber):
             return
         self.partial_text = text
         self.partial_seq += 1
-        self.out.append(Partial(text=text, language=self.heard_language, seq=self.partial_seq))
+        self.out.append(
+            Partial(
+                text=text,
+                language=self.heard_language,
+                seq=self.partial_seq,
+                confirmed=self.confirmed,
+                pending=self.pending,
+                ready_end=self.ready_end,
+                ready_end_eol=self.ready_end_eol,
+                decode_step=self.decode_step,
+                confidence=self.open_confidence(),
+            )
+        )
 
     def _drain(self) -> list:
         out, self.out = self.out, []

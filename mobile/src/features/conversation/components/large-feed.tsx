@@ -25,12 +25,33 @@ export const LargeFeed = () => {
   const holdToTalk = useConversationPreferences((state) => state.holdToTalk);
 
   if (partial) {
+    const partialMine = partial.language === myLanguage;
+    const hasLiveTrans = Boolean(partial.committedTranslation || partial.translation);
     return (
       <View style={styles.stage}>
         <Text style={styles.who}>{t('conversation.transcribing')}</Text>
-        <Text style={[styles.headline, styles.live]} accessibilityLiveRegion="polite">
-          {partial.text} …
-        </Text>
+        {!partialMine && hasLiveTrans ? (
+          <>
+            <Text style={styles.headline} accessibilityLiveRegion="polite">
+              {!!partial.committedTranslation && <Text>{partial.committedTranslation}</Text>}
+              {!!partial.committedTranslation && !!partial.translation && ' '}
+              {!!partial.translation && <Text style={styles.live}>{partial.translation}</Text>}
+              <Text style={styles.live}> …</Text>
+            </Text>
+            {!!partial.text && <Text style={styles.secondary}>{partial.text}</Text>}
+          </>
+        ) : (
+          <>
+            <Text style={[styles.headline, styles.live]} accessibilityLiveRegion="polite">
+              {partial.text} …
+            </Text>
+            {hasLiveTrans && (
+              <Text style={styles.secondary}>
+                {[partial.committedTranslation, partial.translation].filter(Boolean).join(' ')}
+              </Text>
+            )}
+          </>
+        )}
       </View>
     );
   }

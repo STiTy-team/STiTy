@@ -39,6 +39,16 @@ class Partial(Record):
     text: str
     language: str
     seq: int
+    confirmed: str = ""
+    pending: str = ""
+    ready_end: str = ""
+    ready_end_eol: str = ""
+    decode_step: int = 0
+    confidence: float | None = None
+    vad_silence_sec: float = 0.0
+    translation: str = ""
+    committed_translation: str = ""
+    target_lang: str = ""
 
 
 @dataclass(frozen=True)

@@ -445,33 +445,80 @@ export class ConversationController {
   }
 
   // An empty partial is the server's signal to clear the live line.
-  private handlePartial({ text, language }: PartialMessage): void {
+  private handlePartial({
+    text,
+    language,
+    translation,
+    committedTranslation,
+  }: PartialMessage): void {
     const trimmed = text.trim();
-    actions.setPartial(
-      trimmed ? { text: trimmed, language: normalizeLanguageCode(language || 'auto') } : null,
-    );
+    const draft = translation?.trim();
+    const committed = committedTranslation?.trim();
+    const prev = useConversationStore.getState().partial;
+    if (!trimmed && !draft && !committed) {
+      actions.setPartial(null);
+      return;
+    }
+    const nextText = trimmed || prev?.text || '';
+    const nextLang = normalizeLanguageCode(language || prev?.language || 'auto');
+    const nextCommitted =
+      committedTranslation !== undefined ? committed || undefined : prev?.committedTranslation;
+    const nextDraft = translation !== undefined ? draft || undefined : prev?.translation;
+    actions.setPartial({
+      text: nextText,
+      language: nextLang,
+      ...(nextCommitted ? { committedTranslation: nextCommitted } : {}),
+      ...(nextDraft ? { translation: nextDraft } : {}),
+    });
   }
 
   /** A final without a translation is shown as said and isn't spoken. */
   private handleFinal(message: FinalMessage): void {
     const text = message.original.trim();
-    if (!text) return;
-
     const language = normalizeLanguageCode(message.language || 'auto');
     const translation = message.translation.trim();
+    const unclear = Boolean(message.unclear);
+
+    if (!text) {
+      if (
+        translation &&
+        (message.commitReason === 'lcp' || message.commitReason === 'early')
+      ) {
+        const prev = useConversationStore.getState().partial;
+        const committed = [prev?.committedTranslation, translation].filter(Boolean).join(' ');
+        actions.setPartial({
+          text: prev?.text ?? '',
+          language: prev?.language ?? language,
+          committedTranslation: committed,
+        });
+        if (!unclear) {
+          this.announceTranslation(language, translation);
+        }
+      }
+      return;
+    }
+
+    const prevCommitted = useConversationStore.getState().partial?.committedTranslation ?? '';
+    const fullTranslation = [prevCommitted, translation].filter(Boolean).join(' ');
     const segment = `${message.start ?? ''}|${message.end ?? ''}|${language}|${text}`;
     if (this.lastFinal && this.lastFinal.segment === segment) {
       if (translation) actions.appendTranslation(this.lastFinal.entryId, translation);
       return;
     }
-    this.lastFinal = { segment, entryId: actions.commit(language, text, translation) };
+    this.lastFinal = {
+      segment,
+      entryId: actions.commit(language, text, fullTranslation, unclear),
+    };
     if (message.segmentId) this.segmentEntries.set(message.segmentId, this.lastFinal.entryId);
     if (this.segmentEntries.size > 200) {
       const oldest = this.segmentEntries.keys().next().value;
       if (oldest !== undefined) this.segmentEntries.delete(oldest);
     }
-    if (!translation) return;
+    if (!translation || unclear) return;
+    this.announceTranslation(language, translation);
+  }
 
+  private announceTranslation(language: string, translation: string): void {
     if (!this.firstTranslationTracked && this.startedAt !== null && !this.isDemo) {
       this.firstTranslationTracked = true;
       this.deps.track({ name: 'first_translation_shown', ms: Date.now() - this.startedAt });

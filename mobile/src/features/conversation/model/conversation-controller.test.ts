@@ -846,6 +846,102 @@ describe('ConversationController', () => {
     });
   });
 
+  describe('simultaneous streaming and unclear lines', () => {
+    it('merges live provisional translation on partial without dropping source text', async () => {
+      const { controller, handlers } = setup();
+      await controller.start();
+
+      handlers().onPartial({ type: 'partial', text: '어제 카페에 갔는데', language: 'ko' });
+      handlers().onPartial({
+        type: 'partial',
+        text: '',
+        language: 'ko',
+        committedTranslation: 'Yesterday I went to a cafe,',
+        translation: 'and it was crowded',
+      });
+
+      expect(useConversationStore.getState().partial).toEqual({
+        text: '어제 카페에 갔는데',
+        language: 'ko',
+        committedTranslation: 'Yesterday I went to a cafe,',
+        translation: 'and it was crowded',
+      });
+    });
+
+    it('speaks mid-sentence lcp chunks immediately and avoids duplicate TTS on final commit', async () => {
+      const { controller, handlers, speech } = setup({
+        myLanguage: 'en',
+        peerLanguage: 'ko',
+        outputMode: 'speaker',
+      });
+      await controller.start();
+
+      handlers().onPartial({ type: 'partial', text: '어제 카페에 갔는데', language: 'ko' });
+      handlers().onFinal({
+        type: 'final',
+        original: '',
+        translation: 'Yesterday I went to a cafe,',
+        language: 'ko',
+        commitReason: 'lcp',
+      });
+
+      expect(speech.enqueue).toHaveBeenCalledTimes(1);
+      expect(speech.enqueue).toHaveBeenCalledWith({
+        text: 'Yesterday I went to a cafe,',
+        language: 'en',
+        route: 'speaker',
+      });
+      expect(useConversationStore.getState().partial?.committedTranslation).toBe(
+        'Yesterday I went to a cafe,',
+      );
+
+      handlers().onFinal({
+        type: 'final',
+        original: '어제 카페에 갔는데 사람이 많았어요.',
+        translation: 'and it was crowded.',
+        language: 'ko',
+        commitReason: 'dot',
+      });
+
+      expect(speech.enqueue).toHaveBeenCalledTimes(2);
+      expect(speech.enqueue).toHaveBeenLastCalledWith({
+        text: 'and it was crowded.',
+        language: 'en',
+        route: 'speaker',
+      });
+      expect(useConversationStore.getState().entries).toHaveLength(1);
+      expect(useConversationStore.getState().entries[0]?.translation).toBe(
+        'Yesterday I went to a cafe, and it was crowded.',
+      );
+    });
+
+    it('renders unclear lines muted and does not speak or vibrate on them', async () => {
+      const { controller, handlers, speech, feedback } = setup({
+        myLanguage: 'en',
+        peerLanguage: 'ko',
+        outputMode: 'speaker',
+        vibrate: true,
+      });
+      await controller.start();
+
+      handlers().onFinal({
+        type: 'final',
+        original: '아이고.',
+        translation: 'Oh dear.',
+        language: 'ko',
+        unclear: true,
+      });
+
+      expect(speech.enqueue).not.toHaveBeenCalled();
+      expect(feedback.translationArrived).not.toHaveBeenCalled();
+      expect(useConversationStore.getState().entries[0]).toMatchObject({
+        text: '아이고.',
+        translation: 'Oh dear.',
+        unclear: true,
+      });
+    });
+  });
+
   describe('demo', () => {
     it('opens the scripted session without the server or the microphone', async () => {
       const { controller, openIntro, openSession, monitor, microphone, track } = setup();

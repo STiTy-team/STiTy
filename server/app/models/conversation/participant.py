@@ -78,6 +78,9 @@ class Delivery:
             return [item]
         record, number = item.record, item.segment.number
         if isinstance(record, Partial):
+            target = getattr(record, "target_lang", "")
+            if target and target not in self._participant.reads:
+                return []
             return [PartialTranscript.of(item)]
         if isinstance(record, Transcribed):
             targets = (
@@ -97,6 +100,13 @@ class Delivery:
                 return [FoldOutput.of(item)]
             return []
         if isinstance(record, Translated):
+            if (
+                not record.original.strip()
+                and record.translation.strip()
+                and record.commit_reason in ("lcp", "early")
+                and record.target_lang in self._participant.reads
+            ):
+                return [FinalOutput.of(item)]
             if number in self._queues.get(record.target_lang, ()):
                 self._ready[record.target_lang][number] = item
                 return self._flush()
