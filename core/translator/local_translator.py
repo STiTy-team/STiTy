@@ -663,18 +663,21 @@ class HyMTTranslator(LLMTranslator):
         if self.quant != "fast_fp8":
             super()._ensure_loaded()
             return
-        if getattr(self, "_fast_engine", None) is not None:
+        if getattr(self, "_fast_engine", None) is not None or self._model is not None:
+            return
+        import torch
+
+        device = self._device or ("cuda" if torch.cuda.is_available() else "cpu")
+        from .fast_hymt import has_fp8_tensor_cores
+
+        if not device.startswith("cuda") or not has_fp8_tensor_cores(device):
+            super()._ensure_loaded()
             return
         with self._load_lock:
-            if getattr(self, "_fast_engine", None) is not None:
+            if getattr(self, "_fast_engine", None) is not None or self._model is not None:
                 return
-            import torch
             from transformers import AutoTokenizer
 
-            device = self._device or ("cuda" if torch.cuda.is_available() else "cpu")
-            if not device.startswith("cuda"):
-                super()._ensure_loaded()
-                return
             from .fast_hymt import FastHyMTEngine
 
             logger.info(f"[local-translate] loading {self.model_name} on {device} (fast_fp8)")

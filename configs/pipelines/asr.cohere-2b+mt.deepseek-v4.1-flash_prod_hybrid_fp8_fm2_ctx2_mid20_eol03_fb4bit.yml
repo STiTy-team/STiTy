@@ -1,6 +1,6 @@
 meta:
   version: 1
-  description: "Exp 125C Profile 2 (Resilient Cloud/Edge Hybrid): Compiled fast_fp8 (2.65 GB) + AlignAtt EOL (0.3s) + mid-sentence margin (2.0) + fm2 + ctx2 + SIMUL-CLAUSE-V2 + Wafer->Cohere->InferenceNet + local Hy-MT2-1.8B 4-bit 1.5s tail-race fallback"
+  description: "Exp 133 Profile 2 (Resilient Cloud/Edge Hybrid): Compiled fast_fp8 (2.65 GB) + AlignAtt EOL (0.3s) + mid-sentence margin (2.0) + fm2 + ctx2 + cut_at_language_turns + SIMUL-CLAUSE-V2 + Wafer->Cohere->InferenceNet + local Hy-MT2-1.8B custom Triton FP8 1.5s tail-race fallback"
   tags: [cascade, revise, lcp, clause-snap, clause-emit, step1, force-prefix, tail-mask, max-wait, async-revise, async-commit, fast-harvest, sentence-slot, early-speak, cohere-2b, compiled-fp8, spec-decode, beam2, deepseek, wafer, local-fallback, register, smart-commit, alignatt-eol, mid-margin, fm2, ctx2, agent]
 pipeline:
   name: cascade:revise
@@ -42,6 +42,7 @@ pipeline:
     max_commit_words: 30
     cut_at_connectives: true
     cut_at_unmarked_ends: true
+    cut_at_language_turns: true
     script_language_guard: true
     num_beams: 2
     split_language_turns: true
@@ -67,7 +68,7 @@ pipeline:
     local_fallback:
       model: tencent/Hy-MT2-1.8B
       device: cuda
-      quant: 4bit
+      quant: fast_fp8
       context_turns: 0
       max_new_tokens: 96
       preload: true

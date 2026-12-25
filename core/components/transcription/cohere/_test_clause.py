@@ -49,6 +49,14 @@ class ClauseCommitTest(unittest.TestCase):
         tr_on.confirmed_languages = ["ko"] * len(inline_words)
         self.assertEqual(tr_on._find_cut(inline_words), (0, "seg"))
 
+        short_dot = ["네.", "Hello", "world"]
+        tr_on.confirmed_languages = ["ko", "en", "en"]
+        self.assertEqual(tr_on._find_cut(short_dot), (0, "seg"))
+
+        tr_on.heard_language = "ko"
+        tr_on.confirmed_languages = ["en"]
+        self.assertEqual(tr_on._find_cut(words), (7, "seg"))
+
 
 def test_a_sentence_without_its_period_is_cut_before_the_next_one():
     assert find_unmarked_end("한국어를 좀 배우면 재밌겠다 그러니까 한국 사람".split(), 4) == 4

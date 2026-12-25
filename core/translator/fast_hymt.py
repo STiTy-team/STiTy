@@ -1,12 +1,26 @@
 import gc
 import math
+import threading
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
 FP8_MAX = 448.0
+_TRITON_LOCK = threading.Lock()
 _TRITON_FP8_GEMV = None
 _TRITON_FP8_QUANT = None
+_SM89_CACHE: dict[int, bool] = {}
+
+
+def has_fp8_tensor_cores(device: torch.device | str) -> bool:
+    if not torch.cuda.is_available():
+        return False
+    dev = torch.device(device)
+    idx = dev.index if dev.index is not None else torch.cuda.current_device()
+    if idx not in _SM89_CACHE:
+        major, minor = torch.cuda.get_device_capability(idx)
+        _SM89_CACHE[idx] = (major, minor) >= (8, 9)
+    return _SM89_CACHE[idx]
 
 
 def _make_triton_fp8_gemv():
@@ -68,7 +82,9 @@ def _make_triton_fp8_gemv():
 def triton_fp8_gemv(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor) -> torch.Tensor:
     global _TRITON_FP8_GEMV
     if _TRITON_FP8_GEMV is None:
-        _TRITON_FP8_GEMV = _make_triton_fp8_gemv()
+        with _TRITON_LOCK:
+            if _TRITON_FP8_GEMV is None:
+                _TRITON_FP8_GEMV = _make_triton_fp8_gemv()
     return _TRITON_FP8_GEMV(x, w_fp8, w_scale)
 
 
@@ -144,7 +160,9 @@ def _make_triton_fp8_quant_pad16():
 def triton_fp8_quant_pad16(x2d: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     global _TRITON_FP8_QUANT
     if _TRITON_FP8_QUANT is None:
-        _TRITON_FP8_QUANT = _make_triton_fp8_quant_pad16()
+        with _TRITON_LOCK:
+            if _TRITON_FP8_QUANT is None:
+                _TRITON_FP8_QUANT = _make_triton_fp8_quant_pad16()
     return _TRITON_FP8_QUANT(x2d)
 
 
@@ -168,7 +186,7 @@ def fp8_linear(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor) -> t
     N = w_fp8.shape[0]
     if M <= 2:
         return triton_fp8_gemv(x, w_fp8, w_scale)
-    if M >= 8 and K % 16 == 0 and N % 16 == 0:
+    if M >= 8 and K % 16 == 0 and N % 16 == 0 and has_fp8_tensor_cores(x.device):
         x_q, x_scale = triton_fp8_quant_pad16(x2d.contiguous())
         out = torch._scaled_mm(
             x_q,
@@ -217,13 +235,22 @@ class _FP8Layer:
 
 
 class FastHyMTEngine:
-    def __init__(self, model_id: str, device: str = "cuda", max_seq_len: int = 512):
+    def __init__(self, model_id: str, device: str = "cuda", max_seq_len: int = 768):
         from transformers import AutoModelForCausalLM
 
         self.device = device
         self.max_seq_len = max_seq_len
+        self._gen_lock = threading.Lock()
+        if not has_fp8_tensor_cores(device):
+            raise RuntimeError(f"FastHyMTEngine requires SM >= 8.9 CUDA GPU, got {device}")
         raw = AutoModelForCausalLM.from_pretrained(model_id, dtype=torch.bfloat16).eval()
         cfg = raw.config
+        if not getattr(cfg, "tie_word_embeddings", False):
+            raise ValueError(f"{model_id} does not use tied embeddings")
+        if getattr(cfg, "attention_bias", False) or getattr(cfg, "mlp_bias", False):
+            raise ValueError(f"{model_id} uses linear biases not supported by FastHyMTEngine")
+        if not getattr(cfg, "use_qk_norm", True):
+            raise ValueError(f"{model_id} disables QK-norm required by FastHyMTEngine")
         self.n_layers = cfg.num_hidden_layers
         self.n_heads = cfg.num_attention_heads
         self.n_kv = cfg.num_key_value_heads
@@ -233,33 +260,34 @@ class FastHyMTEngine:
         self.hidden = cfg.hidden_size
         self.eps = cfg.rms_norm_eps
 
-        self.emb_w, self.emb_s = quantize_rowwise_fp8(raw.model.embed_tokens.weight.detach(), device)
-        self.final_norm = raw.model.norm.weight.detach().to(device=device, dtype=torch.bfloat16).contiguous()
-        self.layers = [_FP8Layer(layer, device, self.eps) for layer in raw.model.layers]
+        with torch.cuda.device(self.device):
+            self.emb_w, self.emb_s = quantize_rowwise_fp8(raw.model.embed_tokens.weight.detach(), device)
+            self.final_norm = raw.model.norm.weight.detach().to(device=device, dtype=torch.bfloat16).contiguous()
+            self.layers = [_FP8Layer(layer, device, self.eps) for layer in raw.model.layers]
 
-        dummy = torch.empty((1, max_seq_len, self.hidden), device=device, dtype=torch.bfloat16)
-        pos = torch.arange(max_seq_len, device=device)[None]
-        rotary = raw.model.rotary_emb.to(device)
-        with torch.no_grad():
-            cos, sin = rotary(dummy, pos)
-        self.cos_table = cos[0].to(torch.bfloat16).contiguous()
-        self.sin_table = sin[0].to(torch.bfloat16).contiguous()
+            dummy = torch.empty((1, max_seq_len, self.hidden), device=device, dtype=torch.bfloat16)
+            pos = torch.arange(max_seq_len, device=device)[None]
+            rotary = raw.model.rotary_emb.to(device)
+            with torch.no_grad():
+                cos, sin = rotary(dummy, pos)
+            self.cos_table = cos[0].to(torch.bfloat16).contiguous()
+            self.sin_table = sin[0].to(torch.bfloat16).contiguous()
 
-        del raw, dummy, rotary
-        gc.collect()
-        torch.cuda.empty_cache()
+            del raw, dummy, rotary
+            gc.collect()
+            torch.cuda.empty_cache()
 
-        self.k_cache = torch.zeros(
-            (self.n_layers, self.n_kv, max_seq_len, self.head_dim), device=device, dtype=torch.bfloat16
-        )
-        self.v_cache = torch.zeros_like(self.k_cache)
-        self.g_tok = torch.zeros((1, 1), device=device, dtype=torch.long)
-        self.g_pos = torch.zeros((1,), device=device, dtype=torch.long)
-        self.g_mask = torch.zeros((1, 1, 1, max_seq_len), device=device, dtype=torch.bfloat16)
-        self.g_next = torch.zeros((1,), device=device, dtype=torch.long)
-        self._step_compiled = torch.compile(self._step_decode_core, dynamic=False)
-        self._graph = None
-        self._capture_graph()
+            self.k_cache = torch.zeros(
+                (self.n_layers, self.n_kv, max_seq_len, self.head_dim), device=device, dtype=torch.bfloat16
+            )
+            self.v_cache = torch.zeros_like(self.k_cache)
+            self.g_tok = torch.zeros((1, 1), device=device, dtype=torch.long)
+            self.g_pos = torch.zeros((1,), device=device, dtype=torch.long)
+            self.g_mask = torch.zeros((1, 1, 1, max_seq_len), device=device, dtype=torch.bfloat16)
+            self.g_next = torch.zeros((1,), device=device, dtype=torch.long)
+            self._step_compiled = torch.compile(self._step_decode_core, dynamic=False)
+            self._graph = None
+            self._capture_graph()
 
     def _embed(self, ids: torch.Tensor) -> torch.Tensor:
         return self.emb_w[ids].to(torch.bfloat16) * self.emb_s[ids].to(torch.bfloat16).unsqueeze(-1)
@@ -342,26 +370,34 @@ class FastHyMTEngine:
 
     @torch.no_grad()
     def generate(self, prompt_ids: list[int], max_new_tokens: int, eos_ids: set[int]) -> list[int]:
+        if not prompt_ids or max_new_tokens <= 0:
+            return []
+        max_prompt = self.max_seq_len - 1
+        if len(prompt_ids) > max_prompt:
+            prompt_ids = prompt_ids[-max_prompt:]
         seq_len = len(prompt_ids)
-        if seq_len == 0 or seq_len >= self.max_seq_len - 1:
+        max_new = min(max_new_tokens, self.max_seq_len - seq_len)
+        if max_new <= 0:
             return []
-        max_new = min(max_new_tokens, self.max_seq_len - seq_len - 1)
-        inp = torch.tensor([prompt_ids], device=self.device, dtype=torch.long)
-        next_tok = int(self._prefill(inp).item())
-        if next_tok in eos_ids:
-            return []
-        out = [next_tok]
-        self.g_mask.fill_(-1e4)
-        self.g_mask[..., :seq_len] = 0.0
-        pos = seq_len
-        for _ in range(max_new - 1):
-            self.g_tok.fill_(next_tok)
-            self.g_pos.fill_(pos)
-            self.g_mask[..., pos] = 0.0
-            self._graph.replay()
-            next_tok = int(self.g_next.item())
+        with self._gen_lock, torch.cuda.device(self.device):
+            self.k_cache.zero_()
+            self.v_cache.zero_()
+            inp = torch.tensor([prompt_ids], device=self.device, dtype=torch.long)
+            next_tok = int(self._prefill(inp).item())
             if next_tok in eos_ids:
-                break
-            out.append(next_tok)
-            pos += 1
-        return out
+                return []
+            out = [next_tok]
+            self.g_mask.fill_(-1e4)
+            self.g_mask[..., :seq_len] = 0.0
+            pos = seq_len
+            for _ in range(max_new - 1):
+                self.g_tok.fill_(next_tok)
+                self.g_pos.fill_(pos)
+                self.g_mask[..., pos] = 0.0
+                self._graph.replay()
+                next_tok = int(self.g_next.item())
+                if next_tok in eos_ids:
+                    break
+                out.append(next_tok)
+                pos += 1
+            return out

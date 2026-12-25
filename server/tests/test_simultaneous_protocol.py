@@ -311,9 +311,9 @@ class SimultaneousServerProtocolTest(unittest.TestCase):
         from core.pipeline.revise import RevisingCascadePipeline
 
         profiles = [
-            "asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm2_sguard_beam2_reg_ctx2_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try09_uend_wafer_hop05a3_rehear_ahead_fastbf16_mm15b2_fharv_spec_espeak_cemit_s1_mid20_eol03",
+            "asr.cohere-2b+mt.deepseek-v4.1-flash_prod_cloud_bf16_fm2_ctx2_mid20_eol03_lcut",
             "asr.cohere-2b+mt.deepseek-v4.1-flash_prod_hybrid_fp8_fm2_ctx2_mid20_eol03_fb4bit",
-            "asr.cohere-2b+mt.hy-mt2-1.8b_lid_ep0_fm2_sguard_beam2_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_uend_hop05a3_rehear_ahead_fastfp8_mm15b2_fharv_spec_espeak_cemit_s1_mid20_eol03_local4bit",
+            "asr.cohere-2b+mt.hy-mt2-1.8b_prod_local_dual_triton_fp8_fm2_mid20_eol03",
         ]
         for name in profiles:
             cfg = core_config.load_pipeline(name)

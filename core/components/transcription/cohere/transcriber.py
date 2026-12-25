@@ -205,6 +205,8 @@ class CohereTranscriber(Transcriber):
 
     reader = None
     writer = None
+    heard_language = ""
+    latin_language = ""
 
     @classmethod
     def validate(cls, options: dict, *, kind: str = "transcription") -> dict:
@@ -481,9 +483,13 @@ class CohereTranscriber(Transcriber):
         if end and turns.word_count(" ".join(words[:end])) >= kw["min_commit_words"]:
             return end, "dot"
         if kw["cut_at_language_turns"] and kw["split_language_turns"]:
-            lang_cuts = turns.language_turns(words, self.confirmed_languages[: len(words)])
-            if lang_cuts:
-                return lang_cuts[0], "seg"
+            heard = list(self.confirmed_languages[: len(words)])
+            if len(heard) < len(words):
+                heard += [self.word_language_heard()] * (len(words) - len(heard))
+            lang_cuts = turns.language_turns(words, heard)
+            if lang_cuts and turns.word_count(" ".join(words[: lang_cuts[0]])) >= kw["min_commit_words"]:
+                cut = lang_cuts[0]
+                return cut, ("dot" if SENTENCE_END.search(words[cut - 1]) else "seg")
         cut = find_clause_cut(words, kw["clause_commit_min_words"])
         if not cut and kw["cut_at_unmarked_ends"]:
             cut = find_unmarked_end(words, max(kw["min_commit_words"], 1))
