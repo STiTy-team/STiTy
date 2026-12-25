@@ -167,7 +167,6 @@ class SureMidAndEolEdgeTest(unittest.TestCase):
         eol_edge_sec=0.0,
         sure_end_margin=1.5,
         spans_end=0.4,
-        allow_finished_digits=False,
     ):
         model = Model(hearings, -0.05)
         orig = model.hypothesis_in
@@ -196,7 +195,6 @@ class SureMidAndEolEdgeTest(unittest.TestCase):
             sure_end_margin=sure_end_margin,
             sure_mid_margin=sure_mid_margin,
             eol_edge_sec=eol_edge_sec,
-            allow_finished_digits=allow_finished_digits,
         )
         for _ in hearings:
             s.feed(np.zeros(SR // 2, np.float32))
@@ -246,23 +244,10 @@ class SureMidAndEolEdgeTest(unittest.TestCase):
             "",
         )
 
-    def test_allow_finished_digits_unlocks_completed_numbers_but_blocks_trailing_digits(self):
+    def test_might_early_end_skips_digit_segments_for_beam2_verify(self):
         from core.components.transcription.cohere.worker import CohereModel
 
-        self.assertEqual(
-            self._run(["Call 010 now.", "Call 010 now."], eol_edge_sec=0.3, spans_end=0.4, allow_finished_digits=False),
-            "",
-        )
-        self.assertEqual(
-            self._run(["Call 010 now.", "Call 010 now."], eol_edge_sec=0.3, spans_end=0.4, allow_finished_digits=True),
-            "Call 010 now.",
-        )
-        self.assertEqual(
-            self._run(["Call me 010.", "Call me 010."], eol_edge_sec=0.3, spans_end=0.4, allow_finished_digits=True),
-            "",
-        )
-        words = [("Call", [1]), ("010.", [2]), ("Then", [3])]
-        self.assertFalse(CohereModel._might_early_end(words, words, allow_finished_digits=False))
-        self.assertTrue(CohereModel._might_early_end(words, words, allow_finished_digits=True))
-        eol_digit = [("Call", [1]), ("010.", [2])]
-        self.assertFalse(CohereModel._might_early_end(eol_digit, eol_digit, allow_finished_digits=True))
+        words_dig = [("Call", [1]), ("010.", [2]), ("Then", [3])]
+        self.assertFalse(CohereModel._might_early_end(words_dig, words_dig))
+        words_ok = [("Call", [1]), ("now.", [2]), ("Then", [3])]
+        self.assertTrue(CohereModel._might_early_end(words_ok, words_ok))

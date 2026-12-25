@@ -330,7 +330,6 @@ class CohereModel:
         draft: list[int] | None = None,
         verify_margin: float | None = None,
         verify_early_prev: list | None = None,
-        allow_finished_digits: bool = False,
     ):
         feats = self.processor.feature_extractor(
             audio, sampling_rate=SR, return_tensors="pt", return_attention_mask=True
@@ -375,14 +374,8 @@ class CohereModel:
             draft
             and not ids2
             and (
-                (
-                    verify_margin is not None
-                    and self._might_sure_end(words, margins, verify_margin, allow_finished_digits)
-                )
-                or (
-                    verify_early_prev
-                    and self._might_early_end(words, verify_early_prev, allow_finished_digits)
-                )
+                (verify_margin is not None and self._might_sure_end(words, margins, verify_margin))
+                or (verify_early_prev and self._might_early_end(words, verify_early_prev))
             )
         )
         if need_beam2:
@@ -399,36 +392,21 @@ class CohereModel:
         return words, (alignment, mask.cpu()) if want_alignment else None, lang
 
     @staticmethod
-    def _has_unsafe_digits(seg_words: list[str], at_eol: bool, allow_finished_digits: bool) -> bool:
-        if not any(any(ch.isdigit() for ch in text) for text in seg_words):
-            return False
-        if not allow_finished_digits:
-            return True
-        if not at_eol:
-            return False
-        alnum = [ch for text in seg_words for ch in text if ch.isalnum()]
-        return bool(alnum) and alnum[-1].isdigit()
-
-    @classmethod
-    def _might_sure_end(
-        cls, words: list, margins: list[float], threshold: float, allow_finished_digits: bool = False
-    ) -> bool:
+    def _might_sure_end(words: list, margins: list[float], threshold: float) -> bool:
         for end in range(len(words) - 1, 0, -1):
             if SENTENCE_END.search(words[end - 1][0]):
                 seg = [text for text, _ in words[:end]]
-                if not cls._has_unsafe_digits(seg, False, allow_finished_digits) and min(margins[:end]) >= threshold:
+                if not any(any(ch.isdigit() for ch in text) for text in seg) and min(margins[:end]) >= threshold:
                     return True
         return False
 
-    @classmethod
-    def _might_early_end(
-        cls, words: list, prev: list, allow_finished_digits: bool = False
-    ) -> bool:
+    @staticmethod
+    def _might_early_end(words: list, prev: list) -> bool:
         cp = common_prefix(prev, words)
         for end in range(cp, 0, -1):
             if SENTENCE_END.search(words[end - 1][0]):
                 seg = [text for text, _ in words[:end]]
-                if not cls._has_unsafe_digits(seg, end == len(words), allow_finished_digits):
+                if not any(any(ch.isdigit() for ch in text) for text in seg):
                     return True
         return False
 
@@ -443,7 +421,6 @@ class CohereModel:
         draft: list[int] | None = None,
         verify_margin: float | None = None,
         verify_early_prev: list | None = None,
-        allow_finished_digits: bool = False,
     ):
         if self.fast_engine is not None:
             if num_beams not in (1, 2):
@@ -451,7 +428,6 @@ class CohereModel:
             return self._fast_hypothesis_in(
                 audio, languages, forced, want_alignment, tail_sec, num_beams,
                 draft=draft, verify_margin=verify_margin, verify_early_prev=verify_early_prev,
-                allow_finished_digits=allow_finished_digits,
             )
         from transformers.models.cohere_asr_v2.modeling_cohere_asr_v2 import CohereAsrV2EncoderModelOutput
 
@@ -545,7 +521,6 @@ class LocalAgreementStream:
         eol_edge_sec: float = 0.0,
         speculative_decode: bool = False,
         early_speak: bool = False,
-        allow_finished_digits: bool = False,
     ):
         self.model, self.lang = model, lang
         self.escape_loops = escape_loops
@@ -556,7 +531,6 @@ class LocalAgreementStream:
         self.eol_edge_sec = max(0.0, float(eol_edge_sec or 0.0))
         self.speculative_decode = speculative_decode
         self.early_speak = early_speak
-        self.allow_finished_digits = bool(allow_finished_digits)
         self.languages = languages or []
         self.language_tail = language_tail
         self.num_beams = max(1, int(num_beams))
@@ -703,7 +677,6 @@ class LocalAgreementStream:
             words, alignment, lang = self.model.hypothesis_in(
                 audio, self.languages, forced, want_alignment, self.language_tail, self.num_beams,
                 draft=draft, verify_margin=verify, verify_early_prev=prev,
-                allow_finished_digits=getattr(self, "allow_finished_digits", False),
             )
         else:
             words, alignment, lang = self.model.hypothesis_in(
@@ -796,7 +769,7 @@ class LocalAgreementStream:
             if not (SENTENCE_END.search(words[end - 1][0]) and not self._continues(words[end][1])):
                 continue
             seg_words = [text for text, _ in words[:end]]
-            if CohereModel._has_unsafe_digits(seg_words, False, getattr(self, "allow_finished_digits", False)):
+            if any(any(ch.isdigit() for ch in text) for text in seg_words):
                 continue
             if min(margins[:end]) < self.sure_end_margin:
                 continue
@@ -834,7 +807,7 @@ class LocalAgreementStream:
         if len(alnum_words) < EOL_EDGE_MIN_WORDS or KO_CLAUSE_CONNECTIVE.search(alnum_words[-1]):
             return 0, None
         seg_words = [text for text, _ in words]
-        if CohereModel._has_unsafe_digits(seg_words, True, getattr(self, "allow_finished_digits", False)):
+        if any(any(ch.isdigit() for ch in text) for text in seg_words):
             return 0, None
         margins = getattr(self.model, "word_margins", None) or []
         beam2 = getattr(self.model, "beam2_words", None) or []
@@ -860,9 +833,7 @@ class LocalAgreementStream:
             if not SENTENCE_END.search(words[end - 1][0]):
                 continue
             seg_words = [text for text, _ in words[:end]]
-            if CohereModel._has_unsafe_digits(
-                seg_words, end == len(words), getattr(self, "allow_finished_digits", False)
-            ):
+            if any(any(ch.isdigit() for ch in text) for text in seg_words):
                 continue
             if len(beam2) < end or [bare(text) for text in beam2[:end]] != [bare(text) for text in seg_words]:
                 continue
