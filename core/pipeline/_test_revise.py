@@ -723,6 +723,113 @@ class FastHarvestTest(unittest.TestCase):
         tr.confirmed_languages = ["ko"] * 6
         self.assertIsNone(pipe._prepare_revise())
 
+    def test_sentence_slot_and_early_speak_emit_on_second_hearing_and_skip_duplicate_commit(self):
+        s_mid = "그리고 마침 이모가 폴란드에서"
+        s_full = "그리고 마침 이모가 폴란드에서 한국어 선생님을 하고 계셨어요."
+
+        class _EarlyTranscriber(_FakeTranscriber):
+            def __init__(self):
+                super().__init__([
+                    (s_mid, ["ko"] * 4, []),
+                    (s_mid, ["ko"] * 4, []),
+                    (s_mid, ["ko"] * 4, []),
+                    ("", [], [Transcribed(s_full, "ko", "dot", 4.0, 4.0)]),
+                ])
+                self.settings = {"min_commit_words": 4}
+                self.ready_end = ""
+                self._call = 0
+
+            async def transcribe(self, audio: bytes):
+                idx = self._call
+                self._call += 1
+                out = await super().transcribe(audio)
+                if idx == 1:
+                    self.pending = "한국어 선생님을 하고 계셨어요."
+                    self.ready_end = ""
+                elif idx == 2:
+                    self.pending = "한국어 선생님을 하고 계셨어요."
+                    self.ready_end = "한국어 선생님을 하고 계셨어요."
+                else:
+                    self.pending = ""
+                    self.ready_end = ""
+                return out
+
+        gate = asyncio.Event()
+
+        class _ParallelMT(_FakeTranslator):
+            async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+                if text == s_mid:
+                    await gate.wait()
+                return await super().translate(text, target_lang, source_lang, context, prefix)
+
+        tr = _EarlyTranscriber()
+        mt = _ParallelMT({
+            (s_mid, ""): "And just then, my aunt in Poland",
+            (s_full, ""): "And just then, my aunt was teaching Korean in Poland.",
+        })
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({
+                "agree_k": 2,
+                "mask_k": 2,
+                "min_src_words": 4,
+                "async_revise": True,
+                "async_commit": True,
+                "fast_harvest": True,
+                "draft_pending": True,
+                "sentence_slot": True,
+                "early_speak": True,
+                "force_prefix": True,
+            }),
+            parts={"transcription": tr, "translation": mt},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            r1 = await pipe.listen(b"\x00" * 32000)
+            r2 = await pipe.listen(b"\x00" * 32000)
+            await asyncio.sleep(0)
+            r3 = await pipe.listen(b"\x00" * 32000)
+            gate.set()
+            await asyncio.sleep(0)
+            r4 = await pipe.listen(b"\x00" * 32000)
+            r5 = await pipe.finish()
+            return r1, r2, r3, r4, r5
+
+        r1, r2, r3, r4, r5 = asyncio.run(run())
+        self.assertEqual([x for x in r1 + r2 if isinstance(x, Translated)], [])
+        early_items = [x for x in r3 if isinstance(x, Translated)]
+        self.assertEqual(len(early_items), 1)
+        self.assertEqual(early_items[0].commit_reason, "early")
+        self.assertEqual(early_items[0].translation, "And just then, my aunt was teaching Korean in Poland.")
+        self.assertEqual(early_items[0].decision_audio_sec, 3.0)
+        commit_items = [x for x in r4 + r5 if isinstance(x, Translated)]
+        self.assertEqual(len(commit_items), 1)
+        self.assertEqual(commit_items[0].commit_reason, "dot")
+        self.assertEqual(commit_items[0].translation, "")
+        self.assertEqual(mt.calls.count((s_full, "")), 1)
+
+    def test_sentence_slot_discards_stale_prefix_after_lcp_emit(self):
+        s_mid = "그리고 마침 이모가 폴란드에서"
+        s_full = "그리고 마침 이모가 폴란드에서 한국어 선생님을 하고 계셨어요."
+        tr = _FakeTranscriber([(s_mid, ["ko"] * 4, [])])
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({
+                "async_revise": True,
+                "async_commit": True,
+                "sentence_slot": True,
+                "force_prefix": True,
+            }),
+            parts={"transcription": tr, "translation": _FakeTranslator({})},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+        pipe.spoken_tokens = ["And", "just", "then,"]
+        stale_job = {"open_src": s_full, "src_lang": "ko", "target": "en", "spoken_len": 0}
+        state = {"last_src": "", "last_draft_text": "", "last_draft_lang": "", "spoken_tokens": pipe.spoken_tokens}
+        self.assertIsNone(pipe._apply_sentence_to(state, (stale_job, "And just then, my aunt.", "ko", 1.0)))
+        self.assertEqual(state["last_draft_text"], "")
+
 
 if __name__ == "__main__":
     unittest.main()

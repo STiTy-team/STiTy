@@ -26,6 +26,8 @@ MIN_SCRIPT_SWITCH_CONFIDENCE = -0.25
 UNSPACED = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]")
 UNFINISHED = "\ufffd"
 SENTENCE_END = re.compile(r"[.?!。？！]$")
+KO_CLAUSE_CONNECTIVE = re.compile(r"(?:는데|니까|해서|지만|면서|다가|거나|고서)[.?!。？！]*$")
+EARLY_SPEAK_SILENCE_SEC = 0.30
 ANY_SPACED_LANGUAGE = "en"
 HEADER = struct.Struct(">cI")
 LATIN_LANGUAGES = frozenset({"de", "en", "es", "fr", "it", "nl", "pl", "pt", "vi"})
@@ -494,6 +496,7 @@ class LocalAgreementStream:
         sure_end: float | None = None,
         sure_end_margin: float | None = None,
         speculative_decode: bool = False,
+        early_speak: bool = False,
     ):
         self.model, self.lang = model, lang
         self.escape_loops = escape_loops
@@ -501,6 +504,7 @@ class LocalAgreementStream:
         self.sure_end = sure_end
         self.sure_end_margin = sure_end_margin
         self.speculative_decode = speculative_decode
+        self.early_speak = early_speak
         self.languages = languages or []
         self.language_tail = language_tail
         self.num_beams = max(1, int(num_beams))
@@ -521,6 +525,8 @@ class LocalAgreementStream:
         self.in_window: list = []
         self.history: list = []
         self.partial: list = []
+        self.step_count = 0
+        self.ready_end_text = ""
 
     @property
     def received(self) -> int:
@@ -576,6 +582,8 @@ class LocalAgreementStream:
         self._drop_read_audio()
 
     def _step(self, t: int, last: bool) -> None:
+        self.step_count += 1
+        self.ready_end_text = ""
         if (t - self.cut) / SR > self.hard_window:
             self._hard_cut(t)
         window = self._window(t)
@@ -594,6 +602,11 @@ class LocalAgreementStream:
             n = max(n, self._surely_ended(words, scores))
         if not ends and self.sure_end_margin is not None:
             n = max(n, self._surely_ended_by_margin(words))
+        if not ends and self.early_speak:
+            ready_end = self._ready_early_end(words, n, window)
+            if ready_end > n:
+                base_len = len(self._join(self.final + words[:n]))
+                self.ready_end_text = self._join(self.final + words[:ready_end])[base_len:].strip()
         scores = scores[:n]
         if not ends:
             before = self.final[-1][0] if self.final else ""
@@ -613,6 +626,8 @@ class LocalAgreementStream:
         if not self.speculative_decode or not self.partial:
             return None
         if self.sure_end_margin is not None and any(SENTENCE_END.search(w) for w, _ in self.partial[:-1]):
+            return None
+        if getattr(self, "early_speak", False) and any(SENTENCE_END.search(w) for w, _ in self.partial):
             return None
         return [i for _, ids in self.partial for i in ids]
 
@@ -722,6 +737,32 @@ class LocalAgreementStream:
             return end
         return 0
 
+    def _ready_early_end(self, words: list, n: int, window: np.ndarray) -> int:
+        beam2 = getattr(self.model, "beam2_words", None) or []
+        if len(self.history) < 2:
+            return 0
+        cp = common_prefix(self.history[-2], words)
+        sil = trailing_silence(window)
+        for end in range(cp, n, -1):
+            if not SENTENCE_END.search(words[end - 1][0]):
+                continue
+            if end < len(words):
+                if self._continues(words[end][1]):
+                    continue
+            else:
+                if sil < EARLY_SPEAK_SILENCE_SEC:
+                    continue
+                merged_end = self._merge(words[:end])
+                if merged_end and KO_CLAUSE_CONNECTIVE.search(merged_end[-1]):
+                    continue
+            seg_words = [text for text, _ in words[:end]]
+            if any(any(ch.isdigit() for ch in text) for text in seg_words):
+                continue
+            if len(beam2) < end or [bare(text) for text in beam2[:end]] != [bare(text) for text in seg_words]:
+                continue
+            return end
+        return 0
+
     def _restart(self, t: int) -> None:
         self.cut = max(self.cut, t - int(LOOP_RESTART_SEC * SR))
         self.in_window, self.history, self.partial = [], [], []
@@ -822,6 +863,8 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         language=stream.lang,
                         latin=stream.latin_language,
                         scores=stream.new_scores(),
+                        ready_end=stream.ready_end_text,
+                        step=stream.step_count,
                     )
                 elif op == b"F":
                     final = await loop.run_in_executor(gpu, stream.close)

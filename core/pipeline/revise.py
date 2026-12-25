@@ -49,6 +49,10 @@ def norm_token(token: str) -> str:
     return NON_WORD.sub("", token.lower())
 
 
+def bare_words(text: str) -> list[str]:
+    return [tok for tok in (norm_token(w) for w in text.split()) if tok]
+
+
 def draft_source(confirmed: str, pending: str, min_commit_words: int) -> str:
     sure, unsure = confirmed.split(), pending.split()
     words = sure + unsure
@@ -204,6 +208,8 @@ class RevisingCascadePipeline(Pipeline):
         "fast_harvest": ("fast_harvest", bool),
         "draft_pending": ("draft_pending", bool),
         "head_start": ("head_start", bool),
+        "sentence_slot": ("sentence_slot", bool),
+        "early_speak": ("early_speak", bool),
         "min_confidence": ("min_confidence", float),
         "newcomer_confidence": ("newcomer_confidence", float),
         "unclear_confidence": ("unclear_confidence", float),
@@ -237,6 +243,8 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("fast_harvest", False)
         out.setdefault("draft_pending", False)
         out.setdefault("head_start", False)
+        out.setdefault("sentence_slot", False)
+        out.setdefault("early_speak", False)
         out.setdefault("min_confidence", None)
         out.setdefault("newcomer_confidence", None)
         out.setdefault("unclear_confidence", None)
@@ -262,6 +270,11 @@ class RevisingCascadePipeline(Pipeline):
             task.cancel()
         self._revise_task = None
         self._ahead_of = ""
+        stask = getattr(self, "_sent_task", None)
+        if stask is not None and not stask.done():
+            stask.cancel()
+        self._sent_task = None
+        self._sent_src = ""
         for ctask in getattr(self, "_commit_tasks", ()):
             if not ctask.done():
                 ctask.cancel()
@@ -274,6 +287,12 @@ class RevisingCascadePipeline(Pipeline):
         self.last_draft_lang = ""
         self.drafts: list[list[str]] = []
         self.spoken_tokens: list[str] = []
+        self._sent_src = ""
+        self._sent_ready: tuple[str, str, str, str, float | None] | None = None
+        self._early_emitted_src = ""
+        self._ready_end_src = ""
+        self._ready_end_audio_sec = 0.0
+        self._ready_end_elapsed = 0.0
 
     async def listen(self, audio: bytes) -> list:
         if not self.settings["async_revise"] and not self.settings["async_commit"]:
@@ -288,6 +307,10 @@ class RevisingCascadePipeline(Pipeline):
             spec = await self._harvest_revise(wait=False)
             if spec is not None:
                 out.append(spec)
+            await self._harvest_sentence(wait=False)
+            early = self._maybe_early_speak()
+            if early is not None:
+                out.append(early)
         produced = await stages.hear(self.parts, audio)
         if any(isinstance(item, Transcribed) for item in produced):
             if self.settings["async_commit"]:
@@ -299,6 +322,7 @@ class RevisingCascadePipeline(Pipeline):
                 spec = await self._harvest_revise(wait=True)
                 if spec is not None:
                     out.append(spec)
+                await self._harvest_sentence(wait=True)
                 out.extend(await self._translated(produced))
         else:
             out.extend(produced)
@@ -306,11 +330,20 @@ class RevisingCascadePipeline(Pipeline):
                 spec = await self._harvest_revise(wait=False)
                 if spec is not None:
                     out.append(spec)
-        if self.settings["async_revise"] and self._revise_task is None:
+                await self._harvest_sentence(wait=False)
+                early = self._maybe_early_speak()
+                if early is not None:
+                    out.append(early)
+        if self.settings["async_revise"] and self._revise_task is None and not self._early_emitted_src:
             job = self._prepare_revise()
             if job is not None:
                 self._revise_task = asyncio.create_task(self._run_revise(job))
                 self._ahead_of = job["open_src"] if job["ahead"] else ""
+        if self.settings["sentence_slot"] and self._sent_task is None and not self._early_emitted_src:
+            sjob = self._prepare_sentence()
+            if sjob is not None:
+                self._sent_task = asyncio.create_task(self._run_revise(sjob))
+                self._sent_src = sjob["open_src"]
         return out
 
     async def finish(self) -> list:
@@ -319,6 +352,8 @@ class RevisingCascadePipeline(Pipeline):
             spec = await self._harvest_revise(wait=True)
             if spec is not None:
                 out.append(spec)
+        if self.settings["sentence_slot"]:
+            await self._harvest_sentence(wait=True)
         out.extend(await self._translated(await stages.finish(self.parts)))
         return out
 
@@ -335,16 +370,22 @@ class RevisingCascadePipeline(Pipeline):
                 "spoken_tokens": list(self.spoken_tokens),
                 "context": list(self.said_so_far),
                 "met_languages": self.met_languages,
+                "early_emitted_src": self._early_emitted_src,
             }
             in_flight = self._revise_task
             self._revise_task = None
             if in_flight is not None and self._ahead_of and self._ahead_of != item.original.strip():
                 in_flight.cancel()
                 in_flight = None
+            sent_flight = self._sent_task
+            self._sent_task = None
+            if sent_flight is not None and self._sent_src != item.original.strip():
+                sent_flight.cancel()
+                sent_flight = None
             self._remember(item, item.original)
             self._reset_open()
             self._commit_tasks.append(
-                asyncio.create_task(self._run_commit(item, snap, in_flight))
+                asyncio.create_task(self._run_commit(item, snap, in_flight, sent_flight))
             )
 
     async def _harvest_commits(self, *, wait: bool) -> list:
@@ -354,12 +395,20 @@ class RevisingCascadePipeline(Pipeline):
             out.extend(await task)
         return out
 
-    async def _run_commit(self, item: Transcribed, snap: dict, in_flight: asyncio.Task | None) -> list:
+    async def _run_commit(
+        self,
+        item: Transcribed,
+        snap: dict,
+        in_flight: asyncio.Task | None,
+        sent_flight: asyncio.Task | None = None,
+    ) -> list:
         emitted: list = []
         if in_flight is not None:
             spec = self._apply_revise_to(snap, await in_flight)
             if spec is not None:
                 emitted.append(spec)
+        if sent_flight is not None:
+            self._apply_sentence_to(snap, await sent_flight)
         translated = await self._translate_one(
             item,
             last_src=snap["last_src"],
@@ -368,6 +417,7 @@ class RevisingCascadePipeline(Pipeline):
             spoken_tokens=snap["spoken_tokens"],
             context=snap["context"],
             met_languages=snap["met_languages"],
+            early_emitted_src=snap.get("early_emitted_src", ""),
         )
         emitted.append(translated)
         return emitted
@@ -388,6 +438,7 @@ class RevisingCascadePipeline(Pipeline):
         spoken_tokens: list[str],
         context: list[str],
         met_languages: frozenset[str] = frozenset(),
+        early_emitted_src: str = "",
     ) -> Translated:
         target = langs.pick_target(
             item.language, lang=self.own_lang or "", target_lang=self.target_lang
@@ -415,6 +466,36 @@ class RevisingCascadePipeline(Pipeline):
             item = dataclasses.replace(item, language="")
         use_prefix = self.settings["force_prefix"] and bool(spoken_tokens)
         translator = self.parts.get("translation")
+        if early_emitted_src and item.original.strip() and target != item.language:
+            orig_b = bare_words(item.original)
+            early_b = bare_words(early_emitted_src)
+            if orig_b == early_b:
+                return Translated(
+                    original=item.original,
+                    translation="",
+                    language=spoken_language or last_draft_lang,
+                    target_lang=target,
+                    commit_reason=item.commit_reason,
+                    decision_audio_sec=item.decision_audio_sec,
+                    committed_elapsed_sec=item.committed_elapsed_sec,
+                    translated_elapsed_sec=timing.elapsed(),
+                )
+            if len(orig_b) <= len(early_b) + 1:
+                ratio = difflib.SequenceMatcher(None, early_b, orig_b, autojunk=False).ratio()
+                log.info("[EARLY-SPEAK-DIFF] ratio=%.2f early=%r -> final=%r", ratio, early_emitted_src, item.original)
+                if ratio >= 0.70:
+                    return Translated(
+                        original=item.original,
+                        translation="",
+                        language=spoken_language or last_draft_lang,
+                        target_lang=target,
+                        commit_reason=item.commit_reason,
+                        decision_audio_sec=item.decision_audio_sec,
+                        committed_elapsed_sec=item.committed_elapsed_sec,
+                        translated_elapsed_sec=timing.elapsed(),
+                    )
+            else:
+                log.info("[EARLY-SPEAK-EXTEND] early=%r -> final=%r", early_emitted_src, item.original)
         if (
             item.original.strip()
             and item.original.strip() == last_src
@@ -474,6 +555,7 @@ class RevisingCascadePipeline(Pipeline):
                 spoken_tokens=self.spoken_tokens,
                 context=list(self.said_so_far),
                 met_languages=self.met_languages,
+                early_emitted_src=self._early_emitted_src,
             )
             self._remember(item, translated.original)
             self._reset_open()
@@ -564,7 +646,12 @@ class RevisingCascadePipeline(Pipeline):
         if n_words < self.settings["min_src_words"]:
             return None
         ahead = bool(self.last_src) and n_words - self.last_src_words < self.settings["src_step_words"]
-        if ahead and not (self.settings["head_start"] and SENTENCE_END.search(open_src)):
+        if ahead and (
+            self.settings["sentence_slot"]
+            or not (self.settings["head_start"] and SENTENCE_END.search(open_src))
+        ):
+            return None
+        if self.settings["sentence_slot"] and SENTENCE_END.search(open_src):
             return None
         src_lang = self._open_language(words_src)
         if src_lang and self.settings["newcomer_confidence"] is not None and src_lang not in self.met_languages:
@@ -588,8 +675,165 @@ class RevisingCascadePipeline(Pipeline):
             "audio_sec": round(fed / audio_mod.SAMPLING_RATE, 3),
             "committed_elapsed": round(timing.elapsed() or 0.0, 4),
             "prefix": prefix,
+            "spoken_len": len(self.spoken_tokens),
             "context": list(self.said_so_far),
         }
+
+    def _prepare_sentence(self) -> dict | None:
+        translator = self.parts.get("translation")
+        if translator is None or getattr(translator, "degraded", False):
+            return None
+        tr = self.parts["transcription"]
+        confirmed = (getattr(tr, "confirmed", "") or "").strip()
+        pending = (getattr(tr, "pending", "") or "").strip()
+        min_commit_words = getattr(tr, "settings", {}).get("min_commit_words", 0)
+        words_src = draft_source(confirmed, pending, min_commit_words) if self.settings["draft_pending"] else confirmed
+        open_src = turns.without_needless_spaces(words_src)
+        if not open_src or not SENTENCE_END.search(open_src):
+            return None
+        if open_src == self._sent_src or open_src == self.last_src:
+            return None
+        n_words = turns.word_count(open_src)
+        if n_words < max(min_commit_words, 1):
+            return None
+        if self.settings["min_confidence"] is not None and self._is_doubtful(
+            open_src, tr.open_confidence(), self.said_so_far
+        ):
+            return None
+        if getattr(tr, "settings", {}).get("split_language_turns", False) and self._has_language_turn(tr, words_src):
+            return None
+        src_lang = self._open_language(words_src)
+        if src_lang and self.settings["newcomer_confidence"] is not None and src_lang not in self.met_languages:
+            return None
+        if self.settings["unclear_confidence"] is not None and self._is_unclear(tr.open_confidence()):
+            return None
+        target = langs.pick_target(
+            src_lang, lang=self.own_lang or "", target_lang=self.target_lang
+        )
+        if not target or (src_lang and src_lang == target):
+            return None
+        fed = getattr(tr, "fed_samples", 0)
+        force_prefix = self.settings["force_prefix"]
+        prefix = " ".join(self.spoken_tokens) if force_prefix and self.spoken_tokens else ""
+        return {
+            "open_src": open_src,
+            "n_words": n_words,
+            "ahead": True,
+            "src_lang": src_lang,
+            "target": target,
+            "audio_sec": round(fed / audio_mod.SAMPLING_RATE, 3),
+            "committed_elapsed": round(timing.elapsed() or 0.0, 4),
+            "prefix": prefix,
+            "spoken_len": len(self.spoken_tokens),
+            "context": list(self.said_so_far),
+        }
+
+    def _apply_sentence_to(
+        self, state: dict, result: tuple[dict, str, str, float | None]
+    ) -> tuple[str, str, str, str, float | None] | None:
+        job, draft_text, detected, done_elapsed = result
+        if job.get("spoken_len", len(state["spoken_tokens"])) != len(state["spoken_tokens"]):
+            return None
+        src_lang, target = job["src_lang"], job["target"]
+        if not draft_text.strip() or (not src_lang and detected == target):
+            return None
+        lang = src_lang or detected or ""
+        state["last_src"] = job["open_src"]
+        state["last_draft_text"] = draft_text.strip()
+        state["last_draft_lang"] = lang
+        return (job["open_src"], draft_text.strip(), lang, target, done_elapsed)
+
+    async def _harvest_sentence(self, *, wait: bool) -> None:
+        task = getattr(self, "_sent_task", None)
+        if task is None or (not wait and not task.done()):
+            return
+        self._sent_task = None
+        state = {
+            "last_src": self.last_src,
+            "last_draft_text": self.last_draft_text,
+            "last_draft_lang": self.last_draft_lang,
+            "spoken_tokens": self.spoken_tokens,
+        }
+        ready = self._apply_sentence_to(state, await task)
+        if ready is None:
+            self._sent_src = ""
+            return
+        self.last_src = state["last_src"]
+        self.last_draft_text = state["last_draft_text"]
+        self.last_draft_lang = state["last_draft_lang"]
+        self._sent_ready = ready
+
+    def _maybe_early_speak(self) -> Translated | None:
+        if not self.settings["early_speak"] or self._early_emitted_src:
+            return None
+        tr = self.parts["transcription"]
+        ready_end = (getattr(tr, "ready_end", "") or "").strip()
+        if not ready_end:
+            self._ready_end_src = ""
+            return None
+        confirmed = (getattr(tr, "confirmed", "") or "").strip()
+        if confirmed and ready_end[0] in ".?!。？！":
+            words_src = f"{confirmed}{ready_end}"
+        else:
+            words_src = f"{confirmed} {ready_end}".strip()
+        ready_src = turns.without_needless_spaces(words_src)
+        min_commit_words = getattr(tr, "settings", {}).get("min_commit_words", 0)
+        if not ready_src or turns.word_count(ready_src) < max(min_commit_words, 1):
+            return None
+        if self.settings["min_confidence"] is not None and self._is_doubtful(
+            ready_src, tr.open_confidence(), self.said_so_far
+        ):
+            return None
+        if getattr(tr, "settings", {}).get("split_language_turns", False) and self._has_language_turn(tr, words_src):
+            return None
+        src_lang = self._open_language(words_src)
+        if src_lang and self.settings["newcomer_confidence"] is not None and src_lang not in self.met_languages:
+            return None
+        if self.settings["unclear_confidence"] is not None and self._is_unclear(tr.open_confidence()):
+            return None
+        target = langs.pick_target(
+            src_lang, lang=self.own_lang or "", target_lang=self.target_lang
+        )
+        if not target or (src_lang and src_lang == target):
+            return None
+        if ready_src != self._ready_end_src:
+            self._ready_end_src = ready_src
+            fed = getattr(tr, "fed_samples", 0)
+            self._ready_end_audio_sec = round(fed / audio_mod.SAMPLING_RATE, 3)
+            self._ready_end_elapsed = round(timing.elapsed() or 0.0, 4)
+        text, lang, done_elapsed = "", "", None
+        if self._sent_ready is not None and self._sent_ready[0] == ready_src:
+            _, text, lang, target, done_elapsed = self._sent_ready
+        elif self.last_src == ready_src and self.last_draft_text:
+            text, lang = self.last_draft_text, self.last_draft_lang
+            done_elapsed = timing.elapsed()
+        else:
+            return None
+        if self.spoken_tokens and not self.settings["force_prefix"]:
+            emit_tokens = align_unspoken_suffix(self.spoken_tokens, text.split())
+        else:
+            emit_tokens = text.split()
+        if not emit_tokens:
+            return None
+        emit_text = " ".join(emit_tokens)
+        self.spoken_tokens.extend(emit_tokens)
+        self._early_emitted_src = ready_src
+        self.last_src = ready_src
+        self.last_draft_text = ""
+        self.last_draft_lang = lang
+        self.drafts = []
+        self._sent_ready = None
+        done_ts = max(done_elapsed or 0.0, self._ready_end_elapsed)
+        return Translated(
+            original="",
+            translation=emit_text,
+            language=lang,
+            target_lang=target,
+            commit_reason="early",
+            decision_audio_sec=self._ready_end_audio_sec,
+            committed_elapsed_sec=self._ready_end_elapsed,
+            translated_elapsed_sec=done_ts,
+        )
 
     async def _run_revise(self, job: dict) -> tuple[dict, str, str, float | None]:
         translator = self.parts["translation"]
@@ -607,6 +851,8 @@ class RevisingCascadePipeline(Pipeline):
         self, state: dict, result: tuple[dict, str, str, float | None]
     ) -> Translated | None:
         job, draft_text, detected, done_elapsed = result
+        if job.get("spoken_len", len(state["spoken_tokens"])) != len(state["spoken_tokens"]):
+            return None
         src_lang, target = job["src_lang"], job["target"]
         if not src_lang and detected == target:
             return None

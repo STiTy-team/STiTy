@@ -197,6 +197,7 @@ class CohereTranscriber(Transcriber):
         "sure_end_confidence": ("sure_end_confidence", float),
         "sure_end_margin": ("sure_end_margin", float),
         "speculative_decode": ("speculative_decode", bool),
+        "early_speak": ("early_speak", bool),
     }
 
     reader = None
@@ -224,6 +225,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("sure_end_confidence", None)
         out.setdefault("sure_end_margin", None)
         out.setdefault("speculative_decode", False)
+        out.setdefault("early_speak", False)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -263,6 +265,8 @@ class CohereTranscriber(Transcriber):
         self.confirmed_languages: list[str] = []
         self.confirmed_scores: list[tuple[float, int]] = []
         self.pending = ""
+        self.ready_end = ""
+        self.decode_step = 0
         self.fed_samples = 0
         self.unsettled = b""
         self.said: list[str] = []
@@ -411,6 +415,7 @@ class CohereTranscriber(Transcriber):
         policy["sure_end"] = self.settings["sure_end_confidence"]
         policy["sure_end_margin"] = self.settings["sure_end_margin"]
         policy["speculative_decode"] = self.settings["speculative_decode"]
+        policy["early_speak"] = self.settings["early_speak"]
         start = {
             "language": self.language or None,
             "languages": self.candidates,
@@ -442,6 +447,8 @@ class CohereTranscriber(Transcriber):
         self.confirmed_languages += [self.word_language_heard()] * len(added)
         self.confirmed_scores += scores
         self.pending = reply["pending"].strip()
+        self.ready_end = (reply.get("ready_end") or "").strip()
+        self.decode_step = int(reply.get("step") or self.decode_step)
 
     def word_language_heard(self) -> str:
         if self.settings["open_languages"] and self.heard_language not in turns.LATIN_LANGUAGES:
@@ -471,6 +478,7 @@ class CohereTranscriber(Transcriber):
         cut = len(words) if cut is None else cut
         self._commit(" ".join(words[:cut]), reason, self.confirmed_languages[:cut], self.confirmed_scores[:cut])
         self._drop_confirmed(cut)
+        self.ready_end = ""
 
     def _drop_confirmed(self, cut: int) -> None:
         self.confirmed = " ".join(self.confirmed.split()[cut:])

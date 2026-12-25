@@ -98,3 +98,59 @@ class SureEndMarginTest(unittest.TestCase):
     def test_holds_when_digits_are_present(self):
         digits = ["Call 010. Then", "Call 010. Then we"]
         self.assertEqual(self.run_stream(digits, [5.0] * 10, None), "")
+
+
+class EarlySpeakSignalTest(unittest.TestCase):
+    def run_stream(self, hearings, beam2=None, *, early_speak=True, audio=None):
+        model = Model(hearings, -0.05)
+        orig = model.hypothesis_in
+
+        def wrapped(*args):
+            words, align, lang = orig(*args)
+            model.word_margins = [0.5] * len(words)
+            model.beam2_words = beam2[: len(words)] if beam2 is not None else [w for w, _ in words]
+            return words, align, lang
+
+        model.hypothesis_in = wrapped
+        s = LocalAgreementStream(
+            model, None, hop=0.5, poll=0.5, window=20.0, keep=6.0, agreement=3,
+            endpoint_silence=0.0, languages=["en", "ko"], early_speak=early_speak,
+        )
+        chunks = audio if audio is not None else [np.zeros(SR // 2, np.float32)] * len(hearings)
+        ready = []
+        for chunk in chunks:
+            s.feed(chunk)
+            ready.append(s.ready_end_text)
+        return s.final_text(), ready, s.step_count
+
+    def test_signals_ready_end_without_changing_asr_final_text(self):
+        twice = ["We met at noon. Then", "We met at noon. Then we"]
+        final_on, ready_on, steps = self.run_stream(twice, early_speak=True)
+        final_off, ready_off, _ = self.run_stream(twice, early_speak=False)
+        self.assertEqual(final_on, final_off)
+        self.assertEqual(final_on, "")
+        self.assertEqual(ready_off, ["", ""])
+        self.assertEqual(ready_on, ["", "We met at noon."])
+        self.assertEqual(steps, 2)
+
+    def test_turn_end_requires_trailing_silence_and_non_connective(self):
+        loud = np.full(SR // 2, 0.2, dtype=np.float32)
+        sil = np.zeros(SR // 2, dtype=np.float32)
+        _, ready_loud, _ = self.run_stream(["We met at noon.", "We met at noon."], audio=[loud, loud])
+        self.assertEqual(ready_loud, ["", ""])
+        _, ready_sil, _ = self.run_stream(
+            ["We met at noon.", "We met at noon."],
+            audio=[loud, sil],
+        )
+        self.assertEqual(ready_sil, ["", "We met at noon."])
+        _, ready_conn, _ = self.run_stream(
+            ["어제 카페에 갔는데.", "어제 카페에 갔는데."],
+            audio=[loud, sil],
+        )
+        self.assertEqual(ready_conn, ["", ""])
+
+    def test_holds_on_beam2_disagreement_or_digits(self):
+        _, r_b2, _ = self.run_stream(["We met at noon. Then", "We met at noon. Then we"], beam2=["We", "met", "at", "moon", ".", "Then"])
+        self.assertEqual(r_b2, ["", ""])
+        _, r_dig, _ = self.run_stream(["Call 010. Then", "Call 010. Then we"])
+        self.assertEqual(r_dig, ["", ""])
