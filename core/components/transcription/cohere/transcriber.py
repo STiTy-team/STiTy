@@ -266,6 +266,7 @@ class CohereTranscriber(Transcriber):
         self.confirmed_scores: list[tuple[float, int]] = []
         self.pending = ""
         self.ready_end = ""
+        self.ready_end_eol = ""
         self.decode_step = 0
         self.fed_samples = 0
         self.unsettled = b""
@@ -448,6 +449,7 @@ class CohereTranscriber(Transcriber):
         self.confirmed_scores += scores
         self.pending = reply["pending"].strip()
         self.ready_end = (reply.get("ready_end") or "").strip()
+        self.ready_end_eol = (reply.get("ready_end_eol") or "").strip()
         self.decode_step = int(reply.get("step") or self.decode_step)
 
     def word_language_heard(self) -> str:
@@ -479,6 +481,7 @@ class CohereTranscriber(Transcriber):
         self._commit(" ".join(words[:cut]), reason, self.confirmed_languages[:cut], self.confirmed_scores[:cut])
         self._drop_confirmed(cut)
         self.ready_end = ""
+        self.ready_end_eol = ""
 
     def _drop_confirmed(self, cut: int) -> None:
         self.confirmed = " ".join(self.confirmed.split()[cut:])

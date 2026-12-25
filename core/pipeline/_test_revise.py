@@ -9,6 +9,8 @@ from core.pipeline.revise import (
     outside_loops,
     RevisingCascadePipeline,
     align_unspoken_suffix,
+    find_safe_clause_cut,
+    has_unstable_number_tail,
     is_looping,
     lcp_length,
     next_commit_tokens,
@@ -829,6 +831,99 @@ class FastHarvestTest(unittest.TestCase):
         state = {"last_src": "", "last_draft_text": "", "last_draft_lang": "", "spoken_tokens": pipe.spoken_tokens}
         self.assertIsNone(pipe._apply_sentence_to(state, (stale_job, "And just then, my aunt.", "ko", 1.0)))
         self.assertEqual(state["last_draft_text"], "")
+
+    def test_safe_clause_cut_excludes_korean_false_positives_and_korean_commas(self):
+        self.assertEqual(find_safe_clause_cut("제가 어제 카페에 갔는데 사람이".split(), 4), 4)
+        self.assertEqual(find_safe_clause_cut("그 문제에 대해서 자세히 말할게요".split(), 3), 0)
+        self.assertEqual(find_safe_clause_cut("이 경로를 통해서 이동합니다".split(), 3), 0)
+        self.assertEqual(find_safe_clause_cut("우리를 위해서 준비한 선물".split(), 2), 0)
+        self.assertEqual(find_safe_clause_cut("날씨가 좋고 그래서 나갔어요".split(), 3), 0)
+        self.assertEqual(find_safe_clause_cut("동해 바다가 정말 예뻐요".split(), 2), 0)
+        self.assertEqual(find_safe_clause_cut("사과, 배, 포도, 수박을 샀어요".split(), 2), 0)
+        self.assertEqual(find_safe_clause_cut("When we arrived there, everyone left".split(), 4), 4)
+        self.assertEqual(find_safe_clause_cut("So, well, um, like, we left".split(), 2), 0)
+        self.assertTrue(has_unstable_number_tail("앞으로 열흘"))
+        self.assertFalse(has_unstable_number_tail("어제 카페에 갔는데"))
+
+    def test_early_speak_strict_append_translates_added_word_instead_of_dropping(self):
+        tr = _FakeTranscriber([
+            ("", [], [Transcribed("아, 부장님 또 아재 개그. 최저임금.", "ko", "dot", 3.0, 3.0)]),
+        ])
+        mt = _FakeTranslator({
+            ("아, 부장님 또 아재 개그. 최저임금.", "Oh, manager, another dad joke."): "Minimum wage.",
+        })
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({"force_prefix": True, "early_speak": True}),
+            parts={"transcription": tr, "translation": mt},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+        pipe._early_emitted_src = "아, 부장님 또 아재 개그."
+        pipe.spoken_tokens = "Oh, manager, another dad joke.".split()
+        out = asyncio.run(pipe._translated([Transcribed("아, 부장님 또 아재 개그. 최저임금.", "ko", "dot", 3.0, 3.0)]))
+        emitted = [x for x in out if isinstance(x, Translated)]
+        self.assertEqual(emitted[0].translation, "Minimum wage.")
+
+    def test_clause_emit_speaks_complete_korean_clause_on_first_draft_and_continues(self):
+        c1 = "제가 어제 친구들이랑 연세대에 갔는데"
+        full = f"{c1} 사람이 너무 많았어요."
+        tr = _FakeTranscriber([
+            (c1, ["ko"] * 5, []),
+            (c1, ["ko"] * 5, []),
+            ("", [], [Transcribed(full, "ko", "dot", 4.0, 4.0)]),
+        ])
+        tr.pending = "사람이"
+        mt = _FakeTranslator({
+            (c1, ""): "Yesterday I went to Yonsei with my friends,",
+            (full, "Yesterday I went to Yonsei with my friends,"): "and it was way too crowded.",
+        })
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({
+                "agree_k": 2,
+                "mask_k": 2,
+                "min_src_words": 4,
+                "force_prefix": True,
+                "draft_pending": True,
+                "clause_emit": True,
+                "clause_min_words": 4,
+            }),
+            parts={"transcription": tr, "translation": mt},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            r1 = await pipe.listen(b"\x00" * 32000)
+            tr.pending = ""
+            r2 = await pipe.listen(b"\x00" * 32000)
+            r3 = await pipe.listen(b"\x00" * 32000)
+            return r1, r2, r3
+
+        r1, r2, r3 = asyncio.run(run())
+        self.assertEqual([x.translation for x in r1 if isinstance(x, Translated)], ["Yesterday I went to Yonsei with my friends,"])
+        self.assertEqual([x.translation for x in r3 if isinstance(x, Translated)], ["and it was way too crowded."])
+
+    def test_vad_neural_silence_triggers_early_speak_eol(self):
+        s_full = "어제 카페에 다녀왔습니다."
+        vad = SimpleNamespace(consumed=16000 * 3, voiced_until=2.6, start=lambda **_: None)
+        tr = _FakeTranscriber([("", [], [])])
+        tr.settings = {"min_commit_words": 3}
+        tr.confirmed = "어제 카페에"
+        tr.confirmed_languages = ["ko", "ko"]
+        tr.ready_end = ""
+        tr.ready_end_eol = "다녀왔습니다."
+        tr.fed_samples = 16000 * 3
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({"early_speak": True, "force_prefix": True}),
+            parts={"transcription": tr, "translation": _FakeTranslator({}), "vad": vad},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+        pipe._sent_ready = (s_full, "I went to the cafe yesterday.", "ko", "en", 3.0)
+        emitted = pipe._maybe_early_speak()
+        self.assertIsNotNone(emitted)
+        self.assertEqual(emitted.commit_reason, "early")
+        self.assertEqual(emitted.translation, "I went to the cafe yesterday.")
 
 
 if __name__ == "__main__":

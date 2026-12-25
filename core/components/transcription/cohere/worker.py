@@ -527,6 +527,7 @@ class LocalAgreementStream:
         self.partial: list = []
         self.step_count = 0
         self.ready_end_text = ""
+        self.ready_end_eol_text = ""
 
     @property
     def received(self) -> int:
@@ -584,6 +585,7 @@ class LocalAgreementStream:
     def _step(self, t: int, last: bool) -> None:
         self.step_count += 1
         self.ready_end_text = ""
+        self.ready_end_eol_text = ""
         if (t - self.cut) / SR > self.hard_window:
             self._hard_cut(t)
         window = self._window(t)
@@ -603,10 +605,13 @@ class LocalAgreementStream:
         if not ends and self.sure_end_margin is not None:
             n = max(n, self._surely_ended_by_margin(words))
         if not ends and self.early_speak:
-            ready_end = self._ready_early_end(words, n, window)
+            ready_end, ready_eol = self._ready_early_end(words, n, window)
             if ready_end > n:
                 base_len = len(self._join(self.final + words[:n]))
                 self.ready_end_text = self._join(self.final + words[:ready_end])[base_len:].strip()
+            if ready_eol > n:
+                base_len = len(self._join(self.final + words[:n]))
+                self.ready_end_eol_text = self._join(self.final + words[:ready_eol])[base_len:].strip()
         scores = scores[:n]
         if not ends:
             before = self.final[-1][0] if self.final else ""
@@ -737,31 +742,34 @@ class LocalAgreementStream:
             return end
         return 0
 
-    def _ready_early_end(self, words: list, n: int, window: np.ndarray) -> int:
+    def _ready_early_end(self, words: list, n: int, window: np.ndarray) -> tuple[int, int]:
         beam2 = getattr(self.model, "beam2_words", None) or []
         if len(self.history) < 2:
-            return 0
+            return 0, 0
         cp = common_prefix(self.history[-2], words)
         sil = trailing_silence(window)
+        ready_now, ready_eol = 0, 0
         for end in range(cp, n, -1):
             if not SENTENCE_END.search(words[end - 1][0]):
                 continue
-            if end < len(words):
-                if self._continues(words[end][1]):
-                    continue
-            else:
-                if sil < EARLY_SPEAK_SILENCE_SEC:
-                    continue
-                merged_end = self._merge(words[:end])
-                if merged_end and KO_CLAUSE_CONNECTIVE.search(merged_end[-1]):
-                    continue
             seg_words = [text for text, _ in words[:end]]
             if any(any(ch.isdigit() for ch in text) for text in seg_words):
                 continue
             if len(beam2) < end or [bare(text) for text in beam2[:end]] != [bare(text) for text in seg_words]:
                 continue
-            return end
-        return 0
+            if end < len(words):
+                if self._continues(words[end][1]):
+                    continue
+                ready_now = end
+                break
+            merged_end = self._merge(words[:end])
+            if merged_end and KO_CLAUSE_CONNECTIVE.search(merged_end[-1]):
+                continue
+            ready_eol = end
+            if sil >= EARLY_SPEAK_SILENCE_SEC:
+                ready_now = end
+                break
+        return ready_now, ready_eol
 
     def _restart(self, t: int) -> None:
         self.cut = max(self.cut, t - int(LOOP_RESTART_SEC * SR))
@@ -864,6 +872,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         latin=stream.latin_language,
                         scores=stream.new_scores(),
                         ready_end=stream.ready_end_text,
+                        ready_end_eol=stream.ready_end_eol_text,
                         step=stream.step_count,
                     )
                 elif op == b"F":

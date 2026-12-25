@@ -22,6 +22,19 @@ log = logging.getLogger(__name__)
 NON_WORD = re.compile(r"[^\w]")
 CLAUSE_END = re.compile(r"[,;:.?!…。？！]$")
 SENTENCE_END = re.compile(r"[.?!]$")
+HANGUL_CHAR = re.compile(r"[\uac00-\ud7a3]")
+ASCII_LETTER = re.compile(r"[A-Za-z]")
+KO_SAFE_CLAUSE_END = re.compile(
+    r"(?:는데|거든요|잖아요|니까|지만|면서|다가|거든|잖아|래서|라서|거나|고서|해서)[,;:]*$"
+)
+KO_CLAUSE_EXCLUDE = re.compile(r"(?:대해서|통해서|위해서|그래서|바다가)[,;:]*$")
+KO_NUMBER_WORD = re.compile(
+    r"(?:열흘|하루|이틀|사흘|나흘|닷새|엿새|이레|여드레|아흐레|하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉|열|스물|서른|마흔|쉰|백|천|만|\d)"
+)
+EN_FILLER_COMMA = frozenset(
+    {"so", "well", "uh", "um", "like", "okay", "ok", "yeah", "yes", "right", "know", "mean"}
+)
+VAD_EARLY_SILENCE_SEC = 0.25
 PENDING_HOLDBACK_WORDS = 1
 DRAFT_PATIENCE_SEC = 4.0
 MIN_NEWCOMER_WORDS = 2
@@ -51,6 +64,27 @@ def norm_token(token: str) -> str:
 
 def bare_words(text: str) -> list[str]:
     return [tok for tok in (norm_token(w) for w in text.split()) if tok]
+
+
+def find_safe_clause_cut(words: list[str], min_words: int, already_cut: int = 0) -> int:
+    if min_words <= 0 or len(words) < max(min_words, already_cut) + 1:
+        return 0
+    best = 0
+    for i in range(max(min_words, already_cut + 1) - 1, len(words) - 1):
+        w = words[i]
+        if SENTENCE_END.search(w):
+            return 0
+        if KO_SAFE_CLAUSE_END.search(w) and not KO_CLAUSE_EXCLUDE.search(w):
+            best = i + 1
+        elif w.endswith(",") and ASCII_LETTER.search(w) and not HANGUL_CHAR.search(w):
+            if norm_token(w) not in EN_FILLER_COMMA:
+                best = i + 1
+    return best
+
+
+def has_unstable_number_tail(text: str) -> bool:
+    tail = text.split()[-2:]
+    return any(KO_NUMBER_WORD.search(w) for w in tail)
 
 
 def draft_source(confirmed: str, pending: str, min_commit_words: int) -> str:
@@ -210,6 +244,9 @@ class RevisingCascadePipeline(Pipeline):
         "head_start": ("head_start", bool),
         "sentence_slot": ("sentence_slot", bool),
         "early_speak": ("early_speak", bool),
+        "clause_emit": ("clause_emit", bool),
+        "clause_min_words": ("clause_min_words", int),
+        "guard_ko_numbers": ("guard_ko_numbers", bool),
         "min_confidence": ("min_confidence", float),
         "newcomer_confidence": ("newcomer_confidence", float),
         "unclear_confidence": ("unclear_confidence", float),
@@ -245,6 +282,9 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("head_start", False)
         out.setdefault("sentence_slot", False)
         out.setdefault("early_speak", False)
+        out.setdefault("clause_emit", False)
+        out.setdefault("clause_min_words", 4)
+        out.setdefault("guard_ko_numbers", False)
         out.setdefault("min_confidence", None)
         out.setdefault("newcomer_confidence", None)
         out.setdefault("unclear_confidence", None)
@@ -269,6 +309,7 @@ class RevisingCascadePipeline(Pipeline):
         if task is not None and not task.done():
             task.cancel()
         self._revise_task = None
+        self._revise_src = ""
         self._ahead_of = ""
         stask = getattr(self, "_sent_task", None)
         if stask is not None and not stask.done():
@@ -288,11 +329,15 @@ class RevisingCascadePipeline(Pipeline):
         self.drafts: list[list[str]] = []
         self.spoken_tokens: list[str] = []
         self._sent_src = ""
+        self._revise_src = ""
         self._sent_ready: tuple[str, str, str, str, float | None] | None = None
         self._early_emitted_src = ""
         self._ready_end_src = ""
         self._ready_end_audio_sec = 0.0
         self._ready_end_elapsed = 0.0
+        self._clause_emitted_words = 0
+        self._seen_clause_src = ""
+        self._seen_clause_step = -1
 
     async def listen(self, audio: bytes) -> list:
         if not self.settings["async_revise"] and not self.settings["async_commit"]:
@@ -338,6 +383,7 @@ class RevisingCascadePipeline(Pipeline):
             job = self._prepare_revise()
             if job is not None:
                 self._revise_task = asyncio.create_task(self._run_revise(job))
+                self._revise_src = job["open_src"]
                 self._ahead_of = job["open_src"] if job["ahead"] else ""
         if self.settings["sentence_slot"] and self._sent_task is None and not self._early_emitted_src:
             sjob = self._prepare_sentence()
@@ -374,6 +420,7 @@ class RevisingCascadePipeline(Pipeline):
             }
             in_flight = self._revise_task
             self._revise_task = None
+            self._revise_src = ""
             if in_flight is not None and self._ahead_of and self._ahead_of != item.original.strip():
                 in_flight.cancel()
                 in_flight = None
@@ -480,7 +527,8 @@ class RevisingCascadePipeline(Pipeline):
                     committed_elapsed_sec=item.committed_elapsed_sec,
                     translated_elapsed_sec=timing.elapsed(),
                 )
-            if len(orig_b) <= len(early_b) + 1:
+            is_strict_append = len(orig_b) > len(early_b) and orig_b[: len(early_b)] == early_b
+            if not is_strict_append and len(orig_b) <= len(early_b) + 1:
                 ratio = difflib.SequenceMatcher(None, early_b, orig_b, autojunk=False).ratio()
                 log.info("[EARLY-SPEAK-DIFF] ratio=%.2f early=%r -> final=%r", ratio, early_emitted_src, item.original)
                 if ratio >= 0.70:
@@ -629,10 +677,32 @@ class RevisingCascadePipeline(Pipeline):
         if translator is None or getattr(translator, "degraded", False):
             return None
         tr = self.parts["transcription"]
-        words_src = (getattr(tr, "confirmed", "") or "").strip()
+        confirmed_str = (getattr(tr, "confirmed", "") or "").strip()
+        pending_str = (getattr(tr, "pending", "") or "").strip()
+        words_src = confirmed_str
         if self.settings["draft_pending"]:
             min_commit_words = getattr(tr, "settings", {}).get("min_commit_words", 0)
-            words_src = draft_source(words_src, getattr(tr, "pending", "") or "", min_commit_words)
+            words_src = draft_source(confirmed_str, pending_str, min_commit_words)
+        clause_cut = 0
+        if self.settings["clause_emit"]:
+            cand_words = (f"{confirmed_str} {pending_str}".strip()).split()
+            cut = find_safe_clause_cut(cand_words, self.settings["clause_min_words"], self._clause_emitted_words)
+            if cut > 0:
+                clause_src = " ".join(cand_words[:cut])
+                confirmed_len = len(confirmed_str.split()) if confirmed_str else 0
+                step = getattr(tr, "decode_step", 0)
+                if cut <= confirmed_len:
+                    stable = True
+                elif clause_src == self._seen_clause_src and step != self._seen_clause_step:
+                    stable = True
+                else:
+                    if clause_src != self._seen_clause_src:
+                        self._seen_clause_src = clause_src
+                        self._seen_clause_step = step
+                    stable = False
+                if stable and clause_src != self.last_src:
+                    words_src = clause_src
+                    clause_cut = cut
         open_src = turns.without_needless_spaces(words_src)
         if not open_src or open_src == self.last_src:
             return None
@@ -643,15 +713,13 @@ class RevisingCascadePipeline(Pipeline):
         if getattr(tr, "settings", {}).get("split_language_turns", False) and self._has_language_turn(tr, words_src):
             return None
         n_words = turns.word_count(open_src)
-        if n_words < self.settings["min_src_words"]:
+        if not clause_cut and n_words < self.settings["min_src_words"]:
             return None
-        ahead = bool(self.last_src) and n_words - self.last_src_words < self.settings["src_step_words"]
+        ahead = not clause_cut and bool(self.last_src) and n_words - self.last_src_words < self.settings["src_step_words"]
         if ahead and (
             self.settings["sentence_slot"]
             or not (self.settings["head_start"] and SENTENCE_END.search(open_src))
         ):
-            return None
-        if self.settings["sentence_slot"] and SENTENCE_END.search(open_src):
             return None
         src_lang = self._open_language(words_src)
         if src_lang and self.settings["newcomer_confidence"] is not None and src_lang not in self.met_languages:
@@ -670,6 +738,7 @@ class RevisingCascadePipeline(Pipeline):
             "open_src": open_src,
             "n_words": n_words,
             "ahead": ahead,
+            "clause_cut": clause_cut,
             "src_lang": src_lang,
             "target": target,
             "audio_sec": round(fed / audio_mod.SAMPLING_RATE, 3),
@@ -691,7 +760,9 @@ class RevisingCascadePipeline(Pipeline):
         open_src = turns.without_needless_spaces(words_src)
         if not open_src or not SENTENCE_END.search(open_src):
             return None
-        if open_src == self._sent_src or open_src == self.last_src:
+        if open_src == self._sent_src or open_src == self.last_src or open_src == self._revise_src:
+            return None
+        if self._revise_task is None and turns.word_count(open_src) - self.last_src_words >= self.settings["src_step_words"]:
             return None
         n_words = turns.word_count(open_src)
         if n_words < max(min_commit_words, 1):
@@ -763,11 +834,25 @@ class RevisingCascadePipeline(Pipeline):
         self.last_draft_lang = state["last_draft_lang"]
         self._sent_ready = ready
 
+    def _vad_silence_sec(self) -> float:
+        vad = self.parts.get("vad")
+        if vad is None:
+            return 0.0
+        consumed = getattr(vad, "consumed", 0)
+        voiced_until = getattr(vad, "voiced_until", 0.0)
+        if consumed <= 0 or voiced_until <= 0.0:
+            return 0.0
+        return max(0.0, consumed / audio_mod.SAMPLING_RATE - voiced_until)
+
     def _maybe_early_speak(self) -> Translated | None:
         if not self.settings["early_speak"] or self._early_emitted_src:
             return None
         tr = self.parts["transcription"]
         ready_end = (getattr(tr, "ready_end", "") or "").strip()
+        if not ready_end:
+            ready_eol = (getattr(tr, "ready_end_eol", "") or "").strip()
+            if ready_eol and self._vad_silence_sec() >= VAD_EARLY_SILENCE_SEC:
+                ready_end = ready_eol
         if not ready_end:
             self._ready_end_src = ""
             return None
@@ -863,6 +948,27 @@ class RevisingCascadePipeline(Pipeline):
             return None
         force_prefix = self.settings["force_prefix"]
         draft_tokens = draft_text.split()
+        clause_cut = job.get("clause_cut", 0)
+        if clause_cut > 0 and not has_unstable_number_tail(job["open_src"]):
+            new_tokens = draft_tokens if force_prefix else align_unspoken_suffix(state["spoken_tokens"], draft_tokens)
+            if len(new_tokens) >= 2:
+                state["spoken_tokens"].extend(new_tokens)
+                state["drafts"] = []
+                state["last_draft_text"] = ""
+                if "clause_emitted_words" in state:
+                    state["clause_emitted_words"] = max(state["clause_emitted_words"], clause_cut)
+                return Translated(
+                    original="",
+                    translation=" ".join(new_tokens),
+                    language=state["last_draft_lang"],
+                    target_lang=target,
+                    commit_reason="lcp",
+                    decision_audio_sec=job["audio_sec"],
+                    committed_elapsed_sec=job["committed_elapsed"],
+                    translated_elapsed_sec=done_elapsed,
+                )
+        if self.settings["guard_ko_numbers"] and has_unstable_number_tail(job["open_src"]):
+            return None
         state["drafts"] = (state["drafts"] + [draft_tokens])[-self.settings["agree_k"] :]
         new_tokens = next_commit_tokens(
             state["drafts"],
@@ -899,6 +1005,7 @@ class RevisingCascadePipeline(Pipeline):
             "last_draft_lang": self.last_draft_lang,
             "drafts": self.drafts,
             "spoken_tokens": self.spoken_tokens,
+            "clause_emitted_words": self._clause_emitted_words,
         }
         out = self._apply_revise_to(state, result)
         job = result[0]
@@ -909,6 +1016,7 @@ class RevisingCascadePipeline(Pipeline):
             self.last_draft_text = state["last_draft_text"]
             self.last_draft_lang = state["last_draft_lang"]
             self.drafts = state["drafts"]
+            self._clause_emitted_words = state["clause_emitted_words"]
         return out
 
     async def _harvest_revise(self, *, wait: bool) -> Translated | None:
@@ -916,6 +1024,7 @@ class RevisingCascadePipeline(Pipeline):
         if task is None or (not wait and not task.done()):
             return None
         self._revise_task = None
+        self._revise_src = ""
         return self._apply_revise(await task)
 
     async def _maybe_revise(self) -> Translated | None:
