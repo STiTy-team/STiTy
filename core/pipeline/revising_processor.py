@@ -49,6 +49,7 @@ DEFAULTS = {
     "newcomer_confidence": None,
     "unclear_confidence": None,
     "translate_mixed": False,
+    "context_with_translations": False,
 }
 
 
@@ -236,7 +237,9 @@ class RevisingTranslationProcessor(Processor):
                     open_src,
                     self.target_lang,
                     item.language or None,
-                    context=self.memory.context_snapshot(),
+                    context=self.memory.context_snapshot(
+                        with_translations=self.cfg_settings["context_with_translations"]
+                    ),
                     **kw,
                 ),
                 DRAFT_PATIENCE_SEC,
@@ -286,7 +289,10 @@ class RevisingTranslationProcessor(Processor):
         last_src = self.controller.last_src
         last_draft = self.controller.last_draft_text
         last_lang = self.controller.last_draft_lang
-        context = self.memory.context_snapshot()
+        source_context = self.memory.context_snapshot()
+        context = self.memory.context_snapshot(
+            with_translations=self.cfg_settings["context_with_translations"]
+        )
         self.memory.remember(item, item.original, self.gate)
         self.controller.reset()
         shows_unproven = self.cfg_settings["unclear_confidence"] is not None and self.gate.is_unproven(
@@ -298,7 +304,7 @@ class RevisingTranslationProcessor(Processor):
             if turns.word_count(rest) >= MIN_WORDS_OUTSIDE_LOOP:
                 item = dataclasses.replace(item, original=rest)
         if not spoken and (
-            self.gate.is_doubtful(item.original, item.confidence, context)
+            self.gate.is_doubtful(item.original, item.confidence, source_context)
             or (
                 self.cfg_settings["unclear_confidence"] is None
                 and self.gate.is_unproven(item, self.memory.met_languages, self.memory.home_languages)
@@ -306,6 +312,7 @@ class RevisingTranslationProcessor(Processor):
         ):
             return dataclasses.replace(stages.untranslated(item, self.target_lang), translation="")
         if action in ("skip_exact", "skip_close") and item.language != self.target_lang:
+            self.memory.record_translation(item.original, " ".join(spoken))
             return Translated(
                 original=item.original,
                 translation="",
@@ -323,6 +330,7 @@ class RevisingTranslationProcessor(Processor):
             text_out = last_draft
             if not use_prefix and spoken:
                 text_out = " ".join(align_unspoken_suffix(spoken, text_out.split()))
+            self.memory.record_translation(item.original, " ".join([*spoken, text_out]).strip())
             res = Translated(
                 original=item.original,
                 translation=text_out,
@@ -343,6 +351,7 @@ class RevisingTranslationProcessor(Processor):
                 context=context,
                 prefix=" ".join(spoken),
             )
+            self.memory.record_translation(item.original, " ".join([*spoken, cont.strip()]).strip())
             return Translated(
                 original=item.original,
                 translation=cont.strip(),
@@ -359,4 +368,5 @@ class RevisingTranslationProcessor(Processor):
         if spoken and translated.target_lang == self.target_lang:
             suffix = align_unspoken_suffix(spoken, translated.translation.split())
             translated = dataclasses.replace(translated, translation=" ".join(suffix))
+        self.memory.record_translation(item.original, " ".join([*spoken, translated.translation]).strip())
         return dataclasses.replace(translated, unclear=True) if unclear and translated.translation else translated

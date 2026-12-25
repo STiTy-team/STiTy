@@ -79,6 +79,7 @@ class RevisingCascadePipeline(Pipeline):
         "newcomer_confidence": ("newcomer_confidence", float),
         "unclear_confidence": ("unclear_confidence", float),
         "translate_mixed": ("translate_mixed", bool),
+        "context_with_translations": ("context_with_translations", bool),
     }
 
     @classmethod
@@ -230,7 +231,8 @@ class RevisingCascadePipeline(Pipeline):
                 "last_draft_lang": self.last_draft_lang,
                 "drafts": [list(d) for d in self.drafts],
                 "spoken_tokens": list(self.spoken_tokens),
-                "context": list(self.said_so_far),
+                "context": self._mt_context(),
+                "source_context": list(self.said_so_far),
                 "met_languages": self.met_languages,
                 "early_emitted_src": self._early_emitted_src,
             }
@@ -279,9 +281,14 @@ class RevisingCascadePipeline(Pipeline):
             last_draft_lang=snap["last_draft_lang"],
             spoken_tokens=snap["spoken_tokens"],
             context=snap["context"],
+            source_context=snap.get("source_context"),
             met_languages=snap["met_languages"],
             early_emitted_src=snap.get("early_emitted_src", ""),
         )
+        if hasattr(self, "memory"):
+            self.memory.record_translation(
+                item.original, " ".join([*snap["spoken_tokens"], translated.translation]).strip()
+            )
         emitted.append(translated)
         return emitted
 
@@ -300,9 +307,11 @@ class RevisingCascadePipeline(Pipeline):
         last_draft_lang: str,
         spoken_tokens: list[str],
         context: list[str],
+        source_context: list[str] | None = None,
         met_languages: frozenset[str] = frozenset(),
         early_emitted_src: str = "",
     ) -> Translated:
+        doubt_context = source_context if source_context is not None else context
         target = langs.pick_target(
             item.language, lang=self.own_lang or "", target_lang=self.target_lang
         )
@@ -316,11 +325,12 @@ class RevisingCascadePipeline(Pipeline):
                     last_draft_lang="",
                     spoken_tokens=[],
                     context=context,
+                    source_context=doubt_context,
                     met_languages=met_languages,
                 )
                 return dataclasses.replace(translated, original=item.original)
         if not spoken_tokens and (
-            self._is_doubtful(item.original, item.confidence, context)
+            self._is_doubtful(item.original, item.confidence, doubt_context)
             or (self.settings["unclear_confidence"] is None and self._is_unproven(item, met_languages))
         ):
             return dataclasses.replace(stages.untranslated(item, target), translation="")
@@ -417,11 +427,15 @@ class RevisingCascadePipeline(Pipeline):
                 last_draft_text=self.last_draft_text,
                 last_draft_lang=self.last_draft_lang,
                 spoken_tokens=self.spoken_tokens,
-                context=list(self.said_so_far),
+                context=self._mt_context(),
+                source_context=list(self.said_so_far),
                 met_languages=self.met_languages,
                 early_emitted_src=self._early_emitted_src,
             )
+            full_tr = " ".join([*self.spoken_tokens, translated.translation]).strip()
             self._remember(item, translated.original)
+            if hasattr(self, "memory"):
+                self.memory.record_translation(translated.original, full_tr)
             self._reset_open()
             out.append(translated)
         return out
@@ -446,10 +460,17 @@ class RevisingCascadePipeline(Pipeline):
     def _is_unclear(self, confidence: float | None) -> bool:
         return self._gate().is_unclear(confidence)
 
+    def _mt_context(self) -> list[str]:
+        if hasattr(self, "memory") and self.settings.get("context_with_translations", False):
+            return self.memory.context_snapshot(with_translations=True)
+        return list(self.said_so_far)
+
     def _remember(self, item: Transcribed, original: str) -> None:
         if not original or self._is_doubtful(item.original, item.confidence, []) or self._is_unproven(item, self.met_languages):
             return
         self.said_so_far.append(original)
+        if hasattr(self, "memory"):
+            self.memory.turn_pairs.append((original, ""))
         if item.language:
             self.met_languages |= {item.language}
             if hasattr(self, "memory"):
@@ -528,7 +549,7 @@ class RevisingCascadePipeline(Pipeline):
             "committed_elapsed": round(timing.elapsed() or 0.0, 4),
             "prefix": prefix,
             "spoken_len": len(self.spoken_tokens),
-            "context": list(self.said_so_far),
+            "context": self._mt_context(),
         }
 
     def _prepare_revise(self) -> dict | None:

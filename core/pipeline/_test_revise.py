@@ -989,6 +989,39 @@ class FastHarvestTest(unittest.TestCase):
         self.assertIsNotNone(job)
         self.assertEqual(job["open_src"], "김태호로 예약했습니다.")
 
+    def test_context_with_translations_opt_in_and_preserves_source_loop_check(self):
+        default_cfg = RevisingCascadePipeline.validate({})
+        self.assertFalse(default_cfg["context_with_translations"])
+
+        seen_contexts = []
+
+        class _RecordingTranslator:
+            def start(self, **_):
+                pass
+
+            async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+                seen_contexts.append(list(context or ()))
+                return {"첫 번째 문장입니다.": "This is the first sentence.", "두 번째 문장입니다.": "This is the second sentence."}.get(text, text), source_lang or "ko"
+
+        t1 = Transcribed("첫 번째 문장입니다.", "ko", "dot", 1.0, 1.0)
+        t2 = Transcribed("두 번째 문장입니다.", "ko", "dot", 2.0, 2.0)
+        tr = _FakeTranscriber([("", [], [t1]), ("", [], [t2])])
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({"context_with_translations": True, "min_confidence": -0.5}),
+            parts={"transcription": tr, "translation": _RecordingTranslator()},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            await pipe.listen(b"\x00" * 32000)
+            await pipe.listen(b"\x00" * 32000)
+
+        asyncio.run(run())
+        self.assertEqual(seen_contexts[0], [])
+        self.assertEqual(seen_contexts[1], ["첫 번째 문장입니다. => This is the first sentence."])
+        self.assertEqual(pipe.said_so_far, ["첫 번째 문장입니다.", "두 번째 문장입니다."])
+
 
 if __name__ == "__main__":
     unittest.main()
