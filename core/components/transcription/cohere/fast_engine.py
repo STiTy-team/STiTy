@@ -148,6 +148,18 @@ def triton_fp8_gemv(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor,
     return _TRITON_FP8_GEMV(x, w_fp8, w_scale, bias)
 
 
+@torch.library.custom_op("stity::fp8_gemv", mutates_args=())
+def _fp8_gemv_op(
+    x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor, bias: torch.Tensor | None
+) -> torch.Tensor:
+    return triton_fp8_gemv(x, w_fp8, w_scale, bias)
+
+
+@_fp8_gemv_op.register_fake
+def _(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor, bias: torch.Tensor | None):
+    return torch.empty((*x.shape[:-1], w_fp8.shape[0]), device=x.device, dtype=torch.bfloat16)
+
+
 def _make_triton_fp8_quant_pad16():
     import triton
     import triton.language as tl
@@ -222,6 +234,21 @@ def triton_fp8_quant_pad16(x2d: torch.Tensor) -> tuple[torch.Tensor, torch.Tenso
     if _TRITON_FP8_QUANT is None:
         _TRITON_FP8_QUANT = _make_triton_fp8_quant_pad16()
     return _TRITON_FP8_QUANT(x2d)
+
+
+@torch.library.custom_op("stity::fp8_quant_pad16", mutates_args=())
+def _fp8_quant_pad16_op(x2d: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    return triton_fp8_quant_pad16(x2d)
+
+
+@_fp8_quant_pad16_op.register_fake
+def _(x2d: torch.Tensor):
+    M, K = x2d.shape
+    M_pad = ((M + 15) // 16) * 16
+    return (
+        torch.empty((M_pad, K), device=x2d.device, dtype=torch.float8_e4m3fn),
+        torch.empty((M_pad, 1), device=x2d.device, dtype=torch.float32),
+    )
 
 
 def _has_fp8_tensor_cores() -> bool:
@@ -304,8 +331,8 @@ class FP8Linear(nn.Module):
         x2d = x.reshape(-1, self.in_features).contiguous()
         M = x2d.shape[0]
         if self.always_gemv or not self.use_scaled_mm:
-            return triton_fp8_gemv(x, self.w_fp8, self.w_scale, self.bias)
-        x_q, x_scale = triton_fp8_quant_pad16(x2d)
+            return _fp8_gemv_op(x, self.w_fp8, self.w_scale, self.bias)
+        x_q, x_scale = _fp8_quant_pad16_op(x2d)
         out = torch._scaled_mm(
             x_q,
             self.w_fp8.t(),
@@ -314,9 +341,7 @@ class FP8Linear(nn.Module):
             out_dtype=torch.bfloat16,
             bias=self.bias,
         )
-        if out.shape[0] != M:
-            out = out[:M]
-        return out.view(*orig_shape, self.out_features)
+        return out[:M].view(*orig_shape, self.out_features)
 
 
 def quantize_model_fp8(model: nn.Module, skip_prefixes=FP8_SKIP) -> int:
@@ -782,11 +807,11 @@ def build_fast_engine(model_id: str, device: str, mode: str):
     gc.collect()
     if device.startswith("cuda"):
         torch.cuda.empty_cache()
-    is_bf16_cuda = device.startswith("cuda") and mode == "fast_bf16"
+    is_compiled_cuda = device.startswith("cuda") and mode in ("fast_bf16", "fast_fp8")
     engine = FastCohereEngine(
         model,
-        compile_encoder=is_bf16_cuda,
-        compile_prefill=is_bf16_cuda,
+        compile_encoder=is_compiled_cuda,
+        compile_prefill=is_compiled_cuda,
         use_graphs=device.startswith("cuda"),
     )
     engine.warmup(num_beams=2)
