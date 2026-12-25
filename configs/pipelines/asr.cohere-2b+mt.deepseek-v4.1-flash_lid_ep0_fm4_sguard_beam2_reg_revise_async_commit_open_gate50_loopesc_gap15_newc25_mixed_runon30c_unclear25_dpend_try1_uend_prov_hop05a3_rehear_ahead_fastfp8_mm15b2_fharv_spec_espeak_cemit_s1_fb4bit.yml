@@ -62,15 +62,16 @@ pipeline:
     context_on_fragments: true
     spoken_register: true
     second_try_after_sec: 1.0
-    fallback_after_sec: 3.0
-    fallback_open_failures: 2
-    fallback_probe_sec: 5.0
-    fallback_preload: true
     local_fallback:
-      model: tencent/HY-MT2-1.8B
+      model: tencent/Hy-MT2-1.8B
+      device: cuda
       quant: 4bit
       context_turns: 0
-      spoken_register: true
+      max_new_tokens: 96
+      preload: true
+      fallback_after_sec: 1.5
+      breaker_failures: 2
+      breaker_probe_sec: 5.0
     extra_body:
       temperature: 0.0
       provider: {order: [inference-net/fp8, cohere/fp8], allow_fallbacks: true}
