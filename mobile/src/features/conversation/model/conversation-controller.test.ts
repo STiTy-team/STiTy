@@ -970,6 +970,19 @@ describe('ConversationController', () => {
       const normalChunk = makePcm(0.1);
       sendChunk(normalChunk);
       expect(session().sendAudio.mock.calls[2][0]).toBe(normalChunk);
+
+      // Speaker finishes and immediately switches to earpiece: 3-chunk echo tail silences echo
+      // without cancelling the earpiece utterance on barge-in.
+      mutableSpeech.activeRoute = 'speaker';
+      sendChunk(echoChunk);
+      mutableSpeech.activeRoute = 'earpiece';
+      sendChunk(echoChunk);
+      expect(
+        new Uint8Array(session().sendAudio.mock.calls[4][0] as ArrayBuffer).every((b) => b === 0),
+      ).toBe(true);
+      sendChunk(bargeInChunk);
+      expect(speech.stop).toHaveBeenCalledTimes(1);
+      expect(session().sendAudio.mock.calls[5][0]).toBe(bargeInChunk);
     });
   });
 

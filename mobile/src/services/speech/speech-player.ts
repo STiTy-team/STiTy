@@ -106,8 +106,14 @@ export class SpeechPlayer {
     const id = String(this.nextId);
     const rate = computeSpeechRate(this.queue.length);
     this.current = { id, utterance: next, startedAt: new Date().toISOString() };
-    StityAudio.setOutputRoute(next.route);
-    StityAudio.speak(id, next.text, toLanguageTag(next.language), rate);
+    try {
+      StityAudio.setOutputRoute(next.route);
+      StityAudio.speak(id, next.text, toLanguageTag(next.language), rate);
+    } catch {
+      this.current = null;
+      if (wasSpeaking) this.options.onSpeakingChange?.(false);
+      return;
+    }
     if (!wasSpeaking) this.options.onSpeakingChange?.(true);
   }
 }

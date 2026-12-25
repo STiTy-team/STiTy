@@ -39,10 +39,6 @@ PREFIX_NOTE = (
     "taken back. Output ONLY the remaining unspoken continuation that directly follows "
     "'Already spoken' to complete the translation. Never repeat any words from 'Already spoken'. "
     "If the CURRENT line is already fully translated by 'Already spoken', output a single hyphen -.")
-UNFINISHED_DRAFT_NOTE = (
-    "This line is still being spoken and incomplete. Translate ONLY the words spoken so far "
-    "using neutral phrasing that later words can extend naturally without rewriting, and do NOT "
-    "invent unspoken endings or add a final period.")
 NON_WORD = re.compile(r"[^\w]")
 MIN_CHAR_OVERLAP = 4
 
@@ -122,7 +118,6 @@ class ApiTranslation(Translator):
         "strip_punctuation": ("strip_punctuation", bool),
         "context_on_fragments": ("context_on_fragments", bool),
         "spoken_register": ("spoken_register", bool),
-        "unfinished_draft_note": ("unfinished_draft_note", bool),
         "local_fallback": ("local_fallback", dict),
     }
 
@@ -145,7 +140,6 @@ class ApiTranslation(Translator):
         self.strip_punctuation = self.settings.get("strip_punctuation", False)
         self.context_on_fragments = self.settings.get("context_on_fragments", False)
         self.spoken_register = self.settings.get("spoken_register", False)
-        self.unfinished_draft_note = self.settings.get("unfinished_draft_note", False)
         self.usage_path = Path(self.settings.get("usage_path", DEFAULT_USAGE_PATH))
         self.calls = 0
         self.failed = 0
@@ -437,14 +431,12 @@ class ApiTranslation(Translator):
             return "", ""
         return await local_task
 
-    def _system_prompt(self, base: str, *, with_prefix: bool = False, unfinished: bool = False) -> str:
+    def _system_prompt(self, base: str, *, with_prefix: bool = False) -> str:
         notes = [SPEECH_NOTE]
         if self.strip_punctuation:
             notes.append(NO_PUNCTUATION_NOTE)
         if getattr(self, "spoken_register", False):
             notes.append(SPOKEN_REGISTER_NOTE)
-        if unfinished and getattr(self, "unfinished_draft_note", False):
-            notes.append(UNFINISHED_DRAFT_NOTE)
         if with_prefix:
             notes.append(PREFIX_NOTE)
         return " ".join([base, *notes])
@@ -458,7 +450,6 @@ class ApiTranslation(Translator):
                 context: list[str], *, prefix: str = "") -> list[dict]:
         source, target = language_name(source_lang), language_name(target_lang)
         earlier_turns = self._turns_to_show(text, context)
-        is_unfinished = not prefix and not ends_a_sentence(text)
         text = self._for_model(text)
         parts: list[str] = []
         if earlier_turns:
@@ -475,15 +466,8 @@ class ApiTranslation(Translator):
             parts.append(f"Translate ONLY the line below, which is in {source}, into {target}.\n\n{text}")
         else:
             parts.append(f"Translate the following {source} sentence into {target}.\n\n{text}")
-        return [
-            {
-                "role": "system",
-                "content": self._system_prompt(
-                    SYSTEM_PROMPT, with_prefix=bool(prefix), unfinished=is_unfinished
-                ),
-            },
-            {"role": "user", "content": "\n\n".join(parts)},
-        ]
+        return [{"role": "system", "content": self._system_prompt(SYSTEM_PROMPT, with_prefix=bool(prefix))},
+                {"role": "user", "content": "\n\n".join(parts)}]
 
     def _turns_to_show(self, text: str, context: list[str]) -> list[str]:
         if not self.context_turns:

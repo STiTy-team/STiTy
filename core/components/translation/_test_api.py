@@ -7,7 +7,6 @@ import httpx
 from core.components.translation.api import (
     PREFIX_NOTE,
     SPOKEN_REGISTER_NOTE,
-    UNFINISHED_DRAFT_NOTE,
     ApiTranslation,
     strip_spoken_prefix,
     next_provider_first,
@@ -377,18 +376,3 @@ class LocalFallbackTest(unittest.TestCase):
         tr._ask = fail
         out, lang = asyncio.run(tr.translate("우리 공원에 갔어요.", "en", "ko", prefix="We went to"))
         self.assertEqual((out, lang), ("the park today.", "ko"))
-
-
-class UnfinishedDraftPromptTest(unittest.TestCase):
-    def test_adds_extendable_note_only_on_unfinished_non_prefix_drafts(self):
-        off = _make_api()
-        self.assertNotIn(UNFINISHED_DRAFT_NOTE, off._prompt("어제 친구랑 같이", "en", "ko", [])[0]["content"])
-
-        on = _make_api(unfinished_draft_note=True)
-        on.unfinished_draft_note = True
-        frag = on._prompt("어제 친구랑 같이", "en", "ko", [])[0]["content"]
-        self.assertIn(UNFINISHED_DRAFT_NOTE, frag)
-        done = on._prompt("어제 친구랑 같이 갔어요.", "en", "ko", [])[0]["content"]
-        self.assertNotIn(UNFINISHED_DRAFT_NOTE, done)
-        pref = on._prompt("어제 친구랑 같이", "en", "ko", [], prefix="Yesterday")[0]["content"]
-        self.assertNotIn(UNFINISHED_DRAFT_NOTE, pref)

@@ -1,18 +1,18 @@
 meta:
   version: 1
-  description: "Exp 127: DeepL Voice extendable-wording unfinished_draft_note=true on top of Exp 125C Cloud Flagship (fm2 + ctx2 + AlignAtt EOL 0.3s + sure_mid_margin 2.0 + SIMUL-CLAUSE-V2 + Wafer)"
-  tags: [cascade, revise, lcp, clause-snap, clause-emit, step1, force-prefix, tail-mask, max-wait, async-revise, async-commit, fast-harvest, sentence-slot, early-speak, cohere-2b, fast-bf16, spec-decode, beam2, deepseek, wafer, register, smart-commit, alignatt-eol, mid-margin, fm2, ctx2, udraft, agent]
+  description: "Exp 128: Tighter simultaneous LCP (min_src_words=2, min_emit_words=2, mask_k=1, max_wait_words=3) on top of Exp 125C Cloud Flagship (fm2 + ctx2 + AlignAtt EOL 0.3s + sure_mid_margin 2.0 + SIMUL-CLAUSE-V2 + Wafer)"
+  tags: [cascade, revise, lcp, clause-snap, clause-emit, step1, force-prefix, tail-mask, max-wait, async-revise, async-commit, fast-harvest, sentence-slot, early-speak, cohere-2b, fast-bf16, spec-decode, beam2, deepseek, wafer, register, smart-commit, alignatt-eol, mid-margin, fm2, ctx2, m1e2s2, agent]
 pipeline:
   name: cascade:revise
   agree_k: 2
-  mask_k: 2
-  min_src_words: 3
+  mask_k: 1
+  min_src_words: 2
   src_step_words: 1
-  min_emit_words: 3
+  min_emit_words: 2
   clause_snap: true
   force_prefix: true
   tail_mask: true
-  max_wait_words: 4
+  max_wait_words: 3
   async_revise: true
   async_commit: true
   fast_harvest: true
@@ -63,7 +63,6 @@ pipeline:
     context_turns: 2
     context_on_fragments: true
     spoken_register: true
-    unfinished_draft_note: true
     second_try_after_sec: 0.9
     extra_body:
       temperature: 0.0
