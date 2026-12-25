@@ -257,6 +257,72 @@ class SimultaneousServerProtocolTest(unittest.TestCase):
         self.assertEqual(early[0].translation, "I went to a cafe with my friend yesterday.")
         self.assertEqual(out3[0].translation, "")
 
+    def test_revising_processor_prefetches_and_early_speaks_2_word_korean_sentence(self):
+        full = "김태호로 예약했습니다."
+        mt = _FakeMT({(full, ""): "I have a reservation under Kim Tae-ho."})
+        proc = RevisingTranslationProcessor(
+            {"translation": mt},
+            settings={
+                "min_src_words": 3,
+                "src_step_words": 1,
+                "force_prefix": True,
+                "draft_pending": True,
+                "sentence_slot": True,
+                "early_speak": True,
+            },
+        )
+        proc.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            out1 = await proc.process(
+                Partial(
+                    text=full,
+                    language="ko",
+                    seq=1,
+                    confirmed="",
+                    pending=full,
+                    decode_step=1,
+                )
+            )
+            out2 = await proc.process(
+                Partial(
+                    text=full,
+                    language="ko",
+                    seq=2,
+                    confirmed="",
+                    pending=full,
+                    ready_end_eol=full,
+                    vad_silence_sec=0.35,
+                    decode_step=2,
+                )
+            )
+            return out1, out2
+
+        out1, out2 = asyncio.run(run())
+        self.assertEqual(out1[0].translation, "I have a reservation under Kim Tae-ho.")
+        early = [x for x in out2 if isinstance(x, Translated)]
+        self.assertEqual(len(early), 1)
+        self.assertEqual(early[0].commit_reason, "early")
+        self.assertEqual(early[0].translation, "I have a reservation under Kim Tae-ho.")
+
+    def test_all_three_production_profiles_load_cleanly_for_server_deployment(self):
+        from core import config as core_config
+        from core.pipeline import pipelines
+        from core.pipeline.revise import RevisingCascadePipeline
+
+        profiles = [
+            "asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm2_sguard_beam2_reg_ctx2_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try09_uend_wafer_hop05a3_rehear_ahead_fastbf16_mm15b2_fharv_spec_espeak_cemit_s1_mid20_eol03",
+            "asr.cohere-2b+mt.deepseek-v4.1-flash_prod_hybrid_fp8_fm2_ctx2_mid20_eol03_fb4bit",
+            "asr.cohere-2b+mt.hy-mt2-1.8b_lid_ep0_fm2_sguard_beam2_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_uend_hop05a3_rehear_ahead_fastfp8_mm15b2_fharv_spec_espeak_cemit_s1_mid20_eol03_local4bit",
+        ]
+        for name in profiles:
+            cfg = core_config.load_pipeline(name)
+            self.assertEqual(cfg.pipeline.name, "cascade:revise")
+            cls = pipelines.get(cfg.pipeline.name)
+            self.assertIs(cls, RevisingCascadePipeline)
+            self.assertEqual(len(cls.STAGES), 2)
+            self.assertIs(cls.STAGES[1].processor, RevisingTranslationProcessor)
+
 
 if __name__ == "__main__":
     unittest.main()

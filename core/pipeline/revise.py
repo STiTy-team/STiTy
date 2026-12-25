@@ -595,6 +595,7 @@ class RevisingCascadePipeline(Pipeline):
             return None
         if (
             self._revise_task is None
+            and n_words >= self.settings["min_src_words"]
             and n_words - self.last_src_words >= self.settings["src_step_words"]
         ):
             return None

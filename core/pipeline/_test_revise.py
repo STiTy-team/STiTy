@@ -965,6 +965,30 @@ class FastHarvestTest(unittest.TestCase):
         pipe.start(languages=["ko", "en"], target_lang="en")
         self.assertIsNone(pipe._prepare_sentence())
 
+    def test_sentence_slot_prefetches_short_finished_sentence_below_min_src_words(self):
+        tr = _FakeTranscriber([("", [], [])])
+        tr.settings = {"min_commit_words": 2}
+        tr.confirmed = ""
+        tr.pending = "김태호로 예약했습니다."
+        tr.confirmed_languages = []
+        tr.heard_language = "ko"
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({
+                "min_src_words": 3,
+                "src_step_words": 1,
+                "draft_pending": True,
+                "sentence_slot": True,
+                "force_prefix": True,
+            }),
+            parts={"transcription": tr, "translation": _FakeTranslator({})},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+        self.assertIsNone(pipe._prepare_revise())
+        job = pipe._prepare_sentence()
+        self.assertIsNotNone(job)
+        self.assertEqual(job["open_src"], "김태호로 예약했습니다.")
+
 
 if __name__ == "__main__":
     unittest.main()

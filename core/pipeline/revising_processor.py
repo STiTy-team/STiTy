@@ -83,6 +83,18 @@ class RevisingTranslationProcessor(Processor):
         elif isinstance(item, Partial) and not item.text.strip():
             self.controller.reset()
 
+    def _min_commit_words(self) -> int:
+        cfg = getattr(self, "cfg", None)
+        tr_cfg = getattr(cfg, "transcription", None)
+        if isinstance(tr_cfg, dict) and tr_cfg.get("min_commit_words") is not None:
+            return int(tr_cfg["min_commit_words"])
+        opts = getattr(tr_cfg, "options", None)
+        if isinstance(opts, dict) and opts.get("min_commit_words") is not None:
+            return int(opts["min_commit_words"])
+        if self.cfg_settings["head_start"] or self.cfg_settings["sentence_slot"]:
+            return min(self.cfg_settings["min_src_words"], 2)
+        return self.cfg_settings["min_src_words"]
+
     def _try_early_speak(
         self,
         item: Partial,
@@ -149,8 +161,9 @@ class RevisingTranslationProcessor(Processor):
             return []
         confirmed = item.confirmed.strip()
         pending = item.pending.strip()
+        min_commit = self._min_commit_words()
         words_src = (
-            draft_source(confirmed, pending, 4)
+            draft_source(confirmed, pending, min_commit)
             if self.cfg_settings["draft_pending"] and (confirmed or pending)
             else item.text.strip()
         )
@@ -200,7 +213,12 @@ class RevisingTranslationProcessor(Processor):
                     ),
                 ]
             return []
-        if not clause_cut and n_words < self.cfg_settings["min_src_words"]:
+        short_sentence = (
+            (self.cfg_settings["head_start"] or self.cfg_settings["sentence_slot"])
+            and bool(SENTENCE_END.search(open_src))
+            and n_words >= max(min_commit, 1)
+        )
+        if not clause_cut and not short_sentence and n_words < self.cfg_settings["min_src_words"]:
             return []
         if (
             not clause_cut
