@@ -15,6 +15,7 @@ from fast_engine import (
     fold_conformer_batchnorm,
     fuse_linear_pair,
     fuse_linear_triple,
+    triton_fp8_quant_pad16,
 )
 
 
@@ -55,6 +56,24 @@ class FastEnginePrimitivesTest(unittest.TestCase):
         dequant = fp8.w_fp8.float() * fp8.w_scale.unsqueeze(1)
         cos = torch.nn.functional.cosine_similarity(dequant.flatten(), lin.weight.detach().float().flatten(), dim=0)
         self.assertGreater(float(cos), 0.998)
+
+    def test_triton_fp8_quant_pad16_matches_reference(self):
+        if not torch.cuda.is_available():
+            return
+        torch.manual_seed(3)
+        for M, K in [(13, 1280), (26, 1280), (63, 5120), (16, 256)]:
+            x = torch.randn(M, K, device="cuda", dtype=torch.bfloat16)
+            xq, xs = triton_fp8_quant_pad16(x)
+            m_pad = ((M + 15) // 16) * 16
+            self.assertEqual(tuple(xq.shape), (m_pad, K))
+            self.assertEqual(tuple(xs.shape), (m_pad, 1))
+            ref_scale = x.float().abs().amax(dim=1, keepdim=True).clamp(min=1e-8) / 448.0
+            self.assertTrue(torch.allclose(xs[:M], ref_scale, atol=1e-5, rtol=1e-4))
+            deq = xq[:M].float() * xs[:M]
+            cos = torch.nn.functional.cosine_similarity(deq.flatten(), x.float().flatten(), dim=0)
+            self.assertGreater(float(cos), 0.998)
+            if m_pad > M:
+                self.assertEqual(float(xq[M:].float().abs().max()), 0.0)
 
 
 if __name__ == "__main__":

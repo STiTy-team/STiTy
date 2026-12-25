@@ -138,6 +138,7 @@ def _make_triton_fp8_gemv():
 
 
 _TRITON_FP8_GEMV = None
+_TRITON_FP8_QUANT = None
 
 
 def triton_fp8_gemv(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor, bias: torch.Tensor | None):
@@ -145,6 +146,82 @@ def triton_fp8_gemv(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor,
     if _TRITON_FP8_GEMV is None:
         _TRITON_FP8_GEMV = _make_triton_fp8_gemv()
     return _TRITON_FP8_GEMV(x, w_fp8, w_scale, bias)
+
+
+def _make_triton_fp8_quant_pad16():
+    import triton
+    import triton.language as tl
+
+    @triton.jit
+    def _fp8_rowwise_quant_kernel(
+        x_ptr, xq_ptr, xs_ptr,
+        M, K,
+        stride_xm, stride_xk,
+        stride_qm, stride_qk,
+        BLOCK_K: tl.constexpr,
+    ):
+        row = tl.program_id(0)
+        if row >= M:
+            tl.store(xs_ptr + row, 1.0)
+            for k0 in range(0, K, BLOCK_K):
+                offs = k0 + tl.arange(0, BLOCK_K)
+                mask = offs < K
+                tl.store(
+                    xq_ptr + row * stride_qm + offs * stride_qk,
+                    tl.zeros((BLOCK_K,), dtype=tl.float32).to(tl.float8e4nv),
+                    mask=mask,
+                )
+            return
+        if K <= BLOCK_K:
+            offs = tl.arange(0, BLOCK_K)
+            mask = offs < K
+            vals = tl.load(x_ptr + row * stride_xm + offs * stride_xk, mask=mask, other=0.0).to(tl.float32)
+            amax = tl.max(tl.abs(vals), axis=0)
+            scale = tl.maximum(amax, 1e-8) / 448.0
+            tl.store(xs_ptr + row, scale)
+            q = tl.minimum(tl.maximum(vals / scale, -448.0), 448.0).to(tl.float8e4nv)
+            tl.store(xq_ptr + row * stride_qm + offs * stride_qk, q, mask=mask)
+            return
+        amax = 0.0
+        for k0 in range(0, K, BLOCK_K):
+            offs = k0 + tl.arange(0, BLOCK_K)
+            mask = offs < K
+            vals = tl.load(x_ptr + row * stride_xm + offs * stride_xk, mask=mask, other=0.0).to(tl.float32)
+            amax = tl.maximum(amax, tl.max(tl.abs(vals), axis=0))
+        scale = tl.maximum(amax, 1e-8) / 448.0
+        tl.store(xs_ptr + row, scale)
+        inv_scale = 1.0 / scale
+        for k0 in range(0, K, BLOCK_K):
+            offs = k0 + tl.arange(0, BLOCK_K)
+            mask = offs < K
+            vals = tl.load(x_ptr + row * stride_xm + offs * stride_xk, mask=mask, other=0.0).to(tl.float32)
+            q = tl.minimum(tl.maximum(vals * inv_scale, -448.0), 448.0).to(tl.float8e4nv)
+            tl.store(xq_ptr + row * stride_qm + offs * stride_qk, q, mask=mask)
+
+    def run(x2d: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        M, K = x2d.shape
+        M_pad = ((M + 15) // 16) * 16
+        x_q = torch.empty((M_pad, K), device=x2d.device, dtype=torch.float8_e4m3fn)
+        x_scale = torch.empty((M_pad, 1), device=x2d.device, dtype=torch.float32)
+        block_k = 2048 if K > 2048 else triton.next_power_of_2(max(K, 16))
+        _fp8_rowwise_quant_kernel[(M_pad,)](
+            x2d, x_q, x_scale,
+            M, K,
+            x2d.stride(0), x2d.stride(1),
+            x_q.stride(0), x_q.stride(1),
+            BLOCK_K=block_k,
+            num_warps=4 if block_k <= 1024 else 8,
+        )
+        return x_q, x_scale
+
+    return run
+
+
+def triton_fp8_quant_pad16(x2d: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    global _TRITON_FP8_QUANT
+    if _TRITON_FP8_QUANT is None:
+        _TRITON_FP8_QUANT = _make_triton_fp8_quant_pad16()
+    return _TRITON_FP8_QUANT(x2d)
 
 
 class FP8Linear(nn.Module):
@@ -166,16 +243,11 @@ class FP8Linear(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         orig_shape = x.shape[:-1]
-        x2d = x.reshape(-1, self.in_features)
+        x2d = x.reshape(-1, self.in_features).contiguous()
         M = x2d.shape[0]
         if self.always_gemv or not self.use_scaled_mm:
             return triton_fp8_gemv(x, self.w_fp8, self.w_scale, self.bias)
-        pad_m = (16 - (M % 16)) % 16
-        if pad_m:
-            x2d = F.pad(x2d, (0, 0, 0, pad_m))
-        x_f = x2d.float()
-        x_scale = (x_f.abs().amax(dim=1, keepdim=True).clamp(min=1e-8) / FP8_MAX).contiguous()
-        x_q = (x_f / x_scale).clamp(-FP8_MAX, FP8_MAX).to(torch.float8_e4m3fn).contiguous()
+        x_q, x_scale = triton_fp8_quant_pad16(x2d)
         out = torch._scaled_mm(
             x_q,
             self.w_fp8.t(),
@@ -184,7 +256,7 @@ class FP8Linear(nn.Module):
             out_dtype=torch.bfloat16,
             bias=self.bias,
         )
-        if pad_m:
+        if out.shape[0] != M:
             out = out[:M]
         return out.view(*orig_shape, self.out_features)
 
