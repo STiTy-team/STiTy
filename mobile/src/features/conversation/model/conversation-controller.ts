@@ -17,7 +17,7 @@ import type { OutputMode } from '@/domain/output-modes';
 import { newRoom, type Room } from '@/domain/rooms';
 import { createLogger } from '@/lib/logger';
 import { MicrophonePermissionError } from '@/services/audio/microphone';
-import { hasSpeechEnergy } from '@/services/audio/speech-energy';
+import { hasBargeInEnergy, hasSpeechEnergy, silenceFrame } from '@/services/audio/speech-energy';
 import type { SpokenUtterance } from '@/services/speech/speech-player';
 import type { TelemetryEvent } from '@/services/telemetry';
 
@@ -47,6 +47,7 @@ import type {
 } from './ports';
 
 const SERVER_READY_TIMEOUT_MS = 30_000;
+const SPEAKER_ECHO_TAIL_MS = 300;
 
 const log = createLogger('conversation');
 
@@ -125,6 +126,7 @@ export class ConversationController {
   private inBackground = false;
   private startedAt: number | null = null;
   private firstTranslationTracked = false;
+  private speakerEchoUntil = 0;
   /** The newest committed segment, so extra finals for other targets join its bubble. */
   private lastFinal: { segment: string; entryId: string } | null = null;
   /** Server segment id -> transcript entry, so a brig `fold` can edit the line it retracts. */
@@ -410,6 +412,7 @@ export class ConversationController {
   }
 
   private stopCapture(): void {
+    this.speakerEchoUntil = 0;
     this.speech.stop();
     this.microphone.stop();
     actions.clearLive();
@@ -417,6 +420,7 @@ export class ConversationController {
   }
 
   private releaseTransport(): void {
+    this.speakerEchoUntil = 0;
     this.speech.stop();
     this.microphone.stop();
     this.closeSession();
@@ -440,6 +444,20 @@ export class ConversationController {
     // A presenter talks freely: nobody can hold a button on a phone mirrored to a big screen.
     const { presenting } = usePresentingStore.getState();
     if (this.deps.preferences().holdToTalk && !presenting && !talking) return;
+    const now = Date.now();
+    const playingOnSpeaker = this.speech.activeRoute === 'speaker';
+    if (playingOnSpeaker) {
+      this.speakerEchoUntil = now + SPEAKER_ECHO_TAIL_MS;
+    }
+    if (playingOnSpeaker || now < this.speakerEchoUntil) {
+      if (hasBargeInEnergy(pcm)) {
+        this.speakerEchoUntil = 0;
+        this.speech.stop();
+      } else {
+        this.session?.sendAudio(silenceFrame(pcm.byteLength));
+        return;
+      }
+    }
     if (!partial && !speechPending && hasSpeechEnergy(pcm)) actions.markSpeechPending();
     this.session?.sendAudio(pcm);
   }

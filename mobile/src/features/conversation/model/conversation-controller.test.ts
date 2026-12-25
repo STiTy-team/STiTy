@@ -940,6 +940,37 @@ describe('ConversationController', () => {
         unclear: true,
       });
     });
+
+    it('replaces mic audio with silence while loudspeaker TTS plays, allows loud barge-in, and leaves earpiece full-duplex', async () => {
+      const makePcm = (amplitude: number, samples = 320) => {
+        const view = new DataView(new ArrayBuffer(samples * 2));
+        for (let i = 0; i < samples; i += 1) {
+          view.setInt16(i * 2, Math.round(Math.sin(i / 4) * amplitude * 32767), true);
+        }
+        return view.buffer;
+      };
+      const { controller, speech, sendChunk, session } = setup();
+      const mutableSpeech = speech as SpeechPort & { activeRoute?: 'speaker' | 'earpiece' | null };
+      await controller.start();
+
+      mutableSpeech.activeRoute = 'speaker';
+      const echoChunk = makePcm(0.1);
+      sendChunk(echoChunk);
+      const sent1 = session().sendAudio.mock.calls[0][0] as ArrayBuffer;
+      expect(sent1.byteLength).toBe(echoChunk.byteLength);
+      expect(new Uint8Array(sent1).every((b) => b === 0)).toBe(true);
+      expect(speech.stop).not.toHaveBeenCalled();
+
+      const bargeInChunk = makePcm(0.4);
+      sendChunk(bargeInChunk);
+      expect(speech.stop).toHaveBeenCalledTimes(1);
+      expect(session().sendAudio.mock.calls[1][0]).toBe(bargeInChunk);
+
+      mutableSpeech.activeRoute = 'earpiece';
+      const normalChunk = makePcm(0.1);
+      sendChunk(normalChunk);
+      expect(session().sendAudio.mock.calls[2][0]).toBe(normalChunk);
+    });
   });
 
   describe('demo', () => {

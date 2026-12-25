@@ -23,6 +23,8 @@ export type MicrophonePort = {
 export type SpeechPort = {
   enqueue(utterance: Utterance): void;
   stop(): void;
+  readonly isSpeaking?: boolean;
+  readonly activeRoute?: OutputRoute | null;
 };
 
 /** What a running session reads, at each start and resume and per chunk and translation. */

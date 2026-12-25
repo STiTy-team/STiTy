@@ -52,6 +52,10 @@ export class SpeechPlayer {
     return this.current !== null;
   }
 
+  get activeRoute(): OutputRoute | null {
+    return this.current?.utterance.route ?? null;
+  }
+
   get queuedCount(): number {
     return this.queue.length;
   }
