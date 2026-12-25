@@ -27,6 +27,7 @@ pipeline:
   newcomer_confidence: -0.25
   unclear_confidence: -0.25
   translate_mixed: true
+  context_with_translations: true
   transcription:
     name: cohere
     model: CohereLabs/cohere-transcribe-2.0
