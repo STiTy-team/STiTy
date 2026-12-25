@@ -1,0 +1,42 @@
+meta:
+  version: 1
+  description: "Exp 134 Sweep: mt.none vad 500ms"
+  tags: [asr-only, exp134, agent]
+pipeline:
+  name: cascade:revise
+  min_confidence: -0.5
+  newcomer_confidence: -0.25
+  unclear_confidence: -0.25
+  transcription:
+    name: cohere
+    model: CohereLabs/cohere-transcribe-2.0
+    quant: fast_bf16
+    hop_sec: 0.5
+    window_sec: 20.0
+    keep_sec: 6.0
+    agreement: 3
+    endpoint_silence_sec: 0.0
+    detect_language: true
+    language_tail_sec: 3.0
+    min_commit_words: 2
+    max_commit_words: 30
+    cut_at_connectives: true
+    cut_at_unmarked_ends: true
+    cut_at_language_turns: true
+    script_language_guard: true
+    num_beams: 2
+    split_language_turns: true
+    open_languages: true
+    escape_loops: true
+    recover_gap_sec: 1.5
+    rehear_confidence: -0.25
+    sure_end_margin: 1.5
+    sure_mid_margin: 2.0
+    eol_edge_sec: 0.3
+    speculative_decode: true
+    early_speak: true
+  vad:
+    name: silero
+    min_silence_ms: 500
+commit: punct
+gpu_memory_utilization: 0.30

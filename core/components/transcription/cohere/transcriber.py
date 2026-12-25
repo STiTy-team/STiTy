@@ -201,6 +201,7 @@ class CohereTranscriber(Transcriber):
         "eol_edge_sec": ("eol_edge_sec", float),
         "speculative_decode": ("speculative_decode", bool),
         "early_speak": ("early_speak", bool),
+        "allow_finished_digits": ("allow_finished_digits", bool),
     }
 
     reader = None
@@ -234,6 +235,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("eol_edge_sec", 0.0)
         out.setdefault("speculative_decode", False)
         out.setdefault("early_speak", False)
+        out.setdefault("allow_finished_digits", False)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -429,6 +431,7 @@ class CohereTranscriber(Transcriber):
         policy["eol_edge_sec"] = self.settings["eol_edge_sec"]
         policy["speculative_decode"] = self.settings["speculative_decode"]
         policy["early_speak"] = self.settings["early_speak"]
+        policy["allow_finished_digits"] = self.settings["allow_finished_digits"]
         start = {
             "language": self.language or None,
             "languages": self.candidates,

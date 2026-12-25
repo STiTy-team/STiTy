@@ -13,8 +13,10 @@ if str(COHERE_DIR) not in sys.path:
 from fast_engine import (
     FP8Linear,
     fold_conformer_batchnorm,
+    fuse_decoder_projections,
     fuse_linear_pair,
     fuse_linear_triple,
+    quantize_model_fp8,
     spec_accept_len,
     spec_instant_eos_ok,
     triton_fp8_quant_pad16,
@@ -113,6 +115,39 @@ class FastEnginePrimitivesTest(unittest.TestCase):
         s.speculative_decode = False
         s.partial = [("hello", [1])]
         self.assertIsNone(s._spec_draft())
+
+    def test_fuse_decoder_cross_kv_and_fp8_tensorcore_routing(self):
+        torch.manual_seed(4)
+
+        class _Block(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.self_attn = nn.Module()
+                self.self_attn.q_proj = nn.Linear(256, 256)
+                self.self_attn.k_proj = nn.Linear(256, 256)
+                self.self_attn.v_proj = nn.Linear(256, 256)
+                self.encoder_attn = nn.Module()
+                self.encoder_attn.k_proj = nn.Linear(256, 256)
+                self.encoder_attn.v_proj = nn.Linear(256, 256)
+                self.mlp = nn.Module()
+                self.mlp.gate_proj = nn.Linear(256, 256)
+                self.mlp.up_proj = nn.Linear(256, 256)
+
+        root = nn.Module()
+        root.model = nn.Module()
+        root.model.decoder = nn.Module()
+        root.model.decoder.layers = nn.ModuleList([_Block()])
+        x = torch.randn(1, 7, 256)
+        ca = root.model.decoder.layers[0].encoder_attn
+        expected_kv = torch.cat([ca.k_proj(x), ca.v_proj(x)], dim=-1)
+        fuse_decoder_projections(root)
+        self.assertTrue(hasattr(ca, "kv_proj"))
+        self.assertFalse(hasattr(ca, "k_proj"))
+        self.assertTrue(torch.allclose(ca.kv_proj(x), expected_kv, atol=1e-5))
+        quantize_model_fp8(root)
+        self.assertIsInstance(ca.kv_proj, FP8Linear)
+        self.assertFalse(ca.kv_proj.always_gemv)
+        self.assertTrue(root.model.decoder.layers[0].self_attn.qkv_proj.always_gemv)
 
 
 if __name__ == "__main__":

@@ -71,6 +71,11 @@ def fuse_decoder_projections(model: nn.Module) -> None:
             sa.q_size = sa.q_proj.out_features
             sa.kv_size = sa.k_proj.out_features
             del sa.q_proj, sa.k_proj, sa.v_proj
+        ca = layer.encoder_attn
+        if hasattr(ca, "k_proj") and not hasattr(ca, "kv_proj"):
+            ca.kv_proj = fuse_linear_pair(ca.k_proj, ca.v_proj)
+            ca.k_size = ca.k_proj.out_features
+            del ca.k_proj, ca.v_proj
         mlp = layer.mlp
         if hasattr(mlp, "gate_proj") and not hasattr(mlp, "gate_up_proj"):
             mlp.gate_up_proj = fuse_linear_pair(mlp.gate_proj, mlp.up_proj)
@@ -120,7 +125,9 @@ def _make_triton_fp8_gemv():
         M, K = x2d.shape
         N = w_fp8.shape[0]
         y = torch.empty((M, N), device=x.device, dtype=torch.bfloat16)
-        grid = (triton.cdiv(N, 32), M)
+        block_n = 8
+        block_k = 512 if K >= 512 else 128
+        grid = (triton.cdiv(N, block_n), M)
         _fp8_gemv_kernel[grid](
             x2d, w_fp8, w_scale, bias if bias is not None else w_scale, y,
             M, N, K,
@@ -128,9 +135,9 @@ def _make_triton_fp8_gemv():
             w_fp8.stride(0), w_fp8.stride(1),
             y.stride(0), y.stride(1),
             HAS_BIAS=(bias is not None),
-            BLOCK_N=32,
-            BLOCK_K=128,
-            num_warps=4,
+            BLOCK_N=block_n,
+            BLOCK_K=block_k,
+            num_warps=2,
         )
         return y.view(*orig_shape, N)
 
@@ -354,7 +361,8 @@ def quantize_model_fp8(model: nn.Module, skip_prefixes=FP8_SKIP) -> int:
             if any(full.startswith(p) for p in skip_prefixes):
                 continue
             if isinstance(child, nn.Linear) and child.in_features >= 256 and child.out_features >= 256:
-                setattr(module, child_name, FP8Linear(child, always_gemv=full.startswith("model.decoder")))
+                always_gemv = full.startswith("model.decoder") and not full.endswith(".kv_proj")
+                setattr(module, child_name, FP8Linear(child, always_gemv=always_gemv))
                 replaced += 1
     return replaced
 
@@ -426,7 +434,16 @@ class FastCohereEngine:
             )
             if idx + 1 == self.align_layer:
                 align_out = hidden_states
-        return self.enc.out_norm(hidden_states), align_out
+        enc_hidden = self.enc.out_norm(hidden_states)
+        enc_proj = self.proj(enc_hidden)
+        bsz, src_len, _ = enc_proj.shape
+        ck_list, cv_list = [], []
+        for layer in self.layers:
+            ca = layer.encoder_attn
+            kv = ca.kv_proj(enc_proj)
+            ck_list.append(ca.k_norm(kv[..., : ca.k_size].view(bsz, src_len, self.n_heads, self.head_dim)).transpose(1, 2))
+            cv_list.append(kv[..., ca.k_size :].view(bsz, src_len, self.n_heads, self.head_dim).transpose(1, 2))
+        return torch.stack(ck_list, dim=0), torch.stack(cv_list, dim=0), align_out
 
     def _step_body(self, tok_ids, pos_idx, self_mask, ck_buf, cv_buf, cmask):
         bsz = tok_ids.shape[0]
@@ -504,19 +521,12 @@ class FastCohereEngine:
         t_enc = hidden_states.shape[1]
         pos_ids = torch.arange(t_enc, device=hidden_states.device)[None]
         cos, sin = self.enc.rotary_emb(hidden_states, pos_ids)
-        enc_hidden, align_hidden = self._enc_blocks_fn(hidden_states, cos, sin)
+        enc_ck, enc_cv, align_hidden = self._enc_blocks_fn(hidden_states, cos, sin)
         alignment = None
         if want_alignment:
             head = self.model.alignment_head.word_timestamp_head[str(self.model.config.alignment_head_config.word_timestamp_layer)]
             alignment = CohereAsrV2AlignmentLogits(word_timestamp_logits=head(align_hidden.to(head.weight.dtype)))
-        enc_proj = self.proj(enc_hidden)
-        bsz, src_len, _ = enc_proj.shape
-        ck_list, cv_list = [], []
-        for layer in self.layers:
-            ca = layer.encoder_attn
-            ck_list.append(ca.k_norm(ca.k_proj(enc_proj).view(bsz, src_len, self.n_heads, self.head_dim)).transpose(1, 2))
-            cv_list.append(ca.v_proj(enc_proj).view(bsz, src_len, self.n_heads, self.head_dim).transpose(1, 2))
-        return t_enc, ck_list, cv_list, alignment
+        return t_enc, enc_ck, enc_cv, alignment
 
     def _prefill_core(self, input_ids: torch.Tensor, ck_stack: torch.Tensor, cv_stack: torch.Tensor):
         bsz, seq_len = input_ids.shape
@@ -563,8 +573,12 @@ class FastCohereEngine:
         tail_n: int = 1,
     ) -> torch.Tensor:
         seq_len = input_ids.shape[1]
-        ck_stack = torch.stack([c if cross_slice is None else c[:, :, -cross_slice:, :] for c in ck_list], dim=0)
-        cv_stack = torch.stack([c if cross_slice is None else c[:, :, -cross_slice:, :] for c in cv_list], dim=0)
+        if isinstance(ck_list, torch.Tensor):
+            ck_stack = ck_list if cross_slice is None else ck_list[:, :, :, -cross_slice:, :]
+            cv_stack = cv_list if cross_slice is None else cv_list[:, :, :, -cross_slice:, :]
+        else:
+            ck_stack = torch.stack([c if cross_slice is None else c[:, :, -cross_slice:, :] for c in ck_list], dim=0)
+            cv_stack = torch.stack([c if cross_slice is None else c[:, :, -cross_slice:, :] for c in cv_list], dim=0)
         norm_h, ks, vs = self._prefill_fn(input_ids, ck_stack, cv_stack)
         if write_cache:
             bsz = input_ids.shape[0]
@@ -605,18 +619,26 @@ class FastCohereEngine:
         max_new = min(max_new_tokens, self.max_dec_len - pref_len - 1)
         if max_new <= 0:
             return [], [], [], []
-        t_enc = ck_list[0].shape[2]
+        t_enc = ck_list.shape[3] if isinstance(ck_list, torch.Tensor) else ck_list[0].shape[2]
         bucket = self._bucket(t_enc)
         if self.use_graphs and bucket is not None:
             self._ensure_graph(num_beams, bucket)
             ck_buf, cv_buf, cmask = self.g_ck[(num_beams, bucket)], self.g_cv[(num_beams, bucket)], self.g_cmask[bucket]
-            for idx in range(self.n_layers):
-                ck_buf[idx, :, :, :t_enc, :].copy_(ck_list[idx].expand(num_beams, -1, -1, -1))
-                cv_buf[idx, :, :, :t_enc, :].copy_(cv_list[idx].expand(num_beams, -1, -1, -1))
+            if isinstance(ck_list, torch.Tensor):
+                ck_buf[:, :, :, :t_enc, :].copy_(ck_list.expand(-1, num_beams, -1, -1, -1))
+                cv_buf[:, :, :, :t_enc, :].copy_(cv_list.expand(-1, num_beams, -1, -1, -1))
+            else:
+                for idx in range(self.n_layers):
+                    ck_buf[idx, :, :, :t_enc, :].copy_(ck_list[idx].expand(num_beams, -1, -1, -1))
+                    cv_buf[idx, :, :, :t_enc, :].copy_(cv_list[idx].expand(num_beams, -1, -1, -1))
             cmask.copy_((torch.arange(bucket, device=self.device) < t_enc).view(1, 1, 1, bucket))
         else:
-            ck_buf = torch.stack([c.expand(num_beams, -1, -1, -1) for c in ck_list])
-            cv_buf = torch.stack([c.expand(num_beams, -1, -1, -1) for c in cv_list])
+            if isinstance(ck_list, torch.Tensor):
+                ck_buf = ck_list.expand(-1, num_beams, -1, -1, -1)
+                cv_buf = cv_list.expand(-1, num_beams, -1, -1, -1)
+            else:
+                ck_buf = torch.stack([c.expand(num_beams, -1, -1, -1) for c in ck_list])
+                cv_buf = torch.stack([c.expand(num_beams, -1, -1, -1) for c in cv_list])
             cmask = torch.ones((1, 1, 1, t_enc), device=self.device, dtype=torch.bool)
 
         if num_beams == 1:
