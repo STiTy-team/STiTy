@@ -23,6 +23,7 @@ class LocalTranslation(Translator):
         "device": ("device", str),
         "quant": ("quant", str),
         "context_turns": ("context_turns", _context_turns),
+        "max_new_tokens": ("max_new_tokens", int),
     }
 
     translator = None
@@ -34,7 +35,8 @@ class LocalTranslation(Translator):
         self.device = self.settings.get("device")
         self.quant = self.settings.get("quant")
         self.context_turns = self.settings.get("context_turns")
-        cache_key = ("local-translator", self.model, self.device, self.quant, self.context_turns)
+        self.max_new_tokens = self.settings.get("max_new_tokens")
+        cache_key = ("local-translator", self.model, self.device, self.quant, self.context_turns, self.max_new_tokens)
         log.info("[LOAD] translation model %s", self.model)
         self.translator = await cache.load(cache_key, self._build_translator)
 
@@ -44,6 +46,8 @@ class LocalTranslation(Translator):
         extra = {} if self.quant is None else {"quant": self.quant}
         if self.context_turns is not None:
             extra["context_window"] = self.context_turns
+        if self.max_new_tokens is not None:
+            extra["max_new_tokens"] = self.max_new_tokens
         translator = make_translator(model_name=self.model, device=self.device, **extra)
         translator.load()
         return translator

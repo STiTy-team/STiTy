@@ -144,3 +144,176 @@ class ApiTranslationPrefixTest(unittest.TestCase):
         self.assertIn(PREFIX_NOTE, captured["messages"][0]["content"])
         self.assertIn("Already spoken in English", captured["messages"][1]["content"])
         self.assertEqual((out, lang), ("the park today.", "ko"))
+
+
+class _FakeLocal:
+    def __init__(self, reply="LOCAL", delay=0.0, error=None):
+        self.reply = reply
+        self.delay = delay
+        self.error = error
+        self.calls = []
+
+    async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+        self.calls.append((text, target_lang, source_lang, list(context or []), prefix))
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        if self.error is not None:
+            raise self.error
+        return self.reply, source_lang or "ko"
+
+
+class LocalFallbackTest(unittest.TestCase):
+    def _make_fb(self, local, **fb_opts):
+        cfg = {"model": "fake", "preload": False, "fallback_after_sec": 0.05, "breaker_failures": 2, "breaker_probe_sec": 0.05, **fb_opts}
+        tr = _make_api(local_fallback=cfg)
+        tr.model = tr.fallback_model = "m"
+        tr.failed = 0
+        tr.calls = 0
+        tr._local = local
+        return tr
+
+    def test_off_by_default_returns_empty_on_error(self):
+        tr = _make_api()
+        tr.failed = 0
+
+        async def fail(_messages, *, allow_empty=False):
+            raise httpx.ConnectError("down")
+
+        tr._ask = fail
+        self.assertEqual(asyncio.run(tr.translate("안녕.", "en", "ko")), ("", ""))
+        self.assertFalse(tr.degraded)
+        self.assertEqual(tr.fallback_calls, 0)
+
+    def test_fast_failure_falls_back_and_handles_402_and_midline_prefix(self):
+        local = _FakeLocal(reply="We went to the park today.")
+        tr = self._make_fb(local)
+
+        async def fail_402(_messages, *, allow_empty=False):
+            req = httpx.Request("POST", "http://x")
+            raise httpx.HTTPStatusError("402", request=req, response=httpx.Response(402, request=req))
+
+        tr._ask = fail_402
+        out, lang = asyncio.run(tr.translate("우리 공원에 갔어요.", "en", "ko", prefix="We went to"))
+        self.assertEqual((out, lang), ("the park today.", "ko"))
+        self.assertEqual(tr.fallback_calls, 1)
+        self.assertEqual(local.calls[0][4], "We went to")
+
+    def test_silent_hang_races_local_after_timeout_without_waiting(self):
+        local = _FakeLocal(reply="Fast local reply.", delay=0.01)
+        tr = self._make_fb(local, fallback_after_sec=0.04)
+
+        async def hang(_messages, *, allow_empty=False):
+            await asyncio.sleep(5.0)
+            return "Too late"
+
+        tr._ask = hang
+
+        async def run():
+            t0 = asyncio.get_running_loop().time()
+            res = await tr.translate("지금 출발할게요.", "en", "ko")
+            return res, asyncio.get_running_loop().time() - t0
+
+        res, dt = asyncio.run(run())
+        self.assertEqual(res, ("Fast local reply.", "ko"))
+        self.assertLess(dt, 0.25)
+        self.assertEqual(tr.fallback_calls, 1)
+
+    def test_circuit_breaker_opens_skips_api_and_recovers_on_probe(self):
+        local = _FakeLocal(reply="LOCAL")
+        tr = self._make_fb(local, breaker_failures=2, breaker_probe_sec=0.03)
+        api_calls = 0
+        api_up = False
+
+        async def ask(_messages, *, allow_empty=False):
+            nonlocal api_calls
+            api_calls += 1
+            if not api_up:
+                raise httpx.ConnectError("down")
+            return "CLOUD"
+
+        async def chat(_messages, _model, *, allow_empty=False, elsewhere=False):
+            if not api_up:
+                raise httpx.ConnectError("down")
+            return "CLOUD"
+
+        tr._ask = ask
+        tr._chat = chat
+
+        async def run():
+            nonlocal api_up
+            r1 = await tr.translate("첫째.", "en", "ko")
+            self.assertFalse(tr.degraded)
+            r2 = await tr.translate("둘째.", "en", "ko")
+            self.assertTrue(tr.degraded)
+            r3 = await tr.translate("셋째.", "en", "ko")
+            self.assertEqual(api_calls, 2)
+            api_up = True
+            await asyncio.sleep(0.05)
+            r4 = await tr.translate("넷째.", "en", "ko")
+            await asyncio.sleep(0.03)
+            self.assertFalse(tr.degraded)
+            r5 = await tr.translate("다섯째.", "en", "ko")
+            return r1, r2, r3, r4, r5
+
+        r1, r2, r3, r4, r5 = asyncio.run(run())
+        self.assertEqual([r[0] for r in (r1, r2, r3, r4, r5)], ["LOCAL", "LOCAL", "LOCAL", "LOCAL", "CLOUD"])
+        self.assertEqual(tr.fallback_calls, 4)
+
+    def test_concurrent_inflight_commit_wakes_when_breaker_opens(self):
+        local = _FakeLocal(reply="LOCAL", delay=0.01)
+        tr = self._make_fb(local, fallback_after_sec=2.0, breaker_failures=1)
+
+        async def hang(_messages, *, allow_empty=False):
+            await asyncio.sleep(5.0)
+            return "LATE"
+
+        tr._ask = hang
+
+        async def run():
+            t0 = asyncio.get_running_loop().time()
+            inflight = asyncio.create_task(tr.translate("기다리는 문장.", "en", "ko"))
+            await asyncio.sleep(0.02)
+            tr._record_api_failure("peer_failed")
+            res = await inflight
+            return res, asyncio.get_running_loop().time() - t0
+
+        res, dt = asyncio.run(run())
+        self.assertEqual(res, ("LOCAL", "ko"))
+        self.assertLess(dt, 0.25)
+
+    def test_local_oom_returns_empty_without_crashing(self):
+        local = _FakeLocal(error=RuntimeError("CUDA out of memory"))
+        tr = self._make_fb(local)
+
+        async def fail(_messages, *, allow_empty=False):
+            raise httpx.ConnectError("down")
+
+        tr._ask = fail
+        self.assertEqual(asyncio.run(tr.translate("오류 테스트.", "en", "ko")), ("", ""))
+        self.assertEqual(tr.fallback_calls, 0)
+
+    def test_slow_cancel_counts_toward_breaker_fast_cancel_does_not(self):
+        local = _FakeLocal(reply="LOCAL", delay=0.2)
+        tr = self._make_fb(local, fallback_after_sec=0.05, breaker_failures=1)
+
+        async def hang(_messages, *, allow_empty=False):
+            await asyncio.sleep(5.0)
+            return "LATE"
+
+        tr._ask = hang
+
+        async def run():
+            t_fast = asyncio.create_task(tr.translate("짧은 취소.", "en", "ko"))
+            await asyncio.sleep(0.01)
+            t_fast.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await t_fast
+            self.assertFalse(tr.degraded)
+            t_slow = asyncio.create_task(tr.translate("느린 취소.", "en", "ko"))
+            await asyncio.sleep(0.06)
+            t_slow.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await t_slow
+            self.assertTrue(tr.degraded)
+
+        asyncio.run(run())

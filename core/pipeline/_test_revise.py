@@ -708,6 +708,21 @@ class FastHarvestTest(unittest.TestCase):
             ["MT:첫 문장입니다.", "MT:둘째 문장입니다."],
         )
 
+    def test_degraded_translator_skips_speculative_drafts(self):
+        class DegradedMT(_FakeTranslator):
+            degraded = True
+
+        tr = _FakeTranscriber([(self.whole, ["ko"] * 6, [])])
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({"min_src_words": 4, "async_revise": True, "async_commit": True}),
+            parts={"transcription": tr, "translation": DegradedMT({})},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+        tr.confirmed = self.whole
+        tr.confirmed_languages = ["ko"] * 6
+        self.assertIsNone(pipe._prepare_revise())
+
 
 if __name__ == "__main__":
     unittest.main()

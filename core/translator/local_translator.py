@@ -402,7 +402,10 @@ class LLMTranslator:
                     self.model_name, quantization_config=qc, device_map=device, dtype=torch.bfloat16
                 )
             else:
-                dtype = torch.float16 if device.startswith("cuda") else torch.float32
+                if device.startswith("cuda"):
+                    dtype = torch.bfloat16 if self.quant == "bf16" else torch.float16
+                else:
+                    dtype = torch.bfloat16 if self.quant == "bf16" else torch.float32
                 model = AutoModelForCausalLM.from_pretrained(self.model_name, dtype=dtype)
                 model.to(device)
             model.eval()

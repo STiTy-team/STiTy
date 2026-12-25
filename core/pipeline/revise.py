@@ -544,7 +544,7 @@ class RevisingCascadePipeline(Pipeline):
 
     def _prepare_revise(self) -> dict | None:
         translator = self.parts.get("translation")
-        if translator is None:
+        if translator is None or getattr(translator, "degraded", False):
             return None
         tr = self.parts["transcription"]
         words_src = (getattr(tr, "confirmed", "") or "").strip()
