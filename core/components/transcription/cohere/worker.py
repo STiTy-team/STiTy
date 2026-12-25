@@ -323,6 +323,8 @@ class CohereModel:
         want_alignment: bool,
         tail_sec: float = 0.0,
         num_beams: int = 1,
+        draft: list[int] | None = None,
+        verify_margin: float | None = None,
     ):
         feats = self.processor.feature_extractor(
             audio, sampling_rate=SR, return_tensors="pt", return_attention_mask=True
@@ -350,7 +352,9 @@ class CohereModel:
             lang = most_likely(tail_lp)
         prefix = self.prompt(decode_as) + forced
         max_new = int(len(audio) / SR * MAX_TOKENS_PER_SEC) + MIN_NEW_TOKENS
-        ids, tok_lps, tok_margins, ids2 = self.fast_engine.decode(prefix, ck_list, cv_list, max_new, num_beams=num_beams)
+        ids, tok_lps, tok_margins, ids2 = self.fast_engine.decode(
+            prefix, ck_list, cv_list, max_new, num_beams=num_beams, draft=draft
+        )
         if self.eos not in ids:
             print(
                 f"[DEGENERATE] {len(ids)} tokens for {len(audio) / SR:.1f}s of audio without an end; "
@@ -360,10 +364,28 @@ class CohereModel:
             )
             return [], None, lang
         words = self.words(ids)
+        margins = self.margin_tokens(ids, tok_margins, words)
+        if draft and verify_margin is not None and not ids2 and self._might_sure_end(words, margins, verify_margin):
+            ids, tok_lps, tok_margins, ids2 = self.fast_engine.decode(
+                prefix, ck_list, cv_list, max_new, num_beams=num_beams, draft=None
+            )
+            if self.eos not in ids:
+                return [], None, lang
+            words = self.words(ids)
+            margins = self.margin_tokens(ids, tok_margins, words)
         self.word_scores = self.score_tokens(ids, tok_lps, words)
-        self.word_margins = self.margin_tokens(ids, tok_margins, words)
+        self.word_margins = margins
         self.beam2_words = [w for w, _ in self.words(ids2)] if ids2 else []
         return words, (alignment, mask.cpu()) if want_alignment else None, lang
+
+    @staticmethod
+    def _might_sure_end(words: list, margins: list[float], threshold: float) -> bool:
+        for end in range(len(words) - 1, 0, -1):
+            if SENTENCE_END.search(words[end - 1][0]):
+                seg = [text for text, _ in words[:end]]
+                if not any(any(ch.isdigit() for ch in text) for text in seg) and min(margins[:end]) >= threshold:
+                    return True
+        return False
 
     def hypothesis_in(
         self,
@@ -373,9 +395,16 @@ class CohereModel:
         want_alignment: bool,
         tail_sec: float = 0.0,
         num_beams: int = 1,
+        draft: list[int] | None = None,
+        verify_margin: float | None = None,
     ):
-        if self.fast_engine is not None and num_beams in (1, 2):
-            return self._fast_hypothesis_in(audio, languages, forced, want_alignment, tail_sec, num_beams)
+        if self.fast_engine is not None:
+            if num_beams not in (1, 2):
+                raise ValueError(f"fast_engine supports num_beams in (1, 2), got {num_beams}")
+            return self._fast_hypothesis_in(
+                audio, languages, forced, want_alignment, tail_sec, num_beams,
+                draft=draft, verify_margin=verify_margin,
+            )
         from transformers.models.cohere_asr_v2.modeling_cohere_asr_v2 import CohereAsrV2EncoderModelOutput
 
         feats = self.processor.feature_extractor(
@@ -464,12 +493,14 @@ class LocalAgreementStream:
         recover_gap: float = 0.0,
         sure_end: float | None = None,
         sure_end_margin: float | None = None,
+        speculative_decode: bool = False,
     ):
         self.model, self.lang = model, lang
         self.escape_loops = escape_loops
         self.recover_gap = recover_gap
         self.sure_end = sure_end
         self.sure_end_margin = sure_end_margin
+        self.speculative_decode = speculative_decode
         self.languages = languages or []
         self.language_tail = language_tail
         self.num_beams = max(1, int(num_beams))
@@ -551,7 +582,8 @@ class LocalAgreementStream:
         window_s = len(window) / SR
         need_trim = window_s > self.window
         forced = [i for _, ids in self.in_window for i in ids]
-        words, alignment = self._hypothesis(window, forced, need_trim or self.recover_gap > 0)
+        draft = self._spec_draft()
+        words, alignment = self._hypothesis(window, forced, need_trim or self.recover_gap > 0, draft=draft)
         if self.escape_loops and ends_near_loop(forced + [i for _, ids in words for i in ids]):
             self._restart(t)
             return
@@ -577,12 +609,26 @@ class LocalAgreementStream:
         if need_trim and not last and alignment is not None:
             self._trim(alignment, t, window_s)
 
-    def _hypothesis(self, audio: np.ndarray, forced: list[int], want_alignment: bool):
+    def _spec_draft(self) -> list[int] | None:
+        if not self.speculative_decode or not self.partial:
+            return None
+        if self.sure_end_margin is not None and any(SENTENCE_END.search(w) for w, _ in self.partial[:-1]):
+            return None
+        return [i for _, ids in self.partial for i in ids]
+
+    def _hypothesis(self, audio: np.ndarray, forced: list[int], want_alignment: bool, draft: list[int] | None = None):
         if not self.languages:
             return self.model.hypothesis(audio, self.prompt + forced, want_alignment, self.num_beams)
-        words, alignment, lang = self.model.hypothesis_in(
-            audio, self.languages, forced, want_alignment, self.language_tail, self.num_beams
-        )
+        if draft:
+            verify = self.sure_end_margin if len(self.history) >= 1 else None
+            words, alignment, lang = self.model.hypothesis_in(
+                audio, self.languages, forced, want_alignment, self.language_tail, self.num_beams,
+                draft=draft, verify_margin=verify,
+            )
+        else:
+            words, alignment, lang = self.model.hypothesis_in(
+                audio, self.languages, forced, want_alignment, self.language_tail, self.num_beams
+            )
         self.lang = lang or self.lang
         self.latin_language = self.model.latin_language
         return words, alignment

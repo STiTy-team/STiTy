@@ -15,8 +15,11 @@ from fast_engine import (
     fold_conformer_batchnorm,
     fuse_linear_pair,
     fuse_linear_triple,
+    spec_accept_len,
+    spec_instant_eos_ok,
     triton_fp8_quant_pad16,
 )
+import worker
 
 
 class FastEnginePrimitivesTest(unittest.TestCase):
@@ -74,6 +77,42 @@ class FastEnginePrimitivesTest(unittest.TestCase):
             self.assertGreater(float(cos), 0.998)
             if m_pad > M:
                 self.assertEqual(float(xq[M:].float().abs().max()), 0.0)
+
+    def test_spec_accept_len_enforces_dominance_and_eos_guard(self):
+        eos = 99
+        d_toks = [10, 20, 30]
+        t1_i = [10, 20, 30, eos]
+        t2_i = [11, 21, 31, 40]
+        t1_v = [-0.02, -0.03, -0.02, -0.01]
+        t2_v = [-5.0, -5.0, -5.0, -5.0]
+        lp2_ne = [-5.0, -0.4, -5.0, -0.4]
+        self.assertEqual(spec_accept_len(d_toks, t1_i, t2_i, t1_v, t2_v, lp2_ne, eos, 0.5), 3)
+        t2_eos = [11, eos, 31, 40]
+        self.assertEqual(spec_accept_len(d_toks, t1_i, t2_eos, t1_v, t2_v, lp2_ne, eos, 0.5), 1)
+        tight_ne = [-5.0, -5.0, -5.0, -4.8]
+        self.assertEqual(spec_accept_len(d_toks, t1_i, t2_i, t1_v, t2_v, tight_ne, eos, 0.5), 0)
+
+    def test_spec_instant_eos_ok_enforces_length_normalized_bound(self):
+        eos = 99
+        t1_i = [10, 20, eos]
+        t1_v = [-0.01, -0.01, -0.01]
+        t2_v = [-4.0, -4.0, -4.0]
+        self.assertTrue(spec_instant_eos_ok(2, 2, t1_i, t1_v, t2_v, -4.0, eos, 40, 0.5))
+        t1_weak = [-0.6, -0.05]
+        t2_weak = [-1.2, -2.0]
+        self.assertFalse(spec_instant_eos_ok(1, 1, [10, eos], t1_weak, t2_weak, -2.0, eos, 40, 0.5))
+
+    def test_spec_draft_skipped_when_partial_has_sentence_end(self):
+        s = object.__new__(worker.LocalAgreementStream)
+        s.speculative_decode = True
+        s.sure_end_margin = 1.5
+        s.partial = [("hello", [1]), ("world.", [2])]
+        self.assertEqual(s._spec_draft(), [1, 2])
+        s.partial = [("hello.", [1]), ("next", [2])]
+        self.assertIsNone(s._spec_draft())
+        s.speculative_decode = False
+        s.partial = [("hello", [1])]
+        self.assertIsNone(s._spec_draft())
 
 
 if __name__ == "__main__":
