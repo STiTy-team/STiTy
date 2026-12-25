@@ -4,13 +4,22 @@ import re
 from .quality_gate import norm_token
 
 CLAUSE_END = re.compile(r"[,;:.?!…。？！]$")
-SENTENCE_END = re.compile(r"[.?!]$")
+SENTENCE_END = re.compile(r"[.?!。？！]$")
 HANGUL_CHAR = re.compile(r"[\uac00-\ud7a3]")
 ASCII_LETTER = re.compile(r"[A-Za-z]")
 KO_SAFE_CLAUSE_END = re.compile(
-    r"(?:는데|거든요|잖아요|니까|지만|면서|다가|거든|잖아|래서|라서|거나|고서|해서)[,;:]*$"
+    r"(?:는데|거든요|잖아요|니까|지만|면서|다가|거든|잖아|래서|라서|거나|고서|해서"
+    r"|아서|어서|돼서|려서|줘서|와서|가서|봐서"
+    r"|으면|다면|시면|하면|되면|보면|오면|나면|주면)[,;:]*$"
 )
-KO_CLAUSE_EXCLUDE = re.compile(r"(?:대해서|통해서|위해서|그래서|바다가)[,;:]*$")
+KO_CLAUSE_EXCLUDE = re.compile(
+    r"(?:^어서$|대해서|통해서|위해서|그래서|따라서|비해서|관해서|인해서|의해서"
+    r"|관련해서|비롯해서|근거해서|바탕해서|기인해서|한해서|제외해서|향해서|감안해서|비교해서|더불어서|말미암아서"
+    r"|보고서|참고서|신고서|경고서|권고서|공고서|광고서|투고서|예고서|원고서|허가서|인가서|평가서|추가서"
+    r"|바다가|베란다가|캐나다가|판다가|수다가|사이다가|소다가"
+    r"|편지만|반지만|바지만|휴지만|강아지만|아버지만|어머니지만|언니지만|아기지만|잡지만|토지만|용지만|표지만|의지만)[,;:]*$"
+)
+KO_NDE_EXCLUDE = re.compile(r"(?:^그런데$|가운데|군데)[,;:]*$")
 KO_NUMBER_WORD = re.compile(
     r"(?:열흘|하루|이틀|사흘|나흘|닷새|엿새|이레|여드레|아흐레|하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉|열|스물|서른|마흔|쉰|백|천|만|\d)"
 )
@@ -44,8 +53,10 @@ def same_utterance(a: str, b: str) -> bool:
         return False
     if a.strip() == b.strip():
         return True
+    if any(ch.isdigit() for ch in a) or any(ch.isdigit() for ch in b):
+        return False
     ba, bb = bare_words(a), bare_words(b)
-    return bool(ba) and ba == bb and (a.rstrip().endswith("?") == b.rstrip().endswith("?"))
+    return bool(ba) and ba == bb and (a.rstrip().endswith(("?", "？")) == b.rstrip().endswith(("?", "？")))
 
 
 def draft_source(confirmed: str, pending: str, min_commit_words: int) -> str:
@@ -57,6 +68,14 @@ def draft_source(confirmed: str, pending: str, min_commit_words: int) -> str:
     return " ".join(sure + unsure[: max(0, len(unsure) - PENDING_HOLDBACK_WORDS)])
 
 
+def is_korean_nde_clause(word: str) -> bool:
+    stem = word.rstrip(",;:")
+    if len(stem) < 3 or not stem.endswith("데") or KO_NDE_EXCLUDE.search(stem):
+        return False
+    prev = stem[-2]
+    return "\uac00" <= prev <= "\ud7a3" and (ord(prev) - 0xAC00) % 28 == 4
+
+
 def find_safe_clause_cut(words: list[str], min_words: int, already_cut: int = 0) -> int:
     if min_words <= 0 or len(words) < max(min_words, already_cut) + 1:
         return 0
@@ -65,7 +84,7 @@ def find_safe_clause_cut(words: list[str], min_words: int, already_cut: int = 0)
         w = words[i]
         if SENTENCE_END.search(w):
             return 0
-        if KO_SAFE_CLAUSE_END.search(w) and not KO_CLAUSE_EXCLUDE.search(w):
+        if (KO_SAFE_CLAUSE_END.search(w) or is_korean_nde_clause(w)) and not KO_CLAUSE_EXCLUDE.search(w):
             best = i + 1
         elif w.endswith(",") and ASCII_LETTER.search(w) and not HANGUL_CHAR.search(w):
             if norm_token(w) not in EN_FILLER_COMMA:

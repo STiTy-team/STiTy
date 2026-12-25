@@ -843,6 +843,18 @@ class FastHarvestTest(unittest.TestCase):
         self.assertEqual(find_safe_clause_cut("사과, 배, 포도, 수박을 샀어요".split(), 2), 0)
         self.assertEqual(find_safe_clause_cut("When we arrived there, everyone left".split(), 4), 4)
         self.assertEqual(find_safe_clause_cut("So, well, um, like, we left".split(), 2), 0)
+        self.assertEqual(find_safe_clause_cut("현지화 검수까지 하면 보통 일주일".split(), 3), 3)
+        self.assertEqual(find_safe_clause_cut("사람이 너무 많아서 그냥 나왔어요".split(), 3), 3)
+        self.assertEqual(find_safe_clause_cut("시각적인 자료도 풍부한데 저작권 걱정도".split(), 3), 3)
+        self.assertEqual(find_safe_clause_cut("물냉면 비빔면 중에 뭘로 하실래요".split(), 2), 0)
+        self.assertEqual(find_safe_clause_cut("오늘 점심은 라면 먹고 싶어요".split(), 3), 0)
+        self.assertEqual(find_safe_clause_cut("그래서 말인데 근데 내일 만나요".split(), 3), 0)
+        self.assertEqual(find_safe_clause_cut("그 방의 정가운데 서 있었어요".split(), 3), 0)
+        self.assertEqual(find_safe_clause_cut("동네에서 한군데 찾아 봤어요".split(), 2), 0)
+        self.assertEqual(find_safe_clause_cut("오늘 오후에 보고서 제출해야 해요".split(), 3), 0)
+        self.assertEqual(find_safe_clause_cut("손님 여기로 어서 오세요".split(), 3), 0)
+        self.assertEqual(find_safe_clause_cut("어제 보낸 편지만 남아 있어요".split(), 3), 0)
+        self.assertEqual(find_safe_clause_cut("이 문제에 관련해서 논의해 봐요".split(), 3), 0)
         self.assertTrue(has_unstable_number_tail("앞으로 열흘"))
         self.assertFalse(has_unstable_number_tail("어제 카페에 갔는데"))
 
@@ -929,6 +941,9 @@ class FastHarvestTest(unittest.TestCase):
     def test_same_utterance_tolerates_comma_drift_but_preserves_question_mark(self):
         self.assertTrue(same_utterance("아, 성낙지. 그건 회랑은 좀 달라요.", "아 성낙지. 그건 회랑은 좀 달라요."))
         self.assertFalse(same_utterance("괜찮아요?", "괜찮아요."))
+        self.assertFalse(same_utterance("괜찮아요？", "괜찮아요。"))
+        self.assertFalse(same_utterance("3.5 버전이에요.", "35 버전이에요."))
+        self.assertFalse(same_utterance("2:30에 만나요.", "230에 만나요."))
 
     def test_sentence_slot_respects_min_commit_words_to_avoid_starving_lcp(self):
         tr = _FakeTranscriber([("", [], [])])

@@ -198,6 +198,65 @@ class SimultaneousServerProtocolTest(unittest.TestCase):
         self.assertEqual(len(delivered_final), 1)
         self.assertEqual(delivered_final[0].translation, "and it was way too crowded.")
 
+    def test_revising_processor_fires_early_speak_on_second_hearing_with_same_open_src(self):
+        full = "어제 친구랑 카페에 갔어요."
+        mt = _FakeMT({(full, ""): "I went to a cafe with my friend yesterday."})
+        proc = RevisingTranslationProcessor(
+            {"translation": mt},
+            settings={
+                "min_src_words": 4,
+                "src_step_words": 1,
+                "force_prefix": True,
+                "draft_pending": True,
+                "early_speak": True,
+            },
+        )
+        proc.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            out1 = await proc.process(
+                Partial(
+                    text=full,
+                    language="ko",
+                    seq=1,
+                    confirmed="어제 친구랑",
+                    pending="카페에 갔어요.",
+                    decode_step=1,
+                )
+            )
+            out2 = await proc.process(
+                Partial(
+                    text=full,
+                    language="ko",
+                    seq=2,
+                    confirmed="어제 친구랑",
+                    pending="카페에 갔어요.",
+                    ready_end_eol="카페에 갔어요.",
+                    vad_silence_sec=0.35,
+                    decode_step=2,
+                )
+            )
+            out3 = await proc.process(
+                Transcribed(
+                    original=full,
+                    language="ko",
+                    commit_reason="dot",
+                    decision_audio_sec=3.0,
+                    committed_elapsed_sec=3.1,
+                )
+            )
+            return out1, out2, out3
+
+        out1, out2, out3 = asyncio.run(run())
+        self.assertEqual(len(out1), 1)
+        self.assertIsInstance(out1[0], Partial)
+        self.assertEqual(out1[0].translation, "I went to a cafe with my friend yesterday.")
+        early = [x for x in out2 if isinstance(x, Translated)]
+        self.assertEqual(len(early), 1)
+        self.assertEqual(early[0].commit_reason, "early")
+        self.assertEqual(early[0].translation, "I went to a cafe with my friend yesterday.")
+        self.assertEqual(out3[0].translation, "")
+
 
 if __name__ == "__main__":
     unittest.main()

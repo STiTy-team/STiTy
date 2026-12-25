@@ -115,7 +115,7 @@ class TranslationWorker:
         conversation_id, lang = self._conversation.id, self._lang
         stream.bind(conversation=conversation_id, worker="translation", lang=lang)
         stream.start_clock()
-        self._processor.start(languages=[], target_lang=lang)
+        self._processor.start(languages=self._conversation.speaks, target_lang=lang)
         log.info("Started %s translation worker for conversation %s", lang, conversation_id)
         try:
             while (event := await self._next()) is not None:

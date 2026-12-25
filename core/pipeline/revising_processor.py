@@ -1,0 +1,344 @@
+import asyncio
+import dataclasses
+
+from core.components.registry import Partial, Transcribed, Translated
+from core.utils import timing, turns
+
+from . import stages
+from .base import Processor
+from .commit_controller import (
+    SENTENCE_END,
+    VAD_EARLY_SILENCE_SEC,
+    CommitController,
+    align_unspoken_suffix,
+    draft_source,
+    find_safe_clause_cut,
+    same_utterance,
+)
+from .memory import ConversationMemory
+from .quality_gate import (
+    MIN_WORDS_OUTSIDE_LOOP,
+    QualityGate,
+    is_looping,
+    outside_loops,
+)
+
+DRAFT_PATIENCE_SEC = 4.0
+
+DEFAULTS = {
+    "agree_k": 2,
+    "mask_k": 2,
+    "min_src_words": 4,
+    "src_step_words": 2,
+    "min_emit_words": 2,
+    "clause_snap": False,
+    "force_prefix": False,
+    "tail_mask": False,
+    "max_wait_words": 0,
+    "async_revise": False,
+    "async_commit": False,
+    "fast_harvest": False,
+    "draft_pending": False,
+    "head_start": False,
+    "sentence_slot": False,
+    "early_speak": False,
+    "clause_emit": False,
+    "clause_min_words": 4,
+    "guard_ko_numbers": False,
+    "min_confidence": None,
+    "newcomer_confidence": None,
+    "unclear_confidence": None,
+    "translate_mixed": False,
+}
+
+
+class RevisingTranslationProcessor(Processor):
+    def start(self, *, languages: list[str], target_lang: str = "") -> None:
+        super().start(languages=languages, target_lang=target_lang)
+        self.cfg_settings = {**DEFAULTS, **self.settings}
+        self.target_lang = target_lang
+        self.gate = QualityGate(
+            min_confidence=self.cfg_settings["min_confidence"],
+            newcomer_confidence=self.cfg_settings["newcomer_confidence"],
+            unclear_confidence=self.cfg_settings["unclear_confidence"],
+        )
+        self.memory = ConversationMemory()
+        self.memory.reset(languages=languages, target_lang=target_lang)
+        self.controller = CommitController(self.cfg_settings)
+
+    def accepts(self, item) -> bool:
+        return isinstance(item, (Partial, Transcribed))
+
+    async def process(self, item) -> list:
+        if isinstance(item, Partial):
+            return await self._process_partial(item)
+        if isinstance(item, Transcribed):
+            return [await self._process_transcribed(item)]
+        return []
+
+    def skip(self, item) -> None:
+        if isinstance(item, Transcribed):
+            self.memory.remember(item, item.original, self.gate)
+            self.controller.reset()
+        elif isinstance(item, Partial) and not item.text.strip():
+            self.controller.reset()
+
+    def _try_early_speak(
+        self,
+        item: Partial,
+        confirmed: str,
+        open_src: str,
+        provisional_tail: str,
+        lang: str,
+        now: float,
+    ) -> Translated | None:
+        if not self.cfg_settings["early_speak"] or self.controller.early_emitted_src:
+            return None
+        ready_end = item.ready_end.strip()
+        if not ready_end and item.ready_end_eol.strip() and item.vad_silence_sec >= VAD_EARLY_SILENCE_SEC:
+            ready_end = item.ready_end_eol.strip()
+        if not ready_end:
+            return None
+        ready_words = (
+            f"{confirmed}{ready_end}"
+            if confirmed and ready_end[0] in ".?!。？！"
+            else f"{confirmed} {ready_end}".strip()
+        )
+        ready_src = turns.without_needless_spaces(ready_words)
+        if not same_utterance(ready_src, open_src) or not provisional_tail:
+            return None
+        toks = provisional_tail.split()
+        self.controller.spoken_tokens.extend(toks)
+        self.controller.early_emitted_src = ready_src
+        self.controller.last_draft_text = ""
+        self.controller.drafts = []
+        return Translated(
+            original="",
+            translation=" ".join(toks),
+            language=lang,
+            target_lang=self.target_lang,
+            commit_reason="early",
+            decision_audio_sec=0.0,
+            committed_elapsed_sec=now,
+            translated_elapsed_sec=now,
+        )
+
+    async def _process_partial(self, item: Partial) -> list:
+        translator = self.parts.get("translation")
+        if translator is None or getattr(translator, "degraded", False) or not self.target_lang:
+            return []
+        if item.target_lang or (item.language and item.language == self.target_lang):
+            return []
+        if not item.text.strip():
+            self.controller.reset()
+            return [
+                Partial(
+                    text="",
+                    language=item.language,
+                    seq=item.seq,
+                    translation="",
+                    committed_translation="",
+                    target_lang=self.target_lang,
+                )
+            ]
+        if self.controller.early_emitted_src:
+            return []
+        if self.gate.is_doubtful(item.text, item.confidence, self.memory.said_so_far):
+            return []
+        if self.gate.is_unclear(item.confidence):
+            return []
+        confirmed = item.confirmed.strip()
+        pending = item.pending.strip()
+        words_src = (
+            draft_source(confirmed, pending, 4)
+            if self.cfg_settings["draft_pending"] and (confirmed or pending)
+            else item.text.strip()
+        )
+        clause_cut = 0
+        if self.cfg_settings["clause_emit"]:
+            cand_words = (f"{confirmed} {pending}".strip() or item.text.strip()).split()
+            cut = find_safe_clause_cut(
+                cand_words,
+                self.cfg_settings["clause_min_words"],
+                self.controller.clause_emitted_words,
+            )
+            if cut > 0:
+                clause_src = " ".join(cand_words[:cut])
+                confirmed_len = len(confirmed.split()) if confirmed else 0
+                step_ok = item.decode_step == 0 or item.decode_step != self.controller.seen_clause_step
+                if cut <= confirmed_len or (clause_src == self.controller.seen_clause_src and step_ok):
+                    if clause_src != self.controller.last_src:
+                        words_src = clause_src
+                        clause_cut = cut
+                elif clause_src != self.controller.seen_clause_src:
+                    self.controller.seen_clause_src = clause_src
+                    self.controller.seen_clause_step = item.decode_step
+        open_src = turns.without_needless_spaces(words_src)
+        n_words = turns.word_count(open_src)
+        if not open_src:
+            return []
+        now = round(timing.elapsed() or 0.0, 4)
+        if open_src == self.controller.last_src:
+            early = self._try_early_speak(
+                item,
+                confirmed,
+                open_src,
+                self.controller.last_draft_text,
+                item.language or self.controller.last_draft_lang,
+                now,
+            )
+            if early is not None:
+                return [
+                    early,
+                    Partial(
+                        text=item.text,
+                        language=early.language,
+                        seq=item.seq,
+                        translation="",
+                        committed_translation=" ".join(self.controller.spoken_tokens),
+                        target_lang=self.target_lang,
+                    ),
+                ]
+            return []
+        if not clause_cut and n_words < self.cfg_settings["min_src_words"]:
+            return []
+        if (
+            not clause_cut
+            and self.controller.last_src
+            and n_words - self.controller.last_src_words < self.cfg_settings["src_step_words"]
+            and not (self.cfg_settings["head_start"] and SENTENCE_END.search(open_src))
+        ):
+            return []
+        force_prefix = self.cfg_settings["force_prefix"]
+        prefix = " ".join(self.controller.spoken_tokens) if force_prefix and self.controller.spoken_tokens else ""
+        kw = {"prefix": prefix} if prefix else {}
+        try:
+            draft_text, detected = await asyncio.wait_for(
+                translator.translate(
+                    open_src,
+                    self.target_lang,
+                    item.language or None,
+                    context=self.memory.context_snapshot(),
+                    **kw,
+                ),
+                DRAFT_PATIENCE_SEC,
+            )
+        except Exception:
+            return []
+        if not draft_text.strip() or (not item.language and detected == self.target_lang):
+            return []
+        lang = item.language or detected or ""
+        new_tokens, provisional_tail = self.controller.evaluate_draft(
+            open_src, n_words, draft_text, lang, clause_cut=clause_cut
+        )
+        out: list = []
+        if new_tokens:
+            out.append(
+                Translated(
+                    original="",
+                    translation=" ".join(new_tokens),
+                    language=lang,
+                    target_lang=self.target_lang,
+                    commit_reason="lcp",
+                    decision_audio_sec=0.0,
+                    committed_elapsed_sec=now,
+                    translated_elapsed_sec=now,
+                )
+            )
+        else:
+            early = self._try_early_speak(item, confirmed, open_src, provisional_tail, lang, now)
+            if early is not None:
+                provisional_tail = ""
+                out.append(early)
+        out.append(
+            Partial(
+                text=item.text,
+                language=lang,
+                seq=item.seq,
+                translation=provisional_tail,
+                committed_translation=" ".join(self.controller.spoken_tokens),
+                target_lang=self.target_lang,
+            )
+        )
+        return out
+
+    async def _process_transcribed(self, item: Transcribed) -> Translated:
+        spoken = list(self.controller.spoken_tokens)
+        action = self.controller.reconcile_early_commit(item.original)
+        last_src = self.controller.last_src
+        last_draft = self.controller.last_draft_text
+        last_lang = self.controller.last_draft_lang
+        context = self.memory.context_snapshot()
+        self.memory.remember(item, item.original, self.gate)
+        self.controller.reset()
+        shows_unproven = self.cfg_settings["unclear_confidence"] is not None and self.gate.is_unproven(
+            item, self.memory.met_languages, self.memory.home_languages
+        )
+        unclear = not spoken and (self.gate.is_unclear(item.confidence) or shows_unproven)
+        if not spoken and self.cfg_settings["min_confidence"] is not None and is_looping(item.original):
+            rest = outside_loops(item.original)
+            if turns.word_count(rest) >= MIN_WORDS_OUTSIDE_LOOP:
+                item = dataclasses.replace(item, original=rest)
+        if not spoken and (
+            self.gate.is_doubtful(item.original, item.confidence, context)
+            or (
+                self.cfg_settings["unclear_confidence"] is None
+                and self.gate.is_unproven(item, self.memory.met_languages, self.memory.home_languages)
+            )
+        ):
+            return dataclasses.replace(stages.untranslated(item, self.target_lang), translation="")
+        if action in ("skip_exact", "skip_close") and item.language != self.target_lang:
+            return Translated(
+                original=item.original,
+                translation="",
+                language=item.language or last_lang,
+                target_lang=self.target_lang,
+                commit_reason=item.commit_reason,
+                decision_audio_sec=item.decision_audio_sec,
+                committed_elapsed_sec=item.committed_elapsed_sec,
+                translated_elapsed_sec=timing.elapsed(),
+            )
+        if self.cfg_settings["translate_mixed"] and item.language == self.target_lang and turns.has_foreign_words(item.original, self.target_lang):
+            item = dataclasses.replace(item, language="")
+        use_prefix = self.cfg_settings["force_prefix"] and bool(spoken)
+        if item.original.strip() and same_utterance(item.original, last_src) and last_draft is not None and item.language != self.target_lang:
+            text_out = last_draft
+            if not use_prefix and spoken:
+                text_out = " ".join(align_unspoken_suffix(spoken, text_out.split()))
+            res = Translated(
+                original=item.original,
+                translation=text_out,
+                language=item.language or last_lang,
+                target_lang=self.target_lang,
+                commit_reason=item.commit_reason,
+                decision_audio_sec=item.decision_audio_sec,
+                committed_elapsed_sec=item.committed_elapsed_sec,
+                translated_elapsed_sec=timing.elapsed(),
+            )
+            return dataclasses.replace(res, unclear=True) if unclear and res.translation else res
+        translator = self.parts.get("translation")
+        if use_prefix and translator is not None and self.target_lang and item.language != self.target_lang:
+            cont, detected = await translator.translate(
+                item.original,
+                self.target_lang,
+                item.language or None,
+                context=context,
+                prefix=" ".join(spoken),
+            )
+            return Translated(
+                original=item.original,
+                translation=cont.strip(),
+                language=item.language or detected or "",
+                target_lang=self.target_lang,
+                commit_reason=item.commit_reason,
+                decision_audio_sec=item.decision_audio_sec,
+                committed_elapsed_sec=item.committed_elapsed_sec,
+                translated_elapsed_sec=timing.elapsed(),
+            )
+        translated = await stages.translate(
+            self.parts, item, target_lang=self.target_lang, context=context
+        )
+        if spoken and translated.target_lang == self.target_lang:
+            suffix = align_unspoken_suffix(spoken, translated.translation.split())
+            translated = dataclasses.replace(translated, translation=" ".join(suffix))
+        return dataclasses.replace(translated, unclear=True) if unclear and translated.translation else translated

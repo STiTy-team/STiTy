@@ -244,7 +244,8 @@ class CohereTranscriber(Transcriber):
             self.writer.close()
             self.writer = None
 
-    def start(self, languages: list[str] | None = None, **_) -> None:
+    def start(self, languages: list[str] | None = None, vad=None, **_) -> None:
+        self._vad = vad
         codes = [code for code in map(langs.norm_code, languages or ()) if code]
         self.home_languages = codes
         self.met_languages = set(codes)
@@ -273,6 +274,7 @@ class CohereTranscriber(Transcriber):
         self.said: list[str] = []
         self.partial_seq = 0
         self.partial_text = ""
+        self._partial_key: tuple = ()
         self.out: list = []
 
     async def transcribe(self, audio: bytes) -> list:
@@ -520,10 +522,23 @@ class CohereTranscriber(Transcriber):
             )
         )
 
+    def _vad_silence_sec(self) -> float:
+        vad = getattr(self, "_vad", None)
+        if vad is None:
+            return 0.0
+        consumed = getattr(vad, "consumed", 0)
+        voiced_until = getattr(vad, "voiced_until", 0.0)
+        if consumed <= 0 or voiced_until <= 0.0:
+            return 0.0
+        return max(0.0, consumed / audio_mod.SAMPLING_RATE - voiced_until)
+
     def _offer_partial(self) -> None:
         text = turns.without_needless_spaces(f"{self.confirmed} {self.pending}".strip())
-        if text == self.partial_text:
+        sil = round(self._vad_silence_sec(), 2)
+        key = (text, self.ready_end, self.ready_end_eol if sil >= 0.25 else "")
+        if key == getattr(self, "_partial_key", ()):
             return
+        self._partial_key = key
         self.partial_text = text
         self.partial_seq += 1
         self.out.append(
@@ -537,6 +552,7 @@ class CohereTranscriber(Transcriber):
                 ready_end_eol=self.ready_end_eol,
                 decode_step=self.decode_step,
                 confidence=self.open_confidence(),
+                vad_silence_sec=sil,
             )
         )
 
