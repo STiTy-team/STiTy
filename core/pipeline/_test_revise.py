@@ -14,6 +14,7 @@ from core.pipeline.revise import (
     is_looping,
     lcp_length,
     next_commit_tokens,
+    same_utterance,
 )
 
 
@@ -924,6 +925,32 @@ class FastHarvestTest(unittest.TestCase):
         self.assertIsNotNone(emitted)
         self.assertEqual(emitted.commit_reason, "early")
         self.assertEqual(emitted.translation, "I went to the cafe yesterday.")
+
+    def test_same_utterance_tolerates_comma_drift_but_preserves_question_mark(self):
+        self.assertTrue(same_utterance("아, 성낙지. 그건 회랑은 좀 달라요.", "아 성낙지. 그건 회랑은 좀 달라요."))
+        self.assertFalse(same_utterance("괜찮아요?", "괜찮아요."))
+
+    def test_short_two_word_sentence_gets_sentence_slot_head_start(self):
+        tr = _FakeTranscriber([("", [], [])])
+        tr.settings = {"min_commit_words": 4}
+        tr.confirmed = "Wait,"
+        tr.pending = "이모?"
+        tr.confirmed_languages = ["en"]
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({
+                "min_src_words": 3,
+                "src_step_words": 1,
+                "draft_pending": True,
+                "sentence_slot": True,
+                "force_prefix": True,
+            }),
+            parts={"transcription": tr, "translation": _FakeTranslator({})},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+        job = pipe._prepare_sentence()
+        self.assertIsNotNone(job)
+        self.assertEqual(job["open_src"], "Wait, 이모?")
 
 
 if __name__ == "__main__":

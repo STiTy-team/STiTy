@@ -36,6 +36,7 @@ from .commit_controller import (
     has_unstable_number_tail,
     lcp_length,
     next_commit_tokens,
+    same_utterance,
 )
 from .memory import ConversationMemory
 from .quality_gate import (
@@ -268,7 +269,7 @@ class RevisingTranslationProcessor(Processor):
                 translated_elapsed_sec=timing.elapsed(),
             )
         use_prefix = self.cfg_settings["force_prefix"] and bool(spoken)
-        if item.original.strip() and item.original.strip() == last_src and last_draft:
+        if item.original.strip() and same_utterance(item.original, last_src) and last_draft:
             text_out = last_draft
             if not use_prefix and spoken:
                 text_out = " ".join(align_unspoken_suffix(spoken, text_out.split()))
@@ -395,10 +396,18 @@ class RevisingCascadePipeline(Pipeline):
         self._cancel_revise()
         self.target_lang = target_lang
         self.own_lang = own_lang
-        self.said_so_far: list[str] = []
+        self.gate = QualityGate(
+            min_confidence=self.settings["min_confidence"],
+            newcomer_confidence=self.settings["newcomer_confidence"],
+            unclear_confidence=self.settings["unclear_confidence"],
+        )
+        self.memory = ConversationMemory()
+        self.memory.reset(languages=languages, target_lang=target_lang, own_lang=own_lang)
+        self.said_so_far = self.memory.said_so_far
         self._reset_open()
         super().start(languages=languages, target_lang=target_lang)
-        self.met_languages = self.home_languages = frozenset(langs.norm_code(code) for code in (*languages, target_lang, own_lang) if code)
+        self.home_languages = self.memory.home_languages
+        self.met_languages = self.memory.met_languages
 
     async def close(self) -> None:
         self._cancel_revise()
@@ -646,7 +655,7 @@ class RevisingCascadePipeline(Pipeline):
                 log.info("[EARLY-SPEAK-EXTEND] early=%r -> final=%r", early_emitted_src, item.original)
         if (
             item.original.strip()
-            and item.original.strip() == last_src
+            and same_utterance(item.original, last_src)
             and last_draft_text is not None
             and target != item.language
         ):
@@ -710,27 +719,25 @@ class RevisingCascadePipeline(Pipeline):
             out.append(translated)
         return out
 
+    def _gate(self) -> QualityGate:
+        gate = getattr(self, "gate", None)
+        if gate is None:
+            gate = QualityGate(
+                min_confidence=self.settings["min_confidence"],
+                newcomer_confidence=self.settings["newcomer_confidence"],
+                unclear_confidence=self.settings["unclear_confidence"],
+            )
+            self.gate = gate
+        return gate
+
     def _is_doubtful(self, text: str, confidence: float | None, context: list[str]) -> bool:
-        limit = self.settings["min_confidence"]
-        if limit is None:
-            return False
-        if confidence is not None and confidence < limit:
-            return True
-        is_long = len(text.split()) * LOOP_REPEATS >= MIN_LOOPED_WORDS
-        repeats = context[-(LOOP_REPEATS - 1) :] == [text] * (LOOP_REPEATS - 1)
-        return is_looping(text) or (is_long and repeats)
+        return self._gate().is_doubtful(text, confidence, context)
 
     def _is_unproven(self, item: Transcribed, met: frozenset[str]) -> bool:
-        limit = self.settings["newcomer_confidence"]
-        if limit is None or item.confidence is None or not item.language or item.language in self.home_languages:
-            return False
-        if item.language in met:
-            return False
-        return item.confidence < limit or spoken_length(item.original) < MIN_NEWCOMER_WORDS
+        return self._gate().is_unproven(item, met, getattr(self, "home_languages", frozenset()))
 
     def _is_unclear(self, confidence: float | None) -> bool:
-        limit = self.settings["unclear_confidence"]
-        return limit is not None and confidence is not None and confidence < limit
+        return self._gate().is_unclear(confidence)
 
     def _remember(self, item: Transcribed, original: str) -> None:
         if not original or self._is_doubtful(item.original, item.confidence, []) or self._is_unproven(item, self.met_languages):
@@ -772,6 +779,49 @@ class RevisingCascadePipeline(Pipeline):
             return fallback
         return max(counts, key=lambda lang: (counts[lang], last[lang]))
 
+    def _build_draft_job(
+        self,
+        tr,
+        words_src: str,
+        open_src: str,
+        n_words: int,
+        *,
+        ahead: bool,
+        clause_cut: int = 0,
+    ) -> dict | None:
+        if self.settings["min_confidence"] is not None and self._is_doubtful(
+            open_src, tr.open_confidence(), self.said_so_far
+        ):
+            return None
+        if getattr(tr, "settings", {}).get("split_language_turns", False) and self._has_language_turn(tr, words_src):
+            return None
+        src_lang = self._open_language(words_src)
+        if src_lang and self.settings["newcomer_confidence"] is not None and src_lang not in self.met_languages:
+            return None
+        if self.settings["unclear_confidence"] is not None and self._is_unclear(tr.open_confidence()):
+            return None
+        target = langs.pick_target(
+            src_lang, lang=self.own_lang or "", target_lang=self.target_lang
+        )
+        if not target or (src_lang and src_lang == target):
+            return None
+        fed = getattr(tr, "fed_samples", 0)
+        force_prefix = self.settings["force_prefix"]
+        prefix = " ".join(self.spoken_tokens) if force_prefix and self.spoken_tokens else ""
+        return {
+            "open_src": open_src,
+            "n_words": n_words,
+            "ahead": ahead,
+            "clause_cut": clause_cut,
+            "src_lang": src_lang,
+            "target": target,
+            "audio_sec": round(fed / audio_mod.SAMPLING_RATE, 3),
+            "committed_elapsed": round(timing.elapsed() or 0.0, 4),
+            "prefix": prefix,
+            "spoken_len": len(self.spoken_tokens),
+            "context": list(self.said_so_far),
+        }
+
     def _prepare_revise(self) -> dict | None:
         translator = self.parts.get("translation")
         if translator is None or getattr(translator, "degraded", False):
@@ -806,12 +856,6 @@ class RevisingCascadePipeline(Pipeline):
         open_src = turns.without_needless_spaces(words_src)
         if not open_src or open_src == self.last_src:
             return None
-        if self.settings["min_confidence"] is not None and self._is_doubtful(
-            open_src, tr.open_confidence(), self.said_so_far
-        ):
-            return None
-        if getattr(tr, "settings", {}).get("split_language_turns", False) and self._has_language_turn(tr, words_src):
-            return None
         n_words = turns.word_count(open_src)
         if not clause_cut and n_words < self.settings["min_src_words"]:
             return None
@@ -821,32 +865,7 @@ class RevisingCascadePipeline(Pipeline):
             or not (self.settings["head_start"] and SENTENCE_END.search(open_src))
         ):
             return None
-        src_lang = self._open_language(words_src)
-        if src_lang and self.settings["newcomer_confidence"] is not None and src_lang not in self.met_languages:
-            return None
-        if self.settings["unclear_confidence"] is not None and self._is_unclear(tr.open_confidence()):
-            return None
-        target = langs.pick_target(
-            src_lang, lang=self.own_lang or "", target_lang=self.target_lang
-        )
-        if not target or (src_lang and src_lang == target):
-            return None
-        fed = getattr(tr, "fed_samples", 0)
-        force_prefix = self.settings["force_prefix"]
-        prefix = " ".join(self.spoken_tokens) if force_prefix and self.spoken_tokens else ""
-        return {
-            "open_src": open_src,
-            "n_words": n_words,
-            "ahead": ahead,
-            "clause_cut": clause_cut,
-            "src_lang": src_lang,
-            "target": target,
-            "audio_sec": round(fed / audio_mod.SAMPLING_RATE, 3),
-            "committed_elapsed": round(timing.elapsed() or 0.0, 4),
-            "prefix": prefix,
-            "spoken_len": len(self.spoken_tokens),
-            "context": list(self.said_so_far),
-        }
+        return self._build_draft_job(tr, words_src, open_src, n_words, ahead=ahead, clause_cut=clause_cut)
 
     def _prepare_sentence(self) -> dict | None:
         translator = self.parts.get("translation")
@@ -856,48 +875,23 @@ class RevisingCascadePipeline(Pipeline):
         confirmed = (getattr(tr, "confirmed", "") or "").strip()
         pending = (getattr(tr, "pending", "") or "").strip()
         min_commit_words = getattr(tr, "settings", {}).get("min_commit_words", 0)
-        words_src = draft_source(confirmed, pending, min_commit_words) if self.settings["draft_pending"] else confirmed
+        short_min = min(min_commit_words, 2) if min_commit_words else 2
+        words_src = draft_source(confirmed, pending, short_min) if self.settings["draft_pending"] else confirmed
         open_src = turns.without_needless_spaces(words_src)
         if not open_src or not SENTENCE_END.search(open_src):
             return None
         if open_src == self._sent_src or open_src == self.last_src or open_src == self._revise_src:
             return None
-        if self._revise_task is None and turns.word_count(open_src) - self.last_src_words >= self.settings["src_step_words"]:
-            return None
         n_words = turns.word_count(open_src)
-        if n_words < max(min_commit_words, 1):
+        if n_words < 2:
             return None
-        if self.settings["min_confidence"] is not None and self._is_doubtful(
-            open_src, tr.open_confidence(), self.said_so_far
+        if (
+            self._revise_task is None
+            and n_words >= self.settings["min_src_words"]
+            and n_words - self.last_src_words >= self.settings["src_step_words"]
         ):
             return None
-        if getattr(tr, "settings", {}).get("split_language_turns", False) and self._has_language_turn(tr, words_src):
-            return None
-        src_lang = self._open_language(words_src)
-        if src_lang and self.settings["newcomer_confidence"] is not None and src_lang not in self.met_languages:
-            return None
-        if self.settings["unclear_confidence"] is not None and self._is_unclear(tr.open_confidence()):
-            return None
-        target = langs.pick_target(
-            src_lang, lang=self.own_lang or "", target_lang=self.target_lang
-        )
-        if not target or (src_lang and src_lang == target):
-            return None
-        fed = getattr(tr, "fed_samples", 0)
-        force_prefix = self.settings["force_prefix"]
-        prefix = " ".join(self.spoken_tokens) if force_prefix and self.spoken_tokens else ""
-        return {
-            "open_src": open_src,
-            "n_words": n_words,
-            "ahead": True,
-            "src_lang": src_lang,
-            "target": target,
-            "audio_sec": round(fed / audio_mod.SAMPLING_RATE, 3),
-            "committed_elapsed": round(timing.elapsed() or 0.0, 4),
-            "prefix": prefix,
-            "spoken_len": len(self.spoken_tokens),
-            "context": list(self.said_so_far),
-        }
+        return self._build_draft_job(tr, words_src, open_src, n_words, ahead=True)
 
     def _apply_sentence_to(
         self, state: dict, result: tuple[dict, str, str, float | None]
@@ -963,7 +957,8 @@ class RevisingCascadePipeline(Pipeline):
             words_src = f"{confirmed} {ready_end}".strip()
         ready_src = turns.without_needless_spaces(words_src)
         min_commit_words = getattr(tr, "settings", {}).get("min_commit_words", 0)
-        if not ready_src or turns.word_count(ready_src) < max(min_commit_words, 1):
+        min_early_words = 2 if self._vad_silence_sec() >= VAD_EARLY_SILENCE_SEC else max(min_commit_words, 1)
+        if not ready_src or turns.word_count(ready_src) < min_early_words:
             return None
         if self.settings["min_confidence"] is not None and self._is_doubtful(
             ready_src, tr.open_confidence(), self.said_so_far
@@ -987,9 +982,9 @@ class RevisingCascadePipeline(Pipeline):
             self._ready_end_audio_sec = round(fed / audio_mod.SAMPLING_RATE, 3)
             self._ready_end_elapsed = round(timing.elapsed() or 0.0, 4)
         text, lang, done_elapsed = "", "", None
-        if self._sent_ready is not None and self._sent_ready[0] == ready_src:
+        if self._sent_ready is not None and same_utterance(self._sent_ready[0], ready_src):
             _, text, lang, target, done_elapsed = self._sent_ready
-        elif self.last_src == ready_src and self.last_draft_text:
+        elif same_utterance(self.last_src, ready_src) and self.last_draft_text:
             text, lang = self.last_draft_text, self.last_draft_lang
             done_elapsed = timing.elapsed()
         else:

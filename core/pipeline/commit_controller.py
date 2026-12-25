@@ -39,6 +39,15 @@ def bare_words(text: str) -> list[str]:
     return [tok for tok in (norm_token(w) for w in text.split()) if tok]
 
 
+def same_utterance(a: str, b: str) -> bool:
+    if not a or not b:
+        return False
+    if a.strip() == b.strip():
+        return True
+    ba, bb = bare_words(a), bare_words(b)
+    return bool(ba) and ba == bb and (a.rstrip().endswith("?") == b.rstrip().endswith("?"))
+
+
 def draft_source(confirmed: str, pending: str, min_commit_words: int) -> str:
     sure, unsure = confirmed.split(), pending.split()
     words = sure + unsure

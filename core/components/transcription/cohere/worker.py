@@ -327,6 +327,7 @@ class CohereModel:
         num_beams: int = 1,
         draft: list[int] | None = None,
         verify_margin: float | None = None,
+        verify_early_prev: list | None = None,
     ):
         feats = self.processor.feature_extractor(
             audio, sampling_rate=SR, return_tensors="pt", return_attention_mask=True
@@ -367,7 +368,21 @@ class CohereModel:
             return [], None, lang
         words = self.words(ids)
         margins = self.margin_tokens(ids, tok_margins, words)
-        if draft and verify_margin is not None and not ids2 and self._might_sure_end(words, margins, verify_margin):
+        need_beam2 = bool(
+            draft
+            and not ids2
+            and (
+                (verify_margin is not None and self._might_sure_end(words, margins, verify_margin))
+                or (
+                    verify_early_prev
+                    and any(
+                        SENTENCE_END.search(w)
+                        for w, _ in words[: common_prefix(verify_early_prev, words)]
+                    )
+                )
+            )
+        )
+        if need_beam2:
             ids, tok_lps, tok_margins, ids2 = self.fast_engine.decode(
                 prefix, ck_list, cv_list, max_new, num_beams=num_beams, draft=None
             )
@@ -399,13 +414,14 @@ class CohereModel:
         num_beams: int = 1,
         draft: list[int] | None = None,
         verify_margin: float | None = None,
+        verify_early_prev: list | None = None,
     ):
         if self.fast_engine is not None:
             if num_beams not in (1, 2):
                 raise ValueError(f"fast_engine supports num_beams in (1, 2), got {num_beams}")
             return self._fast_hypothesis_in(
                 audio, languages, forced, want_alignment, tail_sec, num_beams,
-                draft=draft, verify_margin=verify_margin,
+                draft=draft, verify_margin=verify_margin, verify_early_prev=verify_early_prev,
             )
         from transformers.models.cohere_asr_v2.modeling_cohere_asr_v2 import CohereAsrV2EncoderModelOutput
 
@@ -632,8 +648,6 @@ class LocalAgreementStream:
             return None
         if self.sure_end_margin is not None and any(SENTENCE_END.search(w) for w, _ in self.partial[:-1]):
             return None
-        if getattr(self, "early_speak", False) and any(SENTENCE_END.search(w) for w, _ in self.partial):
-            return None
         return [i for _, ids in self.partial for i in ids]
 
     def _hypothesis(self, audio: np.ndarray, forced: list[int], want_alignment: bool, draft: list[int] | None = None):
@@ -641,9 +655,10 @@ class LocalAgreementStream:
             return self.model.hypothesis(audio, self.prompt + forced, want_alignment, self.num_beams)
         if draft:
             verify = self.sure_end_margin if len(self.history) >= 1 else None
+            prev = self.history[-1] if (getattr(self, "early_speak", False) and self.history) else None
             words, alignment, lang = self.model.hypothesis_in(
                 audio, self.languages, forced, want_alignment, self.language_tail, self.num_beams,
-                draft=draft, verify_margin=verify,
+                draft=draft, verify_margin=verify, verify_early_prev=prev,
             )
         else:
             words, alignment, lang = self.model.hypothesis_in(
