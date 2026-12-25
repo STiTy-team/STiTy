@@ -619,5 +619,95 @@ class HeadStartTest(unittest.TestCase):
         self.assertEqual((pipe.drafts, pipe.last_src_words, pipe.last_draft_text), ([["x", "y"]], 4, "x y z"))
 
 
+class FastHarvestTest(unittest.TestCase):
+    whole = "오늘 저녁에 친구들과 맛있는 고기를 먹었어요."
+
+    def _run_cached_commit(self, fast_harvest: bool):
+        steps = [
+            (self.whole, ["ko"] * 6, []),
+            ("", [], [Transcribed(self.whole, "ko", "dot", 1.0, 1.0)]),
+        ]
+
+        class InstantMT(_FakeTranslator):
+            async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+                return "We ate delicious meat with friends tonight.", "ko"
+
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({
+                "min_src_words": 4,
+                "async_revise": True,
+                "async_commit": True,
+                "head_start": True,
+                "fast_harvest": fast_harvest,
+            }),
+            parts={"transcription": _FakeTranscriber(steps), "translation": InstantMT({})},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            await pipe.listen(b"\x00" * 6400)
+            await asyncio.sleep(0.01)
+            r_commit = await pipe.listen(b"\x00" * 6400)
+            r_rest = await pipe.finish()
+            return r_commit, r_rest
+
+        return asyncio.run(run())
+
+    def test_off_by_default_defers_cached_commit_to_next_listen(self):
+        r_commit, r_rest = self._run_cached_commit(False)
+        self.assertEqual([x for x in r_commit if isinstance(x, Translated)], [])
+        self.assertEqual(len([x for x in r_rest if isinstance(x, Translated)]), 1)
+
+    def test_fast_harvest_emits_cached_commit_in_same_listen_call(self):
+        r_commit, r_rest = self._run_cached_commit(True)
+        emitted = [x for x in r_commit if isinstance(x, Translated)]
+        self.assertEqual(len(emitted), 1)
+        self.assertEqual(emitted[0].translation, "We ate delicious meat with friends tonight.")
+        self.assertEqual([x for x in r_rest if isinstance(x, Translated)], [])
+
+    def test_fast_harvest_preserves_fifo_order_behind_slow_commit(self):
+        class SlowFirstMT:
+            def __init__(self):
+                self.calls = 0
+
+            def start(self, **_):
+                pass
+
+            async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+                self.calls += 1
+                if self.calls == 1:
+                    await asyncio.sleep(0.06)
+                return f"MT:{text}", "ko"
+
+        tr = _FakeTranscriber([
+            ("", [], [Transcribed("첫 문장입니다.", "ko", "dot", 1.0, 1.0)]),
+            ("", [], [Transcribed("둘째 문장입니다.", "ko", "dot", 2.0, 2.0)]),
+        ])
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({"async_revise": True, "async_commit": True, "fast_harvest": True}),
+            parts={"transcription": tr, "translation": SlowFirstMT()},
+            cfg=None,
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+
+        async def run():
+            t0 = asyncio.get_running_loop().time()
+            r1 = await pipe.listen(b"\x00" * 3200)
+            r2 = await pipe.listen(b"\x00" * 3200)
+            elapsed = asyncio.get_running_loop().time() - t0
+            r_end = await pipe.finish()
+            return elapsed, r1, r2, r_end
+
+        elapsed, r1, r2, r_end = asyncio.run(run())
+        self.assertLess(elapsed, 0.04)
+        self.assertEqual([x for x in r1 if isinstance(x, Translated)], [])
+        self.assertEqual([x for x in r2 if isinstance(x, Translated)], [])
+        self.assertEqual(
+            [x.translation for x in r_end if isinstance(x, Translated)],
+            ["MT:첫 문장입니다.", "MT:둘째 문장입니다."],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

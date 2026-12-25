@@ -201,6 +201,7 @@ class RevisingCascadePipeline(Pipeline):
         "max_wait_words": ("max_wait_words", int),
         "async_revise": ("async_revise", bool),
         "async_commit": ("async_commit", bool),
+        "fast_harvest": ("fast_harvest", bool),
         "draft_pending": ("draft_pending", bool),
         "head_start": ("head_start", bool),
         "min_confidence": ("min_confidence", float),
@@ -233,6 +234,7 @@ class RevisingCascadePipeline(Pipeline):
         out.setdefault("max_wait_words", 0)
         out.setdefault("async_revise", False)
         out.setdefault("async_commit", False)
+        out.setdefault("fast_harvest", False)
         out.setdefault("draft_pending", False)
         out.setdefault("head_start", False)
         out.setdefault("min_confidence", None)
@@ -290,6 +292,9 @@ class RevisingCascadePipeline(Pipeline):
         if any(isinstance(item, Transcribed) for item in produced):
             if self.settings["async_commit"]:
                 self._enqueue_commits(produced, out)
+                if self.settings["fast_harvest"]:
+                    await asyncio.sleep(0)
+                    out.extend(await self._harvest_commits(wait=False))
             else:
                 spec = await self._harvest_revise(wait=True)
                 if spec is not None:
