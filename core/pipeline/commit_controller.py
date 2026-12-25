@@ -2,6 +2,7 @@ import difflib
 import re
 
 from .quality_gate import norm_token
+from core.utils import turns
 
 CLAUSE_END = re.compile(r"[,;:.?!…。？！]$")
 SENTENCE_END = re.compile(r"[.?!。？！]$")
@@ -228,7 +229,7 @@ class CommitController:
         draft_tokens = self.last_draft_text.split()
         if clause_cut > 0 and not has_unstable_number_tail(open_src):
             new_tokens = draft_tokens if force_prefix else align_unspoken_suffix(self.spoken_tokens, draft_tokens)
-            if len(new_tokens) >= 2:
+            if turns.word_count(" ".join(new_tokens)) >= 2:
                 self.spoken_tokens.extend(new_tokens)
                 self.drafts = []
                 self.last_draft_text = ""

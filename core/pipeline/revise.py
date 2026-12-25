@@ -193,6 +193,9 @@ class RevisingCascadePipeline(Pipeline):
                 if spec is not None:
                     out.append(spec)
                 await self._harvest_sentence(wait=False)
+                cached_clause = self._maybe_cached_clause_emit()
+                if cached_clause is not None:
+                    out.append(cached_clause)
                 early = self._maybe_early_speak()
                 if early is not None:
                     out.append(early)
@@ -667,6 +670,53 @@ class RevisingCascadePipeline(Pipeline):
             return 0.0
         return max(0.0, consumed / audio_mod.SAMPLING_RATE - voiced_until)
 
+    def _maybe_cached_clause_emit(self) -> Translated | None:
+        if not self.settings["clause_emit"] or self._early_emitted_src or not self.last_draft_text:
+            return None
+        tr = self.parts["transcription"]
+        confirmed_str = (getattr(tr, "confirmed", "") or "").strip()
+        pending_str = (getattr(tr, "pending", "") or "").strip()
+        cand_words = (f"{confirmed_str} {pending_str}".strip()).split()
+        cut = find_safe_clause_cut(cand_words, self.settings["clause_min_words"], self._clause_emitted_words)
+        if cut <= 0:
+            return None
+        clause_src = " ".join(cand_words[:cut])
+        confirmed_len = len(confirmed_str.split()) if confirmed_str else 0
+        step = getattr(tr, "decode_step", 0)
+        stable = cut <= confirmed_len or (clause_src == self._seen_clause_src and step != self._seen_clause_step)
+        if not stable:
+            return None
+        open_src = turns.without_needless_spaces(clause_src)
+        if not open_src or open_src != self.last_src or has_unstable_number_tail(open_src):
+            return None
+        src_lang = self._open_language(clause_src) or self.last_draft_lang
+        target = langs.pick_target(
+            src_lang, lang=self.own_lang or "", target_lang=self.target_lang
+        )
+        if not target or (src_lang and src_lang == target):
+            return None
+        draft_tokens = self.last_draft_text.split()
+        force_prefix = self.settings["force_prefix"]
+        new_tokens = draft_tokens if force_prefix else align_unspoken_suffix(self.spoken_tokens, draft_tokens)
+        if turns.word_count(" ".join(new_tokens)) < 2:
+            return None
+        self.spoken_tokens.extend(new_tokens)
+        self.drafts = []
+        self.last_draft_text = ""
+        self._clause_emitted_words = max(self._clause_emitted_words, cut)
+        fed = getattr(tr, "fed_samples", 0)
+        now = timing.elapsed()
+        return Translated(
+            original="",
+            translation=" ".join(new_tokens),
+            language=self.last_draft_lang or src_lang,
+            target_lang=target,
+            commit_reason="lcp",
+            decision_audio_sec=round(fed / audio_mod.SAMPLING_RATE, 3),
+            committed_elapsed_sec=round(now or 0.0, 4),
+            translated_elapsed_sec=now,
+        )
+
     def _maybe_early_speak(self) -> Translated | None:
         if not self.settings["early_speak"] or self._early_emitted_src:
             return None
@@ -774,7 +824,7 @@ class RevisingCascadePipeline(Pipeline):
         clause_cut = job.get("clause_cut", 0)
         if clause_cut > 0 and not has_unstable_number_tail(job["open_src"]):
             new_tokens = draft_tokens if force_prefix else align_unspoken_suffix(state["spoken_tokens"], draft_tokens)
-            if len(new_tokens) >= 2:
+            if turns.word_count(" ".join(new_tokens)) >= 2:
                 state["spoken_tokens"].extend(new_tokens)
                 state["drafts"] = []
                 state["last_draft_text"] = ""

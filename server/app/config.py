@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -55,14 +56,15 @@ class AppSettings(BaseSettings):
         env_settings: PydanticBaseSettingsSource,
         **_: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        files = [
-            f
-            for f in [
-                CONFIG_DIR / "application.yml",
-                CONFIG_DIR / "application.local.yml",
-            ]
-            if f.is_file()
-        ]
+        profile = os.environ.get("STITY_PROFILE", "").strip()
+        candidates = [CONFIG_DIR / "application.yml"]
+        if profile:
+            profile_file = CONFIG_DIR / f"production.{profile}.yml"
+            if not profile_file.is_file():
+                raise ValueError(f"Unknown STITY_PROFILE={profile!r}: missing {profile_file}")
+            candidates.append(profile_file)
+        candidates.append(CONFIG_DIR / "application.local.yml")
+        files = [f for f in candidates if f.is_file()]
 
         yaml = YamlConfigSettingsSource(
             settings_cls,

@@ -101,6 +101,16 @@ class TranslationWorker:
         self._idle = asyncio.Event()
         self._task = asyncio.create_task(self._run(), name=f"translation:{conversation.id}:{lang}")
 
+    @property
+    def degraded(self) -> bool:
+        translator = getattr(self._processor, "parts", {}).get("translation")
+        return bool(getattr(translator, "degraded", False))
+
+    @property
+    def fallback_calls(self) -> int:
+        translator = getattr(self._processor, "parts", {}).get("translation")
+        return int(getattr(translator, "fallback_calls", 0) or 0)
+
     async def settle(self) -> None:
         while len(self._inbox) and not self._task.done():
             await asyncio.sleep(0)

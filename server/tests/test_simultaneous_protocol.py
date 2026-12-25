@@ -17,6 +17,9 @@ class _FakeMT:
     def start(self, **_):
         pass
 
+    async def close(self):
+        pass
+
     async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
         return self.replies[(text, prefix)], source_lang or "ko"
 
@@ -322,6 +325,160 @@ class SimultaneousServerProtocolTest(unittest.TestCase):
             self.assertIs(cls, RevisingCascadePipeline)
             self.assertEqual(len(cls.STAGES), 2)
             self.assertIs(cls.STAGES[1].processor, RevisingTranslationProcessor)
+
+    def test_stity_profile_overlays_load_all_three_production_configs(self):
+        import os
+        from unittest.mock import patch
+
+        from app.config import load_config
+
+        expected = {
+            "cloud": "asr.cohere-2b+mt.deepseek-v4.1-flash_prod_cloud_bf16_fm2_ctx2_mid20_eol03_lcut_bictx",
+            "hybrid": "asr.cohere-2b+mt.deepseek-v4.1-flash_prod_hybrid_fp8_fm2_ctx2_mid20_eol03_fb4bit",
+            "local": "asr.cohere-2b+mt.hy-mt2-1.8b_prod_local_dual_triton_fp8_fm2_mid20_eol03",
+        }
+        for profile, expected_pipeline in expected.items():
+            with patch.dict(os.environ, {"STITY_PROFILE": profile}, clear=False):
+                cfg = load_config()
+                self.assertEqual(cfg.pipeline_name, expected_pipeline)
+                self.assertEqual(cfg.server.host, "0.0.0.0")
+        with patch.dict(os.environ, {"STITY_PROFILE": "nonexistent"}, clear=False):
+            with self.assertRaises(ValueError):
+                load_config()
+
+    def test_health_service_reports_runtime_stats_and_degraded_breaker(self):
+        from types import SimpleNamespace
+
+        from app.config import load_config
+        from app.models.conversation import Conversation
+        from app.services.conversation.conversation import ConversationService
+        from app.services.health import HealthService
+
+        cfg = load_config()
+        svc = ConversationService(cfg)
+        health = HealthService(cfg)
+        self.assertEqual(health.check(svc), "ok")
+        self.assertEqual(
+            health.runtime(svc),
+            {
+                "active_rooms": 0,
+                "active_participants": 0,
+                "transcription_workers": 0,
+                "translation_workers": 0,
+                "degraded_translators": 0,
+                "fallback_calls": 0,
+            },
+        )
+        conv = Conversation(id="ROOM01")
+        conv.participants["p1"] = Participant(id="p1", inbox=Inbox(), lang="ko", target_lang="en")
+        conv.transcription_worker = SimpleNamespace()
+        conv.translation_workers["en"] = SimpleNamespace(degraded=True, fallback_calls=3)
+        svc.conversations[conv.id] = conv
+        self.assertEqual(health.check(svc), "degraded")
+        self.assertEqual(
+            health.runtime(svc),
+            {
+                "active_rooms": 1,
+                "active_participants": 1,
+                "transcription_workers": 1,
+                "translation_workers": 1,
+                "degraded_translators": 1,
+                "fallback_calls": 3,
+            },
+        )
+
+    def test_multi_target_room_fans_out_one_asr_to_two_revising_translation_workers(self):
+        from app.models.conversation import Conversation
+        from app.services.conversation.workers import TranslationWorker
+
+        c1 = "제가 어제 친구들이랑 연세대에 갔는데"
+        full = f"{c1} 사람이 너무 많았어요."
+        mt_en = _FakeMT(
+            {
+                (c1, ""): "Yesterday I went to Yonsei University with my friends,",
+                (full, ""): "Yesterday I went to Yonsei University with my friends, and there were so many people.",
+                (full, "Yesterday I went to Yonsei University with my friends,"): "and there were so many people.",
+            }
+        )
+        mt_ja = _FakeMT(
+            {
+                (c1, ""): "昨日友達と延世大学に行ったのですが、",
+                (full, ""): "昨日友達と延世大学に行ったのですが、人がとても多かったです。",
+                (full, "昨日友達と延世大学に行ったのですが、"): "人がとても多かったです。",
+            }
+        )
+        opts = {
+            "agree_k": 2,
+            "mask_k": 2,
+            "min_src_words": 3,
+            "src_step_words": 1,
+            "min_emit_words": 3,
+            "clause_snap": True,
+            "clause_emit": True,
+            "clause_min_words": 4,
+            "force_prefix": True,
+            "draft_pending": True,
+        }
+        proc_en = RevisingTranslationProcessor(parts={"translation": mt_en}, settings=opts)
+        proc_ja = RevisingTranslationProcessor(parts={"translation": mt_ja}, settings=opts)
+
+        async def run():
+            conv = Conversation(id="MULTI1")
+            p_en = Participant(id="p-en", inbox=Inbox(), lang="en", target_lang="en")
+            p_ja = Participant(id="p-ja", inbox=Inbox(), lang="ja", target_lang="ja")
+            conv.add(p_en)
+            conv.add(p_ja)
+            w_en = TranslationWorker(conv, "en", proc_en)
+            w_ja = TranslationWorker(conv, "ja", proc_ja)
+            await asyncio.sleep(0.01)
+
+            for seq, step in ((1, 1), (2, 2)):
+                ev = conv.stamp(
+                    Partial(
+                        text=f"{c1} 사람이",
+                        language="ko",
+                        seq=seq,
+                        confirmed="",
+                        pending=f"{c1} 사람이",
+                        decode_step=step,
+                    ),
+                    0.0,
+                    float(step),
+                )
+                conv.publish(ev)
+                await w_en.settle()
+                await w_ja.settle()
+
+            ev_fin = conv.stamp(
+                Transcribed(original=full, language="ko", commit_reason="dot", decision_audio_sec=3.0, committed_elapsed_sec=3.1),
+                0.0,
+                3.0,
+            )
+            conv.publish(ev_fin)
+            await w_en.settle()
+            await w_ja.settle()
+            await w_en.close()
+            await w_ja.close()
+
+            p_en.inbox.end()
+            p_ja.inbox.end()
+
+            async def collect_finals(p):
+                finals = []
+                while (msg := await p.inbox.get()) is not None:
+                    if isinstance(msg, ConversationEvent):
+                        for out in p.delivery.accept(msg):
+                            if isinstance(out, FinalOutput):
+                                finals.append((out.commit_reason, out.translation))
+                return finals
+
+            return await collect_finals(p_en), await collect_finals(p_ja)
+
+        en_finals, ja_finals = asyncio.run(run())
+        self.assertEqual(en_finals[0], ("lcp", "Yesterday I went to Yonsei University with my friends,"))
+        self.assertEqual(en_finals[1], ("dot", "and there were so many people."))
+        self.assertEqual(ja_finals[0], ("lcp", "昨日友達と延世大学に行ったのですが、"))
+        self.assertEqual(ja_finals[1], ("dot", "人がとても多かったです。"))
 
 
 if __name__ == "__main__":

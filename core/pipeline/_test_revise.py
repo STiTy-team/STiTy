@@ -1022,6 +1022,32 @@ class FastHarvestTest(unittest.TestCase):
         self.assertEqual(seen_contexts[1], ["첫 번째 문장입니다. => This is the first sentence."])
         self.assertEqual(pipe.said_so_far, ["첫 번째 문장입니다.", "두 번째 문장입니다."])
 
+    def test_cached_clause_emit_fires_without_second_mt_call(self):
+        c1 = "제가 어제 친구들이랑 연세대에 갔는데"
+        tr = _FakeTranscriber([("", [], [])])
+        tr.confirmed = ""
+        tr.pending = f"{c1} 사람이"
+        tr.confirmed_languages = []
+        tr.heard_language = "ko"
+        tr.decode_step = 2
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate({"clause_emit": True, "clause_min_words": 4, "force_prefix": True}),
+            parts={"transcription": tr, "translation": _FakeTranslator({})},
+            cfg=SimpleNamespace(),
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+        pipe._seen_clause_src = c1
+        pipe._seen_clause_step = 1
+        pipe.last_src = c1
+        pipe.last_draft_text = "Yesterday I went to Yonsei University with my friends,"
+        pipe.last_draft_lang = "ko"
+        ev = pipe._maybe_cached_clause_emit()
+        self.assertIsNotNone(ev)
+        self.assertEqual(ev.commit_reason, "lcp")
+        self.assertEqual(ev.translation, "Yesterday I went to Yonsei University with my friends,")
+        self.assertEqual(pipe._clause_emitted_words, 5)
+        self.assertIsNone(pipe._maybe_cached_clause_emit())
+
 
 if __name__ == "__main__":
     unittest.main()

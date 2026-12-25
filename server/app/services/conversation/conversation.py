@@ -65,6 +65,18 @@ class ConversationService:
         if self._find_open(conversation_id) is None:
             raise ConversationNotFound(f"{conversation_id} does not exist")
 
+    def stats(self) -> dict:
+        open_rooms = [c for c in self.conversations.values() if c.is_open]
+        workers = [w for c in open_rooms for w in c.translation_workers.values()]
+        return {
+            "active_rooms": len(open_rooms),
+            "active_participants": sum(len(c.participants) for c in open_rooms),
+            "transcription_workers": sum(1 for c in open_rooms if c.transcription_worker is not None),
+            "translation_workers": len(workers),
+            "degraded_translators": sum(1 for w in workers if getattr(w, "degraded", False)),
+            "fallback_calls": sum(int(getattr(w, "fallback_calls", 0) or 0) for w in workers),
+        }
+
     async def join(
         self,
         participant: Participant,

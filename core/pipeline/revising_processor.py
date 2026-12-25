@@ -181,9 +181,8 @@ class RevisingTranslationProcessor(Processor):
                 confirmed_len = len(confirmed.split()) if confirmed else 0
                 step_ok = item.decode_step == 0 or item.decode_step != self.controller.seen_clause_step
                 if cut <= confirmed_len or (clause_src == self.controller.seen_clause_src and step_ok):
-                    if clause_src != self.controller.last_src:
-                        words_src = clause_src
-                        clause_cut = cut
+                    words_src = clause_src
+                    clause_cut = cut
                 elif clause_src != self.controller.seen_clause_src:
                     self.controller.seen_clause_src = clause_src
                     self.controller.seen_clause_step = item.decode_step
@@ -193,12 +192,41 @@ class RevisingTranslationProcessor(Processor):
             return []
         now = round(timing.elapsed() or 0.0, 4)
         if open_src == self.controller.last_src:
+            lang = item.language or self.controller.last_draft_lang
+            if (
+                clause_cut > self.controller.clause_emitted_words
+                and self.controller.last_draft_text
+            ):
+                new_tokens, provisional_tail = self.controller.evaluate_draft(
+                    open_src, n_words, self.controller.last_draft_text, lang, clause_cut=clause_cut
+                )
+                if new_tokens:
+                    return [
+                        Translated(
+                            original="",
+                            translation=" ".join(new_tokens),
+                            language=lang,
+                            target_lang=self.target_lang,
+                            commit_reason="lcp",
+                            decision_audio_sec=0.0,
+                            committed_elapsed_sec=now,
+                            translated_elapsed_sec=now,
+                        ),
+                        Partial(
+                            text=item.text,
+                            language=lang,
+                            seq=item.seq,
+                            translation=provisional_tail,
+                            committed_translation=" ".join(self.controller.spoken_tokens),
+                            target_lang=self.target_lang,
+                        ),
+                    ]
             early = self._try_early_speak(
                 item,
                 confirmed,
                 open_src,
                 self.controller.last_draft_text,
-                item.language or self.controller.last_draft_lang,
+                lang,
                 now,
             )
             if early is not None:
