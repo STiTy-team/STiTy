@@ -9,6 +9,7 @@ FP8_MAX = 448.0
 _TRITON_LOCK = threading.Lock()
 _TRITON_FP8_GEMV = None
 _TRITON_FP8_QUANT = None
+_TRITON_GQA_DECODE = None
 _SM89_CACHE: dict[int, bool] = {}
 
 
@@ -61,8 +62,8 @@ def _make_triton_fp8_gemv():
         M, K = x2d.shape
         N = w_fp8.shape[0]
         y = torch.empty((M, N), device=x.device, dtype=torch.bfloat16)
-        block_n = 8
-        block_k = 512 if K >= 512 else 128
+        block_n = 16
+        block_k = 256 if K >= 256 else 128
         grid = (triton.cdiv(N, block_n), M)
         _fp8_gemv_kernel[grid](
             x2d, w_fp8, w_scale, y,
@@ -72,7 +73,7 @@ def _make_triton_fp8_gemv():
             y.stride(0), y.stride(1),
             BLOCK_N=block_n,
             BLOCK_K=block_k,
-            num_warps=2,
+            num_warps=4,
         )
         return y.view(*orig_shape, N)
 
@@ -96,6 +97,210 @@ def _hymt_fp8_gemv_op(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tenso
 @_hymt_fp8_gemv_op.register_fake
 def _(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor):
     return torch.empty((*x.shape[:-1], w_fp8.shape[0]), device=x.device, dtype=torch.bfloat16)
+
+
+def _make_triton_gqa_decode():
+    import triton
+    import triton.language as tl
+
+    @triton.jit
+    def _rope_qknorm_kv_kernel(
+        qkv_ptr, cos_ptr, sin_ptr, pos_ptr, qn_ptr, kn_ptr, q_out_ptr, k_cache_ptr, v_cache_ptr,
+        stride_kh, stride_kt, stride_vh, stride_vt,
+        N_HEADS: tl.constexpr,
+        N_KV: tl.constexpr,
+        HALF_D: tl.constexpr,
+        EPS: tl.constexpr,
+    ):
+        pid = tl.program_id(0)
+        pos = tl.load(pos_ptr)
+        d1 = tl.arange(0, HALF_D)
+        d2 = HALF_D + d1
+        head_dim = 2 * HALF_D
+        cos1 = tl.load(cos_ptr + pos * head_dim + d1).to(tl.float32)
+        cos2 = tl.load(cos_ptr + pos * head_dim + d2).to(tl.float32)
+        sin1 = tl.load(sin_ptr + pos * head_dim + d1).to(tl.float32)
+        sin2 = tl.load(sin_ptr + pos * head_dim + d2).to(tl.float32)
+        if pid < N_HEADS:
+            base = pid * head_dim
+            x1 = tl.load(qkv_ptr + base + d1).to(tl.float32)
+            x2 = tl.load(qkv_ptr + base + d2).to(tl.float32)
+            r1 = x1 * cos1 - x2 * sin1
+            r2 = x2 * cos2 + x1 * sin2
+            inv_rms = tl.rsqrt((tl.sum(r1 * r1, axis=0) + tl.sum(r2 * r2, axis=0)) / head_dim + EPS)
+            w1 = tl.load(qn_ptr + d1).to(tl.bfloat16)
+            w2 = tl.load(qn_ptr + d2).to(tl.bfloat16)
+            tl.store(q_out_ptr + base + d1, (r1 * inv_rms).to(tl.bfloat16) * w1)
+            tl.store(q_out_ptr + base + d2, (r2 * inv_rms).to(tl.bfloat16) * w2)
+        else:
+            kv_h = pid - N_HEADS
+            k_base = (N_HEADS + kv_h) * head_dim
+            v_base = (N_HEADS + N_KV + kv_h) * head_dim
+            x1 = tl.load(qkv_ptr + k_base + d1).to(tl.float32)
+            x2 = tl.load(qkv_ptr + k_base + d2).to(tl.float32)
+            r1 = x1 * cos1 - x2 * sin1
+            r2 = x2 * cos2 + x1 * sin2
+            inv_rms = tl.rsqrt((tl.sum(r1 * r1, axis=0) + tl.sum(r2 * r2, axis=0)) / head_dim + EPS)
+            w1 = tl.load(kn_ptr + d1).to(tl.bfloat16)
+            w2 = tl.load(kn_ptr + d2).to(tl.bfloat16)
+            k_dst = k_cache_ptr + kv_h * stride_kh + pos * stride_kt
+            tl.store(k_dst + d1, (r1 * inv_rms).to(tl.bfloat16) * w1)
+            tl.store(k_dst + d2, (r2 * inv_rms).to(tl.bfloat16) * w2)
+            v1 = tl.load(qkv_ptr + v_base + d1)
+            v2 = tl.load(qkv_ptr + v_base + d2)
+            v_dst = v_cache_ptr + kv_h * stride_vh + pos * stride_vt
+            tl.store(v_dst + d1, v1)
+            tl.store(v_dst + d2, v2)
+
+    @triton.jit
+    def _gqa_decode_attn_kernel(
+        q_ptr, k_cache_ptr, v_cache_ptr, pos_ptr, out_ptr,
+        stride_kh, stride_kt, stride_vh, stride_vt,
+        attn_scale,
+        N_REP: tl.constexpr,
+        HEAD_DIM: tl.constexpr,
+        BLOCK_T: tl.constexpr,
+    ):
+        h = tl.program_id(0)
+        kv_h = h // N_REP
+        seq_len = tl.load(pos_ptr) + 1
+        offs_d = tl.arange(0, HEAD_DIM)
+        q = tl.load(q_ptr + h * HEAD_DIM + offs_d).to(tl.float32)
+        m_i = -float("inf")
+        l_i = 0.0
+        acc = tl.zeros((HEAD_DIM,), dtype=tl.float32)
+        for t0 in range(0, seq_len, BLOCK_T):
+            offs_t = t0 + tl.arange(0, BLOCK_T)
+            mask_t = offs_t < seq_len
+            k = tl.load(
+                k_cache_ptr + kv_h * stride_kh + offs_t[:, None] * stride_kt + offs_d[None, :],
+                mask=mask_t[:, None],
+                other=0.0,
+            ).to(tl.float32)
+            scores = tl.sum(k * q[None, :], axis=1) * attn_scale
+            scores = tl.where(mask_t, scores, -float("inf"))
+            m_new = tl.maximum(m_i, tl.max(scores, axis=0))
+            alpha = tl.where(m_new == -float("inf"), 0.0, tl.exp(m_i - m_new))
+            p = tl.where(mask_t, tl.exp(scores - m_new), 0.0)
+            l_i = l_i * alpha + tl.sum(p, axis=0)
+            v = tl.load(
+                v_cache_ptr + kv_h * stride_vh + offs_t[:, None] * stride_vt + offs_d[None, :],
+                mask=mask_t[:, None],
+                other=0.0,
+            ).to(tl.float32)
+            acc = acc * alpha + tl.sum(p[:, None] * v, axis=0)
+            m_i = m_new
+        tl.store(out_ptr + h * HEAD_DIM + offs_d, (acc / l_i).to(tl.bfloat16))
+
+    def run(
+        qkv: torch.Tensor,
+        cos_table: torch.Tensor,
+        sin_table: torch.Tensor,
+        pos: torch.Tensor,
+        q_norm: torch.Tensor,
+        k_norm: torch.Tensor,
+        k_cache: torch.Tensor,
+        v_cache: torch.Tensor,
+        n_heads: int,
+        n_kv: int,
+        head_dim: int,
+        eps: float,
+    ) -> torch.Tensor:
+        if k_cache.stride(2) != 1 or v_cache.stride(2) != 1:
+            raise ValueError("k_cache and v_cache must be contiguous on the last dimension")
+        if head_dim < 2 or (head_dim & (head_dim - 1)) != 0:
+            raise ValueError(f"head_dim must be a power of 2 >= 2, got {head_dim}")
+        with torch.cuda.device(qkv.device):
+            qkv1d = qkv.reshape(-1).contiguous()
+            cos_c = cos_table.contiguous()
+            sin_c = sin_table.contiguous()
+            qn_c = q_norm.contiguous()
+            kn_c = k_norm.contiguous()
+            q_buf = torch.empty((n_heads, head_dim), device=qkv.device, dtype=torch.bfloat16)
+            out = torch.empty((1, 1, n_heads * head_dim), device=qkv.device, dtype=torch.bfloat16)
+            _rope_qknorm_kv_kernel[(n_heads + n_kv,)](
+                qkv1d, cos_c, sin_c, pos, qn_c, kn_c, q_buf, k_cache, v_cache,
+                k_cache.stride(0), k_cache.stride(1), v_cache.stride(0), v_cache.stride(1),
+                N_HEADS=n_heads,
+                N_KV=n_kv,
+                HALF_D=head_dim // 2,
+                EPS=eps,
+                num_warps=2,
+            )
+            _gqa_decode_attn_kernel[(n_heads,)](
+                q_buf, k_cache, v_cache, pos, out,
+                k_cache.stride(0), k_cache.stride(1), v_cache.stride(0), v_cache.stride(1),
+                1.0 / math.sqrt(head_dim),
+                N_REP=n_heads // n_kv,
+                HEAD_DIM=head_dim,
+                BLOCK_T=32,
+                num_warps=4,
+            )
+            return out
+
+    return run
+
+
+def triton_gqa_decode_step(
+    qkv: torch.Tensor,
+    cos_table: torch.Tensor,
+    sin_table: torch.Tensor,
+    pos: torch.Tensor,
+    q_norm: torch.Tensor,
+    k_norm: torch.Tensor,
+    k_cache: torch.Tensor,
+    v_cache: torch.Tensor,
+    n_heads: int,
+    n_kv: int,
+    head_dim: int,
+    eps: float,
+) -> torch.Tensor:
+    global _TRITON_GQA_DECODE
+    if _TRITON_GQA_DECODE is None:
+        with _TRITON_LOCK:
+            if _TRITON_GQA_DECODE is None:
+                _TRITON_GQA_DECODE = _make_triton_gqa_decode()
+    return _TRITON_GQA_DECODE(
+        qkv, cos_table, sin_table, pos, q_norm, k_norm, k_cache, v_cache, n_heads, n_kv, head_dim, eps
+    )
+
+
+@torch.library.custom_op("stity::hymt_gqa_decode", mutates_args=("k_cache", "v_cache"))
+def _hymt_gqa_decode_op(
+    qkv: torch.Tensor,
+    cos_table: torch.Tensor,
+    sin_table: torch.Tensor,
+    pos: torch.Tensor,
+    q_norm: torch.Tensor,
+    k_norm: torch.Tensor,
+    k_cache: torch.Tensor,
+    v_cache: torch.Tensor,
+    n_heads: int,
+    n_kv: int,
+    head_dim: int,
+    eps: float,
+) -> torch.Tensor:
+    return triton_gqa_decode_step(
+        qkv, cos_table, sin_table, pos, q_norm, k_norm, k_cache, v_cache, n_heads, n_kv, head_dim, eps
+    )
+
+
+@_hymt_gqa_decode_op.register_fake
+def _(
+    qkv: torch.Tensor,
+    cos_table: torch.Tensor,
+    sin_table: torch.Tensor,
+    pos: torch.Tensor,
+    q_norm: torch.Tensor,
+    k_norm: torch.Tensor,
+    k_cache: torch.Tensor,
+    v_cache: torch.Tensor,
+    n_heads: int,
+    n_kv: int,
+    head_dim: int,
+    eps: float,
+):
+    return torch.empty((1, 1, n_heads * head_dim), device=qkv.device, dtype=torch.bfloat16)
 
 
 def _make_triton_fp8_quant_pad16():
@@ -194,7 +399,7 @@ def fp8_linear(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor) -> t
             scale_a=x_scale,
             scale_b=w_scale.view(1, -1),
             out_dtype=torch.bfloat16,
-            use_fast_accum=True,
+            use_fast_accum=False,
         )[:M]
         return out.view(*orig_shape, N)
     return triton_fp8_gemv(x, w_fp8, w_scale)
@@ -256,7 +461,6 @@ class FastHyMTEngine:
         self.n_kv = cfg.num_key_value_heads
         self.n_rep = self.n_heads // self.n_kv
         self.head_dim = getattr(cfg, "head_dim", cfg.hidden_size // cfg.num_attention_heads)
-        self.attn_scale = 1.0 / math.sqrt(self.head_dim)
         self.hidden = cfg.hidden_size
         self.eps = cfg.rms_norm_eps
 
@@ -281,9 +485,9 @@ class FastHyMTEngine:
                 (self.n_layers, self.n_kv, max_seq_len, self.head_dim), device=device, dtype=torch.bfloat16
             )
             self.v_cache = torch.zeros_like(self.k_cache)
+            self._cached_prompt: list[int] = []
             self.g_tok = torch.zeros((1, 1), device=device, dtype=torch.long)
             self.g_pos = torch.zeros((1,), device=device, dtype=torch.long)
-            self.g_mask = torch.zeros((1, 1, 1, max_seq_len), device=device, dtype=torch.bfloat16)
             self.g_next = torch.zeros((1,), device=device, dtype=torch.long)
             self._step_compiled = torch.compile(self._step_decode_core, dynamic=False)
             self._graph = None
@@ -292,29 +496,26 @@ class FastHyMTEngine:
     def _embed(self, ids: torch.Tensor) -> torch.Tensor:
         return self.emb_w[ids].to(torch.bfloat16) * self.emb_s[ids].to(torch.bfloat16).unsqueeze(-1)
 
-    def _step_decode_core(
-        self, tok: torch.Tensor, pos: torch.Tensor, attn_bias: torch.Tensor
-    ) -> torch.Tensor:
+    def _step_decode_core(self, tok: torch.Tensor, pos: torch.Tensor) -> torch.Tensor:
         h = self._embed(tok)
-        cos = self.cos_table[pos].unsqueeze(0)
-        sin = self.sin_table[pos].unsqueeze(0)
         for idx, layer in enumerate(self.layers):
             residual = h
             x = rms_norm(h, layer.in_norm, layer.eps)
             qkv = torch.ops.stity.hymt_fp8_gemv(x, layer.qkv_w, layer.qkv_s)
-            q = qkv[..., : layer.q_size].view(1, 1, self.n_heads, self.head_dim).transpose(1, 2)
-            k = qkv[..., layer.q_size : layer.q_size + layer.kv_size].view(1, 1, self.n_kv, self.head_dim).transpose(1, 2)
-            v = qkv[..., layer.q_size + layer.kv_size :].view(1, 1, self.n_kv, self.head_dim).transpose(1, 2)
-            q, k = apply_rope(q, k, cos, sin)
-            q = rms_norm(q, layer.q_norm, layer.eps)
-            k = rms_norm(k, layer.k_norm, layer.eps)
-            self.k_cache[idx].index_copy_(1, pos, k[0])
-            self.v_cache[idx].index_copy_(1, pos, v[0])
-            qg = q.view(self.n_kv, self.n_rep, 1, self.head_dim)
-            scores = torch.matmul(qg, self.k_cache[idx].unsqueeze(1).transpose(-2, -1)) * self.attn_scale
-            scores = scores + attn_bias
-            probs = F.softmax(scores.float(), dim=-1).to(torch.bfloat16)
-            attn = torch.matmul(probs, self.v_cache[idx].unsqueeze(1)).reshape(1, 1, self.hidden)
+            attn = torch.ops.stity.hymt_gqa_decode(
+                qkv,
+                self.cos_table,
+                self.sin_table,
+                pos,
+                layer.q_norm,
+                layer.k_norm,
+                self.k_cache[idx],
+                self.v_cache[idx],
+                self.n_heads,
+                self.n_kv,
+                self.head_dim,
+                layer.eps,
+            )
             h = residual + torch.ops.stity.hymt_fp8_gemv(attn, layer.o_w, layer.o_s)
 
             residual = h
@@ -327,38 +528,50 @@ class FastHyMTEngine:
     def _capture_graph(self) -> None:
         self.g_tok.fill_(0)
         self.g_pos.fill_(0)
-        self.g_mask.fill_(-1e4)
-        self.g_mask[..., 0] = 0.0
         with torch.no_grad():
             for _ in range(3):
-                _ = self._step_compiled(self.g_tok, self.g_pos, self.g_mask)
+                _ = self._step_compiled(self.g_tok, self.g_pos)
         torch.cuda.synchronize()
         g = torch.cuda.CUDAGraph()
         with torch.no_grad(), torch.cuda.graph(g):
-            self.g_next.copy_(self._step_compiled(self.g_tok, self.g_pos, self.g_mask))
+            self.g_next.copy_(self._step_compiled(self.g_tok, self.g_pos))
         self._graph = g
+        self._cached_prompt = []
         torch.cuda.synchronize()
 
     @torch.no_grad()
-    def _prefill(self, input_ids: torch.Tensor) -> torch.Tensor:
-        seq_len = input_ids.shape[1]
+    def _prefill(self, input_ids: torch.Tensor, start_pos: int = 0) -> torch.Tensor:
+        delta = input_ids.shape[1]
+        end_pos = start_pos + delta
         h = self._embed(input_ids)
-        cos = self.cos_table[:seq_len].unsqueeze(0)
-        sin = self.sin_table[:seq_len].unsqueeze(0)
+        cos = self.cos_table[start_pos:end_pos].unsqueeze(0)
+        sin = self.sin_table[start_pos:end_pos].unsqueeze(0)
+        attn_mask = None
+        if start_pos > 0 and delta > 1:
+            q_pos = torch.arange(start_pos, end_pos, device=self.device)[:, None]
+            k_pos = torch.arange(0, end_pos, device=self.device)[None, :]
+            attn_mask = q_pos >= k_pos
         for idx, layer in enumerate(self.layers):
             residual = h
             x = rms_norm(h, layer.in_norm, layer.eps)
             qkv = fp8_linear(x, layer.qkv_w, layer.qkv_s)
-            q = qkv[..., : layer.q_size].view(1, seq_len, self.n_heads, self.head_dim).transpose(1, 2)
-            k = qkv[..., layer.q_size : layer.q_size + layer.kv_size].view(1, seq_len, self.n_kv, self.head_dim).transpose(1, 2)
-            v = qkv[..., layer.q_size + layer.kv_size :].view(1, seq_len, self.n_kv, self.head_dim).transpose(1, 2)
+            q = qkv[..., : layer.q_size].view(1, delta, self.n_heads, self.head_dim).transpose(1, 2)
+            k = qkv[..., layer.q_size : layer.q_size + layer.kv_size].view(1, delta, self.n_kv, self.head_dim).transpose(1, 2)
+            v = qkv[..., layer.q_size + layer.kv_size :].view(1, delta, self.n_kv, self.head_dim).transpose(1, 2)
             q, k = apply_rope(q, k, cos, sin)
             q = rms_norm(q, layer.q_norm, layer.eps)
             k = rms_norm(k, layer.k_norm, layer.eps)
-            self.k_cache[idx, :, :seq_len, :].copy_(k[0])
-            self.v_cache[idx, :, :seq_len, :].copy_(v[0])
-            attn = F.scaled_dot_product_attention(q, k, v, is_causal=(seq_len > 1), enable_gqa=True)
-            h = residual + fp8_linear(attn.transpose(1, 2).reshape(1, seq_len, -1), layer.o_w, layer.o_s)
+            self.k_cache[idx, :, start_pos:end_pos, :].copy_(k[0])
+            self.v_cache[idx, :, start_pos:end_pos, :].copy_(v[0])
+            if start_pos == 0:
+                attn = F.scaled_dot_product_attention(q, k, v, is_causal=(delta > 1), enable_gqa=True)
+            else:
+                k_all = self.k_cache[idx, :, :end_pos, :].unsqueeze(0)
+                v_all = self.v_cache[idx, :, :end_pos, :].unsqueeze(0)
+                attn = F.scaled_dot_product_attention(
+                    q, k_all, v_all, attn_mask=attn_mask, is_causal=False, enable_gqa=True
+                )
+            h = residual + fp8_linear(attn.transpose(1, 2).reshape(1, delta, -1), layer.o_w, layer.o_s)
 
             residual = h
             gu = fp8_linear(rms_norm(h, layer.post_norm, layer.eps), layer.gu_w, layer.gu_s)
@@ -379,21 +592,22 @@ class FastHyMTEngine:
         max_new = min(max_new_tokens, self.max_seq_len - seq_len)
         if max_new <= 0:
             return []
-        with self._gen_lock, torch.cuda.device(self.device):
-            self.k_cache.zero_()
-            self.v_cache.zero_()
-            inp = torch.tensor([prompt_ids], device=self.device, dtype=torch.long)
-            next_tok = int(self._prefill(inp).item())
+        with self._gen_lock, torch.cuda.device(self.k_cache.device):
+            common = 0
+            limit = min(len(self._cached_prompt), seq_len - 1)
+            while common < limit and self._cached_prompt[common] == prompt_ids[common]:
+                common += 1
+            self._cached_prompt = []
+            inp = torch.tensor([prompt_ids[common:]], device=self.k_cache.device, dtype=torch.long)
+            next_tok = int(self._prefill(inp, start_pos=common).item())
+            self._cached_prompt = list(prompt_ids)
             if next_tok in eos_ids:
                 return []
             out = [next_tok]
-            self.g_mask.fill_(-1e4)
-            self.g_mask[..., :seq_len] = 0.0
             pos = seq_len
             for _ in range(max_new - 1):
                 self.g_tok.fill_(next_tok)
                 self.g_pos.fill_(pos)
-                self.g_mask[..., pos] = 0.0
                 self._graph.replay()
                 next_tok = int(self.g_next.item())
                 if next_tok in eos_ids:

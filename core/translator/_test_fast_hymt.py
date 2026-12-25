@@ -1,9 +1,18 @@
+import math
 import unittest
 from unittest.mock import patch
 
 import torch
+import torch.nn.functional as F
 
-from core.translator.fast_hymt import FastHyMTEngine, apply_rope, fp8_linear, quantize_rowwise_fp8, rms_norm
+from core.translator.fast_hymt import (
+    FastHyMTEngine,
+    apply_rope,
+    fp8_linear,
+    quantize_rowwise_fp8,
+    rms_norm,
+    triton_gqa_decode_step,
+)
 from core.translator.local_translator import HyMTTranslator
 
 
@@ -59,6 +68,96 @@ class FastHyMTKernelTest(unittest.TestCase):
         with patch("core.translator.local_translator.LLMTranslator._ensure_loaded", fake_super_load):
             tr._ensure_loaded()
         self.assertEqual(called, [True])
+
+    def test_triton_gqa_decode_step_matches_eager_and_ignores_future_slots(self):
+        if not torch.cuda.is_available():
+            self.skipTest("CUDA unavailable")
+        torch.manual_seed(7)
+        n_heads, n_kv, head_dim, max_seq, eps = 16, 4, 128, 96, 1e-5
+        cos_table = torch.randn(max_seq, head_dim, device="cuda", dtype=torch.bfloat16)
+        sin_table = torch.randn(max_seq, head_dim, device="cuda", dtype=torch.bfloat16)
+        q_norm = torch.randn(head_dim, device="cuda", dtype=torch.bfloat16)
+        k_norm = torch.randn(head_dim, device="cuda", dtype=torch.bfloat16)
+        for pos_val in (0, 7, 31, 32, 45, 63, 64, 95):
+            k_cache = torch.randn(n_kv, max_seq, head_dim, device="cuda", dtype=torch.bfloat16)
+            v_cache = torch.randn(n_kv, max_seq, head_dim, device="cuda", dtype=torch.bfloat16)
+            if pos_val + 1 < max_seq:
+                k_cache[:, pos_val + 1 :, :] = float("nan")
+                v_cache[:, pos_val + 1 :, :] = float("nan")
+            k_ref = k_cache.clone()
+            v_ref = v_cache.clone()
+            qkv = torch.randn(1, 1, (n_heads + 2 * n_kv) * head_dim, device="cuda", dtype=torch.bfloat16)
+            pos = torch.tensor([pos_val], device="cuda", dtype=torch.long)
+
+            out = triton_gqa_decode_step(
+                qkv, cos_table, sin_table, pos, q_norm, k_norm, k_cache, v_cache, n_heads, n_kv, head_dim, eps
+            )
+            self.assertFalse(torch.isnan(out).any())
+            if pos_val > 0:
+                self.assertTrue(torch.equal(k_cache[:, :pos_val, :], k_ref[:, :pos_val, :]))
+                self.assertTrue(torch.equal(v_cache[:, :pos_val, :], v_ref[:, :pos_val, :]))
+
+            q_sz, kv_sz = n_heads * head_dim, n_kv * head_dim
+            q = qkv[..., :q_sz].view(1, 1, n_heads, head_dim).transpose(1, 2)
+            k = qkv[..., q_sz : q_sz + kv_sz].view(1, 1, n_kv, head_dim).transpose(1, 2)
+            v = qkv[..., q_sz + kv_sz :].view(1, 1, n_kv, head_dim).transpose(1, 2)
+            q, k = apply_rope(q, k, cos_table[pos_val : pos_val + 1].unsqueeze(0), sin_table[pos_val : pos_val + 1].unsqueeze(0))
+            q = rms_norm(q, q_norm, eps)
+            k = rms_norm(k, k_norm, eps)
+            k_ref[:, pos_val, :] = k[0, :, 0, :]
+            v_ref[:, pos_val, :] = v[0, :, 0, :]
+            self.assertTrue(torch.allclose(k_cache[:, pos_val, :].float(), k_ref[:, pos_val, :].float(), atol=3e-2, rtol=3e-2))
+            self.assertTrue(torch.allclose(v_cache[:, pos_val, :].float(), v_ref[:, pos_val, :].float(), atol=1e-5))
+            ref = F.scaled_dot_product_attention(
+                q, k_ref[:, : pos_val + 1, :].unsqueeze(0), v_ref[:, : pos_val + 1, :].unsqueeze(0),
+                is_causal=False, enable_gqa=True, scale=1.0 / math.sqrt(head_dim),
+            ).transpose(1, 2).reshape(1, 1, q_sz)
+            self.assertTrue(torch.allclose(out.float(), ref.float(), atol=5e-2, rtol=5e-2))
+
+        bad_k = torch.randn(n_kv, head_dim, max_seq, device="cuda", dtype=torch.bfloat16).transpose(1, 2)
+        bad_v = torch.randn(n_kv, head_dim, max_seq, device="cuda", dtype=torch.bfloat16).transpose(1, 2)
+        with self.assertRaises(ValueError):
+            triton_gqa_decode_step(
+                qkv, cos_table, sin_table, torch.tensor([0], device="cuda"), q_norm, k_norm,
+                bad_k, bad_v, n_heads, n_kv, head_dim, eps,
+            )
+
+    def test_prompt_kv_prefix_cache_tracking_and_invalidation(self):
+        if not torch.cuda.is_available():
+            self.skipTest("CUDA unavailable")
+        import threading
+
+        eng = FastHyMTEngine.__new__(FastHyMTEngine)
+        eng.max_seq_len = 8
+        eng._gen_lock = threading.Lock()
+        eng.k_cache = torch.zeros((1, 1, 8, 4), device="cuda", dtype=torch.bfloat16)
+        eng._cached_prompt = []
+        calls = []
+
+        def fake_prefill(inp, start_pos=0):
+            calls.append((inp[0].tolist(), start_pos))
+            if inp[0, 0].item() == 99:
+                raise RuntimeError("boom")
+            return torch.tensor(1, device="cuda", dtype=torch.long)
+
+        eng._prefill = fake_prefill
+        eng.generate([10, 20, 30, 40], 4, {1})
+        eng.generate([10, 20, 30, 40, 50], 4, {1})
+        eng.generate([10, 20, 30, 40], 4, {1})
+        with self.assertRaises(RuntimeError):
+            eng.generate([10, 20, 99], 4, {1})
+        self.assertEqual(eng._cached_prompt, [])
+        eng.generate([10, 20, 30], 4, {1})
+        self.assertEqual(
+            calls,
+            [
+                ([10, 20, 30, 40], 0),
+                ([50], 4),
+                ([40], 3),
+                ([99], 2),
+                ([10, 20, 30], 0),
+            ],
+        )
 
 
 if __name__ == "__main__":
