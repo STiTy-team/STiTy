@@ -23,6 +23,32 @@ class ClauseCommitTest(unittest.TestCase):
         words = ["So,", "I", "think,", "um,", "well,", "we", "should", "wait"]
         self.assertEqual(find_clause_cut(words, 5), 0)
 
+    def test_cut_at_language_turns_splits_mid_buffer_interruption_and_is_off_by_default(self):
+        default_cfg = CohereTranscriber.validate({}, kind="transcription")
+        self.assertFalse(default_cfg["cut_at_language_turns"])
+
+        tr_off = CohereTranscriber(
+            CohereTranscriber.validate({"split_language_turns": True, "min_commit_words": 2}, kind="transcription"),
+            cfg=None,
+        )
+        words = "Because if you're adding another QA cycle, QA 한 사이클 더 돌리면 되니까".split()
+        tr_off.confirmed_languages = ["en"] * 7 + ["ko"] * 6
+        self.assertEqual(tr_off._find_cut(words), (0, "seg"))
+
+        tr_on = CohereTranscriber(
+            CohereTranscriber.validate(
+                {"split_language_turns": True, "cut_at_language_turns": True, "min_commit_words": 2},
+                kind="transcription",
+            ),
+            cfg=None,
+        )
+        tr_on.confirmed_languages = ["en"] * 7 + ["ko"] * 6
+        self.assertEqual(tr_on._find_cut(words), (7, "seg"))
+
+        inline_words = "QA 한 사이클 더 돌리면 되니까".split()
+        tr_on.confirmed_languages = ["ko"] * len(inline_words)
+        self.assertEqual(tr_on._find_cut(inline_words), (0, "seg"))
+
 
 def test_a_sentence_without_its_period_is_cut_before_the_next_one():
     assert find_unmarked_end("한국어를 좀 배우면 재밌겠다 그러니까 한국 사람".split(), 4) == 4

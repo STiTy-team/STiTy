@@ -659,6 +659,79 @@ class HyMTTranslator(LLMTranslator):
             content = self.PROMPT.format(target=target, text=text)
         return [{"role": "user", "content": content}]
 
+    def _ensure_loaded(self) -> None:
+        if self.quant != "fast_fp8":
+            super()._ensure_loaded()
+            return
+        if getattr(self, "_fast_engine", None) is not None:
+            return
+        with self._load_lock:
+            if getattr(self, "_fast_engine", None) is not None:
+                return
+            import torch
+            from transformers import AutoTokenizer
+
+            device = self._device or ("cuda" if torch.cuda.is_available() else "cpu")
+            if not device.startswith("cuda"):
+                super()._ensure_loaded()
+                return
+            from .fast_hymt import FastHyMTEngine
+
+            logger.info(f"[local-translate] loading {self.model_name} on {device} (fast_fp8)")
+            tok = AutoTokenizer.from_pretrained(self.model_name)
+            eos_ids = {tok.eos_token_id} if tok.eos_token_id is not None else set()
+            for marker in ("<｜hy_end▁of▁sentence｜>", "<｜hy_EOT｜>"):
+                tid = tok.convert_tokens_to_ids(marker)
+                if tid is not None and tid != tok.unk_token_id:
+                    eos_ids.add(tid)
+            self._tokenizer = tok
+            self._eos_ids = eos_ids
+            self._fast_engine = FastHyMTEngine(self.model_name, device=device)
+            self._model = self._fast_engine
+            self._device = device
+            logger.info("[local-translate] ready (fast_fp8)")
+
+    def _translate_sync(
+        self,
+        text: str,
+        target_code: str,
+        source_code: str,
+        context: Optional[list] = None,
+        prefix: str = "",
+    ) -> str:
+        if self.quant != "fast_fp8":
+            return super()._translate_sync(text, target_code, source_code, context, prefix)
+        self._ensure_loaded()
+        if getattr(self, "_fast_engine", None) is None:
+            return super()._translate_sync(text, target_code, source_code, context, prefix)
+        if source_code and source_code == target_code:
+            if prefix:
+                return text[len(prefix) :].lstrip() if text.startswith(prefix) else ""
+            return text
+        with self._lock:
+            tok = self._tokenizer
+            prompt = self._build_prompt(text, target_code, source_code, context)
+            if prefix:
+                prompt = prompt + prefix
+            prompt_ids = tok(prompt, add_special_tokens=False)["input_ids"]
+            gen_ids = self._fast_engine.generate(prompt_ids, self.max_new_tokens, self._eos_ids)
+            s = tok.decode(gen_ids, skip_special_tokens=True).strip()
+        if "</think>" in s:
+            s = s.split("</think>")[-1].strip()
+        if prefix:
+            return s.strip()
+        s = s.strip().strip('"').strip()
+        if "→" in s:
+            s = s.split("→")[-1].strip()
+        s = re.sub(r"^\[[A-Za-z ]+\]\s*", "", s)
+        raw_lines = [ln for ln in s.split("\n") if ln.strip()]
+        lines = [
+            ln.strip(" -")
+            for ln in raw_lines
+            if not ln.lstrip().startswith("- [") and "→" not in ln
+        ]
+        return max(lines, key=len) if lines else s
+
 
 def make_translator(model_name: str = DEFAULT_MODEL, **kwargs):
     """모델 이름으로 백엔드를 고른다.

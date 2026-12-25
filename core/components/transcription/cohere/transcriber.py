@@ -187,6 +187,7 @@ class CohereTranscriber(Transcriber):
         "max_commit_words": ("max_commit_words", int),
         "cut_at_connectives": ("cut_at_connectives", bool),
         "cut_at_unmarked_ends": ("cut_at_unmarked_ends", bool),
+        "cut_at_language_turns": ("cut_at_language_turns", bool),
         "script_language_guard": ("script_language_guard", bool),
         "num_beams": ("num_beams", int),
         "split_language_turns": ("split_language_turns", bool),
@@ -217,6 +218,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("max_commit_words", 0)
         out.setdefault("cut_at_connectives", False)
         out.setdefault("cut_at_unmarked_ends", False)
+        out.setdefault("cut_at_language_turns", False)
         out.setdefault("script_language_guard", False)
         out.setdefault("num_beams", 1)
         out.setdefault("split_language_turns", False)
@@ -478,6 +480,10 @@ class CohereTranscriber(Transcriber):
         end = max((i for i, word in enumerate(words, 1) if SENTENCE_END.search(word)), default=0)
         if end and turns.word_count(" ".join(words[:end])) >= kw["min_commit_words"]:
             return end, "dot"
+        if kw["cut_at_language_turns"] and kw["split_language_turns"]:
+            lang_cuts = turns.language_turns(words, self.confirmed_languages[: len(words)])
+            if lang_cuts:
+                return lang_cuts[0], "seg"
         cut = find_clause_cut(words, kw["clause_commit_min_words"])
         if not cut and kw["cut_at_unmarked_ends"]:
             cut = find_unmarked_end(words, max(kw["min_commit_words"], 1))
