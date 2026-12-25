@@ -1,10 +1,17 @@
-# STiTy Autonomous Research Summary & Handoff (2026-12-22)
+# STiTy Autonomous Research Summary & Handoff (2026-12-25)
 
-## 1. Current Mainline (`agent/main`) — Cohere Transcribe 2.0 (FP16) + DeepSeek v4.1 Flash (OpenRouter)
+## 1. Current Mainline (`agent/main`) — Modular Full-Stack Simultaneous Cohere 2.0 + DeepSeek v4.1 Flash (+ Optional Compiled FP8 & Local 4-bit Fallback)
 
-- **Quality + real-time mainline config** (`DS-REV` + `PX-02` + `OPEN-LANG` + `CONF-GATE` + `LOOP-ESCAPE` + `GAP-FILL` + `NEWCOMER` + `MIXED` + `CJK-STREAM` + `RUN-ON` + `SCRIPT-SWITCH` + `UNCLEAR` + `CONNECTIVE` + `DRAFT-PENDING` + `SECOND-TRY` + `UNMARKED-END` + `PROVIDER` + `HOP05-A3` + `FALLBACK` + `REHEAR` + `HEAD-START` + `FAST-ENGINE` + `SMART-COMMIT`, merged):
-  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try2_uend_prov_hop05a3_rehear_ahead_fastbf16_mm15b2.yml`
-  (`cascade:revise`, `force_prefix`, `async_revise`, `async_commit`, `quant: fast_bf16`, `sure_end_margin: 1.5`; live `longyaal_ca_ms` 3,312 ms and audio-clock 2,974 ms on `ns_devlong`, held-out WER 0.2038)
+- **Primary quality + simultaneous latency mainline config** (`FAST-ENGINE` + `SMART-COMMIT` + `FAST-HARVEST` + `SPEC-DECODE` + `EARLY-SPEAK` + `CLAUSE-EMIT` + `GUARDED-STEP1`, merged):
+  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try1_uend_prov_hop05a3_rehear_ahead_fastbf16_mm15b2_fharv_spec_espeak_cemit_s1.yml`
+  - **Live `ns_devlong` (dev4, 2-run mean):** WER `0.1140` (`0.0000` delta), COMET **`0.7916`** (`0.7890 / 0.7942`), audio-clock **`2,738 ms`** (`-612 ms` vs Ledger 103), live `longyaal_ca_ms` **`3,129 ms`** (`3,068 / 3,191 ms`, **`-660 ms`** vs Ledger 103 `3,789 ms`), simultaneous share `23.8%` (3.7× vs `6.4%`).
+  - **Held-out `northstar-v3` (`*_testlong`):** WER **`0.2033`** (`-0.0029` vs Ledger 103), `ko→en` COMET **`0.7548`** (`+0.0059` vs `MM15B2`), `ko→en` LongYAAL **`3,900 ms`** (**`-728 ms`** vs `MM15B2`), `en→ko` COMET **`0.8066`**, `en→ko` LongYAAL **`3,189 ms`** (**`-531 ms`** vs Ledger 103).
+- **Cloud/Edge 6 GB co-hosted + tail-latency/outage-resilient config** (`COMPILED-FP8` 2.65 GB ASR + preloaded `Hy-MT2-1.8B` 4-bit racing cloud API at `1.5 s`, merged):
+  `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try1_uend_prov_hop05a3_rehear_ahead_fastfp8_mm15b2_fharv_spec_espeak_cemit_s1_fb4bit.yml`
+  - Proven during a live OpenRouter degradation: capped max MT stall **`43.8 s → 1.9 s`** (23× lower), `0` dropped lines, `0.0665` CER, `5,324 MiB` peak VRAM, automatic breaker open/recovery.
+- **Full-stack modular production architecture (`core/` → `server/` → `mobile/`):**
+  - `core/pipeline/{quality_gate,commit_controller,memory,revise}.py`: standalone `QualityGate`, `CommitController`, `ConversationMemory`, and `RevisingTranslationProcessor` (`RunsPer.TARGET_LANG`) wired into `RevisingCascadePipeline.STAGES` for 1-room-ASR → N-target-language server scaling.
+  - `server/` + `mobile/`: live provisional grey translations (`partial.translation` + solid `partial.committedTranslation`), immediate mid-sentence `lcp`/`early` TTS without duplication, and `unclear: true` muted UI + TTS suppression (**345/345 tests green**).
 - **Optional low-latency/low-cost profile** (`TR-01-REG`, merged opt-in):
   `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_clause7_cont_reg.yml`
   (held-out T3 LongYAAL -468/-218 ms, ~3x fewer API calls, COMET n.d., weaker on short backchannels)

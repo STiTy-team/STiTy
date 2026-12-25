@@ -930,7 +930,7 @@ class FastHarvestTest(unittest.TestCase):
         self.assertTrue(same_utterance("아, 성낙지. 그건 회랑은 좀 달라요.", "아 성낙지. 그건 회랑은 좀 달라요."))
         self.assertFalse(same_utterance("괜찮아요?", "괜찮아요."))
 
-    def test_short_two_word_sentence_gets_sentence_slot_head_start(self):
+    def test_sentence_slot_respects_min_commit_words_to_avoid_starving_lcp(self):
         tr = _FakeTranscriber([("", [], [])])
         tr.settings = {"min_commit_words": 4}
         tr.confirmed = "Wait,"
@@ -948,9 +948,7 @@ class FastHarvestTest(unittest.TestCase):
             cfg=SimpleNamespace(),
         )
         pipe.start(languages=["ko", "en"], target_lang="en")
-        job = pipe._prepare_sentence()
-        self.assertIsNotNone(job)
-        self.assertEqual(job["open_src"], "Wait, 이모?")
+        self.assertIsNone(pipe._prepare_sentence())
 
 
 if __name__ == "__main__":

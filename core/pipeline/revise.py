@@ -875,19 +875,17 @@ class RevisingCascadePipeline(Pipeline):
         confirmed = (getattr(tr, "confirmed", "") or "").strip()
         pending = (getattr(tr, "pending", "") or "").strip()
         min_commit_words = getattr(tr, "settings", {}).get("min_commit_words", 0)
-        short_min = min(min_commit_words, 2) if min_commit_words else 2
-        words_src = draft_source(confirmed, pending, short_min) if self.settings["draft_pending"] else confirmed
+        words_src = draft_source(confirmed, pending, min_commit_words) if self.settings["draft_pending"] else confirmed
         open_src = turns.without_needless_spaces(words_src)
         if not open_src or not SENTENCE_END.search(open_src):
             return None
         if open_src == self._sent_src or open_src == self.last_src or open_src == self._revise_src:
             return None
         n_words = turns.word_count(open_src)
-        if n_words < 2:
+        if n_words < max(min_commit_words, 1):
             return None
         if (
             self._revise_task is None
-            and n_words >= self.settings["min_src_words"]
             and n_words - self.last_src_words >= self.settings["src_step_words"]
         ):
             return None
@@ -957,8 +955,7 @@ class RevisingCascadePipeline(Pipeline):
             words_src = f"{confirmed} {ready_end}".strip()
         ready_src = turns.without_needless_spaces(words_src)
         min_commit_words = getattr(tr, "settings", {}).get("min_commit_words", 0)
-        min_early_words = 2 if self._vad_silence_sec() >= VAD_EARLY_SILENCE_SEC else max(min_commit_words, 1)
-        if not ready_src or turns.word_count(ready_src) < min_early_words:
+        if not ready_src or turns.word_count(ready_src) < max(min_commit_words, 1):
             return None
         if self.settings["min_confidence"] is not None and self._is_doubtful(
             ready_src, tr.open_confidence(), self.said_so_far
