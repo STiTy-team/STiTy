@@ -342,9 +342,10 @@ class SimultaneousServerProtocolTest(unittest.TestCase):
                 cfg = load_config()
                 self.assertEqual(cfg.pipeline_name, expected_pipeline)
                 self.assertEqual(cfg.server.host, "0.0.0.0")
-        with patch.dict(os.environ, {"STITY_PROFILE": "nonexistent"}, clear=False):
-            with self.assertRaises(ValueError):
-                load_config()
+        for bad in ("nonexistent", "../application", "cloud/../../etc"):
+            with patch.dict(os.environ, {"STITY_PROFILE": bad}, clear=False):
+                with self.assertRaises(ValueError):
+                    load_config()
 
     def test_health_service_reports_runtime_stats_and_degraded_breaker(self):
         from types import SimpleNamespace

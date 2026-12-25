@@ -15,8 +15,10 @@ async def healthz(
     service: HealthService = Depends(Provide[Container.health_service]),
     conversations: ConversationService = Depends(Provide[Container.conversation_service]),
 ):
+    stats = service.runtime(conversations)
+    status = "degraded" if stats and stats.get("degraded_translators", 0) > 0 else "ok"
     return HealthResult(
-        status=service.check(conversations),
+        status=status,
         pipeline=service.pipeline(),
-        runtime=service.runtime(conversations),
+        runtime=stats,
     )

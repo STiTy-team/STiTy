@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -59,8 +60,10 @@ class AppSettings(BaseSettings):
         profile = os.environ.get("STITY_PROFILE", "").strip()
         candidates = [CONFIG_DIR / "application.yml"]
         if profile:
-            profile_file = CONFIG_DIR / f"production.{profile}.yml"
-            if not profile_file.is_file():
+            if not re.fullmatch(r"[a-z0-9_-]+", profile):
+                raise ValueError(f"Invalid STITY_PROFILE={profile!r}")
+            profile_file = (CONFIG_DIR / f"production.{profile}.yml").resolve()
+            if profile_file.parent != CONFIG_DIR.resolve() or not profile_file.is_file():
                 raise ValueError(f"Unknown STITY_PROFILE={profile!r}: missing {profile_file}")
             candidates.append(profile_file)
         candidates.append(CONFIG_DIR / "application.local.yml")

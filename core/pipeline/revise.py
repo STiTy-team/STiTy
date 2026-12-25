@@ -689,7 +689,17 @@ class RevisingCascadePipeline(Pipeline):
         open_src = turns.without_needless_spaces(clause_src)
         if not open_src or open_src != self.last_src or has_unstable_number_tail(open_src):
             return None
+        if self.settings["min_confidence"] is not None and self._is_doubtful(
+            open_src, tr.open_confidence(), self.said_so_far
+        ):
+            return None
+        if getattr(tr, "settings", {}).get("split_language_turns", False) and self._has_language_turn(tr, clause_src):
+            return None
         src_lang = self._open_language(clause_src) or self.last_draft_lang
+        if src_lang and self.settings["newcomer_confidence"] is not None and src_lang not in self.met_languages:
+            return None
+        if self.settings["unclear_confidence"] is not None and self._is_unclear(tr.open_confidence()):
+            return None
         target = langs.pick_target(
             src_lang, lang=self.own_lang or "", target_lang=self.target_lang
         )
@@ -703,13 +713,15 @@ class RevisingCascadePipeline(Pipeline):
         self.spoken_tokens.extend(new_tokens)
         self.drafts = []
         self.last_draft_text = ""
+        self._sent_ready = None
+        self._sent_src = ""
         self._clause_emitted_words = max(self._clause_emitted_words, cut)
         fed = getattr(tr, "fed_samples", 0)
         now = timing.elapsed()
         return Translated(
             original="",
             translation=" ".join(new_tokens),
-            language=self.last_draft_lang or src_lang,
+            language=src_lang or self.last_draft_lang,
             target_lang=target,
             commit_reason="lcp",
             decision_audio_sec=round(fed / audio_mod.SAMPLING_RATE, 3),

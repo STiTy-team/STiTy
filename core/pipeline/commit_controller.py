@@ -210,6 +210,24 @@ class CommitController:
                 return "skip_close"
         return "extend"
 
+    def emit_cached_clause(self, open_src: str, clause_cut: int) -> list[str]:
+        if (
+            clause_cut <= self.clause_emitted_words
+            or not self.last_draft_text
+            or has_unstable_number_tail(open_src)
+        ):
+            return []
+        force_prefix = self.settings.get("force_prefix", False)
+        draft_tokens = self.last_draft_text.split()
+        new_tokens = draft_tokens if force_prefix else align_unspoken_suffix(self.spoken_tokens, draft_tokens)
+        if turns.word_count(" ".join(new_tokens)) < 2:
+            return []
+        self.spoken_tokens.extend(new_tokens)
+        self.drafts = []
+        self.last_draft_text = ""
+        self.clause_emitted_words = max(self.clause_emitted_words, clause_cut)
+        return new_tokens
+
     def evaluate_draft(
         self,
         open_src: str,

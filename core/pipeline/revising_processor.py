@@ -197,9 +197,7 @@ class RevisingTranslationProcessor(Processor):
                 clause_cut > self.controller.clause_emitted_words
                 and self.controller.last_draft_text
             ):
-                new_tokens, provisional_tail = self.controller.evaluate_draft(
-                    open_src, n_words, self.controller.last_draft_text, lang, clause_cut=clause_cut
-                )
+                new_tokens = self.controller.emit_cached_clause(open_src, clause_cut)
                 if new_tokens:
                     return [
                         Translated(
@@ -216,7 +214,7 @@ class RevisingTranslationProcessor(Processor):
                             text=item.text,
                             language=lang,
                             seq=item.seq,
-                            translation=provisional_tail,
+                            translation="",
                             committed_translation=" ".join(self.controller.spoken_tokens),
                             target_lang=self.target_lang,
                         ),

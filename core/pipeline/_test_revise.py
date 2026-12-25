@@ -1041,12 +1041,26 @@ class FastHarvestTest(unittest.TestCase):
         pipe.last_src = c1
         pipe.last_draft_text = "Yesterday I went to Yonsei University with my friends,"
         pipe.last_draft_lang = "ko"
+        pipe._sent_ready = (c1, "stale", "ko", "en", 0.0, 0.0)
+        pipe._sent_src = c1
         ev = pipe._maybe_cached_clause_emit()
         self.assertIsNotNone(ev)
         self.assertEqual(ev.commit_reason, "lcp")
         self.assertEqual(ev.translation, "Yesterday I went to Yonsei University with my friends,")
         self.assertEqual(pipe._clause_emitted_words, 5)
+        self.assertIsNone(pipe._sent_ready)
+        self.assertEqual(pipe._sent_src, "")
         self.assertIsNone(pipe._maybe_cached_clause_emit())
+
+        from core.pipeline.commit_controller import CommitController
+
+        ctrl = CommitController({"force_prefix": True, "agree_k": 2})
+        ctrl.last_draft_text = "One hundred"
+        self.assertEqual(ctrl.emit_cached_clause("제가 어제 100", 3), [])
+        self.assertEqual(ctrl.drafts, [])
+        ctrl.last_draft_text = "Hi"
+        self.assertEqual(ctrl.emit_cached_clause("제가 어제 친구들이랑 연세대에 갔는데", 5), [])
+        self.assertEqual(ctrl.drafts, [])
 
 
 if __name__ == "__main__":
