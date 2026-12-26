@@ -1,0 +1,866 @@
+diff --git a/agent/m18_speaker_e2e.py b/agent/m18_speaker_e2e.py
+new file mode 100644
+index 00000000..ce08e773
+--- /dev/null
++++ b/agent/m18_speaker_e2e.py
+@@ -0,0 +1,127 @@
++"""Run the real worker, socket protocol and transcriber on the northstar dev scenes with a scripted recogniser.
++
++The recogniser "hears" the forced-aligned reference words, so only speaker labelling and timing are exercised:
++no GPU, no ASR model, $0. Usage (cohere venv): python agent/m18_speaker_e2e.py [extra speaker settings as JSON]
++"""
++import asyncio
++import json
++import socket
++import statistics
++import sys
++import time
++from types import SimpleNamespace
++
++import numpy as np
++from m18_speaker_eval import DATA, HELD_OUT, SR, attach_truth, jsonl, load_wav, reference_letters, score, show
++
++from core.components.transcription.cohere import worker
++from core.components.transcription.cohere.transcriber import CohereTranscriber
++
++
++class ScriptedModel:
++    model_id, device, quant, known_languages = "scripted", "cpu", "none", ["en", "ko"]
++    latin_language, fast_engine = "", True
++    prompt = staticmethod(lambda lang: [])
++
++    def __init__(self, scenes):
++        self.scenes, self.at = scenes, {}
++        for name, (audio, _) in scenes.items():
++            for i in range(0, len(audio) - 8, 1600):
++                self.at.setdefault(audio[i : i + 8].tobytes(), (name, i))
++
++    def starts_word(self, i):
++        return True
++
++    def place(self, audio):
++        for skip in range(0, 1600):
++            found = self.at.get(audio[skip : skip + 8].tobytes())
++            if found and np.array_equal(self.scenes[found[0]][0][found[1] : found[1] + 800], audio[skip : skip + 800]):
++                return found[0], (found[1] - skip) / SR
++        return None, 0.0
++
++    def hypothesis_in(self, audio, languages, forced, want_alignment, *_, speaker_tracker=None, speaker_lang_prior=0.0,
++                      speaker_diarization=False, speaker_learn=False, speaker_by_line=False, **__):
++        name, start = self.place(audio)
++        end = start + len(audio) / SR
++        heard = [w for w in self.scenes[name][1] if w[1] >= start and w[2] <= end - 0.1] if name else []
++        self.times = [(a - start, b - start) for _, a, b, _ in heard]
++        words = [(text, [i]) for text, _, _, i in heard]
++        self.speaker, self.last_speaker_vec, self.last_raw_lang, self.last_lang_margin = "", None, "ko", 9.0
++        if speaker_tracker is not None and (speaker_lang_prior > 0 or not speaker_by_line):
++            self.last_speaker_vec = speaker_tracker.embed_audio(audio[-3 * SR :])
++            if not speaker_by_line:
++                self.speaker = speaker_tracker.assign_vector(self.last_speaker_vec, learn=speaker_learn)
++        words = words[len(forced) :]
++        self.word_scores = [(-0.05, 1)] * len(words)
++        return words, "alignment" if want_alignment else None, "ko"
++
++    def align(self, texts, alignment, lang):
++        return self.times if len(texts) == len(self.times) else self.times[: len(texts)]
++
++
++def scenes():
++    rows, words, out = {}, {}, {}
++    for r in jsonl(DATA / "northstar-260928/manifest.jsonl"):
++        if r["group"] not in HELD_OUT:
++            rows.setdefault(r["group"], []).append(r)
++    ids = {r["id"] for g in rows.values() for r in g}
++    words = {a["id"]: a["words"] for a in jsonl(DATA / "northstar-260928/alignment.jsonl") if a["id"] in ids}
++    for name, group in rows.items():
++        script, n = [], 0
++        for r in sorted(group, key=lambda r: r["offset"]):
++            timed, tokens = list(words[r["id"]]), r["reference"]["transcript"].split()
++            for token in tokens:
++                size, used = sum(c.isalnum() for c in token), []
++                while timed and sum(sum(c.isalnum() for c in w["word"]) for w in used) < size:
++                    used.append(timed.pop(0))
++                if used:
++                    script.append((token, r["offset"] + used[0]["start"], r["offset"] + used[-1]["end"], n))
++                    n += 1
++        out[name] = (load_wav(DATA / "northstar-260928" / group[0]["audio"]), script, reference_letters(group, words))
++    return out
++
++
++async def run(settings):
++    data = scenes()
++    with socket.socket() as s:
++        s.bind(("127.0.0.1", 0))
++        port = s.getsockname()[1]
++    model = ScriptedModel({k: v[:2] for k, v in data.items()})
++    server = asyncio.create_task(worker.serve(model, "127.0.0.1", port))
++    await asyncio.sleep(0.5)
++    cfg = SimpleNamespace(stity=SimpleNamespace(commit=SimpleNamespace(enable_dot_commit=True)))
++    options = {"model": "scripted", "port": port, "detect_language": True, "hop_sec": 0.5, "agreement": 3, "recover_gap_sec": 1.5,
++               "endpoint_silence_sec": 0.0, "min_commit_words": 1, "max_commit_words": 30, "speaker_diarization": True, "speaker_lang_prior": 0.35, **settings}
++    rows, naming = [], []
++    for name, (audio, _, ref) in data.items():
++        t = CohereTranscriber(CohereTranscriber.validate(options), cfg=cfg)
++        await t.load()
++        t.start(languages=["ko", "en"])
++        ask = t._send
++
++        async def timed(op, payload, ask=ask):
++            began = time.perf_counter()
++            reply = await ask(op, payload)
++            if op == b"L":
++                naming.append(1000 * (time.perf_counter() - began))
++            return reply
++
++        t._send = timed
++        pcm, out = (audio * 32768).astype(np.int16), []
++        for i in range(0, len(pcm), SR // 5):
++            out += await t.transcribe(pcm[i : i + SR // 5].tobytes())
++        out += await t.finish()
++        await t.close()
++        lines = [{"text": x.original, "decided": x.decision_audio_sec, "label": x.speaker} for x in out if x.type == "transcribed"]
++        attach_truth(lines, ref)
++        rows.append((name, score(lines, [line["label"] for line in lines])))
++    server.cancel()
++    show(json.dumps(settings) or "shipped", rows)
++    if naming:
++        print(f"asking for one line's speaker: median {statistics.median(naming):.0f} ms, p95 {np.percentile(naming, 95):.0f} ms, n={len(naming)}")
++
++
++if __name__ == "__main__":
++    extra = json.loads(sys.argv[1]) if len(sys.argv) > 1 else None
++    for settings in [extra] if extra is not None else [{}, {"speaker_by_line": True}, {"speaker_by_line": True, "speaker_alone_sec": 2.0}]:
++        asyncio.run(run(settings))
+diff --git a/core/components/transcription/cohere/_test_speaker_lines.py b/core/components/transcription/cohere/_test_speaker_lines.py
+new file mode 100644
+index 00000000..02910004
+--- /dev/null
++++ b/core/components/transcription/cohere/_test_speaker_lines.py
+@@ -0,0 +1,155 @@
++import asyncio
++import json
++import unittest
++from types import SimpleNamespace
++
++import numpy as np
++
++from core.components.transcription.cohere.speaker import OnlineSpeakerTracker
++from core.components.transcription.cohere.transcriber import CohereTranscriber
++from core.components.transcription.cohere.worker import SR, LocalAgreementStream
++from core.errors import ProcessError
++
++
++def voice(*xs):
++    v = np.zeros(4, np.float32)
++    v[: len(xs)] = xs
++    return v
++
++
++class LineTrackerTest(unittest.TestCase):
++    def tracker(self, alone_sec):
++        return OnlineSpeakerTracker(threshold=0.5, alone_sec=alone_sec)
++
++    def test_a_long_line_starts_a_speaker_and_a_short_one_needs_a_second_that_agrees(self):
++        t = self.tracker(2.0)
++        self.assertEqual(t.assign_line(voice(1), 3.0), "Speaker 1")
++        self.assertEqual(t.assign_line(voice(0, 1), 1.0), "")
++        self.assertEqual(t.speaker_count, 1)
++        self.assertEqual(t.assign_line(voice(0.1, 1), 1.0), "Speaker 2")
++        self.assertEqual(t.assign_line(voice(0, 1), 1.0), "Speaker 2")
++
++    def test_a_line_that_matches_nobody_takes_a_near_speaker_or_none(self):
++        t = self.tracker(2.0)
++        t.assign_line(voice(1), 3.0)
++        self.assertEqual(t.assign_line(voice(0.4, 0, 0.9), 0.5), "Speaker 1")
++        self.assertEqual(t.assign_line(voice(0.1, 0, 0.9), 0.5), "")
++        self.assertEqual(t.assign_line(None, 3.0), "")
++        self.assertEqual(t.speaker_count, 1)
++
++    def test_an_unnamed_speaker_gives_no_language_prior(self):
++        t = self.tracker(2.0)
++        t.assign_line(voice(1), 1.0, lang="ko", lang_margin=9.0)
++        self.assertEqual(t.score_logprobs(voice(1), {"ko": -1.0, "en": -0.5}, 1.0), ({"ko": -1.0, "en": -0.5}, ""))
++
++    def test_the_number_of_speakers_is_capped(self):
++        t = OnlineSpeakerTracker(threshold=0.5, max_speakers=1)
++        self.assertEqual(t.assign_line(voice(1), 3.0), "Speaker 1")
++        self.assertEqual(t.assign_line(voice(0, 1), 3.0), "")
++
++
++class Model:
++    latin_language = ""
++    last_raw_lang, last_lang_margin = "en", 5.0
++    prompt = staticmethod(lambda lang: [])
++
++    def __init__(self):
++        self.options = []
++
++    def starts_word(self, i):
++        return True
++
++    def hypothesis_in(self, audio, languages, forced, want_alignment, *_, **options):
++        self.options.append(options)
++        words = [(w, [i]) for i, w in enumerate("We met. Then".split())][len(forced) :]
++        self.word_scores = [(-0.1, 1)] * len(words)
++        return words, "alignment" if want_alignment else None, "en"
++
++    def align(self, texts, alignment, lang):
++        return [(0.5 * i, 0.5 * i + 0.4) for i in range(len(texts))]
++
++
++class LineTimesTest(unittest.TestCase):
++    def stream(self, **options):
++        s = LocalAgreementStream(
++            Model(), None, hop=0.5, poll=0.5, window=20.0, keep=6.0, agreement=2, endpoint_silence=0.0,
++            languages=["en", "ko"], speaker_tracker=OnlineSpeakerTracker(), speaker_diarization=True, **options,
++        )
++        for _ in range(2):
++            s.feed(np.zeros(SR // 2, np.float32))
++        return s
++
++    def test_every_confirmed_word_carries_its_time_once(self):
++        s = self.stream(speaker_by_line=True)
++        self.assertEqual(len(s.new_spans()), len(s.final))
++        self.assertEqual(s.final_spans[:2], [(0.0, 0.4), (0.5, 0.9)])
++        self.assertEqual(s.new_spans(), [])
++        self.assertEqual(s.line_language, ("en", 5.0))
++        self.assertTrue(all(o["speaker_by_line"] for o in s.model.options))
++
++    def test_it_is_off_by_default(self):
++        s = self.stream()
++        self.assertEqual(s.final_spans, [])
++        self.assertTrue(all("speaker_by_line" not in o for o in s.model.options))
++
++
++class LineSpeakerTest(unittest.TestCase):
++    """Two seconds of audio per line; the sample value tells who speaks."""
++
++    def run_lines(self, settings, fail=False):
++        async def run():
++            base = {"model": "m", "speaker_diarization": True}
++            cfg = SimpleNamespace(stity=SimpleNamespace(commit=SimpleNamespace(enable_dot_commit=True)))
++            t = CohereTranscriber(CohereTranscriber.validate({**base, **settings}), cfg=cfg)
++            t.start(languages=["en"])
++            sent, seconds_fed = [], 0
++            said = {1: "We", 2: "met.", 3: "Then", 4: "left."}
++
++            async def send(op, payload):
++                nonlocal seconds_fed
++                sent.append((op, payload))
++                if op == b"L":
++                    if fail:
++                        raise ProcessError("gone")
++                    return {"speaker": f"Speaker {np.frombuffer(payload, np.int16).max()}"}
++                if op != b"A":
++                    return {"final": "", "pending": "", "language": "en"}
++                seconds_fed += len(payload) // 32000
++                word = said[seconds_fed]
++                reply = {"final": word, "pending": "", "language": "en", "speaker": "Speaker 9"}
++                if json.loads(sent[0][1])["policy"].get("speaker_by_line"):
++                    reply["spans"] = [[seconds_fed - 0.7, seconds_fed - 0.3]]
++                return reply
++
++            async def reopened():
++                sent.append((b"reopened", b""))
++
++            t._send, t._reopen = send, reopened
++            out = []
++            for who in (1, 1, 2, 2):
++                out += await t.transcribe(np.full(SR, who, np.int16).tobytes())
++            return [(x.original, x.speaker) for x in out if x.type == "transcribed"], sent
++
++        return asyncio.run(run())
++
++    def test_each_line_is_named_from_its_own_audio(self):
++        lines, sent = self.run_lines({"speaker_by_line": True, "speaker_alone_sec": 2.0})
++        self.assertEqual(lines, [("We met.", "Speaker 1"), ("Then left.", "Speaker 2")])
++        self.assertEqual([len(p) for op, p in sent if op == b"L"], [int(1.9 * SR) * 2] * 2)
++        self.assertEqual(json.loads(sent[0][1])["speaker_alone_sec"], 2.0)
++
++    def test_off_by_default_nothing_new_is_asked_of_the_worker(self):
++        lines, sent = self.run_lines({})
++        self.assertEqual(lines, [("We met.", "Speaker 9"), ("Then left.", "Speaker 9")])
++        self.assertEqual({op for op, _ in sent}, {b"S", b"A"})
++        self.assertNotIn("speaker_alone_sec", json.loads(sent[0][1]))
++
++    def test_a_failure_leaves_the_line_unnamed_and_reopens_the_connection(self):
++        with self.assertLogs("core.components.transcription.cohere.transcriber", "WARNING"):
++            lines, sent = self.run_lines({"speaker_by_line": True}, fail=True)
++        self.assertEqual(lines, [("We met.", ""), ("Then left.", "")])
++        self.assertEqual(sum(op == b"reopened" for op, _ in sent), 2)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/core/components/transcription/cohere/speaker.py b/core/components/transcription/cohere/speaker.py
+index 1c52d40c..f18731c1 100644
+--- a/core/components/transcription/cohere/speaker.py
++++ b/core/components/transcription/cohere/speaker.py
+@@ -13,6 +13,8 @@ SR = 16000
+ DEFAULT_SPEAKER_MODEL = Path.home() / ".cache/stity_models/campplus_voxceleb_16k.onnx"
+ MIN_VOICED_SEC = 0.5
+ MAX_EMBED_SEC = 3.0
++MIN_NEW_SPEAKER_SEC = 0.8
++NEAREST_SPEAKER_FLOOR = 0.3
+ 
+ 
+ def voiced_slice(
+@@ -174,8 +176,10 @@ class OnlineSpeakerTracker:
+         threshold: float = 0.38,
+         max_speakers: int = 8,
+         learn_margin: float = 4.0,
++        alone_sec: float = 0.0,
+     ):
+         self.embedder = embedder
++        self.alone_sec = float(alone_sec)
+         self.threshold = float(threshold)
+         self.max_speakers = max(1, int(max_speakers))
+         self.learn_margin = float(learn_margin)
+@@ -187,7 +191,10 @@ class OnlineSpeakerTracker:
+         threshold: float | None = None,
+         max_speakers: int | None = None,
+         learn_margin: float | None = None,
++        alone_sec: float | None = None,
+     ) -> None:
++        if alone_sec is not None:
++            self.alone_sec = float(alone_sec)
+         if threshold is not None:
+             self.threshold = float(threshold)
+         if max_speakers is not None:
+@@ -198,7 +205,7 @@ class OnlineSpeakerTracker:
+ 
+     @property
+     def speaker_count(self) -> int:
+-        return len(self._entries)
++        return sum(bool(entry.label) for entry in self._entries)
+ 
+     def _best_match(self, vec: np.ndarray) -> tuple[_SpeakerEntry | None, float]:
+         if not self._entries:
+@@ -252,6 +259,41 @@ class OnlineSpeakerTracker:
+             entry.langs[lang] += 1
+         return entry.label
+ 
++    def assign_line(
++        self,
++        vec: np.ndarray | None,
++        seconds: float,
++        *,
++        lang: str = "",
++        lang_margin: float = 0.0,
++        learn: bool = True,
++    ) -> str:
++        unit = _normalize_vector(vec)
++        if unit is None:
++            return ""
++        entry, sim = self._best_match(unit)
++        if entry is not None and sim >= self.threshold:
++            if learn and sim >= self.threshold + 0.05:
++                entry.centroid_sum = entry.centroid_sum + unit
++            entry.count += 1
++        elif seconds >= MIN_NEW_SPEAKER_SEC and self.speaker_count < self.max_speakers:
++            entry = _SpeakerEntry(label="", centroid_sum=unit.copy())
++            self._entries.append(entry)
++        else:
++            return self._nearest_label(unit)
++        if not entry.label and (seconds >= self.alone_sec or entry.count >= 2) and self.speaker_count < self.max_speakers:
++            entry.label = f"Speaker {self.speaker_count + 1}"
++        if learn and lang and lang_margin >= self.learn_margin:
++            entry.langs[lang] += 1
++        return entry.label or self._nearest_label(unit)
++
++    def _nearest_label(self, unit: np.ndarray) -> str:
++        sim, label = max(
++            ((float(np.dot(entry.unit, unit)), entry.label) for entry in self._entries if entry.label),
++            default=(-1.0, ""),
++        )
++        return label if sim >= NEAREST_SPEAKER_FLOOR else ""
++
+     def embed_audio(self, audio: np.ndarray) -> np.ndarray | None:
+         if self.embedder is None:
+             return None
+diff --git a/core/components/transcription/cohere/transcriber.py b/core/components/transcription/cohere/transcriber.py
+index f14dc534..29c71496 100644
+--- a/core/components/transcription/cohere/transcriber.py
++++ b/core/components/transcription/cohere/transcriber.py
+@@ -4,6 +4,7 @@ import re
+ import struct
+ import tempfile
+ from collections import Counter
++from dataclasses import replace
+ from difflib import SequenceMatcher
+ from pathlib import Path
+ 
+@@ -26,6 +27,7 @@ WORKER_NAME = "cohere-worker"
+ REPLY_TIMEOUT_SEC = 30.0
+ REPLAY_MAX_SEC = 30.0
+ REPLAY_TAIL_SEC = 2.0
++LINE_PAD_SEC = 0.25
+ SAID_WORDS_KEPT = 8
+ MAX_MISHEARD_AT_END = 2
+ MIN_NEWCOMER_WORDS = 2
+@@ -204,6 +206,8 @@ class CohereTranscriber(Transcriber):
+         "speaker_diarization": ("speaker_diarization", bool),
+         "speaker_lang_prior": ("speaker_lang_prior", float),
+         "speaker_match_threshold": ("speaker_match_threshold", float),
++        "speaker_by_line": ("speaker_by_line", bool),
++        "speaker_alone_sec": ("speaker_alone_sec", float),
+         "overlap_detection": ("overlap_detection", bool),
+     }
+ 
+@@ -242,6 +246,8 @@ class CohereTranscriber(Transcriber):
+         out.setdefault("speaker_diarization", False)
+         out.setdefault("speaker_lang_prior", 0.0)
+         out.setdefault("speaker_match_threshold", 0.38)
++        out.setdefault("speaker_by_line", False)
++        out.setdefault("speaker_alone_sec", 0.0)
+         out.setdefault("overlap_detection", False)
+         for key, value in POLICY_DEFAULTS.items():
+             out.setdefault(key, value)
+@@ -284,6 +290,10 @@ class CohereTranscriber(Transcriber):
+         self.confirmed = ""
+         self.confirmed_languages: list[str] = []
+         self.confirmed_speakers: list[str] = []
++        self.confirmed_spans: list[tuple[float, float] | None] = []
++        self.heard_audio = b""
++        self.stream_start = 0.0
++        self.unnamed: dict[int, tuple[float, float] | None] = {}
+         self.confirmed_scores: list[tuple[float, int]] = []
+         self.pending = ""
+         self.ready_end = ""
+@@ -300,12 +310,15 @@ class CohereTranscriber(Transcriber):
+     async def transcribe(self, audio: bytes) -> list:
+         self.fed_samples += len(audio) // 2
+         self.unsettled = (self.unsettled + audio)[-seconds(REPLAY_MAX_SEC) :]
++        if self.names_lines:
++            self.heard_audio = (self.heard_audio + audio)[-seconds(REPLAY_MAX_SEC) :]
+         self._take(await self._heard(b"A", audio))
+         if self.cfg.stity.commit.enable_dot_commit:
+             self._commit_to_last_sentence_end()
+         if not self.confirmed and not self.pending:
+             self._settle()
+         self._offer_partial()
++        await self._name_speakers()
+         return self._drain()
+ 
+     async def flush(self, reason: str, speech: Speech | None = None) -> list:
+@@ -320,8 +333,41 @@ class CohereTranscriber(Transcriber):
+         self._commit_confirmed(reason)
+         self._settle()
+         self._offer_partial()
++        await self._name_speakers()
+         return self._drain()
+ 
++    @property
++    def names_lines(self) -> bool:
++        return self.settings["speaker_diarization"] and self.settings["speaker_by_line"]
++
++    def _line_audio(self, span: tuple[float, float]) -> bytes:
++        oldest = self.fed_samples / audio_mod.SAMPLING_RATE - len(self.heard_audio) / seconds(1)
++        first = max(0, seconds(span[0] - LINE_PAD_SEC - oldest))
++        return self.heard_audio[first : max(first, seconds(span[1] + LINE_PAD_SEC - oldest))]
++
++    async def _name_speakers(self) -> None:
++        unnamed, self.unnamed = self.unnamed, {}
++        for i, span in unnamed.items():
++            pcm = self._line_audio(span) if span else b""
++            if not pcm:
++                log.info("[SPEAKER] no word times for %r, left without a speaker", self.out[i].original)
++                continue
++            try:
++                reply = await self._send(b"L", pcm)
++            except (ProcessError, OSError, TimeoutError) as e:
++                log.warning("[SPEAKER] %s: %s, %r left without a speaker", type(e).__name__, e, self.out[i].original)
++                await self._reopen()
++                return
++            self.out[i] = replace(self.out[i], speaker=reply["speaker"])
++
++    async def _reopen(self) -> None:
++        if self.streaming:
++            self._take({**await self._replay(), "final": "", "scores": []})
++            return
++        await self.close()
++        await self._start_worker_unless_running()
++        self.reader, self.writer, _ = await self._connect()
++
+     def _is_unproven(self) -> bool:
+         limit = self.settings["rehear_confidence"]
+         if limit is None or not self.confirmed or not self.home_languages:
+@@ -342,6 +388,7 @@ class CohereTranscriber(Transcriber):
+             self.confirmed,
+             self.confirmed_languages,
+             self.confirmed_speakers,
++            self.confirmed_spans,
+             self.confirmed_scores,
+             self.heard_language,
+             self.latin_language,
+@@ -351,7 +398,7 @@ class CohereTranscriber(Transcriber):
+         self.candidates = self.home_languages
+         self._drop_confirmed(len(self.confirmed_languages))
+         try:
+-            await self._open_stream()
++            await self._open_stream(len(self.unsettled))
+             self._take(await self._send(b"A", self.unsettled))
+             self._take(await self._send(b"F", b""))
+             self._drop_confirmed(count_already_said(self.said, self.confirmed.split()))
+@@ -368,6 +415,7 @@ class CohereTranscriber(Transcriber):
+                 self.confirmed,
+                 self.confirmed_languages,
+                 self.confirmed_speakers,
++                self.confirmed_spans,
+                 self.confirmed_scores,
+                 self.heard_language,
+                 self.latin_language,
+@@ -381,7 +429,7 @@ class CohereTranscriber(Transcriber):
+     async def _heard(self, op: bytes, payload: bytes) -> dict:
+         try:
+             if not self.streaming:
+-                await self._open_stream()
++                await self._open_stream(len(payload))
+             return await self._send(op, payload)
+         except (ProcessError, OSError, TimeoutError) as e:
+             log.warning("[ASR-RECOVER] %s: %s", type(e).__name__, e)
+@@ -392,7 +440,7 @@ class CohereTranscriber(Transcriber):
+         await self.close()
+         await self._start_worker_unless_running()
+         self.reader, self.writer, _ = await self._connect()
+-        await self._open_stream()
++        await self._open_stream(len(self.unsettled))
+         self._drop_confirmed(len(self.confirmed_languages))
+         reply = await self._send(b"A", self.unsettled)
+         self._take(reply)
+@@ -446,7 +494,8 @@ class CohereTranscriber(Transcriber):
+             )
+         return reader, writer, hello
+ 
+-    async def _open_stream(self) -> None:
++    async def _open_stream(self, already_fed: int = 0) -> None:
++        self.stream_start = (self.fed_samples - already_fed // 2) / audio_mod.SAMPLING_RATE
+         policy = {key.removesuffix("_sec"): self.settings[key] for key in POLICY_DEFAULTS}
+         policy["num_beams"] = self.settings["num_beams"]
+         policy["escape_loops"] = self.settings["escape_loops"]
+@@ -468,6 +517,9 @@ class CohereTranscriber(Transcriber):
+             "reset_speakers": self._reset_speakers,
+             "policy": policy,
+         }
++        if self.names_lines:
++            policy["speaker_by_line"] = True
++            start["speaker_alone_sec"] = self.settings["speaker_alone_sec"]
+         self._take(await self._send(b"S", json.dumps(start).encode()))
+         self._reset_speakers = False
+         self.current_speaker = ""
+@@ -489,6 +541,10 @@ class CohereTranscriber(Transcriber):
+         added = reply["final"].split()
+         scores = reply.get("scores") or []
+         scores = scores if len(scores) == len(added) else [mean_score(scores)] * len(added)
++        spans = reply.get("spans") or []
++        if self.names_lines:
++            spans = spans if len(spans) == len(added) else [None] * len(added)
++            self.confirmed_spans += [self._heard_at(span) for word, span in zip(added, spans) for _ in turns.clauses_in(word)]
+         added, scores = split_clauses(added, scores)
+         self.confirmed = " ".join(self.confirmed.split() + added)
+         self.latin_language = reply.get("latin") or self.latin_language
+@@ -502,6 +558,9 @@ class CohereTranscriber(Transcriber):
+         self.ready_end_eol = (reply.get("ready_end_eol") or "").strip()
+         self.decode_step = int(reply.get("step") or self.decode_step)
+ 
++    def _heard_at(self, span: list[float] | None) -> tuple[float, float] | None:
++        return (self.stream_start + span[0], self.stream_start + span[1]) if span else None
++
+     def word_language_heard(self) -> str:
+         if self.settings["open_languages"] and self.heard_language not in turns.LATIN_LANGUAGES:
+             return self.latin_language or self.heard_language
+@@ -543,6 +602,7 @@ class CohereTranscriber(Transcriber):
+             self.confirmed_languages[:cut],
+             self.confirmed_scores[:cut],
+             speakers,
++            self.confirmed_spans[:cut],
+         )
+         self._drop_confirmed(cut)
+         self.ready_end = ""
+@@ -553,6 +613,7 @@ class CohereTranscriber(Transcriber):
+         self.confirmed_languages = self.confirmed_languages[cut:]
+         if hasattr(self, "confirmed_speakers"):
+             self.confirmed_speakers = self.confirmed_speakers[cut:]
++            self.confirmed_spans = self.confirmed_spans[cut:]
+         self.confirmed_scores = self.confirmed_scores[cut:]
+ 
+     def _commit(
+@@ -562,6 +623,7 @@ class CohereTranscriber(Transcriber):
+         word_languages: list[str],
+         scores: list = (),
+         word_speakers: list[str] = (),
++        word_spans: list[tuple[float, float] | None] = (),
+     ) -> None:
+         words = text.split()
+         self.said += words
+@@ -573,6 +635,7 @@ class CohereTranscriber(Transcriber):
+                 word_languages[start:end],
+                 scores[start:end],
+                 word_speakers[start:end],
++                word_spans[start:end],
+             )
+ 
+     def language_of(self, text: str, word_languages: list[str]) -> str:
+@@ -593,11 +656,15 @@ class CohereTranscriber(Transcriber):
+         word_languages: list[str],
+         scores: list = (),
+         word_speakers: list[str] = (),
++        word_spans: list[tuple[float, float] | None] = (),
+     ) -> None:
+         if not text:
+             return
+         speaker = ""
+-        if self.settings["speaker_diarization"]:
++        if self.names_lines:
++            timed = [span for span in word_spans if span]
++            self.unnamed[len(self.out)] = (timed[0][0], timed[-1][1]) if timed else None
++        elif self.settings["speaker_diarization"]:
+             counts = Counter(s for s in word_speakers if s)
+             speaker = counts.most_common(1)[0][0] if counts else self.current_speaker
+         self.out.append(
+diff --git a/core/components/transcription/cohere/worker.py b/core/components/transcription/cohere/worker.py
+index 3d87452a..dc1c995b 100644
+--- a/core/components/transcription/cohere/worker.py
++++ b/core/components/transcription/cohere/worker.py
+@@ -17,6 +17,7 @@ except ImportError:
+     from speaker import CamPlusEmbedder, OnlineSpeakerTracker, logprob_margin
+ 
+ SR = 16000
++LINE_PAD_SEC = 0.25
+ WORD_START = "▁"
+ MIN_FEATURE_FRAMES = 16
+ MAX_TOKENS_PER_SEC = 15
+@@ -343,6 +344,7 @@ class CohereModel:
+         speaker_lang_prior: float = 0.0,
+         speaker_diarization: bool = False,
+         speaker_learn: bool = False,
++        speaker_by_line: bool = False,
+     ):
+         self.speaker = ""
+         self.last_speaker_vec = None
+@@ -364,7 +366,9 @@ class CohereModel:
+             ck_list, cv_list, self._prompt_head, {code: self._lang_token_ids[code] for code in known}
+         )
+         spk_vec = None
+-        if speaker_tracker is not None and (speaker_diarization or speaker_lang_prior > 0.0):
++        if speaker_tracker is not None and (
++            speaker_lang_prior > 0.0 or (speaker_diarization and not speaker_by_line)
++        ):
+             tail_n = int(min(len(audio), max(tail_sec, 2.5) * SR))
+             spk_vec = speaker_tracker.embed_audio(audio[-tail_n:])
+         logprobs = (
+@@ -394,9 +398,10 @@ class CohereModel:
+             self.last_speaker_vec = spk_vec
+             self.last_raw_lang = raw_lang
+             self.last_lang_margin = margin
+-            self.speaker = speaker_tracker.assign_vector(
+-                spk_vec, lang=raw_lang, lang_margin=margin, learn=speaker_learn
+-            )
++            if not speaker_by_line:
++                self.speaker = speaker_tracker.assign_vector(
++                    spk_vec, lang=raw_lang, lang_margin=margin, learn=speaker_learn
++                )
+         prefix = self.prompt(decode_as) + forced
+         max_new = int(len(audio) / SR * MAX_TOKENS_PER_SEC) + MIN_NEW_TOKENS
+         ids, tok_lps, tok_margins, ids2 = self.fast_engine.decode(
+@@ -467,6 +472,7 @@ class CohereModel:
+         speaker_lang_prior: float = 0.0,
+         speaker_diarization: bool = False,
+         speaker_learn: bool = False,
++        speaker_by_line: bool = False,
+     ):
+         if self.fast_engine is not None:
+             if num_beams not in (1, 2):
+@@ -478,6 +484,7 @@ class CohereModel:
+                 speaker_lang_prior=speaker_lang_prior,
+                 speaker_diarization=speaker_diarization,
+                 speaker_learn=speaker_learn,
++                speaker_by_line=speaker_by_line,
+             )
+         from transformers.models.cohere_asr_v2.modeling_cohere_asr_v2 import CohereAsrV2EncoderModelOutput
+ 
+@@ -574,6 +581,7 @@ class LocalAgreementStream:
+         speaker_diarization: bool = False,
+         speaker_lang_prior: float = 0.0,
+         speaker_match_threshold: float = 0.38,
++        speaker_by_line: bool = False,
+         speaker_tracker=None,
+         overlap_detection: bool = False,
+         overlap_detector=None,
+@@ -591,6 +599,8 @@ class LocalAgreementStream:
+         self.speaker_lang_prior = max(0.0, float(speaker_lang_prior or 0.0))
+         self.speaker_match_threshold = float(0.38 if speaker_match_threshold is None else speaker_match_threshold)
+         self.speaker_tracker = speaker_tracker
++        self.speaker_by_line = bool(speaker_by_line) and speaker_tracker is not None
++        self.line_language = ("", 0.0)
+         self.overlap_detection = bool(overlap_detection)
+         self.overlap_detector = overlap_detector
+         self.overlap = False
+@@ -612,6 +622,8 @@ class LocalAgreementStream:
+         self.cut = 0
+         self.final: list = []
+         self.final_scores: list[tuple[float, int]] = []
++        self.final_spans: list[tuple[float, float] | None] = []
++        self.reported_spans = 0
+         self.reported = 0
+         self.latin_language = ""
+         self.in_window: list = []
+@@ -685,7 +697,7 @@ class LocalAgreementStream:
+         need_trim = window_s > self.window
+         forced = [i for _, ids in self.in_window for i in ids]
+         draft = self._spec_draft()
+-        want_align = need_trim or self.recover_gap > 0 or self.eol_edge_sec > 0
++        want_align = need_trim or self.recover_gap > 0 or self.eol_edge_sec > 0 or self.speaker_by_line
+         words, alignment = self._hypothesis(window, forced, want_align, draft=draft)
+         if self.escape_loops and ends_near_loop(forced + [i for _, ids in words for i in ids]):
+             self._restart(t)
+@@ -700,6 +712,10 @@ class LocalAgreementStream:
+         if not ends and self.sure_mid_margin is not None:
+             n = max(n, self._surely_mid_by_margin(words))
+         cached_spans = None
++        heard_language = (
++            getattr(self.model, "last_raw_lang", ""),
++            float(getattr(self.model, "last_lang_margin", 0.0) or 0.0),
++        )
+         if not ends and self.eol_edge_sec > 0:
+             eol_n, cached_spans = self._surely_eol_by_edge(words, alignment, window_s)
+             n = max(n, eol_n)
+@@ -716,8 +732,13 @@ class LocalAgreementStream:
+             before = self.final[-1][0] if self.final else ""
+             n = sure_of_script([text for text, _ in words[:n]], scores, before)
+         confirmed, scores = words[:n], scores[:n]
++        if self.speaker_by_line and n and alignment is not None and cached_spans is None:
++            cached_spans = self._spans(alignment, self.in_window + words)
+         if self.recover_gap > 0 and n and alignment is not None:
+             confirmed, scores = self._fill_gaps(window, words, n, scores, alignment, cached_spans)
++        if self.speaker_by_line and confirmed:
++            self.final_spans += self._times(confirmed, words[:n], cached_spans)
++            self.line_language = heard_language
+         self.final += confirmed
+         self.final_scores += scores
+         self.in_window += confirmed
+@@ -730,6 +751,7 @@ class LocalAgreementStream:
+             self.overlap_prob = 0.0
+         if (
+             confirmed
++            and not self.speaker_by_line
+             and self.speaker_tracker is not None
+             and (self.speaker_diarization or self.speaker_lang_prior > 0.0)
+             and len(self.final) > self._last_spk_learn_len
+@@ -764,6 +786,7 @@ class LocalAgreementStream:
+                 "speaker_lang_prior": self.speaker_lang_prior,
+                 "speaker_diarization": self.speaker_diarization,
+                 "speaker_learn": False,
++                **({"speaker_by_line": True} if self.speaker_by_line else {}),
+             }
+             if getattr(self, "speaker_tracker", None) is not None
+             and (getattr(self, "speaker_diarization", False) or getattr(self, "speaker_lang_prior", 0.0) > 0.0)
+@@ -822,6 +845,37 @@ class LocalAgreementStream:
+         )
+         return (words, scores) if sure else ([], [])
+ 
++    def _times(self, confirmed: list, words: list, spans: list | None) -> list[tuple[float, float] | None]:
++        if spans is None:
++            return [None] * len(confirmed)
++        start, known = self.cut / SR, len(self.in_window)
++        times, k, spoken = [], 0, spans[known - 1][1] if known else 0.0
++        for unit in confirmed:
++            if k < len(words) and unit is words[k]:
++                begin, spoken = spans[known + k]
++                k += 1
++                times.append((start + begin, start + spoken))
++            else:
++                until = spans[known + k][0] if k < len(words) else spoken
++                times.append((start + spoken, start + max(spoken, until)))
++        return times
++
++    def _range(self, words: list, begin: int, end: int) -> None:
++        if self.speaker_by_line:
++            self.final_spans += [(begin / SR, end / SR)] * len(words)
++
++    def new_spans(self) -> list[tuple[float, float] | None]:
++        new = range(self.reported_spans, len(self.final_spans))
++        self.reported_spans = len(self.final_spans)
++        spans: list[tuple[float, float] | None] = []
++        for i in new:
++            span = self.final_spans[i]
++            if spans and self._continues(self.final[i][1]):
++                before = spans.pop()
++                span = (before[0], span[1]) if before and span else before or span
++            spans.append(span)
++        return spans
++
+     def _scores(self, words: list) -> list[tuple[float, int]]:
+         return self.model.word_scores if self.languages and words else [(0.0, 0)] * len(words)
+ 
+@@ -963,6 +1017,7 @@ class LocalAgreementStream:
+         words, _ = self._hypothesis(head, [i for _, ids in self.in_window for i in ids], False)
+         self.final += words
+         self.final_scores += self._scores(words)
++        self._range(words, self.cut, restart)
+         self.in_window, self.history, self.partial = [], [], []
+         self.cut = restart
+ 
+@@ -972,6 +1027,7 @@ class LocalAgreementStream:
+             words, scores = self._decode_gap(self.audio[self.cut - self.offset : restart - self.offset])
+             self.final += words
+             self.final_scores += scores
++            self._range(words, self.cut, restart)
+         self.history, self.partial = [], []
+         self.cut = restart
+ 
+@@ -1035,7 +1091,14 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
+ 
+         await reply(model=model.model_id, device=model.device, quant=model.quant)
+         stream = None
++        line_language = ("", 0.0)
+         speaker_tracker = OnlineSpeakerTracker(embedder)
++
++        def name_line(pcm: np.ndarray) -> str:
++            lang, margin = line_language
++            return speaker_tracker.assign_line(
++                speaker_tracker.embed_audio(pcm), len(pcm) / SR - 2 * LINE_PAD_SEC, lang=lang, lang_margin=margin
++            )
+         try:
+             while True:
+                 op, size = HEADER.unpack(await reader.readexactly(HEADER.size))
+@@ -1045,7 +1108,8 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
+                     policy = start["policy"]
+                     if start.get("reset_speakers"):
+                         speaker_tracker.reset(
+-                            threshold=policy.get("speaker_match_threshold", 0.38)
++                            threshold=policy.get("speaker_match_threshold", 0.38),
++                            alone_sec=start.get("speaker_alone_sec", 0.0),
+                         )
+                     stream = LocalAgreementStream(
+                         model,
+@@ -1060,6 +1124,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
+                 elif op == b"A":
+                     pcm = np.frombuffer(payload, np.int16).astype(np.float32) / 32768.0
+                     final = await loop.run_in_executor(gpu, stream.feed, pcm)
++                    line_language = stream.line_language
+                     await reply(
+                         final=final,
+                         pending=stream.partial_text(),
+@@ -1072,6 +1137,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
+                         speaker=stream.speaker,
+                         overlap=stream.overlap,
+                         overlap_prob=stream.overlap_prob,
++                        **({"spans": stream.new_spans()} if stream.speaker_by_line else {}),
+                     )
+                 elif op == b"F":
+                     final = await loop.run_in_executor(gpu, stream.close)
+@@ -1082,8 +1148,13 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
+                         latin=stream.latin_language,
+                         scores=stream.new_scores(),
+                         speaker=stream.speaker,
++                        **({"spans": stream.new_spans()} if stream.speaker_by_line else {}),
+                     )
++                    line_language = stream.line_language
+                     stream = None
++                elif op == b"L":
++                    pcm = np.frombuffer(payload, np.int16).astype(np.float32) / 32768.0
++                    await reply(speaker=await loop.run_in_executor(None, name_line, pcm))
+         except (asyncio.IncompleteReadError, ConnectionError):
+             pass
+         except Exception as e:  # noqa: BLE001
