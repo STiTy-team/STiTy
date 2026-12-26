@@ -164,7 +164,8 @@ wait behind earlier utterances),
 `stity_tts_start_failed_total` process trouble. With `DROP_ECHO`, `stity_echo_dropped_total` counts dropped
 lines, `stity_echo_kept_other_words_total` and `stity_echo_kept_someone_else_speaks_total` lines kept
 although our speech was in them, `stity_echo_early_held_total` early pieces that had to wait,
-`stity_echo_check_failed_total` rooms where the check broke, and `echo_check` is the time per check. `stity_speech_ready` and `stity_speech_queue` show the
+`stity_echo_check_failed_total` rooms where the check broke, and `echo_check` is the time per check. `stity_outdated_drafts_skipped_total` counts drafts
+not translated because newer text of the same line was already waiting. `stity_speech_ready` and `stity_speech_queue` show the
 current state.
 
 ## Connect a client

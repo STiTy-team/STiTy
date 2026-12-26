@@ -25,6 +25,9 @@ class Inbox[T]:
     def __len__(self) -> int:
         return len(self._items)
 
+    def holds(self, wanted: Callable[[T], bool]) -> bool:
+        return any(wanted(item) for item in self._items)
+
     def put(self, item: T) -> None:
         if self._ended or self._overflowed:
             return

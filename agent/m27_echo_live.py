@@ -257,6 +257,7 @@ async def run(mode, lines):
     env = {**os.environ, "PYTHONPATH": "server:.", "STITY_SERVER__PORT": str(A.port), "STITY_SERVER__HOST": "127.0.0.1",
            "STITY_STITY__PIPELINE": name, "STITY_TTS__ENABLED": "true", "STITY_TTS__PYTHON_BIN": str(TTS_PY),
            "STITY_TTS__DROP_ECHO": str(mode != "off").lower(), "STITY_COPILOT__ENABLED": "true"}
+    env.pop("CUDA_VISIBLE_DEVICES", None)
     if script is not None:
         env.update(M27_SCRIPT=str(script), CUDA_VISIBLE_DEVICES="")
     log = open(out / "server.log", "w")

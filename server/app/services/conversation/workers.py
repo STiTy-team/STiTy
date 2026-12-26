@@ -201,6 +201,9 @@ class TranslationWorker:
             self._held.clear()
         if not self._processor.accepts(record):
             return
+        if self._is_outdated(event):
+            METRICS.inc("stity_outdated_drafts_skipped_total")
+            return
         if not self._conversation.wants_translation(record.language, into=self._lang):
             self._processor.skip(record)
             self._note(event)
@@ -222,6 +225,16 @@ class TranslationWorker:
                 self._held.append((event, output))
             else:
                 self._publish(event, output)
+
+    def _is_outdated(self, event: ConversationEvent) -> bool:
+        return (
+            is_partial(event)
+            and bool(event.record.text.strip())
+            and self._inbox.holds(
+                lambda later: is_partial(later)
+                and later.segment.number == event.segment.number
+            )
+        )
 
     def _is_dropped(self, event: ConversationEvent) -> bool:
         echo = self._conversation.echo
