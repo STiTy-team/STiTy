@@ -1016,17 +1016,25 @@ class LocalAgreementStream:
             self.offset += unused
 
 
+def load_overlap_detector():
+    repo = str(Path(__file__).resolve().parents[4])
+    if repo not in sys.path:
+        sys.path.append(repo)
+    from core.components.overlap.powerset import PowersetOverlapDetector
+
+    detector = PowersetOverlapDetector()
+    if not detector.available:
+        raise RuntimeError(f"overlap_detection is on, but {detector.model_path} does not load")
+    return detector
+
+
 async def serve(model: CohereModel, host: str, port: int) -> None:
     gpu = ThreadPoolExecutor(max_workers=1)
     embedder = CamPlusEmbedder()
     overlap_detector = None
-    try:
-        from core.components.overlap.powerset import PowersetOverlapDetector
-        overlap_detector = PowersetOverlapDetector()
-    except Exception:
-        overlap_detector = None
 
     async def session(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        nonlocal overlap_detector
         loop = asyncio.get_running_loop()
 
         async def reply(**fields) -> None:
@@ -1043,6 +1051,8 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                 if op == b"S":
                     start = json.loads(payload)
                     policy = start["policy"]
+                    if policy.get("overlap_detection") and overlap_detector is None:
+                        overlap_detector = load_overlap_detector()
                     if start.get("reset_speakers"):
                         speaker_tracker.reset(
                             threshold=policy.get("speaker_match_threshold", 0.38)

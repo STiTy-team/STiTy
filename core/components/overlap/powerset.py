@@ -71,6 +71,10 @@ class PowersetOverlapDetector:
         self._input_name = "x"
         self._failed = False
 
+    @property
+    def available(self) -> bool:
+        return self._ensure_loaded()
+
     def _ensure_loaded(self) -> bool:
         if self._net is not None:
             return True
