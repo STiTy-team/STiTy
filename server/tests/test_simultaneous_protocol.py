@@ -360,9 +360,9 @@ class SimultaneousServerProtocolTest(unittest.TestCase):
         from app.config import load_config
 
         expected = {
-            "cloud": "asr.cohere-2b+mt.deepseek-v4.1-flash_prod_cloud_bf16_fm2_ctx2_mid20_eol03_lcut_bictx",
-            "hybrid": "asr.cohere-2b+mt.deepseek-v4.1-flash_prod_hybrid_fp8_fm2_ctx2_mid20_eol03_fb4bit",
-            "local": "asr.cohere-2b+mt.hy-mt2-1.8b_prod_local_dual_triton_fp8_fm2_mid20_eol03",
+            "cloud": "asr.cohere-2b+mt.deepseek-v4.1-flash_prod_cloud_v2_7layer",
+            "hybrid": "asr.cohere-2b+mt.deepseek-v4.1-flash_prod_hybrid_v2_7layer",
+            "local": "asr.cohere-2b+mt.hy-mt2-1.8b_prod_local_v2_7layer",
         }
         for profile, expected_pipeline in expected.items():
             with patch.dict(os.environ, {"STITY_PROFILE": profile}, clear=False):
