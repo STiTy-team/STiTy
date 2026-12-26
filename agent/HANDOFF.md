@@ -182,3 +182,13 @@ All 14 modules built, verified, and fast-forward merged cleanly onto `codeep` (A
 
 **Deferred / User-Gated (not executed automatically):** 20-min combined GPU+CPU thermal soak (`agent/soak_test.py --duration-sec 1200`), live physical speaker echo sweep, single-shot sealed 1-mic human recording + blind A/B, S3 `tp1` upload, `git push`, and Discord notification. Also note `SpokenTextLedger` `말고` double-repair edge case and installing `numpy`/`fastapi`/`pydantic` in `server/.venv` if running server tests directly outside `bench/.venv`.
 
+## 12. Audit of M1–M14 (2026-12-26, ledger 161-162)
+
+The code of M1–M14 runs and its tests pass. These claims in section 11 need correcting:
+
+- **Production ran unmeasured settings.** M12 pointed all three `production.*.yml` at `*_v2_7layer` configs with no bench run behind them. `agent/run_m15_v2_gate.sh` holds the keep-or-revert rule, written before its run.
+- **Most modules are not connected.** Outside their own files and tests nothing calls: TTS (M2), telemetry and quiet leveling (M3), echo fusion (M5), intonation (M6), divergence and `score_nll` (M8), risk policy (M9), `SpokenTextLedger` (M10), mobile `speaker-glossary.ts` (M12). Connected: overlap freeze (M4), glossary gate (M7), spontaneous prompt note (M10), speaker memory (M11). M16 connected the meeting notes (M13) and `/metrics` (M14).
+- **M9 against confidence alone.** "0 s saved by confidence alone" came from a threshold grid too coarse for that score. Fair sweep on v3 dev: at 2% error 774 s against 682 s, at 5% error 1,222 s against 1,002 s. The gain is about 14-22%. Leave-one-video-out AUROC .7398 against .7374 pooled; better on 3 of 4 videos.
+- **M9 "guarantee held" is wrong.** The threshold bounds the share of all errors that get accepted. On v3 that is 6.95%, above the promised 5%. 3.42% is a different quantity, the error rate among accepted lines. The overlap (.85) and acoustic (.60) weights are hand-set, not fitted.
+- **Small or favourable tests.** M5: the echo clips are the enrolled voice clips themselves with simulated echo, and the matching text is handed in; 24 echo and 8 human clips, no real loudspeaker. M8: 16 hand-written pairs. M6: 10 aligned clips, AUROC .75. M7: six hand-picked terms. M14 soak: 15 s on a synthetic tone, CPU modules only.
+- M9 also needs `agent/replay_lab.py`, which is not in git.

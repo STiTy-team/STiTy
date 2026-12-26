@@ -107,7 +107,10 @@ def predict(rows: list[dict], w: list[float], b: float) -> list[float]:
 
 def latency_at_error_budget(rows: list[dict], scores: list[float], max_err: float) -> dict:
     best = {"err_rate": 0.0, "fired": 0, "avg_save": 0.0, "tot_save": 0.0, "thr": 0.0}
-    for thr in [i / 40.0 for i in range(1, 40)]:
+    # Thresholds come from each score's own quantiles: a fixed 0.025 grid starts above the useful range
+    # of the confidence score and made it look like it never fires.
+    ordered = sorted(set(scores))
+    for thr in sorted({ordered[i * (len(ordered) - 1) // 300] for i in range(301)}):
         first = {}
         for r, s in zip(rows, scores):
             key = (r["scene"], r["utt"], r["g_end"])
@@ -119,7 +122,7 @@ def latency_at_error_budget(rows: list[dict], scores: list[float], max_err: floa
         er = sum(v["err"] for v in vals) / len(vals)
         tot = sum(v["saved_sec"] for v in vals)
         if er <= max_err and tot >= best["tot_save"]:
-            best = {"err_rate": round(er, 4), "fired": len(vals), "avg_save": round(mean(v["saved_sec"] for v in vals), 3), "tot_save": round(tot, 1), "thr": round(thr, 3)}
+            best = {"err_rate": round(er, 4), "fired": len(vals), "avg_save": round(mean(v["saved_sec"] for v in vals), 3), "tot_save": round(tot, 1), "thr": round(thr, 4)}
     return best
 
 
@@ -167,6 +170,10 @@ def main() -> None:
     print(f"\n=== H3: OOD TRANSFER ns_bf16 -> v3_fp16 ===")
     print(f"  Weights (ns_bf16, 7 params): { {k: round(v, 3) for k, v in zip(FEAT_NAMES, w_all_ns)} } bias={round(b_all_ns, 3)}")
     print(f"  In-domain ns_bf16 AUROC={auroc(ns_preds, [r['err'] for r in ns_rows]):.4f} -> OOD v3_fp16 AUROC={h3_auc:.4f}")
+    # conformal_threshold bounds the share of ERRORS that get accepted, not the error rate among accepted.
+    n_err = sum(r["err"] for r in v3_rows)
+    ood_err_accepted = round(sum(r["err"] for r in ood_accepted) / max(1, n_err), 4)
+    print(f"  Share of all errors accepted (the quantity alpha bounds) = {ood_err_accepted:.2%}")
     print(f"  Conformal alpha=0.05 thr={conf_thr_05}: OOD accepted={len(ood_accepted)}/{len(v3_rows)} err={ood_acc_err:.2%}")
 
     # Also fit combined weights across ns_bf16 for reference (with overlap=0.85, acoustic=0.60 priors)
@@ -177,11 +184,11 @@ def main() -> None:
         "h1_beats_best_single": h1_multi > max(single_aucs.values()),
         "h2_latency_at_error_v3_ood": h2,
         "h3_ns_to_v3_ood_auroc": h3_auc,
-        "h3_conformal_alpha05": {"thr": conf_thr_05, "ood_accepted": len(ood_accepted), "ood_err_rate": ood_acc_err},
+        "h3_conformal_alpha05": {"thr": conf_thr_05, "ood_accepted": len(ood_accepted), "ood_err_rate": ood_acc_err, "ood_share_of_errors_accepted": ood_err_accepted, "held_out_of_domain": ood_err_accepted <= 0.05},
         "fitted_weights_ns": {k: round(v, 4) for k, v in zip(FEAT_NAMES, w_all_ns)},
         "fitted_bias_ns": round(b_all_ns, 4),
     }
-    out = ROOT / "agent/logs/m9_risk_ablation.json"
+    out = ROOT / "agent/logs/m9_risk_ablation_fixed.json"
     out.write_text(json.dumps(report, indent=2))
     print(f"\nWROTE {out}")
 
