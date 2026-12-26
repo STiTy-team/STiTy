@@ -193,7 +193,7 @@ The code of M1–M14 runs and its tests pass. These claims in section 11 need co
 - **M9 "guarantee held" is wrong.** The threshold bounds the share of all errors that get accepted. On v3 that is 6.95%, above the promised 5%. 3.42% is a different quantity, the error rate among accepted lines. The overlap (.85) and acoustic (.60) weights are hand-set, not fitted.
 - **Small or favourable tests.** M5: the echo clips are the enrolled voice clips themselves with simulated echo, and the matching text is handed in; 24 echo and 8 human clips, no real loudspeaker. M8: 16 hand-written pairs. M6: 10 aligned clips, AUROC .75. M7: six hand-picked terms. M14 soak: 15 s on a synthetic tone, CPU modules only.
 
-## 13. Work after the audit (2026-12-27, ledger 163-170)
+## 13. Work after the audit (2026-12-27, ledger 163-172)
 
 | Module | State | Result |
 |---|---|---|
@@ -204,7 +204,8 @@ The code of M1–M14 runs and its tests pass. These claims in section 11 need co
 | M23 app: speaker names, pinned terms, topic, hint banner | connected | Names are not in saved records. Not tried on a phone. |
 | M24 microphone hints | connected, off by default (`STITY_AUDIO_HINTS__ENABLED`) | Too-quiet and clipping only. The noise hint never fired at 0 dB SNR. Also fixed: a `config` message dropped the sentence being translated. |
 | M20 wider v2 check | v2 stays | Same words as v1 on chaos and v3; no clear COMET change in four pairs, though both cloud pairs point slightly down (-.0047, -.0038). Hybrid live: peak 5,426 MiB, as good as cloud. |
-| M21 + M27 echo check on the server | connected, off by default (`STITY_TTS__DROP_ECHO`) | Simulated rooms: 93.4% of echo lines dropped, 0 of 336 plain human lines, 3% of people talking over echo. If someone says the same words at the same moment, 79% are lost. No real loudspeaker used. The old fusion is still there, unconnected. |
+| M21 + M27 echo check on the server | connected, off by default (`STITY_TTS__DROP_ECHO`) | Simulated rooms: 93.4% of echo lines dropped, 0 of 336 plain human lines, 3% of people talking over echo. If someone says the same words at the same moment, 79% are lost. With the real recognizer and echo as loud as the people it helps but is not enough: 15 of 40 human lines lost instead of 28 (1 without echo). No real loudspeaker used. The old fusion is still there, unconnected. |
+| M25 20-minute full test + M28 | fixed and connected | With fast English speech finished lines came up to 13 s late, because the server translated every outdated draft in order. It now skips a draft when newer text of the same line waits: p90 8.56 -> 0.67 s, max 1.53 s. **Benchmark delays do not describe the server**: the benchmark runs drafts differently. Measure server delay with `agent/m25_soak.py`. |
 | M26 overlap freeze | loads now; off in the v2 configs | No clear effect on speaker labels. |
 
 Not verified by anyone: how the server voice sounds, a real phone, and the iPhone code, which has never been compiled.
