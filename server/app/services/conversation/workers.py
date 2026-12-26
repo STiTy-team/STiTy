@@ -1,14 +1,17 @@
 import asyncio
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import replace
 
-from core.components.registry import Transcribed
+from core.components.registry import Transcribed, Translated
 from core.pipeline import Processor
 from core.utils import logging, stream
 from core.utils.audio import MultiChannelAudio
 
 from app.models.conversation import Conversation, ConversationEvent, Inbox, Worker, is_partial
 from app.models.sources import SourceLevels
+from app.services.copilot import CopilotCollector
+from app.services.metrics import METRICS
 from app.services.recording import RoomRecorder
 
 log = logging.getLogger(__name__)
@@ -49,7 +52,10 @@ class TranscriptionWorker:
             async for chunk in self._audio.chunks():
                 stream.audio_position(chunk.start)
                 self._observe(chunk)
-                self._publish(await self._processor.process(chunk), chunk.start)
+                started = time.perf_counter()
+                records = await self._processor.process(chunk)
+                METRICS.observe_ms("asr_chunk", (time.perf_counter() - started) * 1000.0)
+                self._publish(records, chunk.start)
             self._publish(await self._processor.finish(), self._audio.seconds)
         except Exception:
             log.exception("Transcription worker failed for conversation %s", conversation_id)
@@ -93,8 +99,15 @@ class TranscriptionWorker:
 
 
 class TranslationWorker:
-    def __init__(self, conversation: Conversation, lang: str, processor: Processor):
+    def __init__(
+        self,
+        conversation: Conversation,
+        lang: str,
+        processor: Processor,
+        copilot: CopilotCollector | None = None,
+    ):
         self._conversation = conversation
+        self._copilot = copilot
         self._lang = lang
         self._processor = processor
         self._inbox = conversation.subscribe(Inbox(droppable=is_partial))
@@ -160,17 +173,40 @@ class TranslationWorker:
             return
         if not self._conversation.wants_translation(record.language, into=self._lang):
             self._processor.skip(record)
+            self._note(event)
             return
         set_emitter = getattr(self._processor, "set_emitter", None)
         if set_emitter is not None:
             set_emitter(lambda output: self._conversation.publish(replace(event, record=output), self._lang))
+        started = time.perf_counter()
         try:
             outputs = await self._processor.process(record)
         finally:
             if set_emitter is not None:
                 set_emitter(None)
+        if isinstance(record, Transcribed):
+            METRICS.observe_ms("mt_final", (time.perf_counter() - started) * 1000.0)
         for output in outputs:
-            self._conversation.publish(replace(event, record=output), self._lang)
+            published = replace(event, record=output)
+            self._conversation.publish(published, self._lang)
+            if isinstance(output, Translated):
+                self._count(output)
+                self._note(published)
+
+    def _count(self, output: Translated) -> None:
+        if not output.original.strip():
+            METRICS.inc("stity_spoken_early_total")
+        elif output.unclear:
+            METRICS.inc("stity_unclear_turns_total")
+
+    def _note(self, event: ConversationEvent) -> None:
+        if self._copilot is None:
+            return
+        try:
+            self._copilot.observe(event, self._lang)
+        except Exception:
+            log.exception("Stopped taking notes for conversation %s", self._conversation.id)
+            self._copilot = None
 
 
 async def close_workers(workers: Iterable[Worker | None]) -> None:

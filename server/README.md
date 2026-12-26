@@ -95,6 +95,23 @@ participant's number and device. A room whose mics all went off gets a new folde
 The conversation id is in the `ready` message. Replaying `audio.wav` against another pipeline and
 comparing its finals with the `out` messages here is the intended test use.
 
+## Meeting notes
+
+Off by default; `STITY_COPILOT__ENABLED=true` turns it on. The server then keeps the last 500 lines
+of each open room in memory, with dates, numbers and to-do sentences picked out by keyword rules (no
+model, nothing sent anywhere). Anyone in the room can read them while it is open, including lines
+from before they joined:
+
+`GET /api/v1/rooms/{code}/notes?participant_id=<from ready>&lang=en&format=json|markdown`
+
+Closing the room deletes them.
+
+## Metrics
+
+`GET /api/v1/metrics` answers in Prometheus text format. `asr_chunk` is the time the transcription
+stage takes per audio chunk, `mt_final` the wait from a committed line to its translation. There are
+also counts of early-spoken pieces and unclear lines, plus room and worker gauges.
+
 ## Connect a client
 
 **Scripted client** (the tests). This is the quickest way to see the server work, and it needs
@@ -153,8 +170,9 @@ app/
   main.py, __main__.py      FastAPI app and uvicorn entry (python -m app)
   config.py                 application.yml (+ application.local.yml) + STITY_* env → ServerConfig
   api/websocket.py          generic receive/send loop, close codes (4000 + HTTP status)
-  api/v1/endpoints/         /api/v1/ws (conversation), /api/v1/healthz
+  api/v1/endpoints/         /api/v1/ws (conversation), /api/v1/healthz, /api/v1/metrics, room notes
   services/conversation/    joining, leaving, the transcription and per-language translation workers
+  services/copilot/         meeting notes kept in memory per room
   services/recording.py     per-connection audio + message recording (server/logs/recordings/)
   models/                   conversation state, inboxes and feeds, audio channel mixing
 scripts/client.py           scripted client that plays the mobile app (the test suite)

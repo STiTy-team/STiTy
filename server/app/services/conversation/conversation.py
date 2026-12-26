@@ -20,6 +20,7 @@ from app.services.conversation.errors import (
     ServerShutdown,
 )
 from app.services.conversation.session import ConversationSession
+from app.services.copilot import CopilotCollector, MeetingCopilotSidecar
 from app.services.recording import RecordingService
 from app.services.conversation.workers import (
     TranscriptionWorker,
@@ -64,6 +65,16 @@ class ConversationService:
     def ensure_open(self, conversation_id: str | None) -> None:
         if self._find_open(conversation_id) is None:
             raise ConversationNotFound(f"{conversation_id} does not exist")
+
+    def notes(self, conversation_id: str, participant_id: str, lang: str) -> MeetingCopilotSidecar:
+        conversation = self._find_open(conversation_id)
+        if (
+            conversation is None
+            or conversation.copilot is None
+            or participant_id not in conversation.participants
+        ):
+            raise ConversationNotFound(f"no notes for {conversation_id}")
+        return conversation.copilot.notes(lang, topic=conversation.topic)
 
     def stats(self) -> dict:
         open_rooms = [c for c in self.conversations.values() if c.is_open]
@@ -192,6 +203,7 @@ class ConversationService:
                     conversation,
                     lang,
                     await build_processor(self.config, self._translation_stage),
+                    copilot=conversation.copilot,
                 )
         return conversation.detach_unused_translation_workers()
 
@@ -201,7 +213,10 @@ class ConversationService:
         existing = self._find_open(conversation_id)
         if existing is not None:
             return existing
-        conversation = Conversation(id=conversation_id or self._new_room_code())
+        conversation = Conversation(
+            id=conversation_id or self._new_room_code(),
+            copilot=CopilotCollector() if self.config.copilot.enabled else None,
+        )
         self.conversations[conversation.id] = conversation
         log.info("Opened conversation %s", conversation.id)
         return conversation

@@ -18,6 +18,16 @@ class WaterfallMetricsTests(unittest.TestCase):
         self.assertIn("stity_active_rooms 1", text)
         self.assertIn("stity_active_participants 3", text)
 
+    def test_histogram_stays_consistent_past_many_samples(self):
+        m = WaterfallMetrics()
+        for _ in range(2000):
+            m.observe_ms("asr_chunk", 20.0)
+        m.observe_ms("mt_final", 300.0)
+        text = m.render_prometheus()
+        self.assertIn('stity_stage_latency_ms_bucket{stage="asr_chunk",le="25"} 2000', text)
+        self.assertIn('stity_stage_latency_ms_count{stage="asr_chunk"} 2000', text)
+        self.assertEqual(text.count("# TYPE stity_stage_latency_ms histogram"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

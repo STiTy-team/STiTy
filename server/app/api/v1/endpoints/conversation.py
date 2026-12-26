@@ -1,11 +1,11 @@
 from collections.abc import Awaitable
-from typing import AsyncIterator
+from typing import AsyncIterator, Literal
 
 from dependency_injector.wiring import Provide, inject
-from fastapi import APIRouter, Depends, WebSocket
+from fastapi import APIRouter, Depends, Response, WebSocket
 
 from core.pipeline import describe
-from core.utils import logging
+from core.utils import langs, logging
 
 from app.api.v1.schema.conversation import (
     ClientMessage,
@@ -74,6 +74,21 @@ async def room(
     service: ConversationService = Depends(Provide[Container.conversation_service]),
 ) -> None:
     service.ensure_open(room_code)
+
+
+@router.get("/rooms/{room_code}/notes")
+@inject
+async def notes(
+    room_code: ConversationId,
+    participant_id: str,
+    lang: str,
+    format: Literal["json", "markdown"] = "json",
+    service: ConversationService = Depends(Provide[Container.conversation_service]),
+):
+    room_notes = service.notes(room_code, participant_id, langs.norm_code(lang))
+    if format == "markdown":
+        return Response(room_notes.export_markdown(), media_type="text/markdown; charset=utf-8")
+    return room_notes.export_json()
 
 
 class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMessage]):

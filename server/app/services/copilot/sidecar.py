@@ -36,7 +36,7 @@ class MeetingCopilotSidecar:
         self.topic = topic.strip()
         self._turns: deque[CopilotTurn] = deque(maxlen=max(10, int(max_turns)))
         self._speaker_names: dict[str, str] = {}
-        self._actions: list[ActionItem] = []
+        self._actions: deque[ActionItem] = deque(maxlen=self._turns.maxlen)
         self._facts: list[str] = []
         self._seen_facts: set[str] = set()
 

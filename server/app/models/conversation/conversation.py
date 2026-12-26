@@ -43,6 +43,7 @@ class Conversation:
     new_participants_can_speak: bool = True
     topic: str = ""
     glossary: tuple[str, ...] = ()
+    copilot: object | None = None
     _joined: int = field(default=0, init=False, repr=False)
     _timeline: SegmentTimeline = field(init=False, repr=False)
     _feed: Feed = field(default_factory=Feed, init=False, repr=False)
