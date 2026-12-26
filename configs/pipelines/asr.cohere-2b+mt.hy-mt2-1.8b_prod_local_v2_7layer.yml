@@ -45,6 +45,7 @@ pipeline:
     cut_at_unmarked_ends: true
     cut_at_language_turns: true
     script_language_guard: true
+    partial_language_from_text: true
     num_beams: 2
     split_language_turns: true
     open_languages: true
