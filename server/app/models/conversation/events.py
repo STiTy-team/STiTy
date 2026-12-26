@@ -188,6 +188,11 @@ class ConversationSettingsChanged:
 
 
 @dataclass(frozen=True)
+class AudioHint:
+    hint: str
+
+
+@dataclass(frozen=True)
 class Closed:
     error: Exception
 

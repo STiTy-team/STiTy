@@ -1,5 +1,6 @@
 from app.models.conversation.conversation import Conversation, Worker
 from app.models.conversation.events import (
+    AudioHint,
     Closed,
     ConversationEvent,
     ConversationSettingsChanged,
@@ -14,6 +15,7 @@ from app.models.conversation.feed import Inbox, Overflow
 from app.models.conversation.participant import Participant
 
 __all__ = [
+    "AudioHint",
     "Closed",
     "Conversation",
     "ConversationEvent",

@@ -21,6 +21,15 @@ class AcousticTelemetryTests(unittest.TestCase):
         self.assertTrue(t2.quiet_alert)
         self.assertEqual(t2.coach_hint, "move_closer")
 
+    def test_a_long_quiet_spell_is_forgotten_within_a_few_chunks(self):
+        bus = AcousticTelemetryBus(persist_chunks=3)
+        for _ in range(500):
+            bus.observe(_tone(0.01, 0.2), vad_active=True)
+        self.assertEqual(bus.latest.coach_hint, "move_closer")
+        for _ in range(4):
+            bus.observe(_tone(0.3, 0.2), vad_active=True)
+        self.assertEqual(bus.latest.coach_hint, "")
+
     def test_silence_never_triggers_alerts_or_gain(self):
         bus = AcousticTelemetryBus(persist_chunks=1)
         sil = np.zeros(8000, dtype=np.float32)

@@ -8,6 +8,7 @@ from core.pipeline import describe
 from core.utils import langs, logging
 
 from app.api.v1.schema.conversation import (
+    AudioHintMessage,
     ClientMessage,
     ConfigMessage,
     ConversationConfigMessage,
@@ -31,6 +32,7 @@ from app.api.v1.schema.conversation import (
 from app.api.websocket import WebSocketConnectionHandler
 from app.containers import Container
 from app.models.conversation import (
+    AudioHint,
     ConversationSettingsChanged,
     FinalOutput,
     FoldOutput,
@@ -152,6 +154,8 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
                     yield FinalMessage.of(event)
                 case FoldOutput():
                     yield FoldMessage.of(event)
+                case AudioHint():
+                    yield AudioHintMessage(hint=event.hint)
 
     async def handle_message(self, message: ClientMessage | bytes) -> None:
         if isinstance(message, StartMessage):

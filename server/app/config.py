@@ -42,6 +42,10 @@ class CopilotSettings(BaseModel):
     enabled: bool = False
 
 
+class AudioHintSettings(BaseModel):
+    enabled: bool = False
+
+
 class StitySettings(BaseModel):
     pipeline: str
 
@@ -52,6 +56,7 @@ class AppSettings(BaseSettings):
     server: ServerSettings = ServerSettings()
     recording: RecordingSettings = RecordingSettings()
     copilot: CopilotSettings = CopilotSettings()
+    audio_hints: AudioHintSettings = AudioHintSettings()
     stity: StitySettings
 
     @classmethod
@@ -87,6 +92,7 @@ class ServerConfig(ConfigBody):
     server: ServerSettings
     recording: RecordingSettings
     copilot: CopilotSettings = CopilotSettings()
+    audio_hints: AudioHintSettings = AudioHintSettings()
     pipeline_name: str
     stity: PipelineConfig
 
@@ -98,6 +104,7 @@ def load_config() -> ServerConfig:
             "server": settings.server.model_dump(),
             "recording": settings.recording.model_dump(),
             "copilot": settings.copilot.model_dump(),
+            "audio_hints": settings.audio_hints.model_dump(),
             "pipeline_name": settings.stity.pipeline,
             "stity": core_config.load_pipeline(settings.stity.pipeline),
         },

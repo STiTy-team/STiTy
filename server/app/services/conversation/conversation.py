@@ -9,6 +9,7 @@ from core.utils import clock, logging
 from app.config import ServerConfig
 from app.models.audio import ConversationAudio
 from app.models.conversation import Conversation, Inbox, Participant, Worker, is_partial
+from app.services.coach import MicCoach
 from app.services.conversation.errors import (
     AudioFailed,
     ConversationClosed,
@@ -60,7 +61,8 @@ class ConversationService:
             inbox=Inbox(droppable=is_partial),
             expects_translations=self._translation_stage is not None,
         )
-        return ConversationSession(self, participant)
+        coach = MicCoach() if self.config.audio_hints.enabled else None
+        return ConversationSession(self, participant, coach)
 
     def ensure_open(self, conversation_id: str | None) -> None:
         if self._find_open(conversation_id) is None:

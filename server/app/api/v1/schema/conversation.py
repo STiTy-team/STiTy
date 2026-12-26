@@ -284,6 +284,11 @@ class FinalMessage(Message):
         )
 
 
+class AudioHintMessage(Message):
+    type: Literal["audio_hint"] = "audio_hint"
+    hint: str
+
+
 class FoldMessage(Message):
     type: Literal["fold"] = "fold"
     segment_id: int

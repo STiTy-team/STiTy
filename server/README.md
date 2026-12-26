@@ -106,6 +106,12 @@ from before they joined:
 
 Closing the room deletes them.
 
+## Microphone hints
+
+Off by default; `STITY_AUDIO_HINTS__ENABLED=true` turns them on. The server then tells a phone whose
+speech has been too quiet or clipped for most of the last 5 s, and tells it again when that ends.
+Loud background noise is not reported: the level meter cannot tell it from speech.
+
 ## Metrics
 
 `GET /api/v1/metrics` answers in Prometheus text format. `asr_chunk` is the time the transcription
@@ -172,6 +178,7 @@ app/
   api/websocket.py          generic receive/send loop, close codes (4000 + HTTP status)
   api/v1/endpoints/         /api/v1/ws (conversation), /api/v1/healthz, /api/v1/metrics, room notes
   services/conversation/    joining, leaving, the transcription and per-language translation workers
+  services/coach.py         too-quiet and clipping hints per phone
   services/copilot/         meeting notes kept in memory per room
   services/recording.py     per-connection audio + message recording (server/logs/recordings/)
   models/                   conversation state, inboxes and feeds, audio channel mixing

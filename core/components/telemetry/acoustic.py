@@ -59,6 +59,11 @@ class AcousticTelemetryBus:
     def latest(self) -> AcousticTelemetry | None:
         return self._latest
 
+    def _next_streak(self, streak: int, raised: bool) -> int:
+        if raised:
+            return min(streak + 1, 2 * self.persist_chunks)
+        return max(0, streak - 1)
+
     def _estimate_rate(self, env: np.ndarray, hop_sec: float) -> float:
         if env.size < 8:
             return 0.0
@@ -126,9 +131,9 @@ class AcousticTelemetryBus:
         is_noisy_now = has_voice and snr_db < self.noisy_snr_db and noise_db > -48.0
         is_clip_now = clip_frac >= CLIP_FRAC_ALERT
 
-        self._quiet_streak = self._quiet_streak + 1 if is_quiet_now else max(0, self._quiet_streak - 1)
-        self._noisy_streak = self._noisy_streak + 1 if is_noisy_now else max(0, self._noisy_streak - 1)
-        self._clip_streak = self._clip_streak + 1 if is_clip_now else max(0, self._clip_streak - 1)
+        self._quiet_streak = self._next_streak(self._quiet_streak, is_quiet_now)
+        self._noisy_streak = self._next_streak(self._noisy_streak, is_noisy_now)
+        self._clip_streak = self._next_streak(self._clip_streak, is_clip_now)
 
         quiet_alert = self._quiet_streak >= self.persist_chunks
         noisy_alert = self._noisy_streak >= self.persist_chunks

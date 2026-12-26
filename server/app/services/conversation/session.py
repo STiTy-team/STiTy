@@ -1,7 +1,8 @@
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING
 
-from app.models.conversation import Closed, Conversation, Overflow, Participant
+from app.models.conversation import AudioHint, Closed, Conversation, Overflow, Participant
+from app.services.coach import MicCoach
 from app.services.conversation.errors import ConversationNotStarted, ParticipantTooSlow
 from app.services.conversation.workers import close_workers
 
@@ -10,10 +11,16 @@ if TYPE_CHECKING:
 
 
 class ConversationSession:
-    def __init__(self, service: "ConversationService", participant: Participant):
+    def __init__(
+        self,
+        service: "ConversationService",
+        participant: Participant,
+        coach: MicCoach | None = None,
+    ):
         self._service = service
         self.participant = participant
         self.conversation: Conversation | None = None
+        self._coach = coach
 
     async def start(
         self,
@@ -52,6 +59,10 @@ class ConversationSession:
         if self.participant.channel is None:
             await self._service.open_channel(conversation, self.participant)
         conversation.push_audio(self.participant, pcm)
+        if self._coach is not None:
+            hint = self._coach.hear(pcm)
+            if hint is not None:
+                self.participant.inbox.put(AudioHint(hint))
 
     def set_device(self, device: dict | None) -> None:
         self.participant.device = device

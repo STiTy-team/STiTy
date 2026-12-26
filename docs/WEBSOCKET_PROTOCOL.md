@@ -11,8 +11,8 @@ The contract between the conversation server (`server/`, message models in
 
 | `type` | Key fields | Purpose |
 |---|---|---|
-| `start` | `lang`, `targetLang`, `displayMode`, `langMap`? | Begin streaming (`lang` = code or `"auto"`) |
-| `config` | `langMap`, `lang`?, `targetLang`? | Change translation direction mid-stream (no restart) |
+| `start` | `lang`, `targetLang`, `displayMode`, `langMap`?, `topic`?, `glossary`? | Begin streaming (`lang` = code or `"auto"`) |
+| `config` | `langMap`?, `lang`?, `targetLang`?, `topic`?, `glossary`? | Change translation direction or translation context mid-stream (no restart); a field left out stays as it was |
 | `stop` / `finish` | — | End and close / flush final segment but stay open |
 | `log` / `tts_log` | — | Client-side telemetry appended to server logs |
 
@@ -26,6 +26,10 @@ The contract between the conversation server (`server/`, message models in
 | `partial` | `text`, `language`, `seq` | Uncommitted text so far; the next `partial` or `final` replaces it |
 | `final` | `segmentId`, `start`, `end`, `original`, `translation`, `language`, `targetLang`, `commitReason` | Committed segment, one per requested target |
 | `fold` | `segmentId`, `targetLang`, `original`, `replacement` | A brig pipeline retracts a duplicate: the `final` with that `segmentId` shrinks to `replacement`, or disappears when `replacement` is empty |
+| `audio_hint` | `hint` | This phone's microphone: `move_closer`, `audio_clipping`, or `""` when it is fine again. Sent only on change, and only if the server has hints on |
+
+`topic` (up to 120 characters) and `glossary` (up to 32 terms of 48, `"term"` or `"term=translation"`)
+belong to the whole room and guide its translations; `""` and `[]` clear them.
 
 `langMap` maps a **detected** language code to its translation target or target**s**
 (`{"ko":"en","ja":"ko"}`, or `{"ko":["en","ja"],"en":["ko"]}` to fan one source out to several).
