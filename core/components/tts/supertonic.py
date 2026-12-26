@@ -1,0 +1,292 @@
+import json
+import re
+import time
+from pathlib import Path
+from unicodedata import normalize
+
+import numpy as np
+
+from .base import SynthesisResult, TtsBackend
+from .voice_profile import (
+    SpeakerAcousticProfile,
+    blend_style_vectors,
+    select_preset_weights,
+)
+
+DEFAULT_SUPERTONIC_DIR = Path.home() / ".cache/stity_models/tts/supertonic-3"
+AVAILABLE_LANGS = {
+    "en", "ko", "ja", "ar", "bg", "cs", "da", "de", "el", "es", "et", "fi",
+    "fr", "hi", "hr", "hu", "id", "it", "lt", "lv", "nl", "pl", "pt", "ro",
+    "ru", "sk", "sl", "sv", "tr", "uk", "vi", "na",
+}
+MALE_PRESETS = ["M1", "M2", "M3", "M4", "M5"]
+FEMALE_PRESETS = ["F1", "F2", "F3", "F4", "F5"]
+
+_EMOJI_RE = re.compile(
+    "[\U0001f600-\U0001f64f\U0001f300-\U0001f5ff\U0001f680-\U0001f6ff"
+    "\U0001f700-\U0001f77f\U0001f780-\U0001f7ff\U0001f800-\U0001f8ff"
+    "\U0001f900-\U0001f9ff\U0001fa00-\U0001fa6f\U0001fa70-\U0001faff"
+    "\u2600-\u26ff\u2700-\u27bf\U0001f1e6-\U0001f1ff]+",
+    flags=re.UNICODE,
+)
+_SENT_SPLIT_RE = re.compile(r"(?<=[.!?。？！])\s+")
+_REPL = {
+    "–": "-", "‑": "-", "—": "-", "_": " ",
+    "\u201c": '"', "\u201d": '"', "\u2018": "'", "\u2019": "'",
+    "´": "'", "`": "'", "[": " ", "]": " ", "|": " ", "/": " ",
+    "#": " ", "→": " ", "←": " ",
+}
+_END_PUNCT_RE = re.compile(r"[.!?;:,'\"')\]}…。」』】〉》›»]$")
+
+
+def _chunk_text(text: str, max_len: int) -> list[str]:
+    clean = re.sub(r"\s+", " ", (text or "").strip())
+    if not clean:
+        return []
+    if len(clean) <= max_len:
+        return [clean]
+    parts = _SENT_SPLIT_RE.split(clean)
+    chunks: list[str] = []
+    cur = ""
+    for part in parts:
+        part = part.strip()
+        if not part:
+            continue
+        if not cur:
+            cur = part
+        elif len(cur) + 1 + len(part) <= max_len:
+            cur = f"{cur} {part}"
+        else:
+            chunks.append(cur)
+            cur = part
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+def _length_to_mask(lengths: np.ndarray, max_len: int | None = None) -> np.ndarray:
+    upper = int(max_len if max_len is not None else lengths.max())
+    ids = np.arange(0, upper)
+    mask = (ids < np.expand_dims(lengths, axis=1)).astype(np.float32)
+    return mask.reshape(-1, 1, upper)
+
+
+class _UnicodeProcessor:
+    def __init__(self, indexer_path: Path):
+        self.indexer = json.loads(indexer_path.read_text())
+
+    def preprocess(self, text: str, lang: str) -> str:
+        out = normalize("NFKD", text)
+        out = _EMOJI_RE.sub("", out)
+        for src, dst in _REPL.items():
+            out = out.replace(src, dst)
+        out = re.sub(r"[♥☆♡©\\]", "", out)
+        out = out.replace("@", " at ").replace("e.g.,", "for example, ").replace("i.e.,", "that is, ")
+        for p in (",", ".", "!", "?", ";", ":", "'"):
+            out = out.replace(f" {p}", p)
+        for dup in ('""', "''", "``"):
+            while dup in out:
+                out = out.replace(dup, dup[0])
+        out = re.sub(r"\s+", " ", out).strip()
+        if out and not _END_PUNCT_RE.search(out):
+            out += "."
+        code = (lang or "en").lower().split("-")[0]
+        if code not in AVAILABLE_LANGS:
+            code = "na"
+        return f"<{code}>{out}</{code}>"
+
+    def encode(self, text: str, lang: str) -> tuple[np.ndarray, np.ndarray]:
+        proc = self.preprocess(text, lang)
+        vals = [ord(ch) for ch in proc]
+        max_idx = len(self.indexer) - 1
+        mapped = [self.indexer[v] if v <= max_idx and self.indexer[v] >= 0 else 0 for v in vals]
+        ids = np.array([mapped], dtype=np.int64)
+        lengths = np.array([len(mapped)], dtype=np.int64)
+        return ids, _length_to_mask(lengths)
+
+
+class SupertonicTts(TtsBackend):
+    def __init__(
+        self,
+        model_dir: str | Path | None = None,
+        *,
+        total_step: int = 5,
+        num_threads: int = 4,
+        default_voice: str = "F1",
+        speed_scale: float = 1.05,
+        silence_duration: float = 0.2,
+        converter=None,
+    ):
+        self.model_dir = Path(model_dir) if model_dir else DEFAULT_SUPERTONIC_DIR
+        self.total_step = max(2, int(total_step))
+        self.num_threads = max(1, int(num_threads))
+        self.default_voice = default_voice
+        self.speed_scale = float(speed_scale)
+        self.silence_duration = float(silence_duration)
+        self.converter = converter
+        self._loaded = False
+        self._styles: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        self.sample_rate = 44100
+        self._base_chunk = 512
+        self._compress = 6
+        self._ldim = 24
+        self._processor = None
+        self._dp = None
+        self._enc = None
+        self._vec = None
+        self._voc = None
+        self._src_tone_cache: dict[str, np.ndarray] = {}
+
+    def load(self) -> None:
+        if self._loaded:
+            return
+        import onnxruntime as ort
+
+        onnx_dir = self.model_dir / "onnx"
+        cfgs = json.loads((onnx_dir / "tts.json").read_text())
+        self.sample_rate = int(cfgs["ae"]["sample_rate"])
+        self._base_chunk = int(cfgs["ae"]["base_chunk_size"])
+        self._compress = int(cfgs["ttl"]["chunk_compress_factor"])
+        self._ldim = int(cfgs["ttl"]["latent_dim"])
+        self._processor = _UnicodeProcessor(onnx_dir / "unicode_indexer.json")
+
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = self.num_threads
+        opts.inter_op_num_threads = 1
+        opts.enable_cpu_mem_arena = False
+        opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        opts.add_session_config_entry("session.inter_op.allow_spinning", "0")
+        providers = ["CPUExecutionProvider"]
+        self._dp = ort.InferenceSession(str(onnx_dir / "duration_predictor.onnx"), opts, providers=providers)
+        self._enc = ort.InferenceSession(str(onnx_dir / "text_encoder.onnx"), opts, providers=providers)
+        self._vec = ort.InferenceSession(str(onnx_dir / "vector_estimator.onnx"), opts, providers=providers)
+        self._voc = ort.InferenceSession(str(onnx_dir / "vocoder.onnx"), opts, providers=providers)
+
+        style_dir = self.model_dir / "voice_styles"
+        for p in sorted(style_dir.glob("*.json")):
+            data = json.loads(p.read_text())
+            ttl = np.array(data["style_ttl"]["data"], dtype=np.float32).reshape(data["style_ttl"]["dims"])
+            dp = np.array(data["style_dp"]["data"], dtype=np.float32).reshape(data["style_dp"]["dims"])
+            self._styles[p.stem] = (ttl, dp)
+        self._loaded = True
+
+    def _resolve_style(
+        self,
+        profile: SpeakerAcousticProfile | None,
+        override_voice: str = "",
+    ) -> tuple[np.ndarray, np.ndarray, str]:
+        if override_voice and override_voice in self._styles:
+            ttl, dp = self._styles[override_voice]
+            return ttl, dp, override_voice
+        if profile is not None and profile.voiced_sec >= 0.4:
+            males = [v for v in MALE_PRESETS if v in self._styles]
+            females = [v for v in FEMALE_PRESETS if v in self._styles]
+            weights = select_preset_weights(profile, males, females)
+            if weights:
+                ttl, dp = blend_style_vectors(self._styles, weights)
+                vid = "+".join(f"{k}:{w:.2f}" for k, w in weights.items())
+                return ttl, dp, vid
+        fallback = self.default_voice if self.default_voice in self._styles else next(iter(self._styles))
+        ttl, dp = self._styles[fallback]
+        return ttl, dp, fallback
+
+    def _infer_chunk(
+        self,
+        text: str,
+        lang: str,
+        ttl: np.ndarray,
+        dp: np.ndarray,
+        speed: float,
+    ) -> np.ndarray:
+        text_ids, text_mask = self._processor.encode(text, lang)
+        dur = self._dp.run(None, {"text_ids": text_ids, "style_dp": dp, "text_mask": text_mask})[0]
+        dur = np.maximum(dur / max(0.5, speed), 0.15)
+        text_emb = self._enc.run(None, {"text_ids": text_ids, "style_ttl": ttl, "text_mask": text_mask})[0]
+        wav_len_max = dur.max() * self.sample_rate
+        wav_lengths = (dur * self.sample_rate).astype(np.int64)
+        chunk_size = self._base_chunk * self._compress
+        latent_len = int((wav_len_max + chunk_size - 1) // chunk_size)
+        latent_dim = self._ldim * self._compress
+        xt = np.random.randn(1, latent_dim, latent_len).astype(np.float32)
+        latent_lengths = (wav_lengths + chunk_size - 1) // chunk_size
+        latent_mask = _length_to_mask(latent_lengths, max_len=latent_len)
+        xt = xt * latent_mask
+        total_np = np.array([self.total_step], dtype=np.float32)
+        for step in range(self.total_step):
+            cur_np = np.array([step], dtype=np.float32)
+            xt = self._vec.run(
+                None,
+                {
+                    "noisy_latent": xt,
+                    "text_emb": text_emb,
+                    "style_ttl": ttl,
+                    "text_mask": text_mask,
+                    "latent_mask": latent_mask,
+                    "current_step": cur_np,
+                    "total_step": total_np,
+                },
+            )[0]
+        wav = self._voc.run(None, {"latent": xt})[0]
+        return np.asarray(wav, dtype=np.float32).reshape(-1)
+
+    def synthesize(
+        self,
+        text: str,
+        *,
+        lang: str = "en",
+        speed: float = 1.0,
+        profile: SpeakerAcousticProfile | None = None,
+        ref_audio: np.ndarray | None = None,
+        ref_sr: int = 16000,
+        speaker_id: str = "",
+        override_voice: str = "",
+    ) -> SynthesisResult:
+        self.load()
+        t0 = time.perf_counter()
+        code = (lang or "en").lower().split("-")[0]
+        max_len = 120 if code in ("ko", "ja") else 260
+        chunks = _chunk_text(text, max_len=max_len)
+        if not chunks:
+            return SynthesisResult(np.zeros(0, dtype=np.float32), self.sample_rate, 0.0, "", False, 0.0, 0.0)
+        ttl, dp, voice_id = self._resolve_style(profile, override_voice)
+        eff_speed = self.speed_scale * max(0.7, min(1.5, float(speed)))
+        parts = []
+        sil = np.zeros(int(self.silence_duration * self.sample_rate), dtype=np.float32)
+        for idx, ch in enumerate(chunks):
+            if idx > 0 and sil.size > 0:
+                parts.append(sil)
+            parts.append(self._infer_chunk(ch, code, ttl, dp, eff_speed))
+        wav = np.concatenate(parts).astype(np.float32, copy=False)
+        out_sr = self.sample_rate
+        cloned = False
+
+        if self.converter is not None and ref_audio is not None and ref_audio.size >= int(ref_sr * 1.0):
+            base_key = voice_id
+            src_emb = self._src_tone_cache.get(base_key)
+            if src_emb is None:
+                src_emb = self.converter.extract_embedding(wav, self.sample_rate)
+                if len(self._src_tone_cache) >= 16:
+                    self._src_tone_cache.pop(next(iter(self._src_tone_cache)))
+                self._src_tone_cache[base_key] = src_emb
+            wav, out_sr = self.converter.convert(
+                wav,
+                self.sample_rate,
+                src_emb=src_emb,
+                ref_audio=ref_audio,
+                ref_sr=ref_sr,
+                speaker_id=speaker_id,
+            )
+            cloned = True
+
+        ms = (time.perf_counter() - t0) * 1000.0
+        dur = float(wav.size / max(1, out_sr))
+        rtf = (ms / 1000.0) / max(dur, 1e-4)
+        return SynthesisResult(wav, out_sr, round(dur, 3), voice_id, cloned, round(rtf, 4), round(ms, 1))
+
+    def close(self) -> None:
+        self._dp = None
+        self._enc = None
+        self._vec = None
+        self._voc = None
+        self._loaded = False
+        self._src_tone_cache.clear()

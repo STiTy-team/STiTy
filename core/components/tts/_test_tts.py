@@ -1,0 +1,110 @@
+import asyncio
+import unittest
+
+import numpy as np
+
+from core.components.tts.base import (
+    SynthesisResult,
+    TtsBackend,
+    crossfade_stitch,
+    resample_audio,
+)
+from core.components.tts.openvoice import linear_magnitude_spectrogram
+from core.components.tts.voice_profile import (
+    EphemeralVoiceBuffer,
+    blend_style_vectors,
+    extract_voice_profile,
+    select_preset_weights,
+)
+from core.components.tts.worker import CpuTtsWorker, TtsJob, backlog_speed
+
+
+class _FakeBackend(TtsBackend):
+    def __init__(self):
+        self.calls = []
+
+    def synthesize(self, text, *, lang="en", speed=1.0, profile=None, ref_audio=None, ref_sr=16000, speaker_id=""):
+        self.calls.append((text, lang, speed, profile is not None, ref_audio is not None, speaker_id))
+        wav = np.full(2205, 0.25, dtype=np.float32)
+        return SynthesisResult(wav, 22050, 0.1, "M1", ref_audio is not None, 0.05, 5.0)
+
+
+def _voiced_tone(f0_hz: float, dur_sec: float = 2.0, sr: int = 16000) -> np.ndarray:
+    t = np.arange(int(sr * dur_sec), dtype=np.float32) / sr
+    sig = sum((1.0 / h) * np.sin(2.0 * np.pi * f0_hz * h * t) for h in range(1, 7))
+    return (0.2 * sig / np.max(np.abs(sig))).astype(np.float32)
+
+
+class TtsUnitTests(unittest.TestCase):
+    def test_voice_profile_separates_low_and_high_pitch(self):
+        male = extract_voice_profile(_voiced_tone(110.0), 16000)
+        female = extract_voice_profile(_voiced_tone(220.0), 16000)
+        self.assertAlmostEqual(male.f0_median_hz, 110.0, delta=6.0)
+        self.assertAlmostEqual(female.f0_median_hz, 220.0, delta=8.0)
+        self.assertLess(male.gender_score, female.gender_score)
+        mw = select_preset_weights(male, ["M1", "M2", "M3"], ["F1", "F2", "F3"])
+        fw = select_preset_weights(female, ["M1", "M2", "M3"], ["F1", "F2", "F3"])
+        self.assertTrue(all(k.startswith("M") for k in mw))
+        self.assertTrue(all(k.startswith("F") for k in fw))
+        self.assertAlmostEqual(sum(mw.values()), 1.0, places=3)
+        self.assertAlmostEqual(sum(fw.values()), 1.0, places=3)
+
+    def test_blend_style_vectors(self):
+        styles = {
+            "M1": (np.zeros((1, 2, 2), dtype=np.float32), np.zeros((1, 1, 2), dtype=np.float32)),
+            "M2": (np.full((1, 2, 2), 2.0, dtype=np.float32), np.full((1, 1, 2), 4.0, dtype=np.float32)),
+        }
+        ttl, dp = blend_style_vectors(styles, {"M1": 0.25, "M2": 0.75})
+        self.assertAlmostEqual(float(ttl[0, 0, 0]), 1.5, places=4)
+        self.assertAlmostEqual(float(dp[0, 0, 0]), 3.0, places=4)
+
+    def test_ephemeral_voice_buffer(self):
+        buf = EphemeralVoiceBuffer(sample_rate=16000, max_sec=3.0, max_speakers=2)
+        buf.push("S1", np.ones(16000, dtype=np.float32))
+        self.assertIsNone(buf.get_clip("S1", min_sec=2.0))
+        buf.push("S1", np.ones(24000, dtype=np.float32))
+        clip = buf.get_clip("S1", min_sec=2.0)
+        self.assertIsNotNone(clip)
+        self.assertEqual(clip.size, 40000)
+        buf.push("S1", np.ones(20000, dtype=np.float32))
+        self.assertLessEqual(buf.get_clip("S1", min_sec=1.0).size, 48000)
+        buf.push("S2", np.ones(1000, dtype=np.float32))
+        buf.push("S3", np.ones(1000, dtype=np.float32))
+        self.assertIsNone(buf.get_clip("S1", min_sec=0.01))
+        buf.clear()
+        self.assertIsNone(buf.get_clip("S3", min_sec=0.01))
+
+    def test_crossfade_and_resample_and_spec(self):
+        a = np.ones(1000, dtype=np.float32)
+        b = np.ones(1000, dtype=np.float32)
+        stitched = crossfade_stitch([a, b], sample_rate=22050, crossfade_ms=10.0)
+        fade_n = int(round(22050 * 0.01))
+        self.assertEqual(stitched.size, 2000 - fade_n)
+        self.assertTrue(np.isfinite(stitched).all())
+        rs = resample_audio(_voiced_tone(150.0, 0.5, 44100), 44100, 22050)
+        self.assertAlmostEqual(rs.size, 11025, delta=5)
+        spec = linear_magnitude_spectrogram(_voiced_tone(180.0, 0.5, 16000), 16000)
+        self.assertEqual(spec.shape[0], 513)
+        self.assertGreater(spec.shape[1], 20)
+
+    def test_worker_queue_prefetch_cancel_and_speed_ladder(self):
+        self.assertEqual(backlog_speed(0), 1.0)
+        self.assertEqual(backlog_speed(3), 1.3)
+        self.assertEqual(backlog_speed(9), 1.3)
+        fake = _FakeBackend()
+        worker = CpuTtsWorker(fake, max_queue=2, use_voice_cloning=True)
+        worker.observe_speaker_audio("S1", _voiced_tone(130.0, 2.5, 16000), 16000)
+        pref = worker.prefetch_sync("hello", "en", "S1")
+        self.assertIsNotNone(pref)
+        self.assertTrue(pref.cloned)
+        worker.enqueue(TtsJob("1", "hello", "en", "S1"))
+        res = asyncio.run(worker.synthesize_next())
+        self.assertIsNotNone(res)
+        self.assertEqual(len(fake.calls), 1)
+        worker.enqueue(TtsJob("2", "world", "en", "S1"))
+        worker.cancel_all()
+        self.assertIsNone(asyncio.run(worker.synthesize_next()))
+
+
+if __name__ == "__main__":
+    unittest.main()
