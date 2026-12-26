@@ -3,6 +3,8 @@
 **STiTy** — real-time multilingual speech translation (SKKU SKKAI Audio AI lab). Streaming ASR
 (Qwen3-ASR) → translation → mobile client over WebSocket.
 
+> **Active mainline branch:** Use **`codeep`** as the mainline branch (treat `codeep` like `main`; do not commit to or use `main` for now).
+
 ```
 Audio in → VAD
          → Qwen3-ASR (streaming)

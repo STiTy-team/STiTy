@@ -1,6 +1,6 @@
 # Rules for every experiment subagent (read before doing anything)
 
-Repo: /home/hyoungjoojin/Desktop/projects/skkai/STiTy. Mainline: local branch `agent/main`. Operating prompt (long; read
+Repo: /home/hyoungjoojin/Desktop/projects/skkai/STiTy. Mainline: branch `codeep` (treated like `main`; do not use `main` for now). Operating prompt (long; read
 by line ranges): stity-bench-agent-prompt.md (repo root)
 — sections 1 (rules), 6.3–6.6 (statistics, acceptance, anti-gaming), 7.9 (reports), 8 (failure playbook),
 9.1–9.4 (loop, ladder, code rules, git workflow). Also read agent/SETTINGS.md, the top of agent/JOURNAL.md,
@@ -20,13 +20,13 @@ Hard rules:
 - One GPU job at a time; check `nvidia-smi` first. Do not kill processes you did not start.
 - Held out: never read transcripts, translations or failure lists of `test_ids` in agent/splits_northstar.json
   (scene3, scene4) until a change has passed dev; use `diagnose.py --ids` to filter.
-- One change per experiment, on branch `agent/x/<ID>` from `agent/main`; production code follows repo
+- One change per experiment, on branch `agent/x/<ID>` from `codeep`; production code follows repo
   conventions (no comments in components/pipeline, new behaviour as a setting that is off by default, unit tests
   for pure logic via `uv run --project bench pytest <path>`). The bench refuses uncommitted changes under core/,
   bench/, Qwen3-ASR/: commit (wip) before each run. configs/ is gitignored: `git add -f` your configs.
   New config = new name or bumped `meta.version`; never change what an existing config means.
-- Kept change: squash-merge into agent/main with the commit message of prompt section 9.4, branch renamed
-  agent/kept/<ID>. Rejected or inconclusive: branch renamed agent/rejected/<ID>, report copied to agent/main.
+- Kept change: squash-merge into `codeep` with the commit message of prompt section 9.4, branch renamed
+  agent/kept/<ID>. Rejected or inconclusive: branch renamed agent/rejected/<ID>, report copied to `codeep`.
 - Every experiment leaves reports/specs/<ID>.json + reports/<ID>.html (agent/make_report.py), a line in
   reports/index.md, agent/ledger.jsonl lines (append only), a journal entry at the top of agent/JOURNAL.md.
 - Commit messages end with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`. No API keys or .env
@@ -35,7 +35,7 @@ Hard rules:
   `northstar_ko+en-en_dev.yml` (89 items) and, for a change accepted on dev, `northstar_ko+en-en_test.yml`.
   Current mainline pipeline: `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try2_uend_prov_hop05a3.yml`.
   Original B0-P: `asr.cohere-nano+mt.hy-mt2-1.8b.yml` (@v2). Re-run the mainline base yourself (fast) on the
-  same data at the current agent/main commit rather than reusing old run dirs whose code differs.
+  same data at the current `codeep` commit rather than reusing old run dirs whose code differs.
 - Held-out caveat: northstar scenes 3-4 were contaminated (AS-02 read their failures). Still run them for the
   T3 check, but never design or justify a change from what they show; every failure you target must be
   evidenced on dev data. Do not read held-out failure lists at all.

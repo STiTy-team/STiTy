@@ -13,7 +13,7 @@ You are taking over an experiment loop in `/home/hyoungjoojin/Desktop/projects/s
 ## 2. The system now
 Silero VAD (800 ms) -> Cohere Transcribe 2.0 (2B, FP16, beam 2), decoded again every 0.5 s on a window of up to 20 s with confirmed words forced as a prefix; three matching decodes confirm a word -> a line is cut at a sentence end -> DeepSeek v4.1 Flash through OpenRouter translates. Drafts are translated while the sentence is open, and a complete sentence is sent before it is cut (`head_start`).
 - Code: `core/components/transcription/cohere/{worker,transcriber}.py`, `core/pipeline/revise.py`, `core/components/translation/api.py`.
-- Local branch `agent/main` is the mainline. The config name is in HANDOFF section 1. Each config has a live version (`..._revise_async_commit_open_...`) and a fast one (`..._reg_revise_open_...`).
+- Branch `codeep` is the mainline (treat `codeep` like the main branch; do not use `main` for now). The config name is in HANDOFF section 1. Each config has a live version (`..._revise_async_commit_open_...`) and a fast one (`..._reg_revise_open_...`).
 - Machine: laptop GPU with 6 GB, the recognizer takes about 4.8 GB. One GPU job at a time.
 
 ## 3. Where it stands
@@ -65,21 +65,21 @@ The biggest piece of delay is the ~1.4 s a finished sentence waits for confirmat
 **Also worth doing:** simplify. `cut_at_unmarked_ends` and `rehear_confidence` changed nothing on held-out data; test whether they earn their place.
 
 ## 6. How an experiment is run
-1. Branch `agent/x/NAME` from `agent/main`. One change, as a setting that is off by default, with unit tests. No code comments.
+1. Branch `agent/x/NAME` from `codeep`. One change, as a setting that is off by default, with unit tests. No code comments.
 2. New config = new file name, added with `git add -f` (configs are ignored by git). Never change what an existing config means.
 3. Write the merge rule in a committed script BEFORE the run. Commit first: the bench refuses uncommitted changes under `core/`, `bench/`, `Qwen3-ASR/`. Do not edit those or switch branches while a run is active.
 4. Run through `agent/bench_local.sh CONFIG DATASET TAG` only (it blocks uploads), in tmux, from a script with a marker file. `STITY_BENCH_PACE=fast` gives quality and audio-clock delay; delay with computing (`longyaal_ca_ms`) needs a live run.
 5. Dev sets: `northstar_ko+en-en_devlong`, `northstar-v3_ko+en-en_devlong`, `northstar-chaos_ko+en-en_devlong`. Compare with `agent/send_report.sh TAG SET BASE_RUN`, and read the changed lines (`agent/same_lines.py`), not only the scores.
 6. Held-out (`*_testlong`, northstar scenes 3-4): numbers only, once per idea, only after dev passes. Never read their text or failures.
 7. Tests: `uv run --project bench pytest -q core`, and by name the `_test_*.py` files in `core/pipeline`, `core/components/translation` and `core/components/transcription/cohere` (pytest on `core` alone does not collect all of them).
-8. Log one ledger line (kept or not), update HANDOFF, commit, and only for a merge fast-forward the mainline: `git fetch -q . BRANCH:agent/main`.
+8. Log one ledger line (kept or not), update HANDOFF, commit, and only for a merge fast-forward the mainline: `git fetch -q . BRANCH:codeep`.
 Recognizer text is identical between repeats; COMET moves about .01; live delay moves about 0.03 s on northstar and up to 0.4 s on held-out into English.
 
 ## 7. Limits set by the user
 - One microphone only. No changes in `server/` or `mobile/`. The user builds the single final pipeline when the loop is declared finished.
 - Nothing leaves the machine: no git push, pull requests, uploads, Discord or bench-manager queueing. Reading the team's S3 runs is allowed (`agent/s3_runs.py`, `agent/s3_get.py`). Transcript text may go to OpenRouter; audio may not leave.
 - OpenRouter budget $5 in total; $1.98 was used by 2026-12-25 01:45. Check: `uv run --project bench python agent/spend.py --budget-usd 5 --since 2026-12-22T15:00`. Every paid call must log its usage. Never print or commit keys or `.env`.
-- Never commit to `main`, no git worktrees, never delete `agent/rejected/*` branches or old logs. Stop only processes you started; tmux sessions `home` and `stity` are the user's.
+- Never commit to `main` (use `codeep` as the mainline branch for now), no git worktrees, never delete `agent/rejected/*` branches or old logs. Stop only processes you started; tmux sessions `home` and `stity` are the user's.
 - The KsponSpeech copies on Hugging Face are not used.
 - Answer the user briefly, in plain words, conclusion first, including what failed.
 
@@ -89,4 +89,4 @@ Recognizer text is identical between repeats; COMET moves about .01; live delay 
 - Show unconfirmed text in grey, add voice output, or send any audio to Google for comparison? (All three need permission.)
 - New recordings and human ratings before the final presentation?
 
-**Start by** checking `git status`, `git branch --show-current` (`agent/main`) and the last ledger line (103), then tell the user in a few lines what you will do first. The last agent was asked to stop after THIRD-HEARING, so start new experiments only when the user tells you to continue.
+**Start by** checking `git status`, `git branch --show-current` (`codeep`) and the last ledger line, then tell the user in a few lines what you will do first. The last agent was asked to stop after THIRD-HEARING, so start new experiments only when the user tells you to continue.

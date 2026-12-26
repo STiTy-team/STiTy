@@ -25,3 +25,5 @@ Update 2026-12-21 (user direction):
 
 Update 2026-12-23 (user direction): OpenRouter spend capped at $5 from this date; finetuning allowed; other recognizers and
 translators may be tried; judge the transcripts and translations as well as the scores. Audio is not sent to external services.
+
+Update 2026-12-26 (user direction): Active mainline branch is now `codeep` (treat `codeep` like `main`; do not use `main` for now). Force-added agent configs and merged experiments live on `codeep`.

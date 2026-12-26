@@ -1,6 +1,6 @@
 # STiTy Autonomous Research Summary & Handoff (2026-12-26)
 
-## 1. Current Mainline (`agent/main`) — Modular Full-Stack Simultaneous Cohere 2.0 + DeepSeek v4.1 Flash / Custom Triton FP8 Hy-MT2-1.8B
+## 1. Current Mainline (`codeep`, replacing `agent/main`; `main` unused for now) — Modular Full-Stack Simultaneous Cohere 2.0 + DeepSeek v4.1 Flash / Custom Triton FP8 Hy-MT2-1.8B
 
 - **Profile 1 — Flagship Quality + Sub-2.75 s Live Cloud Config** (`Exp 135`: `context_with_translations [src => tgt] + cut_at_language_turns + FM2 + CTX2 + sure_mid_margin 2.0 + AlignAtt eol_edge_sec 0.3 + SIMUL-CLAUSE-V2 + 2-word sentence_slot fix + Wafer->Cohere->InferenceNet` hedged routing, merged):
   `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_prod_cloud_bf16_fm2_ctx2_mid20_eol03_lcut_bictx.yml`
