@@ -81,8 +81,11 @@ class OpenVoiceV2Converter:
             self._speaker_tones[speaker_id] = emb
         return emb
 
-    def clear_speakers(self) -> None:
-        self._speaker_tones.clear()
+    def clear_speakers(self, speaker_id: str = "") -> None:
+        if speaker_id:
+            self._speaker_tones.pop(speaker_id, None)
+        else:
+            self._speaker_tones.clear()
 
     def convert(
         self,

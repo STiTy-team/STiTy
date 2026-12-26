@@ -226,7 +226,7 @@ class EphemeralVoiceBuffer:
     def push(self, speaker_id: str, audio: np.ndarray) -> None:
         if not speaker_id:
             return
-        x = np.asarray(audio, dtype=np.float32).reshape(-1)
+        x = np.asarray(audio, dtype=np.float32).reshape(-1)[-self.max_samples :]
         if x.size == 0:
             return
         if speaker_id not in self._clips:

@@ -7,9 +7,14 @@ from pathlib import Path
 
 import numpy as np
 
+from .base import resample_audio, trim_silence
 from .openvoice import OpenVoiceV2Converter
 from .supertonic import SupertonicTts
 from .voice_profile import EphemeralVoiceBuffer, extract_voice_profile
+
+
+MAX_SPEAKERS = 32
+MIN_VOICED_SEC = 0.4
 
 
 def _pin_background_cores(max_cores: int = 8) -> None:
@@ -49,7 +54,7 @@ def serve_stdio(*, mode: str, num_threads: int, total_step: int, tau: float, pin
     conv = OpenVoiceV2Converter(num_threads=num_threads, tau=tau) if mode == "openvoice" else None
     tts = SupertonicTts(total_step=total_step, num_threads=num_threads, converter=conv)
     tts.load()
-    vbuf = EphemeralVoiceBuffer()
+    vbuf = EphemeralVoiceBuffer(max_speakers=MAX_SPEAKERS)
     profiles = {}
 
     for line in sys.stdin:
@@ -70,7 +75,10 @@ def serve_stdio(*, mode: str, num_threads: int, total_step: int, tau: float, pin
                     vbuf.push(spk, pcm)
                     clip = vbuf.get_clip(spk, min_sec=1.0)
                     if clip is not None:
+                        profiles.pop(spk, None)
                         profiles[spk] = extract_voice_profile(clip, sample_rate=sr)
+                        if len(profiles) > MAX_SPEAKERS:
+                            profiles.pop(next(iter(profiles)))
                 resp = {"id": req_id, "ok": True}
             elif cmd == "clear_speakers":
                 vbuf.clear(req.get("speaker_id") or None)
@@ -79,7 +87,7 @@ def serve_stdio(*, mode: str, num_threads: int, total_step: int, tau: float, pin
                 else:
                     profiles.clear()
                 if conv is not None:
-                    conv.clear_speakers()
+                    conv.clear_speakers(str(req.get("speaker_id") or ""))
                 resp = {"id": req_id, "ok": True}
             elif cmd == "synthesize":
                 spk = str(req.get("speaker_id", ""))
@@ -88,26 +96,34 @@ def serve_stdio(*, mode: str, num_threads: int, total_step: int, tau: float, pin
                 speed = float(req.get("speed", 1.0))
                 override = str(req.get("voice", ""))
                 ref_clip = vbuf.get_clip(spk, min_sec=2.0) if (conv is not None and spk) else None
+                profile = profiles.get(spk)
                 res = tts.synthesize(
                     text,
                     lang=lang,
                     speed=speed,
-                    profile=profiles.get(spk),
+                    profile=profile,
                     ref_audio=ref_clip,
                     ref_sr=vbuf.sample_rate,
                     speaker_id=spk,
                     override_voice=override,
                 )
+                audio = res.audio
+                if req.get("tail_sec") is not None:
+                    audio = trim_silence(audio, res.sample_rate, tail_sec=float(req["tail_sec"]))
+                out_sr = int(req.get("sample_rate") or res.sample_rate)
+                audio = resample_audio(audio, res.sample_rate, out_sr)
                 resp = {
                     "id": req_id,
                     "ok": True,
-                    "sample_rate": res.sample_rate,
-                    "duration_sec": res.duration_sec,
+                    "sample_rate": out_sr,
+                    "duration_sec": round(audio.size / out_sr, 3),
+                    "matched": res.cloned
+                    or (profile is not None and profile.voiced_sec >= MIN_VOICED_SEC),
                     "voice_id": res.voice_id,
                     "cloned": res.cloned,
                     "rtf": res.rtf,
                     "synth_ms": res.synth_ms,
-                    "pcm16_b64": _encode_pcm16_b64(res.audio),
+                    "pcm16_b64": _encode_pcm16_b64(audio),
                 }
             elif cmd == "shutdown":
                 resp = {"id": req_id, "ok": True}

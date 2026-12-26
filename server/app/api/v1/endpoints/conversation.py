@@ -25,8 +25,12 @@ from app.api.v1.schema.conversation import (
     RoomMessage,
     SetAllMicsMessage,
     SetMicMessage,
+    SpeakMessage,
+    SpeechFailedMessage,
+    SpeechMessage,
     StartMessage,
     StopMessage,
+    StopSpeakingMessage,
     client_message,
 )
 from app.api.websocket import WebSocketConnectionHandler
@@ -39,6 +43,8 @@ from app.models.conversation import (
     JoinedConversation,
     PartialTranscript,
     RoomChanged,
+    SpeechChunk,
+    SpeechFailed,
 )
 from app.services.conversation import (
     ConversationError,
@@ -127,7 +133,10 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
     async def produce_message(self) -> AsyncIterator[Message]:
         async for message in self._messages():
             if self.recording:
-                self.recording.message("out", message.encode())
+                encoded = message.encode()
+                if isinstance(message, SpeechMessage):
+                    encoded["audio"] = ""
+                self.recording.message("out", encoded)
             yield message
 
     async def _messages(self) -> AsyncIterator[Message]:
@@ -140,6 +149,7 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
                         conversation_id=event.conversation_id,
                         participant_id=self.session.participant.id,
                         recording=self.recording is not None,
+                        speech=self.service.speech.ready,
                     )
                 case RoomChanged():
                     yield RoomMessage.of(event)
@@ -156,6 +166,10 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
                     yield FoldMessage.of(event)
                 case AudioHint():
                     yield AudioHintMessage(hint=event.hint)
+                case SpeechChunk():
+                    yield SpeechMessage.of(event)
+                case SpeechFailed():
+                    yield SpeechFailedMessage.of(event)
 
     async def handle_message(self, message: ClientMessage | bytes) -> None:
         if isinstance(message, StartMessage):
@@ -191,6 +205,16 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
                 await self._refusable(
                     self.session.remove_participant(message.participant_id), "host action"
                 )
+            case SpeakMessage():
+                self.session.speak(
+                    utterance_id=message.utterance_id,
+                    text=message.text,
+                    language=message.language,
+                    rate=message.rate,
+                    speaker=message.speaker or "",
+                )
+            case StopSpeakingMessage():
+                self.session.stop_speaking()
             case FinishMessage():
                 await self.session.finish()
             case StopMessage():

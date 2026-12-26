@@ -88,6 +88,23 @@ class ConversationSession:
     async def remove_participant(self, participant_id: str) -> None:
         await self._service.remove_participant(self._started(), self.participant, participant_id)
 
+    def speak(
+        self, *, utterance_id: str, text: str, language: str, rate: float, speaker: str
+    ) -> None:
+        voices = self._started().voices
+        self._service.speech.speak(
+            self.participant.id,
+            self.participant.inbox,
+            utterance_id=utterance_id,
+            text=text,
+            language=language,
+            rate=rate,
+            voice=voices.key(speaker) if voices is not None else "",
+        )
+
+    def stop_speaking(self) -> None:
+        self._service.speech.stop_speaking(self.participant.id)
+
     async def finish(self) -> None:
         conversation = self._started()
         async with conversation.lock:
@@ -101,6 +118,7 @@ class ConversationSession:
         await self.leave()
 
     async def leave(self) -> None:
+        self.stop_speaking()
         if self.conversation is None:
             self.participant.inbox.end()
             return

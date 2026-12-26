@@ -16,6 +16,7 @@ from app.services.conversation.errors import (
 )
 from app.services.conversation.session import ConversationSession
 from app.services.recording import RecordingService
+from app.services.speech import SpeechService
 
 __all__ = [
     "AudioFailed",
@@ -35,9 +36,9 @@ __all__ = [
 
 
 async def init_conversation_service(
-    config: ServerConfig, recorder: RecordingService
+    config: ServerConfig, recorder: RecordingService, speech: SpeechService
 ) -> AsyncIterator[ConversationService]:
-    service = ConversationService(config, recorder)
+    service = ConversationService(config, recorder, speech)
     await service.load_models()
     yield service
     await service.close_all()

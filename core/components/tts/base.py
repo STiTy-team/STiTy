@@ -42,17 +42,21 @@ def resample_audio(audio: np.ndarray, src_sr: int, dst_sr: int) -> np.ndarray:
         return x
     if src_sr <= 0 or dst_sr <= 0:
         raise ValueError("Sample rates must be positive")
-    try:
-        import math
-        from scipy.signal import resample_poly
+    n_out = max(1, int(round(x.size * dst_sr / src_sr)))
+    spectrum = np.fft.rfft(x)[: n_out // 2 + 1]
+    return (np.fft.irfft(spectrum, n_out) * (n_out / x.size)).astype(np.float32, copy=False)
 
-        g = math.gcd(int(src_sr), int(dst_sr))
-        return resample_poly(x, int(dst_sr) // g, int(src_sr) // g).astype(np.float32, copy=False)
-    except Exception:
-        n_out = max(1, int(round(x.size * dst_sr / src_sr)))
-        old_pos = np.linspace(0.0, 1.0, x.size, dtype=np.float64)
-        new_pos = np.linspace(0.0, 1.0, n_out, dtype=np.float64)
-        return np.interp(new_pos, old_pos, x).astype(np.float32, copy=False)
+
+def trim_silence(
+    audio: np.ndarray, sample_rate: int, *, tail_sec: float, lead_sec: float = 0.04
+) -> np.ndarray:
+    level = np.abs(audio)
+    if audio.size == 0 or not level.max():
+        return audio
+    loud = np.flatnonzero(level > 0.02 * level.max())
+    start = max(0, int(loud[0]) - int(lead_sec * sample_rate))
+    end = int(loud[-1]) + 1 + int(max(0.0, tail_sec) * sample_rate)
+    return audio[start:end]
 
 
 def crossfade_stitch(

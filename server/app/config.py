@@ -1,8 +1,9 @@
 import os
 import re
 from pathlib import Path
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -46,6 +47,18 @@ class AudioHintSettings(BaseModel):
     enabled: bool = False
 
 
+class TtsSettings(BaseModel):
+    enabled: bool = False
+    mode: Literal["supertonic", "openvoice"] = "supertonic"
+    match_speaker: bool = False
+    threads: int | None = Field(default=None, ge=1)
+    max_queue: int = Field(default=8, ge=1)
+    max_wait_ms: int = Field(default=1500, ge=0)
+    timeout_sec: float = Field(default=8.0, gt=0)
+    start_timeout_sec: float = Field(default=60.0, gt=0)
+    python_bin: Path | None = None
+
+
 class StitySettings(BaseModel):
     pipeline: str
 
@@ -57,6 +70,7 @@ class AppSettings(BaseSettings):
     recording: RecordingSettings = RecordingSettings()
     copilot: CopilotSettings = CopilotSettings()
     audio_hints: AudioHintSettings = AudioHintSettings()
+    tts: TtsSettings = TtsSettings()
     stity: StitySettings
 
     @classmethod
@@ -93,6 +107,7 @@ class ServerConfig(ConfigBody):
     recording: RecordingSettings
     copilot: CopilotSettings = CopilotSettings()
     audio_hints: AudioHintSettings = AudioHintSettings()
+    tts: TtsSettings = TtsSettings()
     pipeline_name: str
     stity: PipelineConfig
 
@@ -105,6 +120,7 @@ def load_config() -> ServerConfig:
             "recording": settings.recording.model_dump(),
             "copilot": settings.copilot.model_dump(),
             "audio_hints": settings.audio_hints.model_dump(),
+            "tts": settings.tts.model_dump(),
             "pipeline_name": settings.stity.pipeline,
             "stity": core_config.load_pipeline(settings.stity.pipeline),
         },

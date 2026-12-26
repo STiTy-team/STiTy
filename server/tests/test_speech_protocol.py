@@ -1,0 +1,79 @@
+import asyncio
+import base64
+import importlib.util
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from app.api.v1.schema.conversation import SpeakMessage, SpeechMessage, client_message
+from app.models.conversation import Conversation, Inbox, Participant
+from app.services.conversation.session import ConversationSession
+
+from server.tests.test_speech import SpeechTestCase
+
+HAS_INJECTOR = importlib.util.find_spec("dependency_injector") is not None
+
+
+@unittest.skipUnless(HAS_INJECTOR, "needs dependency_injector (in the server environment)")
+class SpeechProtocolTests(SpeechTestCase):
+    async def handler(self, service):
+        from app.api.v1.endpoints.conversation import ConversationWebSocketConnectionHandler
+
+        conversations = SimpleNamespace(speech=service)
+        handler = ConversationWebSocketConnectionHandler.__new__(ConversationWebSocketConnectionHandler)
+        participant = Participant(id="p", inbox=Inbox(), lang="en")
+        session = ConversationSession(conversations, participant)
+        session.conversation = Conversation("ROOM")
+        handler.service, handler.session, handler.recording = conversations, session, None
+        handler.config = object()
+        return handler
+
+    async def test_messages_match_the_contract(self):
+        service = await self.open()
+        handler = await self.handler(service)
+        handler.session.conversation.add(handler.session.participant)
+        ask = '{"type":"speak","utteranceId":17,"text":"Hello.","language":"en","rate":1.15,"speaker":"Speaker 1"}'
+        message = client_message.validate_json(ask)
+        self.assertIsInstance(message, SpeakMessage)
+        await handler.handle_message(message)
+        with patch("app.api.v1.endpoints.conversation.describe", return_value={}):
+            stream = handler.produce_message()
+            sent = {}
+            async with asyncio.timeout(3):
+                async for out in stream:
+                    sent[out.type] = out.encode()
+                    if isinstance(out, SpeechMessage):
+                        break
+            await stream.aclose()
+        self.assertIs(sent["ready"]["speech"], True)
+        self.assertEqual(
+            sent["speech"],
+            {
+                "type": "speech",
+                "utteranceId": "17",
+                "seq": 0,
+                "last": True,
+                "text": "Hello.",
+                "sampleRate": 24000,
+                "audio": base64.b64encode(b"Hello.").decode(),
+            },
+        )
+
+    async def test_stop_message_and_leaving_drop_speech(self):
+        service = await self.open()
+        handler = await self.handler(service)
+        inbox = handler.session.participant.inbox
+        self.engine.gate.clear()
+        self.ask(service, "p", inbox, 1)
+        await handler.handle_message(client_message.validate_json('{"type":"stop_speaking"}'))
+        self.assertEqual(service.stats()["speech_queue"], 0)
+        self.ask(service, "p", inbox, 2)
+        handler.session.conversation = None
+        await handler.session.leave()
+        self.assertEqual(service.stats()["speech_queue"], 0)
+        self.engine.gate.set()
+        self.assertIsNone(await inbox.get())
+
+
+if __name__ == "__main__":
+    unittest.main()

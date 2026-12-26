@@ -9,6 +9,8 @@ from app.models.conversation.events import (
     JoinedConversation,
     PartialTranscript,
     RoomChanged,
+    SpeechChunk,
+    SpeechFailed,
     is_partial,
 )
 from app.models.conversation.feed import Inbox, Overflow
@@ -28,6 +30,8 @@ __all__ = [
     "PartialTranscript",
     "Participant",
     "RoomChanged",
+    "SpeechChunk",
+    "SpeechFailed",
     "Worker",
     "is_partial",
 ]

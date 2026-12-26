@@ -18,6 +18,8 @@ from app.models.conversation import (
     Participant,
     PartialTranscript,
     RoomChanged,
+    SpeechChunk,
+    SpeechFailed,
 )
 
 
@@ -149,6 +151,21 @@ class RemoveParticipantMessage(Message):
     participant_id: str
 
 
+class SpeakMessage(Message):
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+
+    type: Literal["speak"]
+    utterance_id: str
+    text: str
+    language: str
+    rate: float = 1.0
+    speaker: str | None = None
+
+
+class StopSpeakingMessage(Message):
+    type: Literal["stop_speaking"]
+
+
 ClientMessage = Annotated[
     StartMessage
     | ConfigMessage
@@ -157,7 +174,9 @@ ClientMessage = Annotated[
     | PingMessage
     | SetMicMessage
     | SetAllMicsMessage
-    | RemoveParticipantMessage,
+    | RemoveParticipantMessage
+    | SpeakMessage
+    | StopSpeakingMessage,
     Field(discriminator="type"),
 ]
 
@@ -176,6 +195,38 @@ class ReadyMessage(Message):
     conversation_id: ConversationId
     participant_id: str
     recording: bool
+    speech: bool = False
+
+
+class SpeechMessage(Message):
+    type: Literal["speech"] = "speech"
+    utterance_id: str
+    seq: int
+    last: bool
+    text: str
+    sample_rate: int
+    audio: str
+
+    @classmethod
+    def of(cls, chunk: SpeechChunk) -> Self:
+        return cls(
+            utterance_id=chunk.utterance_id,
+            seq=chunk.seq,
+            last=chunk.last,
+            text=chunk.text,
+            sample_rate=chunk.sample_rate,
+            audio=chunk.audio,
+        )
+
+
+class SpeechFailedMessage(Message):
+    type: Literal["speech_failed"] = "speech_failed"
+    utterance_id: str
+    reason: str
+
+    @classmethod
+    def of(cls, failure: SpeechFailed) -> Self:
+        return cls(utterance_id=failure.utterance_id, reason=failure.reason)
 
 
 class RoomParticipantMessage(Message):

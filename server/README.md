@@ -84,7 +84,7 @@ Each time recording turns on it writes a new folder,
 | File | What |
 |---|---|
 | `audio.wav` | Every PCM frame the client sent while recording, 16 kHz mono s16le |
-| `events.jsonl` | Every JSON message in both directions except `ping`: `{"t", "audioSeconds", "direction": "in"\|"out", "message"}`. `t` is seconds since the connection opened, `audioSeconds` how much audio had arrived by then |
+| `events.jsonl` | Every JSON message in both directions except `ping` (`speech` without its audio): `{"t", "audioSeconds", "direction": "in"\|"out", "message"}`. `t` is seconds since the connection opened, `audioSeconds` how much audio had arrived by then |
 | `meta.json` | Participant id, the `device` from `start`, pipeline file name, the `serverConfig` the client got in `hello`, start time; end time and audio length are added when recording stops |
 
 While any client records, the transcription worker also writes the whole room to a sibling
@@ -112,11 +112,47 @@ Off by default; `STITY_AUDIO_HINTS__ENABLED=true` turns them on. The server then
 speech has been too quiet or clipped for most of the last 5 s, and tells it again when that ends.
 Loud background noise is not reported: the level meter cannot tell it from speech.
 
+## Speech
+
+Off by default; `STITY_TTS__ENABLED=true` turns it on. The server then starts one voice process on the
+CPU (`core/components/tts/`) together with the models, and phones ask it to read translations aloud
+with `speak`. If the process does not start, the server logs why, `ready` says `speech: false`, and
+everything else works. If it dies later, it is restarted after 1 s, then 2 s, 4 s and so on up to
+60 s; requests in the meantime get `speech_failed`.
+
+| Setting (`STITY_TTS__…`) | Default | What |
+|---|---|---|
+| `MODE` | `supertonic` | `supertonic`, or `openvoice`, which also copies the tone of a speaker's voice |
+| `MATCH_SPEAKER` | `false` | Speak each line in a voice like its speaker's. Needs a pipeline that labels speakers |
+| `THREADS` | 4, or 6 for `openvoice` | CPU threads for the voice process |
+| `MAX_QUEUE` | 8 | Utterances one client may have waiting |
+| `MAX_WAIT_MS` | 1500 | An utterance whose first audio takes longer is dropped, not counting time behind the same client's earlier utterances; 0 turns this off |
+| `TIMEOUT_SEC` | 8 | A clause that takes longer counts as a dead process |
+| `START_TIMEOUT_SEC` | 60 | How long the process may take to load |
+| `PYTHON_BIN` | the Cohere worker's environment | A Python with `onnxruntime` and `numpy` |
+
+The models are read from `~/.cache/stity_models/tts/`. Text is split into clauses, and clients take
+turns clause by clause, so one long text does not block another phone. The voice process runs at low
+CPU priority: on a machine whose CPU is fully busy, speech is the first thing to fall behind.
+
+With `MATCH_SPEAKER`, the last 12 seconds of each room are kept in memory. When a line with a speaker
+label is finished, up to 6 seconds of it go to the voice process as that speaker's sample. Nothing is
+written to disk, and the samples are deleted when the room closes or all its mics go off and on again.
+
 ## Metrics
 
 `GET /api/v1/metrics` answers in Prometheus text format. `asr_chunk` is the time the transcription
 stage takes per audio chunk, `mt_final` the wait from a committed line to its translation. There are
 also counts of early-spoken pieces and unclear lines, plus room and worker gauges.
+
+With speech on: `tts_first_chunk` is the time from `speak` to the first clause being ready to send (including any
+wait behind earlier utterances),
+`tts_clause` the time per clause. `stity_speech_synthesized_total`, `stity_speech_failed_total` and
+`stity_speech_dropped_total` (stopped, too late or queue full) count utterances.
+`stity_speech_default_voice_total` counts utterances of a known speaker that got the default voice,
+`stity_speech_voice_failed_total` samples that could not be learned, and `stity_tts_restarts_total` and
+`stity_tts_start_failed_total` process trouble. `stity_speech_ready` and `stity_speech_queue` show the
+current state.
 
 ## Connect a client
 
@@ -180,6 +216,7 @@ app/
   services/conversation/    joining, leaving, the transcription and per-language translation workers
   services/coach.py         too-quiet and clipping hints per phone
   services/copilot/         meeting notes kept in memory per room
+  services/speech/          one voice process, its queue per client, speaker samples per room
   services/recording.py     per-connection audio + message recording (server/logs/recordings/)
   models/                   conversation state, inboxes and feeds, audio channel mixing
 scripts/client.py           scripted client that plays the mobile app (the test suite)

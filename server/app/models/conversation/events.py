@@ -193,6 +193,22 @@ class AudioHint:
 
 
 @dataclass(frozen=True)
+class SpeechChunk:
+    utterance_id: str
+    seq: int
+    last: bool
+    text: str
+    sample_rate: int
+    audio: str
+
+
+@dataclass(frozen=True)
+class SpeechFailed:
+    utterance_id: str
+    reason: str
+
+
+@dataclass(frozen=True)
 class Closed:
     error: Exception
 
