@@ -27,6 +27,8 @@ type ConversationState = {
   roster: Roster | null;
   /** Who this phone is in the roster. */
   participantId: string | null;
+  /** The running session's server can read translations aloud. */
+  serverSpeech: boolean;
   /** Hold-to-talk is held down. */
   talking: boolean;
 };
@@ -45,6 +47,7 @@ const INITIAL_STATE: ConversationState = {
   room: null,
   roster: null,
   participantId: null,
+  serverSpeech: false,
   talking: false,
 };
 
@@ -88,6 +91,7 @@ export const conversationActions = {
   setRoom: (room: Room | null) => set({ room }),
   setRoster: (roster: Roster | null) => set({ roster }),
   setParticipantId: (participantId: string | null) => set({ participantId }),
+  setServerSpeech: (serverSpeech: boolean) => set({ serverSpeech }),
   setTalking: (talking: boolean) => set({ talking }),
   markSpeechPending: () => set({ speechPending: true }),
   clearLive: () => set({ partial: null, speechPending: false }),

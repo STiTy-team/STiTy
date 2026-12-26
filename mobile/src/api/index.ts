@@ -74,6 +74,9 @@ export type {
   FinalMessage,
   FoldMessage,
   PartialMessage,
+  SpeakRequest,
+  SpeechFailedMessage,
+  SpeechMessage,
 } from '@/api/live/ws/protocol';
 export type { AsrSessionHandlers, SessionLanguages } from '@/api/live/ws/asr-session';
 export type { ServerSnapshot, ServerStatus } from '@/api/live/ws/server-monitor';

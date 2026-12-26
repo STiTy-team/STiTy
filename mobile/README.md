@@ -176,6 +176,11 @@ microphone or a socket open.
    uploads a transcript.
 4. The translation comes from the server and is spoken by `SpeechPlayer` on the route chosen by
    `planPlayback`. A `final` without a translation is shown as said and isn't spoken.
+   When the server's `ready` says `speech: true`, Conversation settings offers **Server voice** (off
+   by default). `ServerTtsEngine` then asks the server for the audio with `speak`, one sentence at a
+   time and up to one line ahead of the one playing, and plays it through `stity-audio`. The phone's
+   own voice takes over a line when the server fails, disconnects or sends no audio for 1500 ms, from
+   the first clause not heard yet; each takeover is logged and sent as `server_speech_fallback`.
 5. Going to the background pauses and releases the socket and microphone, and cancels a start
    or resume in flight; returning resumes and resends the same `conversationId`, so the
    conversation stays one record. A conversation already paused stays paused. Only `background`
@@ -230,9 +235,9 @@ typed `Api` from `getApi()`; `EXPO_PUBLIC_API_MOCKS` decides per area whether th
 
 ## Telemetry
 
-`services/telemetry.ts` reports uncaught errors and five events with no transcript text in them:
+`services/telemetry.ts` reports uncaught errors and six events with no transcript text in them:
 `session_started`, `first_translation_shown` (ms), `session_ended` (duration),
-`session_error` (code) and `record_opened`. They go to the device log until a crash and analytics
+`session_error` (code), `server_speech_fallback` (reason) and `record_opened`. They go to the device log until a crash and analytics
 vendor is plugged in with `setTelemetrySink`.
 
 ## Rooms

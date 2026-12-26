@@ -27,6 +27,14 @@ describe('conversation preferences', () => {
     expect(restored?.saveRequested).toBe(false);
   });
 
+  it('uses the phone voice until the server voice is chosen, and remembers the choice', () => {
+    expect(store.getState().serverVoice).toBe(false);
+    store.getState().setServerVoice(true);
+    expect(store.persist.getOptions().partialize!(store.getState())).toMatchObject({
+      serverVoice: true,
+    });
+  });
+
   it('does not save the output mode or mute', () => {
     const saved = store.persist.getOptions().partialize!(store.getState());
     expect(saved).not.toHaveProperty('outputMode');

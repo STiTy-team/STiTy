@@ -99,7 +99,9 @@
     "running": "La conversation continue",
     "paused": "La conversation est en pause",
     "speak": "Lire les traductions à voix haute",
-    "speakHint": "Désactivez pour n'afficher que les sous-titres."
+    "speakHint": "Désactivez pour n'afficher que les sous-titres.",
+    "serverVoice": "Voix du serveur",
+    "serverVoiceHint": "Lit les traductions avec la voix du serveur. Si elle est lente ou indisponible, la voix de ce téléphone prend le relais."
   },
   "addOns": {
     "title": "Options",

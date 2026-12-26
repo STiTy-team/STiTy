@@ -99,7 +99,9 @@
     "running": "Das Gespräch läuft weiter",
     "paused": "Das Gespräch ist pausiert",
     "speak": "Übersetzungen vorlesen",
-    "speakHint": "Ausschalten, um nur Untertitel zu sehen."
+    "speakHint": "Ausschalten, um nur Untertitel zu sehen.",
+    "serverVoice": "Serverstimme",
+    "serverVoiceHint": "Liest Übersetzungen mit der Stimme des Servers vor. Ist sie langsam oder nicht verfügbar, übernimmt die Stimme dieses Telefons."
   },
   "addOns": {
     "title": "Zusatzfunktionen",

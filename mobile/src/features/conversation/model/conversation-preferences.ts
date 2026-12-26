@@ -30,6 +30,8 @@ const DEFAULT_ADD_ONS: AddOns = { holdToTalk: false, largeText: false, vibrate: 
 type ConversationPreferencesState = AddOns & {
   outputMode: OutputMode;
   muted: boolean;
+  /** Translations are read by the server's voice when it has one. */
+  serverVoice: boolean;
   /** Ask the server to save the next conversation; chosen before Start and kept across runs. */
   saveRequested: boolean;
   /** Development builds: the server saves this phone's audio and messages for debugging. */
@@ -37,26 +39,31 @@ type ConversationPreferencesState = AddOns & {
   setAddOn: (addOn: keyof AddOns, on: boolean) => void;
   setOutputMode: (mode: OutputMode) => void;
   setMuted: (muted: boolean) => void;
+  setServerVoice: (serverVoice: boolean) => void;
   setSaveRequested: (saveRequested: boolean) => void;
   setServerRecording: (serverRecording: boolean) => void;
   reset: () => void;
 };
 
 const DEFAULTS: AddOns &
-  Pick<ConversationPreferencesState, 'outputMode' | 'muted' | 'saveRequested' | 'serverRecording'> =
-  {
-    ...DEFAULT_ADD_ONS,
-    outputMode: 'speaker',
-    muted: false,
-    saveRequested: true,
-    serverRecording: false,
-  };
+  Pick<
+    ConversationPreferencesState,
+    'outputMode' | 'muted' | 'serverVoice' | 'saveRequested' | 'serverRecording'
+  > = {
+  ...DEFAULT_ADD_ONS,
+  outputMode: 'speaker',
+  muted: false,
+  serverVoice: false,
+  saveRequested: true,
+  serverRecording: false,
+};
 
 const savedSchema = z
   .object({
     holdToTalk: savedField(z.boolean()),
     largeText: savedField(z.boolean()),
     vibrate: savedField(z.boolean()),
+    serverVoice: savedField(z.boolean()),
     saveRequested: savedField(z.boolean()),
     serverRecording: savedField(z.boolean()),
   })
@@ -70,6 +77,7 @@ export const useConversationPreferences = create<ConversationPreferencesState>()
       setAddOn: (addOn, on) => set({ [addOn]: on }),
       setOutputMode: (outputMode) => set({ outputMode }),
       setMuted: (muted) => set({ muted }),
+      setServerVoice: (serverVoice) => set({ serverVoice }),
       setSaveRequested: (saveRequested) => set({ saveRequested }),
       setServerRecording: (serverRecording) => set({ serverRecording }),
       reset: () => set(DEFAULTS),
@@ -85,16 +93,25 @@ export const useConversationPreferences = create<ConversationPreferencesState>()
           holdToTalk: restored.holdToTalk ?? current.holdToTalk,
           largeText: restored.largeText ?? current.largeText,
           vibrate: restored.vibrate ?? current.vibrate,
+          serverVoice: restored.serverVoice ?? current.serverVoice,
           saveRequested: restored.saveRequested ?? current.saveRequested,
           serverRecording: restored.serverRecording ?? current.serverRecording,
         };
       },
       // The output mode follows whether an earphone is plugged in at launch, and mute is per
       // conversation, so neither is saved.
-      partialize: ({ holdToTalk, largeText, vibrate, saveRequested, serverRecording }) => ({
+      partialize: ({
         holdToTalk,
         largeText,
         vibrate,
+        serverVoice,
+        saveRequested,
+        serverRecording,
+      }) => ({
+        holdToTalk,
+        largeText,
+        vibrate,
+        serverVoice,
         saveRequested,
         serverRecording,
       }),
@@ -110,6 +127,7 @@ export const sessionPreferences = (
   peerLanguage: peerLanguageOf(languages),
   outputMode: conversation.outputMode,
   muted: conversation.muted,
+  serverVoice: conversation.serverVoice,
   holdToTalk: conversation.holdToTalk,
   vibrate: conversation.vibrate,
   saveRequested: conversation.saveRequested,

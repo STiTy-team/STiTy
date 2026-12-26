@@ -57,6 +57,16 @@ const toBase64 = (buffer: ArrayBuffer): string => {
   return btoa(binary);
 };
 
+const toSamples = (base64: string): Float32Array<ArrayBuffer> => {
+  const binary = atob(base64);
+  const samples = new Float32Array(binary.length >> 1);
+  for (let i = 0; i < samples.length; i += 1) {
+    const value = binary.charCodeAt(2 * i) | (binary.charCodeAt(2 * i + 1) << 8);
+    samples[i] = (value >= 0x8000 ? value - 0x10000 : value) / 0x8000;
+  }
+  return samples;
+};
+
 const permissionFrom = (state: PermissionState): PermissionResponse => ({
   status: state === 'prompt' ? 'undetermined' : state,
   granted: state === 'granted',
@@ -81,6 +91,16 @@ type Speech = {
   timer: ReturnType<typeof setTimeout>;
 };
 
+type Playback = {
+  utteranceId: string;
+  context: AudioContext;
+  sources: Set<AudioBufferSourceNode>;
+  /** When the audio scheduled so far ends, on the context's clock. */
+  endsAt: number;
+  playedMs: number;
+  last: boolean;
+};
+
 const unlockSpeechOnFirstTap = () => {
   if (typeof document === 'undefined' || typeof speechSynthesis === 'undefined') return;
   const unlock = () => {
@@ -103,6 +123,7 @@ const unlockSpeechOnFirstTap = () => {
 class StityAudioModule extends NativeModule<StityAudioEvents> {
   private capture: Capture | null = null;
   private utterances = new Map<string, Speech>();
+  private playback: Playback | null = null;
 
   constructor() {
     super();
@@ -110,6 +131,7 @@ class StityAudioModule extends NativeModule<StityAudioEvents> {
   }
 
   private get speaking(): boolean {
+    if (this.playback && this.playback.sources.size > 0) return true;
     for (const speech of this.utterances.values()) if (speech.started) return true;
     return false;
   }
@@ -185,6 +207,7 @@ class StityAudioModule extends NativeModule<StityAudioEvents> {
     if (!this.capture) return;
     const { stream, context, node } = this.capture;
     this.capture = null;
+    this.failPlayback('The microphone stopped');
     node.port.onmessage = null;
     context.onstatechange = null;
     node.disconnect();
@@ -249,6 +272,79 @@ class StityAudioModule extends NativeModule<StityAudioEvents> {
     pending.forEach((utteranceId) =>
       this.emit('onSpeechFailed', { utteranceId, reason: 'cancelled' }),
     );
+  }
+
+  /** Plays through the capture context, which the tap that started the microphone unlocked. */
+  playSpeechAudio(utteranceId: string, data: string, sampleRate: number, last: boolean): void {
+    if (this.playback?.utteranceId !== utteranceId) {
+      this.stopSpeechAudio();
+      const context = this.capture?.context;
+      if (context?.state !== 'running') {
+        const message = 'Audio output is not running';
+        this.emit('onPlaybackFailed', { utteranceId, playedMs: 0, message });
+        return;
+      }
+      this.playback = {
+        utteranceId,
+        context,
+        sources: new Set(),
+        endsAt: 0,
+        playedMs: 0,
+        last: false,
+      };
+    }
+    const { playback } = this;
+    if (!playback) return;
+    playback.last = last;
+    const samples = toSamples(data);
+    if (samples.length > 0) this.schedule(playback, samples, sampleRate);
+    this.finishPlaybackIfDone(playback);
+  }
+
+  stopSpeechAudio(): void {
+    const { playback } = this;
+    this.playback = null;
+    playback?.sources.forEach((source) => {
+      source.onended = null;
+      source.stop();
+      source.disconnect();
+    });
+  }
+
+  private schedule(
+    playback: Playback,
+    samples: Float32Array<ArrayBuffer>,
+    sampleRate: number,
+  ): void {
+    const { context, sources } = playback;
+    const buffer = context.createBuffer(1, samples.length, sampleRate);
+    buffer.copyToChannel(samples, 0);
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(context.destination);
+    source.onended = () => {
+      sources.delete(source);
+      playback.playedMs += buffer.duration * 1_000;
+      this.finishPlaybackIfDone(playback);
+    };
+    sources.add(source);
+    const startsAt = Math.max(context.currentTime, playback.endsAt);
+    playback.endsAt = startsAt + buffer.duration;
+    source.start(startsAt);
+  }
+
+  private finishPlaybackIfDone(playback: Playback): void {
+    if (this.playback !== playback || !playback.last || playback.sources.size > 0) return;
+    this.playback = null;
+    this.emit('onPlaybackFinished', { utteranceId: playback.utteranceId });
+  }
+
+  private failPlayback(message: string): void {
+    const { playback } = this;
+    if (!playback) return;
+    this.stopSpeechAudio();
+    const { utteranceId, playedMs } = playback;
+    this.emit('onPlaybackFailed', { utteranceId, playedMs, message });
   }
 }
 

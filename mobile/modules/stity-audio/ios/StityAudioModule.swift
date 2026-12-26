@@ -5,6 +5,8 @@ private let eventAudioChunk = "onAudioChunk"
 private let eventCaptureError = "onCaptureError"
 private let eventSpeechFinished = "onSpeechFinished"
 private let eventSpeechFailed = "onSpeechFailed"
+private let eventPlaybackFinished = "onPlaybackFinished"
+private let eventPlaybackFailed = "onPlaybackFailed"
 
 enum OutputRouteArgument: String, Enumerable {
   case speaker
@@ -18,9 +20,24 @@ final class CaptureStartException: GenericException<String> {
 
 public class StityAudioModule: Module {
   private let session = AudioSessionController()
-  private lazy var capture = AudioCapture { [weak self] data in
-    self?.sendEvent(eventAudioChunk, ["data": data])
-  }
+  private lazy var capture = AudioCapture(
+    onChunk: { [weak self] data in
+      self?.sendEvent(eventAudioChunk, ["data": data])
+    },
+    onError: { [weak self] message in
+      self?.sendEvent(eventCaptureError, ["message": message])
+    }
+  )
+  private lazy var player = SpeechAudioPlayer(
+    capture: capture,
+    onFinished: { [weak self] id in
+      self?.sendEvent(eventPlaybackFinished, ["utteranceId": id])
+    },
+    onFailed: { [weak self] id, playedMs, message in
+      self?.sendEvent(
+        eventPlaybackFailed, ["utteranceId": id, "playedMs": playedMs, "message": message])
+    }
+  )
   private lazy var speech = SpeechSynthesizer(
     onFinished: { [weak self] id in
       self?.sendEvent(eventSpeechFinished, ["utteranceId": id])
@@ -34,7 +51,9 @@ public class StityAudioModule: Module {
   public func definition() -> ModuleDefinition {
     Name("StityAudio")
 
-    Events(eventAudioChunk, eventCaptureError, eventSpeechFinished, eventSpeechFailed)
+    Events(
+      eventAudioChunk, eventCaptureError, eventSpeechFinished, eventSpeechFailed,
+      eventPlaybackFinished, eventPlaybackFailed)
 
     OnCreate {
       self.interruptionObserver = NotificationCenter.default.addObserver(
@@ -50,6 +69,7 @@ public class StityAudioModule: Module {
       if let observer = self.interruptionObserver {
         NotificationCenter.default.removeObserver(observer)
       }
+      self.player.stop()
       self.capture.stop()
       self.speech.stop()
       self.session.release()
@@ -101,6 +121,15 @@ public class StityAudioModule: Module {
 
     Function("stopSpeaking") {
       self.speech.stop()
+    }
+
+    Function("playSpeechAudio") {
+      (utteranceId: String, data: String, sampleRate: Double, last: Bool) in
+      self.player.play(utteranceId: utteranceId, data: data, sampleRate: sampleRate, last: last)
+    }
+
+    Function("stopSpeechAudio") {
+      self.player.stop()
     }
   }
 

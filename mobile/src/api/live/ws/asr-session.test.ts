@@ -106,6 +106,38 @@ describe('closing a session', () => {
   });
 });
 
+describe('speech', () => {
+  it('reports ready.speech, sends requests and routes the answers', async () => {
+    const on = { ...handlers(), onSpeech: jest.fn(), onSpeechFailed: jest.fn() };
+    const session = new AsrSession('wss://asr.test/api/v1/ws', on);
+    const opened = session.open({ lang: 'ko', targetLang: 'en' });
+    socket().accept();
+    socket().receive({ type: 'ready', speech: true });
+    await expect(opened).resolves.toMatchObject({ speech: true });
+
+    const request = { utteranceId: '1', text: 'Hi', language: 'en', rate: 1.15, speaker: 'A' };
+    session.speak(request);
+    session.stopSpeaking();
+    const sent = socket()
+      .send.mock.calls.slice(-2)
+      .map(([data]) => JSON.parse(data as string));
+    expect(sent).toEqual([{ type: 'speak', ...request }, { type: 'stop_speaking' }]);
+
+    socket().receive({
+      type: 'speech',
+      utteranceId: '1',
+      seq: 0,
+      last: true,
+      sampleRate: 24_000,
+      audio: 'AAA=',
+    });
+    socket().receive({ type: 'speech_failed', utteranceId: '1', reason: 'busy' });
+    expect(on.onSpeech).toHaveBeenCalledWith(expect.objectContaining({ utteranceId: '1' }));
+    expect(on.onSpeechFailed).toHaveBeenCalledWith(expect.objectContaining({ reason: 'busy' }));
+    void session.close();
+  });
+});
+
 describe('opening a session', () => {
   it('still reads a final that carries sources', async () => {
     const { on, ws } = await openSession();

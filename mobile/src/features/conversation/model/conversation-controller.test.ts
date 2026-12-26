@@ -6,6 +6,7 @@ import {
 } from '@/api';
 import { joinRoom } from '@/domain/rooms';
 import { MicrophonePermissionError } from '@/services/audio/microphone';
+import type { ServerSpeechPort } from '@/services/speech/server-tts-engine';
 
 import { ConversationController } from './conversation-controller';
 import {
@@ -55,6 +56,9 @@ const fakeSession = (conversationId: string | null, roomCode: string | null): Fa
     conversationId,
     roomCode: conversationId ? null : roomCode,
     participantId: 'me',
+    speech: false,
+    speak: jest.fn(),
+    stopSpeaking: jest.fn(),
     setMic: jest.fn(),
     setAllMics: jest.fn(),
     removeParticipant: jest.fn(),
@@ -75,6 +79,7 @@ type Overrides = {
   ready?: boolean;
   /** What the server answers in `ready`. */
   conversationId?: string | null;
+  speech?: boolean;
 };
 
 const setup = (overrides: Overrides = {}) => {
@@ -89,6 +94,7 @@ const setup = (overrides: Overrides = {}) => {
       options.save ? (options.conversationId ?? overrides.conversationId ?? null) : null,
       options.room?.code ?? SERVER_CODE,
     );
+    session.speech = overrides.speech ?? false;
     sessions.push(session);
     return session;
   };
@@ -103,7 +109,17 @@ const setup = (overrides: Overrides = {}) => {
     start: jest.fn(async () => {}),
     stop: jest.fn(),
   } satisfies MicrophonePort;
-  const speech = { enqueue: jest.fn(), stop: jest.fn() } satisfies SpeechPort;
+  const serverEvents = {
+    onSpeech: jest.fn(),
+    onSpeechFailed: jest.fn(),
+    onDisconnected: jest.fn(),
+  };
+  const speech = {
+    enqueue: jest.fn(),
+    stop: jest.fn(),
+    server: serverEvents,
+  } satisfies SpeechPort;
+  let speechServer!: ServerSpeechPort;
   const monitor = {
     waitUntilReady: jest.fn(async () => overrides.ready ?? true),
     start: jest.fn(),
@@ -117,6 +133,7 @@ const setup = (overrides: Overrides = {}) => {
     peerLanguage: 'ko',
     outputMode: 'speaker',
     muted: false,
+    serverVoice: false,
     holdToTalk: false,
     vibrate: false,
     saveRequested: true,
@@ -139,7 +156,10 @@ const setup = (overrides: Overrides = {}) => {
       onMicrophoneFailure = options.onFailure;
       return microphone;
     },
-    createSpeechPlayer: () => speech,
+    createSpeechPlayer: (_onSpoken, server) => {
+      speechServer = server;
+      return speech;
+    },
   });
 
   return {
@@ -148,6 +168,7 @@ const setup = (overrides: Overrides = {}) => {
     session: () => sessions[sessions.length - 1]!,
     microphone,
     speech,
+    speechServer,
     monitor,
     output,
     openSession,
@@ -477,6 +498,71 @@ describe('ConversationController', () => {
     handlers().onFinal({ type: 'final', original: 'Hi', translation: '안녕', language: 'en' });
 
     expect(speech.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('offers the server voice only when the session has one and the user wants it', async () => {
+    const without = setup({ preferences: { serverVoice: true } });
+    await without.controller.start();
+    expect(without.speechServer.isAvailable()).toBe(false);
+    expect(useConversationStore.getState().serverSpeech).toBe(false);
+    without.controller.end();
+
+    const { controller, speechServer, preferences, session } = setup({ speech: true });
+    expect(speechServer.isAvailable()).toBe(false);
+    await controller.start();
+    expect(useConversationStore.getState().serverSpeech).toBe(true);
+    expect(speechServer.isAvailable()).toBe(false);
+    preferences.serverVoice = true;
+    expect(speechServer.isAvailable()).toBe(true);
+
+    const request = { utteranceId: '1', text: 'Hi', language: 'en', rate: 1.15 };
+    speechServer.speak(request);
+    speechServer.stopSpeaking();
+    expect(session().speak).toHaveBeenCalledWith(request);
+    expect(session().stopSpeaking).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes server speech, passes the speaker on, and reports a lost connection', async () => {
+    const { controller, speech, handlers, speechServer } = setup({
+      speech: true,
+      preferences: { serverVoice: true },
+    });
+    await controller.start();
+    handlers().onFinal({
+      type: 'final',
+      original: '안녕하세요',
+      translation: 'Hello',
+      language: 'ko',
+      speaker: 'Speaker 2',
+    });
+    expect(speech.enqueue).toHaveBeenCalledWith({
+      text: 'Hello',
+      language: 'en',
+      route: 'speaker',
+      speaker: 'Speaker 2',
+    });
+
+    const chunk = {
+      type: 'speech' as const,
+      utteranceId: '1',
+      seq: 0,
+      last: true,
+      sampleRate: 24_000,
+      audio: '',
+    };
+    const on = handlers();
+    on.onSpeech?.(chunk);
+    on.onSpeechFailed?.({ type: 'speech_failed', utteranceId: '1', reason: 'busy' });
+    expect(speech.server.onSpeech).toHaveBeenCalledWith(chunk);
+    expect(speech.server.onSpeechFailed).toHaveBeenCalledTimes(1);
+
+    speech.stop.mockClear();
+    on.onLost();
+    expect(speech.stop).toHaveBeenCalled();
+    expect(speech.server.onDisconnected).toHaveBeenCalledTimes(1);
+    expect(speechServer.isAvailable()).toBe(false);
+    on.onSpeech?.(chunk);
+    expect(speech.server.onSpeech).toHaveBeenCalledTimes(1);
   });
 
   it('sends a language change to the running session', async () => {

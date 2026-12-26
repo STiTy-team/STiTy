@@ -99,7 +99,9 @@
     "running": "Percakapan masih berlangsung",
     "paused": "Percakapan dijeda",
     "speak": "Bacakan terjemahan",
-    "speakHint": "Matikan untuk melihat subtitle saja."
+    "speakHint": "Matikan untuk melihat subtitle saja.",
+    "serverVoice": "Suara server",
+    "serverVoiceHint": "Membacakan terjemahan dengan suara server. Jika lambat atau tidak tersedia, suara ponsel ini yang dipakai."
   },
   "addOns": {
     "title": "Fitur tambahan",

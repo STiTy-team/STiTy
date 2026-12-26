@@ -2,7 +2,7 @@ import type { RecordSummary, Retention, TranscriptDocument } from '@/domain/reco
 import type { Room } from '@/domain/rooms';
 
 import type { AsrSessionHandlers, SessionLanguages, StartOptions } from '@/api/live/ws/asr-session';
-import type { DeviceInfo } from '@/api/live/ws/protocol';
+import type { DeviceInfo, SpeakRequest } from '@/api/live/ws/protocol';
 import type { ServerMonitor } from '@/api/live/ws/server-monitor';
 
 export type FeatureFlags = {
@@ -89,6 +89,8 @@ export type LiveSession = {
   roomCode: string | null;
   /** Who this phone is in the room's roster. */
   participantId: string | null;
+  /** The server offered to synthesize translations; answers arrive in `onSpeech`. */
+  speech: boolean;
   readonly isOpen: boolean;
   sendAudio(pcm: ArrayBuffer): void;
   configure(languages: SessionLanguages): void;
@@ -97,6 +99,9 @@ export type LiveSession = {
   setMic(participantId: string, canSpeak: boolean): void;
   setAllMics(canSpeak: boolean): void;
   removeParticipant(participantId: string): void;
+  speak(request: SpeakRequest): void;
+  /** Drops everything this phone asked the server to speak. */
+  stopSpeaking(): void;
   logSpeech(entry: { text: string; lang: string; start: string; end: string }): void;
   /**
    * Sends `stop` and waits for the server to flush its last `final` and close, or for a short

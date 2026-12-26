@@ -22,6 +22,7 @@ import {
   hasSpeechEnergy,
   silenceFrame,
 } from '@/services/audio/speech-energy';
+import type { ServerSpeechPort } from '@/services/speech/server-tts-engine';
 import type { SpokenUtterance } from '@/services/speech/speech-player';
 import type { TelemetryEvent } from '@/services/telemetry';
 
@@ -72,7 +73,10 @@ export type ConversationDependencies = {
     onChunk: (pcm: ArrayBuffer) => void;
     onFailure: (error: Error) => void;
   }) => MicrophonePort;
-  createSpeechPlayer: (onSpoken: (utterance: SpokenUtterance) => void) => SpeechPort;
+  createSpeechPlayer: (
+    onSpoken: (utterance: SpokenUtterance) => void,
+    server: ServerSpeechPort,
+  ) => SpeechPort;
   track: (event: TelemetryEvent) => void;
   feedback: { translationArrived: () => void };
 };
@@ -142,13 +146,22 @@ export class ConversationController {
       onChunk: (pcm) => this.handleAudio(pcm),
       onFailure: () => this.interrupt('microphoneUnavailable'),
     });
-    this.speech = deps.createSpeechPlayer((spoken) =>
-      this.session?.logSpeech({
-        text: spoken.text,
-        lang: spoken.language,
-        start: spoken.startedAt,
-        end: spoken.endedAt,
-      }),
+    this.speech = deps.createSpeechPlayer(
+      (spoken) =>
+        this.session?.logSpeech({
+          text: spoken.text,
+          lang: spoken.language,
+          start: spoken.startedAt,
+          end: spoken.endedAt,
+        }),
+      {
+        isAvailable: () =>
+          this.session?.isOpen === true &&
+          this.session.speech &&
+          this.deps.preferences().serverVoice,
+        speak: (request) => this.session?.speak(request),
+        stopSpeaking: () => this.session?.stopSpeaking(),
+      },
     );
   }
 
@@ -376,6 +389,8 @@ export class ConversationController {
             (current() || this.draining === generation) && this.handleFold(message),
           onCapacity: (message) => current() && this.handleCapacity(message),
           onRoom: (message) => current() && this.handleRoom(message),
+          onSpeech: (message) => current() && this.speech.server?.onSpeech(message),
+          onSpeechFailed: (message) => current() && this.speech.server?.onSpeechFailed(message),
           onLost: (reason) => current() && this.handleConnectionLost(reason),
           onComplete: () => current() && this.handleComplete(),
         },
@@ -385,6 +400,7 @@ export class ConversationController {
       this.session = session;
       actions.setConversationId(session.conversationId ?? conversationId);
       actions.setParticipantId(session.participantId);
+      actions.setServerSpeech(session.speech);
       if (room) {
         actions.setRoom({ ...room, code: session.roomCode ?? room.code, joining: false });
       }
@@ -511,7 +527,7 @@ export class ConversationController {
           committedTranslation: committed,
         });
         if (!unclear) {
-          this.announceTranslation(language, translation);
+          this.announceTranslation(language, translation, message.speaker);
         }
       }
       return;
@@ -534,10 +550,10 @@ export class ConversationController {
       if (oldest !== undefined) this.segmentEntries.delete(oldest);
     }
     if (!translation || unclear) return;
-    this.announceTranslation(language, translation);
+    this.announceTranslation(language, translation, message.speaker);
   }
 
-  private announceTranslation(language: string, translation: string): void {
+  private announceTranslation(language: string, translation: string, speaker?: string): void {
     if (!this.firstTranslationTracked && this.startedAt !== null && !this.isDemo) {
       this.firstTranslationTracked = true;
       this.deps.track({ name: 'first_translation_shown', ms: Date.now() - this.startedAt });
@@ -546,7 +562,7 @@ export class ConversationController {
     if (vibrate && language !== myLanguage) {
       this.deps.feedback.translationArrived();
     }
-    this.speak(language, translation);
+    this.speak(language, translation, speaker?.trim());
   }
 
   /** A brig fold edits exactly one committed line; empty replacement removes it. */
@@ -592,6 +608,7 @@ export class ConversationController {
     }
     this.pausedByBackground = false;
     this.interrupt(code);
+    this.speech.server?.onDisconnected();
   }
 
   /** A scripted session reached its end: pause; resuming plays it again. */
@@ -600,14 +617,14 @@ export class ConversationController {
     if (this.transition('interrupt')) this.stopCapture();
   }
 
-  private speak(detected: string, translation: string): void {
+  private speak(detected: string, translation: string, speaker?: string): void {
     const { muted, outputMode, ...pair } = this.deps.preferences();
     // Every phone in a room is listening, so one speaking aloud would be transcribed again.
     if (muted || this.phase !== 'recording' || selectInRoom(useConversationStore.getState())) {
       return;
     }
     const plan = planPlayback(detected, pair, outputMode);
-    if (plan) this.speech.enqueue({ text: translation, ...plan });
+    if (plan) this.speech.enqueue({ text: translation, ...plan, ...(speaker && { speaker }) });
   }
 }
 

@@ -7,7 +7,7 @@ import { audioOutput } from '@/services/audio/audio-output';
 import { deviceInfo } from '@/services/device-info';
 import { Microphone } from '@/services/audio/microphone';
 import { haptics } from '@/services/haptics';
-import { SpeechPlayer } from '@/services/speech/speech-player';
+import { createServerSpeechPlayer } from '@/services/speech/server-speech-player';
 import { track } from '@/services/telemetry';
 import { usePreferencesStore } from '@/stores/preferences-store';
 import { useServerStore } from '@/stores/server-store';
@@ -37,7 +37,12 @@ export const getConversationController = (): ConversationController =>
     device: deviceInfo,
     onCapacity: (capacity) => useServerStore.getState().setCapacity(capacity),
     createMicrophone: (options) => new Microphone(options),
-    createSpeechPlayer: (onSpoken) => (features.speech ? new SpeechPlayer(onSpoken) : noSpeech),
+    createSpeechPlayer: (onSpoken, server) =>
+      features.speech
+        ? createServerSpeechPlayer(onSpoken, server, (reason) =>
+            track({ name: 'server_speech_fallback', reason }),
+          )
+        : noSpeech,
     track,
     feedback: haptics,
   }));

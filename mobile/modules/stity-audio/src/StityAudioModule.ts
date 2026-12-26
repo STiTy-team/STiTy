@@ -12,6 +12,8 @@ declare class StityAudioModule extends NativeModule<StityAudioEvents> {
   releaseAudioSession(): void;
   speak(utteranceId: string, text: string, languageTag: string, rate: number): void;
   stopSpeaking(): void;
+  playSpeechAudio(utteranceId: string, data: string, sampleRate: number, last: boolean): void;
+  stopSpeechAudio(): void;
 }
 
 export default requireNativeModule<StityAudioModule>('StityAudio');

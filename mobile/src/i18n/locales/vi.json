@@ -99,7 +99,9 @@
     "running": "Hội thoại vẫn đang tiếp tục",
     "paused": "Hội thoại đang tạm dừng",
     "speak": "Đọc to bản dịch",
-    "speakHint": "Tắt để chỉ xem phụ đề."
+    "speakHint": "Tắt để chỉ xem phụ đề.",
+    "serverVoice": "Giọng đọc của máy chủ",
+    "serverVoiceHint": "Đọc bản dịch bằng giọng của máy chủ. Nếu chậm hoặc không dùng được, giọng của điện thoại này sẽ thay thế."
   },
   "addOns": {
     "title": "Tiện ích bổ sung",

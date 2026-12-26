@@ -37,6 +37,8 @@ export const ConversationSettingsScreen = () => {
   const phase = useConversationStore((state) => state.phase);
   const inRoom = useConversationStore(selectInRoom);
   const muted = useConversationPreferences((state) => state.muted);
+  const serverVoice = useConversationPreferences((state) => state.serverVoice);
+  const serverSpeech = useConversationStore((state) => state.serverSpeech);
   const serverRecording = useConversationPreferences((state) => state.serverRecording);
   const addOns = useConversationPreferences(
     useShallow((state): AddOns => ({
@@ -84,6 +86,18 @@ export const ConversationSettingsScreen = () => {
                   t('conversationSettings.speak'),
                 )}
               </ListRow>
+              {serverSpeech && !muted && (
+                <ListRow
+                  title={t('conversationSettings.serverVoice')}
+                  subtitle={t('conversationSettings.serverVoiceHint')}
+                >
+                  {toggle(
+                    serverVoice,
+                    (on) => useConversationPreferences.getState().setServerVoice(on),
+                    t('conversationSettings.serverVoice'),
+                  )}
+                </ListRow>
+              )}
             </ListSection>
           </>
         )}

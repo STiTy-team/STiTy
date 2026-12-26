@@ -24,9 +24,22 @@ export type SpeechFailedEvent = {
   reason: 'cancelled' | 'error' | 'unsupported-language';
 };
 
+export type PlaybackFinishedEvent = {
+  utteranceId: string;
+};
+
+export type PlaybackFailedEvent = {
+  utteranceId: string;
+  /** How much of the utterance was heard before it failed. */
+  playedMs: number;
+  message: string;
+};
+
 export type StityAudioEvents = {
   onAudioChunk(event: AudioChunkEvent): void;
   onCaptureError(event: CaptureErrorEvent): void;
   onSpeechFinished(event: SpeechFinishedEvent): void;
   onSpeechFailed(event: SpeechFailedEvent): void;
+  onPlaybackFinished(event: PlaybackFinishedEvent): void;
+  onPlaybackFailed(event: PlaybackFailedEvent): void;
 };

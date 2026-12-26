@@ -99,7 +99,9 @@
     "running": "La conversación sigue en curso",
     "paused": "La conversación está en pausa",
     "speak": "Leer traducciones en voz alta",
-    "speakHint": "Desactívalo para ver solo subtítulos."
+    "speakHint": "Desactívalo para ver solo subtítulos.",
+    "serverVoice": "Voz del servidor",
+    "serverVoiceHint": "Lee las traducciones con la voz del servidor. Si tarda o no está disponible, se usa la voz de este teléfono."
   },
   "addOns": {
     "title": "Complementos",
