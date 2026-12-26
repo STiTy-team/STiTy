@@ -125,6 +125,7 @@ everything else works. If it dies later, it is restarted after 1 s, then 2 s, 4 
 | `MODE` | `supertonic` | `supertonic`, or `openvoice`, which also copies the tone of a speaker's voice |
 | `MATCH_SPEAKER` | `false` | Speak each line in a voice like its speaker's. Needs a pipeline that labels speakers |
 | `THREADS` | 4, or 6 for `openvoice` | CPU threads for the voice process |
+| `SLOW_CORES_ONLY` | `false` | Keep the voice process off the fast CPU cores. A clause then takes about twice as long (800 against 393 ms, median) |
 | `MAX_QUEUE` | 8 | Utterances one client may have waiting |
 | `MAX_WAIT_MS` | 1500 | An utterance whose first audio takes longer is dropped, not counting time behind the same client's earlier utterances; 0 turns this off |
 | `TIMEOUT_SEC` | 8 | A clause that takes longer counts as a dead process |

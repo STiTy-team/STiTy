@@ -197,7 +197,7 @@ The code of M1–M14 runs and its tests pass. These claims in section 11 need co
 
 | Module | State | Result |
 |---|---|---|
-| M17 server speech, server and app | connected, off by default (`STITY_TTS__ENABLED`, app setting "Server voice") | Works live with the real voice model: stop, refusals, recovery from a killed voice process in 7 s. Too slow under heavy CPU load; the app then uses the phone's voice. |
+| M17 server speech, server and app | connected, off by default (`STITY_TTS__ENABLED`, app setting "Server voice") | Works live with the real voice model: stop, refusals, recovery from a killed voice process in 7 s. First audio 246-675 ms for five lines at CPU load 4 (any core; a clause takes 393 ms against 800 ms on the slow cores). At load 20, three of five lines passed the 1.5 s limit while still kept to the slow cores; the app then uses the phone's voice. Effect on recognition speed not measured yet. |
 | M18 speaker labels | core unchanged | Shipped labels are right on 142 of 165 scored lines. One voice sample per line gains on built conversations and loses on three of four real scenes. Patch: `agent/m18-line-speaker-experiment.patch`. Needs a real recording of other people. |
 | M19 risk score against the shipped rules | not connected | Fails its rule: +0.03 s per sentence on top of the shipped rules. Without beam divergence it looked better (+0.12 s), but that was picked after the results. |
 | M22 question intonation | not connected | Fixes 0 and breaks 15 of 160 ambiguous sentence ends. |

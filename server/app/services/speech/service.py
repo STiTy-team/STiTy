@@ -78,6 +78,7 @@ def subprocess_engine(settings: TtsSettings) -> TtsEngine:
     return SubprocessTtsClient(
         mode=settings.mode,
         threads=settings.threads,
+        pin_ecores=settings.slow_cores_only,
         python_bin=settings.python_bin,
         timeout_sec=settings.timeout_sec,
         start_timeout_sec=settings.start_timeout_sec,

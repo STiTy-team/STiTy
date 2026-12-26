@@ -52,6 +52,7 @@ class TtsSettings(BaseModel):
     mode: Literal["supertonic", "openvoice"] = "supertonic"
     match_speaker: bool = False
     threads: int | None = Field(default=None, ge=1)
+    slow_cores_only: bool = False
     max_queue: int = Field(default=8, ge=1)
     max_wait_ms: int = Field(default=1500, ge=0)
     timeout_sec: float = Field(default=8.0, gt=0)

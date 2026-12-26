@@ -396,5 +396,14 @@ class RoomVoiceTests(SpeechTestCase):
         self.assertLessEqual(len(voices._recent), 62)
 
 
+
+class EngineSettingsTests(unittest.TestCase):
+    def test_the_voice_process_may_use_every_core_unless_told_otherwise(self):
+        for slow_cores_only in (False, True):
+            settings = TtsSettings(slow_cores_only=slow_cores_only)
+            engine = speech_module.subprocess_engine(settings)
+            self.assertEqual("--no-pin" not in engine._worker_command(), slow_cores_only)
+
+
 if __name__ == "__main__":
     unittest.main()
