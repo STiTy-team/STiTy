@@ -498,3 +498,41 @@ describe('stopping', () => {
     expect(t.spoken).toEqual([]);
   });
 });
+
+describe('a server that keeps failing', () => {
+  const miss = (t: ReturnType<typeof setup>, text: string, id: string) => {
+    t.player.enqueue(line(text));
+    jest.advanceTimersByTime(1_500);
+    expect(t.heard.at(-1)).toBe(`phone:${text}`);
+    t.finishNative(id);
+  };
+
+  it('is left alone for 30 s after three misses in a row, then asked again', () => {
+    const t = setup();
+    miss(t, 'One.', '1');
+    miss(t, 'Two.', '2');
+    miss(t, 'Three.', '3');
+
+    t.player.enqueue(line('Four.'));
+    expect(t.heard.at(-1)).toBe('phone:Four.');
+    expect(t.texts()).toEqual(['One.', 'Two.', 'Three.']);
+    t.finishNative('4');
+
+    jest.advanceTimersByTime(30_000);
+    t.player.enqueue(line('Five.'));
+    expect(t.texts().at(-1)).toBe('Five.');
+  });
+
+  it('starts counting again once audio arrives', () => {
+    const t = setup();
+    miss(t, 'One.', '1');
+    miss(t, 'Two.', '2');
+    t.player.enqueue(line('Three.'));
+    t.chunk('Three.', 0, true);
+    t.finishPlayback('3');
+    miss(t, 'Four.', '4');
+
+    t.player.enqueue(line('Five.'));
+    expect(t.texts().at(-1)).toBe('Five.');
+  });
+});

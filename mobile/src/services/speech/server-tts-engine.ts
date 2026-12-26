@@ -9,6 +9,8 @@ const CHUNK_TIMEOUT_MS = 1_500;
 const PLAYBACK_GRACE_MS = 4_000;
 const AUDIBLE_TAIL_MS = 300;
 const PLAYED_TOLERANCE_MS = 20;
+const MISSES_BEFORE_PAUSE = 3;
+const PAUSE_MS = 30_000;
 
 const log = createLogger('server-speech');
 
@@ -108,6 +110,8 @@ export class ServerTtsEngine implements TtsEngine, ServerSpeechEvents {
   private next: Plan | null = null;
   private inFlight: { utteranceId: string; request: Request } | null = null;
   private nextRequestId = 0;
+  private misses = 0;
+  private pausedUntil = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private readonly finished = new Set<(utteranceId: string) => void>();
   private readonly failed = new Set<(utteranceId: string) => void>();
@@ -125,7 +129,12 @@ export class ServerTtsEngine implements TtsEngine, ServerSpeechEvents {
   }
 
   get distinguishesSpeakers(): boolean {
-    return this.server.isAvailable();
+    return this.isUsable;
+  }
+
+  /** A server that keeps failing is left alone for a while, so lines don't each wait for it. */
+  private get isUsable(): boolean {
+    return Date.now() >= this.pausedUntil && this.server.isAvailable();
   }
 
   get isAudible(): boolean {
@@ -151,13 +160,13 @@ export class ServerTtsEngine implements TtsEngine, ServerSpeechEvents {
 
   /** Asks ahead. Repeated calls for a line that grew ask only for the words that were added. */
   prefetch(text: string, languageTag: string, rate: number, speaker?: string): void {
-    if (!this.server.isAvailable()) return;
+    if (!this.isUsable) return;
     this.next = this.planFor(text, rate, { language: languageOf(languageTag), speaker });
     this.sendNext();
   }
 
   speak(id: string, text: string, languageTag: string, rate: number, speaker?: string): void {
-    const plan = this.server.isAvailable()
+    const plan = this.isUsable
       ? this.planFor(text, rate, { language: languageOf(languageTag), speaker })
       : null;
     if (!plan) this.discardNext();
@@ -198,6 +207,7 @@ export class ServerTtsEngine implements TtsEngine, ServerSpeechEvents {
       request.failure = 'server';
       this.dropInFlight();
     } else {
+      this.misses = 0;
       request.chunks.push(chunk);
       request.complete = chunk.last;
       if (chunk.last) this.inFlight = null;
@@ -405,6 +415,13 @@ export class ServerTtsEngine implements TtsEngine, ServerSpeechEvents {
   }
 
   private report(reason: FallbackReason): void {
+    if (reason === 'timeout' || reason === 'server') {
+      this.misses += 1;
+      if (this.misses >= MISSES_BEFORE_PAUSE) {
+        this.misses = 0;
+        this.pausedUntil = Date.now() + PAUSE_MS;
+      }
+    }
     log.warn('falling back to the phone voice', reason);
     this.onFallback(reason);
   }
