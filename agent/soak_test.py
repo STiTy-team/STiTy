@@ -3,7 +3,7 @@
 Exercises all CPU layers simultaneously without GPU/API spend:
   - M3 AcousticTelemetryBus (200 ms chunks)
   - M4 PowersetOverlapDetector (1.5 MB INT8 ONNX, 0.5 s hops)
-  - M5 ThreeClueEchoFusion (signal + CAM++ + text)
+  - M5 EchoDetector (the line against the audio we synthesized)
   - M6 Korean F0 question-intonation detector
   - M7 Phonetically-gated top-2 glossary retrieval
   - M8 Beam divergence classifier
@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "server"))
 
-from core.components.echo.fusion import ThreeClueEchoFusion
+from core.components.echo.reference import EchoDetector
 from core.components.overlap.powerset import PowersetOverlapDetector
 from core.components.prosody.intonation import detect_rising_intonation
 from core.components.telemetry.acoustic import AcousticTelemetryBus
@@ -57,17 +57,14 @@ def main() -> None:
 
     tel_bus = AcousticTelemetryBus()
     ov_det = PowersetOverlapDetector(num_threads=2)
-    echo = ThreeClueEchoFusion()
+    echo = EchoDetector()
     policy = MonotonicRiskPolicy()
     ledger = SpokenTextLedger()
     copilot = MeetingCopilotSidecar(topic="Soak Test")
     metrics = WaterfallMetrics()
     glossary = ["김태호", "을지로", "2차=second round", "Whitfield", "Brightline"]
 
-    rng = np.random.default_rng(1)
-    v_tts = rng.standard_normal(192).astype(np.float32)
-    v_tts /= np.linalg.norm(v_tts)
-    echo.mark_tts_spoken("Please sit over here", 0.0, "M1", v_tts)
+    spoken = 0.1 * np.random.default_rng(1).standard_normal(sr).astype(np.float32)
 
     # Warmup
     ov_det.detect(chunk)
@@ -104,7 +101,8 @@ def main() -> None:
             div = classify_divergence(["오늘", "회의"], ["오늘", "회의."])
             sig = signals_from_raw(min_margin=2.5, mean_logprob=-0.05, divergence=div.score, overlap_prob=ov.overlap_prob)
             _ = policy.decide(sig)
-            _ = echo.evaluate(now_sec=iters * 0.5, tts_active=False, chunk_rms=0.05, asr_text="hello")
+            echo.note_spoken("Please sit over here", spoken, sr, iters * 0.5)
+            _ = echo.is_echo("hello", chunk, iters * 0.5, iters * 0.5 + 0.5)
             ledger.record(iters * 0.5, "S1", "화요일", "Tuesday")
             copilot.record_turn(CopilotTurn(iters, "Speaker 1", "ko", "en", "안녕하세요.", "Hello.", iters * 0.5))
             ms_e = (time.perf_counter() - t0) * 1000.0
