@@ -1,6 +1,8 @@
 """Speech latency through a real server (mock pipeline, CPU TTS). One command, from the repo root:
 
-    bench/.venv/bin/python agent/m17_tts_probe.py [--modes supertonic openvoice] [--rounds 2]
+    bench/.venv/bin/python agent/m17_tts_probe.py [--modes supertonic openvoice] [--rounds 2] [--max-wait-ms 0]
+
+--max-wait-ms 0 keeps late speech, so that every sample is timed even on a busy machine.
 """
 import argparse
 import asyncio
@@ -146,7 +148,7 @@ async def match_voices(mode):
         room.learn([timeline.stamp(Transcribed("x", "en", "dot", at, at, speaker=speaker), start, at)])
     for speaker in (*clips, "Speaker 9"):
         inbox = Inbox()
-        service.speak("p", inbox, utterance_id="1", text="Let us meet at the station tomorrow.", language="en", voice=room.key(speaker))
+        service.speak(speaker, inbox, utterance_id="1", text="Let us meet at the station tomorrow.", language="en", voice=room.key(speaker))
         reply = await inbox.get()
         pitch = extract_voice_profile(clips[speaker], 16000).f0_median_hz if speaker in clips else None
         spoken = extract_voice_profile(decode(reply.audio), 24000).f0_median_hz if hasattr(reply, "audio") else reply.reason
@@ -159,6 +161,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--modes", nargs="+", default=["supertonic", "openvoice"])
     ap.add_argument("--rounds", type=int, default=2)
+    ap.add_argument("--max-wait-ms", type=int, default=1500)
     ap.add_argument("--port", type=int, default=18931)
     ap.add_argument("--out", type=Path, default=Path("/tmp/m17_tts_probe"))
     args = ap.parse_args()
@@ -166,7 +169,7 @@ def main():
         out = args.out / mode
         out.mkdir(parents=True, exist_ok=True)
         env = {**os.environ, "PYTHONPATH": "server:.", "STITY_SERVER__PORT": str(args.port), "STITY_TTS__ENABLED": "true",
-               "STITY_TTS__MODE": mode, "STITY_TTS__PYTHON_BIN": str(TTS_PYTHON)}
+               "STITY_TTS__MODE": mode, "STITY_TTS__MAX_WAIT_MS": str(args.max_wait_ms), "STITY_TTS__PYTHON_BIN": str(TTS_PYTHON)}
         command = ["uv", "run", "--project", str(MAIN / "bench"), "--no-sync", "--with", "dependency-injector",
                    "--with", "pyfiglet", "--with", "qrcode", "python", "-m", "app"]
         print(f"== {mode} {load()} wavs in {out}", flush=True)
