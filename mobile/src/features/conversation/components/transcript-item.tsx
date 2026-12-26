@@ -1,6 +1,7 @@
+import { Ionicons } from '@expo/vector-icons';
 import { memo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -9,7 +10,8 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { languageName } from '@/features/conversation/language-name';
-import { makeStyles, radius, spacing, typography } from '@/theme';
+import { speakerBadge, speakerLabel } from '@/features/conversation/speaker-label';
+import { makeStyles, radius, spacing, typography, useColors } from '@/theme';
 import { APPEAR_MS, APPEAR_OFFSET } from './transcript-item.constants';
 
 /**
@@ -25,11 +27,16 @@ type Props = {
   translation: string;
   committedTranslation?: string;
   unclear?: boolean;
+  /** The server's label; `speakerName` is what the user calls them. */
   speaker?: string;
+  speakerName?: string;
   mine: boolean;
   /** False in a room: its mics are mixed, so my language doesn't mean I said it. */
   speakerKnown: boolean;
   entrance: ItemEntrance;
+  onNameSpeaker?: (speaker: string) => void;
+  /** Long press: pick a term out of what was said. */
+  onPinTerm?: (text: string) => void;
 };
 
 /**
@@ -43,12 +50,16 @@ export const TranscriptItem = memo(function TranscriptItem({
   committedTranslation,
   unclear,
   speaker,
+  speakerName,
   mine,
   speakerKnown,
   entrance,
+  onNameSpeaker,
+  onPinTerm,
 }: Props) {
   const { t } = useTranslation();
   const styles = useStyles();
+  const colors = useColors();
   const live = entrance === 'partial';
 
   const opacity = useSharedValue(entrance === 'firm' ? 1 : 0);
@@ -69,47 +80,70 @@ export const TranscriptItem = memo(function TranscriptItem({
   const secondary = mine ? liveCombinedTranslation : liveCombinedTranslation ? text : '';
   const code = language.toUpperCase();
   const me = mine && speakerKnown && !speaker;
-  const speakerBadge = speaker ? speaker.replace(/^Speaker\s+/i, 'S').slice(0, 3).toUpperCase() : '';
+  const badge = speaker ? speakerBadge(speaker, speakerName) : code;
+  const label = speaker && speakerLabel(t, speaker, speakerName ? { [speaker]: speakerName } : {});
+  const whoText = [label, languageName(t, language)].filter(Boolean).join(' · ');
 
   return (
     <Animated.View style={[styles.item, me && styles.mine, animated]}>
       <View style={styles.who}>
-        <View style={[styles.avatar, me && styles.avatarMine]}>
-          <Text style={[styles.avatarText, me && styles.avatarTextMine]}>
-            {me ? t('conversation.me') : speakerBadge || code}
-          </Text>
-        </View>
-        <Text style={styles.whoText} numberOfLines={1}>
-          {live
-            ? t('conversation.transcribing')
-            : speaker
-              ? `${speaker} · ${languageName(t, language)}`
-              : languageName(t, language)}
-        </Text>
-      </View>
-      {hasLiveTranslation && !mine ? (
-        <Text style={styles.translation} accessibilityLiveRegion="polite">
-          {!!committedTranslation && <Text>{committedTranslation}</Text>}
-          {!!committedTranslation && !!translation && ' '}
-          {!!translation && <Text style={styles.live}>{translation}</Text>}
-          <Text style={styles.ellipsis}> …</Text>
-        </Text>
-      ) : (
-        <Text
-          style={[
-            mine ? styles.spoken : styles.translation,
-            live && styles.live,
-            unclear && styles.unclear,
-          ]}
-          accessibilityLiveRegion={live ? 'polite' : 'none'}
+        <Pressable
+          style={styles.whoChip}
+          disabled={!speaker || !onNameSpeaker}
+          onPress={() => {
+            if (speaker) onNameSpeaker?.(speaker);
+          }}
+          hitSlop={10}
+          accessibilityRole={speaker && onNameSpeaker ? 'button' : 'text'}
+          accessibilityHint={speaker && onNameSpeaker ? t('conversation.nameSpeaker') : undefined}
         >
-          {headline}
-          {live && <Text style={styles.ellipsis}> …</Text>}
-        </Text>
-      )}
-      {!!secondary && (
-        <Text style={[styles.secondary, unclear && styles.unclear]}>{secondary}</Text>
-      )}
+          <View style={[styles.avatar, me && styles.avatarMine]}>
+            <Text style={[styles.avatarText, me && styles.avatarTextMine]}>
+              {me ? t('conversation.me') : badge}
+            </Text>
+          </View>
+          <Text style={styles.whoText} numberOfLines={1}>
+            {live ? t('conversation.transcribing') : whoText}
+          </Text>
+          {speaker && !speakerName && onNameSpeaker && (
+            <Ionicons name="pencil" size={11} color={colors.textTertiary} />
+          )}
+        </Pressable>
+        {unclear && <Text style={styles.unclearLabel}>{t('conversation.unclear')}</Text>}
+      </View>
+      <Pressable
+        disabled={live || !onPinTerm}
+        onLongPress={() => onPinTerm?.(text)}
+        accessible={!live}
+        accessibilityActions={
+          live || !onPinTerm ? undefined : [{ name: 'longpress', label: t('glossary.add') }]
+        }
+        onAccessibilityAction={() => onPinTerm?.(text)}
+      >
+        {hasLiveTranslation && !mine ? (
+          <Text style={styles.translation} accessibilityLiveRegion="polite">
+            {!!committedTranslation && <Text>{committedTranslation}</Text>}
+            {!!committedTranslation && !!translation && ' '}
+            {!!translation && <Text style={styles.live}>{translation}</Text>}
+            <Text style={styles.ellipsis}> …</Text>
+          </Text>
+        ) : (
+          <Text
+            style={[
+              mine ? styles.spoken : styles.translation,
+              live && styles.live,
+              unclear && styles.unclear,
+            ]}
+            accessibilityLiveRegion={live ? 'polite' : 'none'}
+          >
+            {headline}
+            {live && <Text style={styles.ellipsis}> …</Text>}
+          </Text>
+        )}
+        {!!secondary && (
+          <Text style={[styles.secondary, unclear && styles.unclear]}>{secondary}</Text>
+        )}
+      </Pressable>
     </Animated.View>
   );
 });
@@ -124,6 +158,7 @@ const useStyles = makeStyles((colors) => ({
     paddingHorizontal: 14,
   },
   who: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
+  whoChip: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   avatar: {
     minWidth: 22,
     height: 22,
@@ -137,6 +172,7 @@ const useStyles = makeStyles((colors) => ({
   avatarText: { ...typography.badge, fontSize: 9, color: colors.textSecondary },
   avatarTextMine: { color: colors.onAccent },
   whoText: { ...typography.small, color: colors.textTertiary, flexShrink: 1 },
+  unclearLabel: { ...typography.small, color: colors.warning },
   translation: { ...typography.translation, color: colors.text },
   spoken: { ...typography.bodyStrong, color: colors.text },
   live: { color: colors.textTertiary },

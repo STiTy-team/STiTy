@@ -93,7 +93,17 @@
     "inviteQr": "Mã QR để vào phòng này",
     "roomPeople": "{{count}} người",
     "micOff": "Tắt micrô",
-    "micOffNotice": "Chủ phòng đã tắt micrô của bạn. Bạn vẫn có thể theo dõi cuộc trò chuyện."
+    "micOffNotice": "Chủ phòng đã tắt micrô của bạn. Bạn vẫn có thể theo dõi cuộc trò chuyện.",
+    "speaker": "Người nói {{number}}",
+    "nameSpeaker": "Đặt tên cho người nói này",
+    "nameSpeakerTitle": "Ai đang nói?",
+    "nameSpeakerMessage": "Tên này hiện ở mọi câu của người nói này. Nếu một người bị tách thành hai người nói, hãy đặt cùng một tên cho cả hai. Để trống để xóa tên.",
+    "unclear": "Có thể nghe nhầm",
+    "audioHints": {
+      "move_closer": "Giọng bạn hơi nhỏ. Hãy lại gần điện thoại hơn một chút.",
+      "high_noise": "Xung quanh ồn nên có thể nghe nhầm một số từ.",
+      "audio_clipping": "Âm thanh quá lớn. Hãy lùi xa điện thoại một chút."
+    }
   },
   "conversationSettings": {
     "running": "Hội thoại vẫn đang tiếp tục",
@@ -102,6 +112,22 @@
     "speakHint": "Tắt để chỉ xem phụ đề.",
     "serverVoice": "Giọng đọc của máy chủ",
     "serverVoiceHint": "Đọc bản dịch bằng giọng của máy chủ. Nếu chậm hoặc không dùng được, giọng của điện thoại này sẽ thay thế."
+  },
+  "glossary": {
+    "title": "Tên và thuật ngữ",
+    "hint": "Bản dịch trong hội thoại này sẽ tham khảo các tên và thuật ngữ này, kể cả tên người nói mà bạn nhập.",
+    "topic": "Chủ đề",
+    "topicEmpty": "Chưa đặt",
+    "topicMessage": "Vài từ về cuộc hội thoại giúp chọn đúng nghĩa hơn.",
+    "topicPlaceholder": "vd: hợp đồng thuê căn hộ",
+    "add": "Thêm thuật ngữ",
+    "addHint": "Thêm tên hoặc từ thường bị sai.",
+    "pickHint": "Chạm vào từ muốn thêm hoặc tự nhập.",
+    "term": "Tên hoặc từ",
+    "translation": "Dịch là (không bắt buộc)",
+    "addAction": "Thêm",
+    "remove": "Xóa {{term}}",
+    "full": "Bạn có thể thêm tối đa {{max}} thuật ngữ. Hãy xóa bớt một mục trong cài đặt hội thoại trước."
   },
   "addOns": {
     "title": "Tiện ích bổ sung",

@@ -11,6 +11,7 @@ import { ToggleSwitch } from '@/components/toggle-switch';
 import { appInfo } from '@/config/app-info';
 import { features } from '@/config/features';
 import { ScreenHeader } from '@/components/screen-header';
+import { GlossarySection } from '@/features/conversation/components/glossary-section';
 import { LanguageList } from '@/features/conversation/components/language-list';
 import { OutputModeControl } from '@/features/conversation/components/output-mode-control';
 import { SessionStatusLine } from '@/features/conversation/components/session-status';
@@ -75,6 +76,7 @@ export const ConversationSettingsScreen = () => {
       >
         <RoomSection />
         <LanguageList />
+        <GlossarySection />
         {features.speech && !inRoom && (
           <>
             <OutputModeControl />

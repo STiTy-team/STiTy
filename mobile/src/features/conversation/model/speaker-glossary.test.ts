@@ -1,37 +1,83 @@
 import {
-  acousticCoachMessage,
-  formatSpeakerChipLabel,
+  contextChanges,
+  conversationContext,
+  describeTerm,
+  EMPTY_CONTEXT,
+  glossaryTerm,
+  MAX_GLOSSARY_TERM_LENGTH,
   MAX_GLOSSARY_TERMS,
+  MAX_PINNED_TERMS,
   pinGlossaryTerm,
   renameSpeaker,
-  syncGlossaryWithSpeakers,
+  sanitizeTopic,
+  startingContext,
+  wordsOf,
 } from './speaker-glossary';
 
-describe('speaker-glossary UX helpers', () => {
-  it('formats and renames speaker chips and syncs unique names into room glossary', () => {
-    expect(formatSpeakerChipLabel('Speaker 1', {})).toBe('S1');
-    const renamed = renameSpeaker({}, 'Speaker 1', 'Emma Whitfield');
-    expect(formatSpeakerChipLabel('Speaker 1', renamed)).toBe('Emma Whitfield');
-    const glossary = syncGlossaryWithSpeakers(['Euljiro', 'Emma Whitfield'], {
-      'Speaker 1': 'Emma Whitfield',
-      'Speaker 2': 'Kim Tae-ho',
+describe('speaker names', () => {
+  it('names, renames and clears a speaker', () => {
+    const named = renameSpeaker({}, 'Speaker 1', '  Emma   Whitfield ');
+    expect(named).toEqual({ 'Speaker 1': 'Emma Whitfield' });
+    expect(renameSpeaker(named, 'Speaker 1', 'Emma')).toEqual({ 'Speaker 1': 'Emma' });
+    expect(renameSpeaker(named, 'Speaker 1', ' ')).toEqual({});
+  });
+
+  it('gives two labels one spelling when the same name is typed twice', () => {
+    expect(renameSpeaker({ 'Speaker 1': 'Emma' }, 'Speaker 3', 'emma')).toEqual({
+      'Speaker 1': 'Emma',
+      'Speaker 3': 'Emma',
     });
-    expect(glossary).toEqual(['Euljiro', 'Emma Whitfield', 'Kim Tae-ho']);
+  });
+});
+
+describe('terms', () => {
+  it('writes and shows a term with or without a translation', () => {
+    expect(glossaryTerm(' 을지로 ', ' Euljiro ')).toBe('을지로=Euljiro');
+    expect(glossaryTerm('을지로', '')).toBe('을지로');
+    expect(describeTerm('을지로=Euljiro')).toBe('을지로 → Euljiro');
+    expect(describeTerm('을지로')).toBe('을지로');
   });
 
-  it('pins terms with deduplication and server length/count caps', () => {
-    const pinned = pinGlossaryTerm(['A', 'B'], '  C  ');
-    expect(pinned).toEqual(['C', 'A', 'B']);
-    expect(pinGlossaryTerm(pinned, 'B')).toEqual(['B', 'C', 'A']);
-    const many = Array.from({ length: MAX_GLOSSARY_TERMS }, (_, i) => `T${i}`);
-    expect(pinGlossaryTerm(many, 'NewTerm')).toHaveLength(MAX_GLOSSARY_TERMS);
-    expect(pinGlossaryTerm(many, 'NewTerm')[0]).toBe('NewTerm');
+  it('keeps one translation per word and stays within the limits', () => {
+    expect(pinGlossaryTerm(['A=1', 'B'], 'a=2')).toEqual(['a=2', 'B']);
+    expect(pinGlossaryTerm(['A'], '  ')).toEqual(['A']);
+    expect(pinGlossaryTerm([], 'x'.repeat(100))[0]).toHaveLength(MAX_GLOSSARY_TERM_LENGTH);
+    const many = Array.from({ length: MAX_PINNED_TERMS }, (_, i) => `T${i}`);
+    expect(pinGlossaryTerm(many, 'New')).toHaveLength(MAX_PINNED_TERMS);
+    expect(sanitizeTopic(` a  b${'x'.repeat(200)}`)).toHaveLength(120);
   });
 
-  it('maps acoustic coaching hints cleanly', () => {
-    expect(acousticCoachMessage('')).toBeNull();
-    expect(acousticCoachMessage('move_closer')).toMatch(/closer/i);
-    expect(acousticCoachMessage('high_noise')).toMatch(/noise/i);
-    expect(acousticCoachMessage('audio_clipping')).toMatch(/clipping/i);
+  it('splits a line into words without punctuation or repeats', () => {
+    expect(wordsOf('네, "을지로"에서 만나요. 네!')).toEqual(['네', '을지로"에서', '만나요']);
+  });
+});
+
+describe('what the server is told', () => {
+  it('sends speaker names before terms, once each, up to the server limit', () => {
+    const context = conversationContext({
+      topic: 'Lease',
+      glossaryTerms: ['Emma', ...Array.from({ length: 40 }, (_, i) => `T${i}`)],
+      speakerNames: { 'Speaker 1': 'Emma', 'Speaker 3': 'Emma', 'Speaker 2': 'Kim' },
+    });
+    expect(context.glossary.slice(0, 3)).toEqual(['Emma', 'Kim', 'T0']);
+    expect(context.glossary).toHaveLength(MAX_GLOSSARY_TERMS);
+  });
+
+  it('names only what changed', () => {
+    const before = { topic: 'Lease', glossary: ['A'] };
+    expect(contextChanges(before, { ...before })).toBeNull();
+    expect(contextChanges({ topic: 'Lease', glossary: [] }, before)).toEqual({ glossary: [] });
+    expect(contextChanges({ topic: '', glossary: ['A'] }, before)).toEqual({ topic: '' });
+  });
+
+  it('starts with filled fields, and clears one the server had', () => {
+    expect(startingContext(EMPTY_CONTEXT, EMPTY_CONTEXT)).toEqual({});
+    expect(startingContext({ topic: '', glossary: ['A'] }, EMPTY_CONTEXT)).toEqual({
+      glossary: ['A'],
+    });
+    expect(startingContext(EMPTY_CONTEXT, { topic: 'x', glossary: ['A'] })).toEqual({
+      topic: '',
+      glossary: [],
+    });
   });
 });

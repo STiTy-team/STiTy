@@ -81,6 +81,12 @@ const speechFailedSchema = z.object({
   reason: z.string().default(''),
 });
 
+/** Sent only when it changes; '' clears it, and so does a hint this app doesn't know. */
+const audioHintSchema = z.object({
+  type: z.literal('audio_hint'),
+  hint: z.enum(['', 'move_closer', 'high_noise', 'audio_clipping']).catch(''),
+});
+
 const capacitySchema = z.object({
   type: z.literal('capacity'),
   active: z.number(),
@@ -104,6 +110,7 @@ const serverMessageSchema = z.discriminatedUnion('type', [
   roomSchema,
   speechSchema,
   speechFailedSchema,
+  audioHintSchema,
   errorSchema,
 ]);
 
@@ -115,6 +122,8 @@ export type CapacityMessage = z.infer<typeof capacitySchema>;
 export type RoomMessage = z.infer<typeof roomSchema>;
 export type SpeechMessage = z.infer<typeof speechSchema>;
 export type SpeechFailedMessage = z.infer<typeof speechFailedSchema>;
+export type AudioHintMessage = z.infer<typeof audioHintSchema>;
+export type AudioHint = AudioHintMessage['hint'];
 export type ErrorMessage = z.infer<typeof errorSchema>;
 
 /** Returns null for binary frames, malformed JSON and message types the app does not use. */
@@ -137,6 +146,14 @@ export type DeviceInfo = {
   headset?: boolean;
 };
 
+/** What the conversation is about and the names and terms to keep, for better translation. */
+export type ConversationContext = {
+  /** At most 120 characters. */
+  topic: string;
+  /** At most 32 terms of 48 characters, each "term" or "source=translation". */
+  glossary: string[];
+};
+
 /** Fields after `translate` are optional additions; servers that don't know them ignore them. */
 export type StartMessage = {
   type: 'start';
@@ -153,10 +170,7 @@ export type StartMessage = {
   device?: DeviceInfo;
   /** Development builds: ask the server to save this phone's audio and messages for debugging. */
   recording?: boolean;
-  /** Optional room topic & preferred terms/names for domain-accurate translation. */
-  topic?: string;
-  glossary?: string[];
-};
+} & Partial<ConversationContext>;
 
 export type SpeakRequest = {
   utteranceId: string;
@@ -169,14 +183,12 @@ export type SpeakRequest = {
 
 export type ClientMessage =
   | StartMessage
-  | {
+  | ({
       type: 'config';
       lang?: string;
       targetLang?: string;
       recording?: boolean;
-      topic?: string;
-      glossary?: string[];
-    }
+    } & Partial<ConversationContext>)
   | { type: 'stop' }
   | { type: 'ping' }
   | { type: 'set_mic'; participantId: string; canSpeak: boolean }

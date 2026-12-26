@@ -201,3 +201,26 @@ describe('opening a session', () => {
     await expect(opened).rejects.toBeInstanceOf(SessionOpenError);
   });
 });
+
+describe('context and microphone hints', () => {
+  it('sends a config with the changed field alone', async () => {
+    const { session, ws } = await openSession();
+    session.setContext({ glossary: ['을지로=Euljiro'] });
+    expect(JSON.parse(ws.send.mock.calls.at(-1)![0] as string)).toEqual({
+      type: 'config',
+      glossary: ['을지로=Euljiro'],
+    });
+  });
+
+  it('routes a hint, and reads one it does not know as cleared', async () => {
+    const on = { ...handlers(), onAudioHint: jest.fn() };
+    const session = new AsrSession('wss://asr.test/api/v1/ws', on);
+    const opened = session.open({ lang: 'ko', targetLang: 'en' });
+    socket().accept();
+    socket().receive({ type: 'ready' });
+    await opened;
+    socket().receive({ type: 'audio_hint', hint: 'move_closer' });
+    socket().receive({ type: 'audio_hint', hint: 'echo' });
+    expect(on.onAudioHint.mock.calls.map(([message]) => message.hint)).toEqual(['move_closer', '']);
+  });
+});

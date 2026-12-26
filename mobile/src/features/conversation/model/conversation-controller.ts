@@ -3,7 +3,9 @@ import {
   AUDIO_FORMAT,
   SessionOpenError,
   SessionRefusedError,
+  type AudioHintMessage,
   type CapacityMessage,
+  type ConversationContext,
   type DeviceInfo,
   type RoomMessage,
   type FinalMessage,
@@ -17,15 +19,12 @@ import type { OutputMode } from '@/domain/output-modes';
 import { newRoom, type Room } from '@/domain/rooms';
 import { createLogger } from '@/lib/logger';
 import { MicrophonePermissionError } from '@/services/audio/microphone';
-import {
-  AdaptiveEchoGuard,
-  hasSpeechEnergy,
-  silenceFrame,
-} from '@/services/audio/speech-energy';
+import { AdaptiveEchoGuard, hasSpeechEnergy, silenceFrame } from '@/services/audio/speech-energy';
 import type { ServerSpeechPort } from '@/services/speech/server-tts-engine';
 import type { SpokenUtterance } from '@/services/speech/speech-player';
 import type { TelemetryEvent } from '@/services/telemetry';
 
+import { AudioHintDisplay } from './audio-hint';
 import { ConversationError, type ConversationErrorCode } from './conversation-error';
 import {
   canStart,
@@ -37,12 +36,19 @@ import {
 } from './conversation-machine';
 import {
   conversationActions as actions,
+  selectCanSetContext,
   selectInRoom,
   selectMicOff,
   useConversationStore,
   usePresentingStore,
 } from './conversation-store';
 import { planPlayback, sessionRoute } from './playback-policy';
+import {
+  contextChanges,
+  conversationContext,
+  EMPTY_CONTEXT,
+  startingContext,
+} from './speaker-glossary';
 import type {
   AudioOutputPort,
   MicrophonePort,
@@ -52,6 +58,7 @@ import type {
 } from './ports';
 
 const SERVER_READY_TIMEOUT_MS = 30_000;
+export const CONTEXT_DEBOUNCE_MS = 600;
 const SPEAKER_ECHO_TAIL_CHUNKS = 3;
 
 const log = createLogger('conversation');
@@ -139,6 +146,10 @@ export class ConversationController {
   private lastFinal: { segment: string; entryId: string } | null = null;
   /** Server segment id -> transcript entry, so a brig `fold` can edit the line it retracts. */
   private segmentEntries = new Map<string, string>();
+  private readonly audioHint = new AudioHintDisplay(actions.setAudioHint);
+  /** The topic and terms the server last got from this conversation. */
+  private sentContext: ConversationContext = EMPTY_CONTEXT;
+  private contextTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly deps: ConversationDependencies) {
     this.microphone = deps.createMicrophone({
@@ -246,6 +257,8 @@ export class ConversationController {
     this.pausedByBackground = false;
     this.releaseTransport();
     this.deps.output.release();
+    this.cancelContextUpdate();
+    this.sentContext = EMPTY_CONTEXT;
     actions.reset();
     this.transition('ended');
     if (!this.inBackground) this.deps.monitor.start();
@@ -298,6 +311,12 @@ export class ConversationController {
   applyServerRecording(): void {
     if (!isInConversation(this.phase) || this.isDemo) return;
     this.session?.setRecording(this.deps.preferences().serverRecording);
+  }
+
+  /** Waits for a pause in editing; without a session, the next one starts with the change. */
+  applyContext(): void {
+    this.cancelContextUpdate();
+    this.contextTimer = setTimeout(() => this.sendContext(), CONTEXT_DEBOUNCE_MS);
   }
 
   applyMuted(muted: boolean): void {
@@ -372,6 +391,8 @@ export class ConversationController {
       const { myLanguage, peerLanguage, saveRequested, serverRecording } = this.deps.preferences();
       const { conversationId, room } = useConversationStore.getState();
       const generation = ++this.generation;
+      const canSetContext = selectCanSetContext(useConversationStore.getState());
+      const context = conversationContext(useConversationStore.getState());
       const current = () => generation === this.generation;
       const open = demo ? this.deps.openIntro : this.deps.openSession;
       const session = await open({
@@ -380,6 +401,7 @@ export class ConversationController {
         conversationId,
         room,
         recording: !demo && serverRecording,
+        context: canSetContext ? startingContext(context, this.sentContext) : {},
         device: this.deps.device(),
         handlers: {
           onPartial: (message) => current() && this.handlePartial(message),
@@ -391,6 +413,7 @@ export class ConversationController {
           onRoom: (message) => current() && this.handleRoom(message),
           onSpeech: (message) => current() && this.speech.server?.onSpeech(message),
           onSpeechFailed: (message) => current() && this.speech.server?.onSpeechFailed(message),
+          onAudioHint: (message) => current() && this.handleAudioHint(message),
           onLost: (reason) => current() && this.handleConnectionLost(reason),
           onComplete: () => current() && this.handleComplete(),
         },
@@ -398,6 +421,8 @@ export class ConversationController {
       if (attempt.stopped) void session.close();
       attempt.check();
       this.session = session;
+      if (canSetContext) this.sentContext = context;
+      this.sendContext();
       actions.setConversationId(session.conversationId ?? conversationId);
       actions.setParticipantId(session.participantId);
       actions.setServerSpeech(session.speech);
@@ -411,6 +436,21 @@ export class ConversationController {
     this.deps.output.route(sessionRoute(this.deps.preferences().outputMode));
   }
 
+  private sendContext(): void {
+    const state = useConversationStore.getState();
+    if (!this.session?.isOpen || !selectCanSetContext(state)) return;
+    const context = conversationContext(state);
+    const changes = contextChanges(context, this.sentContext);
+    if (!changes) return;
+    this.session.setContext(changes);
+    this.sentContext = context;
+  }
+
+  private cancelContextUpdate(): void {
+    if (this.contextTimer) clearTimeout(this.contextTimer);
+    this.contextTimer = null;
+  }
+
   private markStarted(): void {
     if (this.startedAt !== null) return;
     this.startedAt = Date.now();
@@ -422,6 +462,7 @@ export class ConversationController {
 
   /** `keepFinals`: the server's last sentence after `stop` still reaches the transcript. */
   private closeSession({ keepFinals = false } = {}): void {
+    this.audioHint.clear();
     const closing = this.session;
     const closingGeneration = this.generation;
     this.generation += 1;
@@ -435,6 +476,7 @@ export class ConversationController {
   }
 
   private stopCapture(): void {
+    this.audioHint.clear();
     this.echoGuard.reset();
     this.speech.stop();
     this.microphone.stop();
@@ -515,10 +557,7 @@ export class ConversationController {
     const unclear = Boolean(message.unclear);
 
     if (!text) {
-      if (
-        translation &&
-        (message.commitReason === 'lcp' || message.commitReason === 'early')
-      ) {
+      if (translation && (message.commitReason === 'lcp' || message.commitReason === 'early')) {
         const prev = useConversationStore.getState().partial;
         const committed = [prev?.committedTranslation, translation].filter(Boolean).join(' ');
         actions.setPartial({
@@ -542,7 +581,13 @@ export class ConversationController {
     }
     this.lastFinal = {
       segment,
-      entryId: actions.commit(language, text, fullTranslation, unclear, message.speaker?.trim() || undefined),
+      entryId: actions.commit(
+        language,
+        text,
+        fullTranslation,
+        unclear,
+        message.speaker?.trim() || undefined,
+      ),
     };
     if (message.segmentId) this.segmentEntries.set(message.segmentId, this.lastFinal.entryId);
     if (this.segmentEntries.size > 200) {
@@ -581,6 +626,11 @@ export class ConversationController {
 
   private handleCapacity({ active, max }: CapacityMessage): void {
     this.deps.onCapacity({ active, max });
+  }
+
+  /** The session stays open while paused, but there is nothing to hear then. */
+  private handleAudioHint({ hint }: AudioHintMessage): void {
+    if (this.phase === 'recording') this.audioHint.receive(hint);
   }
 
   /** Someone joining means it's shared, even if this phone never opened Invite. */

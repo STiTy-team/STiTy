@@ -240,6 +240,21 @@ typed `Api` from `getApi()`; `EXPO_PUBLIC_API_MOCKS` decides per area whether th
 `session_error` (code), `server_speech_fallback` (reason) and `record_opened`. They go to the device log until a crash and analytics
 vendor is plugged in with `setTelemetrySink`.
 
+## Speaker names, terms and microphone hints
+
+When a `final` carries a `speaker` label, tapping it names that speaker on all of their lines. Two
+labels given the same name read as one person. Long-pressing a line pins a word from it, with an
+optional translation (`source=translation`), and conversation settings lists the pinned terms and the
+topic. Names, terms and topic last until the conversation ends; records don't get the names.
+
+Names and terms go to the server as `glossary`, at most 32 of 48 characters, names first. An edit is
+sent 600 ms after the last change, as a `config` with only the changed field, and every new session
+sends them again in `start`. In a room only the host can set them, because the last list sent replaces the
+room's.
+
+`{"type":"audio_hint","hint":"move_closer" | "high_noise" | "audio_clipping" | ""}` shows a banner
+over the top of the transcript for at least 3 seconds, until the hint clears or recording stops.
+
 ## Rooms
 
 The server gives every unsaved conversation a short room code in `ready`. Invite in the conversation

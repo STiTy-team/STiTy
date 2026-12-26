@@ -1,5 +1,7 @@
 import type {
+  AudioHintMessage,
   CapacityMessage,
+  ConversationContext,
   FinalMessage,
   FoldMessage,
   PartialMessage,
@@ -26,6 +28,8 @@ export type AsrSessionHandlers = {
   onRoom: (message: RoomMessage) => void;
   onSpeech?: (message: SpeechMessage) => void;
   onSpeechFailed?: (message: SpeechFailedMessage) => void;
+  /** How to be heard better changed; an empty hint means the sound is fine. */
+  onAudioHint?: (message: AudioHintMessage) => void;
   /** The server or network closed the session, with the server's reason if it gave one. */
   onLost: (reason?: string) => void;
   /** The stream reached its end with nothing lost. Only scripted sessions end on their own. */
@@ -115,6 +119,9 @@ export class AsrSession {
             case 'speech_failed':
               this.handlers.onSpeechFailed?.(message);
               return;
+            case 'audio_hint':
+              this.handlers.onAudioHint?.(message);
+              return;
             case 'error':
               if (settled) return;
               if (this.connection === connection) this.abandon('Server refused the session');
@@ -151,6 +158,11 @@ export class AsrSession {
   /** Starts or stops the server's debug recording of the running stream. */
   setRecording(recording: boolean): void {
     this.connection?.send({ type: 'config', recording });
+  }
+
+  /** Names only the changed fields, so languages and recording stay as they are. */
+  setContext(changes: Partial<ConversationContext>): void {
+    this.connection?.send({ type: 'config', ...changes });
   }
 
   setMic(participantId: string, canSpeak: boolean): void {

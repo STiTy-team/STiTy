@@ -5,17 +5,19 @@ import { makeStyles, radius, spacing, typography } from '@/theme';
 type Props = {
   label: string;
   selected: boolean;
+  /** Several chips in the row can be on at once. */
+  multiple?: boolean;
   onPress: () => void;
 };
 
 /** A filter choice in a horizontal row. */
-export const Chip = ({ label, selected, onPress }: Props) => {
+export const Chip = ({ label, selected, multiple = false, onPress }: Props) => {
   const styles = useStyles();
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      accessibilityRole={multiple ? 'checkbox' : 'radio'}
+      accessibilityState={multiple ? { checked: selected } : { selected }}
       style={({ pressed }) => [styles.chip, selected && styles.selected, pressed && styles.pressed]}
     >
       <Text style={[styles.label, selected && styles.labelSelected]} numberOfLines={1}>

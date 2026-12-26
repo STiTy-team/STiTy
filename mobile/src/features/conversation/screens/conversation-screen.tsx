@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { goBack } from '@/components/go-back';
 import { IconButton } from '@/components/icon-button';
 import { ScreenHeader } from '@/components/screen-header';
+import { AudioHintNotice } from '@/features/conversation/components/audio-hint-notice';
 import { ErrorBanner } from '@/features/conversation/components/error-banner';
 import { InviteSheet } from '@/features/conversation/components/invite-sheet';
 import { MicOffNotice } from '@/features/conversation/components/mic-off-notice';
@@ -115,7 +116,10 @@ export const ConversationScreen = () => {
           </View>
         }
       />
-      {large ? <LargeFeed /> : <TranscriptFeed />}
+      <View style={styles.feed}>
+        {large ? <LargeFeed /> : <TranscriptFeed />}
+        <AudioHintNotice />
+      </View>
       {micOff && <MicOffNotice />}
       {error && <ErrorBanner code={error} />}
       <SessionControls holdToTalk={hold} />
@@ -127,4 +131,5 @@ export const ConversationScreen = () => {
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   actions: { flexDirection: 'row' },
+  feed: { flex: 1 },
 }));

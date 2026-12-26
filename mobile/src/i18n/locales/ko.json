@@ -93,7 +93,17 @@
     "inviteQr": "이 방에 참여하는 QR 코드",
     "roomPeople": "{{count}}명",
     "micOff": "마이크 꺼짐",
-    "micOffNotice": "방장이 마이크를 껐어요. 대화는 계속 볼 수 있어요."
+    "micOffNotice": "방장이 마이크를 껐어요. 대화는 계속 볼 수 있어요.",
+    "speaker": "화자 {{number}}",
+    "nameSpeaker": "화자 이름 정하기",
+    "nameSpeakerTitle": "누가 말하고 있나요?",
+    "nameSpeakerMessage": "이 화자가 한 말에 모두 이 이름이 보여요. 한 사람이 두 화자로 나뉘었다면 같은 이름을 넣어 주세요. 비워 두면 이름이 지워져요.",
+    "unclear": "잘못 들었을 수 있어요",
+    "audioHints": {
+      "move_closer": "목소리가 작게 들려요. 휴대폰에 조금 더 가까이 와 주세요.",
+      "high_noise": "주변이 시끄러워서 잘못 들을 수 있어요.",
+      "audio_clipping": "소리가 너무 커요. 휴대폰에서 조금 떨어져 주세요."
+    }
   },
   "conversationSettings": {
     "running": "대화는 계속 이어지고 있어요",
@@ -102,6 +112,22 @@
     "speakHint": "끄면 자막으로만 보여 줘요.",
     "serverVoice": "서버 음성 사용",
     "serverVoiceHint": "서버가 만든 음성으로 번역을 읽어 줘요. 느리거나 쓸 수 없으면 휴대폰 음성으로 읽어요."
+  },
+  "glossary": {
+    "title": "이름과 용어",
+    "hint": "이 대화를 번역할 때 이 이름과 용어를 참고해요. 직접 정한 화자 이름도 함께 참고해요.",
+    "topic": "주제",
+    "topicEmpty": "정하지 않음",
+    "topicMessage": "어떤 대화인지 짧게 적으면 뜻을 더 정확하게 골라요.",
+    "topicPlaceholder": "예: 아파트 임대 계약",
+    "add": "용어 추가",
+    "addHint": "자주 틀리게 나오는 이름이나 단어를 추가해 보세요.",
+    "pickHint": "추가할 단어를 누르거나 직접 입력해 주세요.",
+    "term": "이름이나 단어",
+    "translation": "원하는 번역 (선택)",
+    "addAction": "추가",
+    "remove": "{{term}} 삭제",
+    "full": "용어는 {{max}}개까지 추가할 수 있어요. 대화 설정에서 하나를 먼저 삭제해 주세요."
   },
   "addOns": {
     "title": "추가 기능",

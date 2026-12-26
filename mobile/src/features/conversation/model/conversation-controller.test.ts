@@ -8,7 +8,8 @@ import { joinRoom } from '@/domain/rooms';
 import { MicrophonePermissionError } from '@/services/audio/microphone';
 import type { ServerSpeechPort } from '@/services/speech/server-tts-engine';
 
-import { ConversationController } from './conversation-controller';
+import { AUDIO_HINT_MIN_MS } from './audio-hint';
+import { CONTEXT_DEBOUNCE_MS, ConversationController } from './conversation-controller';
 import {
   conversationActions,
   selectCanInvite,
@@ -44,6 +45,7 @@ type FakeSession = LiveSession & {
   close: jest.Mock<Promise<void>, []>;
   configure: jest.Mock;
   setRecording: jest.Mock;
+  setContext: jest.Mock;
   sendAudio: jest.Mock;
   logSpeech: jest.Mock;
   setMic: jest.Mock;
@@ -68,6 +70,7 @@ const fakeSession = (conversationId: string | null, roomCode: string | null): Fa
     }),
     configure: jest.fn(),
     setRecording: jest.fn(),
+    setContext: jest.fn(),
     sendAudio: jest.fn(),
     logSpeech: jest.fn(),
   };
@@ -1137,5 +1140,103 @@ describe('ConversationController', () => {
       expect(controller.end()).toMatchObject({ conversationId: null });
       expect(useConversationStore.getState()).toMatchObject({ phase: 'idle', demo: false });
     });
+  });
+});
+
+describe('topic and glossary', () => {
+  beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate'] }));
+  afterEach(() => jest.useRealTimers());
+
+  it('sends one config with only the changed field after a pause in editing', async () => {
+    const { controller, session, openSession } = setup();
+    await controller.start();
+    expect(openSession.mock.calls[0]![0].context).toEqual({});
+
+    conversationActions.pinTerm('Euljiro');
+    controller.applyContext();
+    jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS - 1);
+    conversationActions.nameSpeaker('Speaker 1', 'Emma');
+    controller.applyContext();
+    jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS - 1);
+    expect(session().setContext).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    expect(session().setContext.mock.calls).toEqual([[{ glossary: ['Emma', 'Euljiro'] }]]);
+    expect(session().configure).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing when a change is undone', async () => {
+    const { controller, session } = setup();
+    await controller.start();
+    conversationActions.pinTerm('A');
+    conversationActions.unpinTerm('A');
+    controller.applyContext();
+    jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS);
+    expect(session().setContext).not.toHaveBeenCalled();
+  });
+
+  it('starts the next session with everything after a lost connection', async () => {
+    const { controller, handlers, openSession, session } = setup();
+    await controller.start();
+    conversationActions.setTopic('Lease');
+    conversationActions.pinTerm('A');
+    controller.applyContext();
+    jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS);
+
+    handlers().onLost();
+    conversationActions.setTopic('');
+    controller.applyContext();
+    jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS);
+    await controller.resume();
+    expect(openSession.mock.calls[1]![0].context).toEqual({ topic: '', glossary: ['A'] });
+    expect(session().setContext).not.toHaveBeenCalled();
+  });
+
+  it('forgets names, terms and topic when the conversation ends', async () => {
+    const { controller, openSession } = setup();
+    await controller.start();
+    conversationActions.pinTerm('A');
+    conversationActions.nameSpeaker('Speaker 1', 'Emma');
+    controller.end();
+    await controller.start();
+    expect(openSession.mock.calls[1]![0].context).toEqual({});
+  });
+
+  it('leaves the host’s terms alone from a guest’s phone', async () => {
+    const { controller, session, openSession } = setup();
+    conversationActions.pinTerm('A');
+    await controller.start({ room: joinRoom('ABC234') });
+    expect(openSession.mock.calls[0]![0].context).toEqual({});
+    controller.applyContext();
+    jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS);
+    expect(session().setContext).not.toHaveBeenCalled();
+  });
+});
+
+describe('microphone hints', () => {
+  beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate'] }));
+  afterEach(() => jest.useRealTimers());
+
+  const hint = () => useConversationStore.getState().audioHint;
+
+  it('shows a hint while recording and clears it at once on pause', async () => {
+    const { controller, handlers } = setup();
+    await controller.start();
+    handlers().onAudioHint!({ type: 'audio_hint', hint: 'move_closer' });
+    expect(hint()).toBe('move_closer');
+    controller.pause();
+    expect(hint()).toBe('');
+    handlers().onAudioHint!({ type: 'audio_hint', hint: 'high_noise' });
+    expect(hint()).toBe('');
+  });
+
+  it('does not bring a waiting hint into the next conversation', async () => {
+    const { controller, handlers } = setup();
+    await controller.start();
+    handlers().onAudioHint!({ type: 'audio_hint', hint: 'move_closer' });
+    handlers().onAudioHint!({ type: 'audio_hint', hint: 'high_noise' });
+    controller.end();
+    await controller.start();
+    jest.advanceTimersByTime(AUDIO_HINT_MIN_MS);
+    expect(hint()).toBe('');
   });
 });

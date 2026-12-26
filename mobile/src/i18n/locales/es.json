@@ -93,7 +93,17 @@
     "inviteQr": "Código QR para unirse a esta sala",
     "roomPeople": "{{count}} personas",
     "micOff": "Micrófono apagado",
-    "micOffNotice": "El anfitrión apagó tu micrófono. Puedes seguir la conversación."
+    "micOffNotice": "El anfitrión apagó tu micrófono. Puedes seguir la conversación.",
+    "speaker": "Hablante {{number}}",
+    "nameSpeaker": "Poner nombre a este hablante",
+    "nameSpeakerTitle": "¿Quién habla?",
+    "nameSpeakerMessage": "El nombre aparece en todas las frases de este hablante. Si una persona quedó dividida en dos hablantes, pon el mismo nombre a ambos. Déjalo vacío para quitar el nombre.",
+    "unclear": "Puede haberse oído mal",
+    "audioHints": {
+      "move_closer": "Tu voz se oye baja. Acércate un poco al teléfono.",
+      "high_noise": "Hay mucho ruido y algunas palabras pueden oírse mal.",
+      "audio_clipping": "El sonido es demasiado fuerte. Aléjate un poco del teléfono."
+    }
   },
   "conversationSettings": {
     "running": "La conversación sigue en curso",
@@ -102,6 +112,22 @@
     "speakHint": "Desactívalo para ver solo subtítulos.",
     "serverVoice": "Voz del servidor",
     "serverVoiceHint": "Lee las traducciones con la voz del servidor. Si tarda o no está disponible, se usa la voz de este teléfono."
+  },
+  "glossary": {
+    "title": "Nombres y términos",
+    "hint": "Las traducciones de esta conversación tienen en cuenta estos nombres y términos, incluidos los nombres de hablantes que escribas.",
+    "topic": "Tema",
+    "topicEmpty": "Sin definir",
+    "topicMessage": "Unas palabras sobre la conversación ayudan a elegir el significado correcto.",
+    "topicPlaceholder": "p. ej., contrato de alquiler",
+    "add": "Añadir término",
+    "addHint": "Añade un nombre o una palabra que suela salir mal.",
+    "pickHint": "Toca las palabras que quieras añadir o escribe el término.",
+    "term": "Nombre o palabra",
+    "translation": "Traducir como (opcional)",
+    "addAction": "Añadir",
+    "remove": "Quitar {{term}}",
+    "full": "Puedes añadir hasta {{max}} términos. Quita uno antes en los ajustes de la conversación."
   },
   "addOns": {
     "title": "Complementos",

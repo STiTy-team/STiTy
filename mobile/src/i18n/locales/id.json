@@ -93,7 +93,17 @@
     "inviteQr": "Kode QR untuk bergabung ke ruang ini",
     "roomPeople": "{{count}} orang",
     "micOff": "Mikrofon mati",
-    "micOffNotice": "Tuan rumah mematikan mikrofon Anda. Anda tetap bisa mengikuti percakapan."
+    "micOffNotice": "Tuan rumah mematikan mikrofon Anda. Anda tetap bisa mengikuti percakapan.",
+    "speaker": "Pembicara {{number}}",
+    "nameSpeaker": "Beri nama pembicara ini",
+    "nameSpeakerTitle": "Siapa yang berbicara?",
+    "nameSpeakerMessage": "Nama ini muncul di semua kalimat pembicara ini. Jika satu orang terbagi menjadi dua pembicara, beri keduanya nama yang sama. Kosongkan untuk menghapus nama.",
+    "unclear": "Mungkin salah dengar",
+    "audioHints": {
+      "move_closer": "Suara Anda pelan. Dekatkan diri sedikit ke ponsel.",
+      "high_noise": "Di sini bising, jadi beberapa kata mungkin salah terdengar.",
+      "audio_clipping": "Suaranya terlalu keras. Menjauhlah sedikit dari ponsel."
+    }
   },
   "conversationSettings": {
     "running": "Percakapan masih berlangsung",
@@ -102,6 +112,22 @@
     "speakHint": "Matikan untuk melihat subtitle saja.",
     "serverVoice": "Suara server",
     "serverVoiceHint": "Membacakan terjemahan dengan suara server. Jika lambat atau tidak tersedia, suara ponsel ini yang dipakai."
+  },
+  "glossary": {
+    "title": "Nama dan istilah",
+    "hint": "Terjemahan dalam percakapan ini mengacu pada nama dan istilah ini, termasuk nama pembicara yang Anda isi.",
+    "topic": "Topik",
+    "topicEmpty": "Belum diatur",
+    "topicMessage": "Beberapa kata tentang percakapan membantu memilih arti yang tepat.",
+    "topicPlaceholder": "mis. kontrak sewa apartemen",
+    "add": "Tambah istilah",
+    "addHint": "Tambahkan nama atau kata yang sering salah.",
+    "pickHint": "Ketuk kata yang ingin ditambahkan, atau ketik istilahnya.",
+    "term": "Nama atau kata",
+    "translation": "Terjemahkan sebagai (opsional)",
+    "addAction": "Tambah",
+    "remove": "Hapus {{term}}",
+    "full": "Anda bisa menambahkan hingga {{max}} istilah. Hapus satu dulu di pengaturan percakapan."
   },
   "addOns": {
     "title": "Fitur tambahan",

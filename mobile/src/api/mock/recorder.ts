@@ -105,6 +105,7 @@ export const withMockRecording = (live: LiveApi): LiveApi => ({
       sendAudio: (pcm) => session.sendAudio(pcm),
       configure: (languages) => session.configure(languages),
       setRecording: (recording) => session.setRecording(recording),
+      setContext: (changes) => session.setContext(changes),
       setMic: (participantId, canSpeak) => session.setMic(participantId, canSpeak),
       setAllMics: (canSpeak) => session.setAllMics(canSpeak),
       removeParticipant: (participantId) => session.removeParticipant(participantId),
