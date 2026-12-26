@@ -376,3 +376,21 @@ class LocalFallbackTest(unittest.TestCase):
         tr._ask = fail
         out, lang = asyncio.run(tr.translate("우리 공원에 갔어요.", "en", "ko", prefix="We went to"))
         self.assertEqual((out, lang), ("the park today.", "ko"))
+
+    def test_room_topic_and_glossary_are_opt_in_and_updatable(self):
+        tr = ApiTranslation({"model": "m"}, cfg=None)
+        tr.strip_punctuation = False
+        tr.context_turns = 1
+        plain = tr._prompt("안녕하세요.", "en", "ko", [])
+        self.assertNotIn("Conversation topic:", plain[1]["content"])
+        self.assertNotIn("Preferred terms", plain[1]["content"])
+
+        tr.set_context(topic="Seoul business dinner", glossary=["SRT", "Suseo Station", "second round (2차)"])
+        with_ctx = tr._prompt("수서역에서 출발해요.", "en", "ko", [])
+        self.assertIn("Conversation topic: Seoul business dinner", with_ctx[1]["content"])
+        self.assertIn("SRT, Suseo Station, second round (2차)", with_ctx[1]["content"])
+
+        tr.start(topic="", glossary=[])
+        cleared = tr._prompt("수서역에서 출발해요.", "en", "ko", [])
+        self.assertNotIn("Conversation topic:", cleared[1]["content"])
+        self.assertNotIn("Preferred terms", cleared[1]["content"])

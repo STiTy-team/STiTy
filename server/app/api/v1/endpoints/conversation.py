@@ -151,10 +151,12 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
                 await self.session.start(
                     message.conversation_id, must_exist=message.join, **message.languages()
                 )
+                await self.session.set_context(topic=message.topic, glossary=message.glossary)
             case ConfigMessage():
                 await self._refusable(
                     self.session.configure(**message.languages()), "config change"
                 )
+                await self.session.set_context(topic=message.topic, glossary=message.glossary)
             case bytes():
                 await self.session.audio(message)
             case SetMicMessage():

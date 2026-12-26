@@ -111,6 +111,12 @@ class TranslationWorker:
         translator = getattr(self._processor, "parts", {}).get("translation")
         return int(getattr(translator, "fallback_calls", 0) or 0)
 
+    def update_context(self, *, topic: str, glossary: tuple[str, ...]) -> None:
+        translator = getattr(self._processor, "parts", {}).get("translation")
+        setter = getattr(translator, "set_context", None)
+        if setter is not None:
+            setter(topic=topic, glossary=glossary)
+
     async def settle(self) -> None:
         while len(self._inbox) and not self._task.done():
             await asyncio.sleep(0)
@@ -126,6 +132,10 @@ class TranslationWorker:
         stream.bind(conversation=conversation_id, worker="translation", lang=lang)
         stream.start_clock()
         self._processor.start(languages=self._conversation.speaks, target_lang=lang)
+        if self._conversation.topic or self._conversation.glossary:
+            self.update_context(
+                topic=self._conversation.topic, glossary=self._conversation.glossary
+            )
         log.info("Started %s translation worker for conversation %s", lang, conversation_id)
         try:
             while (event := await self._next()) is not None:

@@ -128,11 +128,21 @@ export type StartMessage = {
   device?: DeviceInfo;
   /** Development builds: ask the server to save this phone's audio and messages for debugging. */
   recording?: boolean;
+  /** Optional room topic & preferred terms/names for domain-accurate translation. */
+  topic?: string;
+  glossary?: string[];
 };
 
 export type ClientMessage =
   | StartMessage
-  | { type: 'config'; lang?: string; targetLang?: string; recording?: boolean }
+  | {
+      type: 'config';
+      lang?: string;
+      targetLang?: string;
+      recording?: boolean;
+      topic?: string;
+      glossary?: string[];
+    }
   | { type: 'stop' }
   | { type: 'ping' }
   | { type: 'set_mic'; participantId: string; canSpeak: boolean }

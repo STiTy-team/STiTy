@@ -508,6 +508,36 @@ class SimultaneousServerProtocolTest(unittest.TestCase):
         self.assertEqual(ja_finals[0], ("lcp", "昨日友達と延世大学に行ったのですが、"))
         self.assertEqual(ja_finals[1], ("dot", "人がとても多かったです。"))
 
+    def test_room_topic_and_glossary_propagate_from_ws_schema_to_translation_workers(self):
+        from types import SimpleNamespace
+
+        from app.api.v1.schema.conversation import ConfigMessage, StartMessage
+        from app.models.conversation import Conversation
+
+        start = StartMessage.model_validate(
+            {
+                "type": "start",
+                "lang": "ko",
+                "targetLang": "en",
+                "topic": "  Korean   business dinner \n in Seoul  ",
+                "glossary": ["SRT", "  SRT ", "Suseo Station", "", "2차 (second round)"],
+            }
+        )
+        self.assertEqual(start.topic, "Korean business dinner in Seoul")
+        self.assertEqual(start.glossary, ["SRT", "Suseo Station", "2차 (second round)"])
+
+        seen = []
+        conv = Conversation(id="GLOSS1")
+        conv.translation_workers["en"] = SimpleNamespace(
+            update_context=lambda *, topic, glossary: seen.append((topic, glossary))
+        )
+        conv.set_context(topic=start.topic, glossary=start.glossary)
+        self.assertEqual(seen[-1], ("Korean business dinner in Seoul", ("SRT", "Suseo Station", "2차 (second round)")))
+
+        cfg_msg = ConfigMessage.model_validate({"type": "config", "glossary": ["Brightline"]})
+        conv.set_context(topic=cfg_msg.topic, glossary=cfg_msg.glossary)
+        self.assertEqual(seen[-1], ("Korean business dinner in Seoul", ("Brightline",)))
+
 
 if __name__ == "__main__":
     unittest.main()

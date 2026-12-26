@@ -26,6 +26,33 @@ ConversationId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$", m
 
 DEVICE_FIELDS = ("platform", "version", "model", "headset")
 DEVICE_VALUE_LENGTH = 64
+MAX_TOPIC_LENGTH = 120
+MAX_GLOSSARY_TERMS = 32
+MAX_GLOSSARY_TERM_LENGTH = 48
+
+
+def _clean_topic(value: object) -> str | None:
+    if value is None:
+        return None
+    text = " ".join(str(value).split())[:MAX_TOPIC_LENGTH]
+    return text
+
+
+def _clean_glossary(value: object) -> list[str] | None:
+    if value is None:
+        return None
+    if not isinstance(value, (list, tuple)):
+        return None
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in value:
+        term = " ".join(str(item).split())[:MAX_GLOSSARY_TERM_LENGTH]
+        if term and term not in seen:
+            seen.add(term)
+            out.append(term)
+            if len(out) >= MAX_GLOSSARY_TERMS:
+                break
+    return out
 
 
 class Message(BaseModel):
@@ -49,6 +76,18 @@ class StartMessage(LanguageMessage):
     target_lang: str = ""
     lang_map: dict | None = None
     recording: bool = False
+    topic: str | None = None
+    glossary: list[str] | None = None
+
+    @field_validator("topic", mode="before")
+    @classmethod
+    def _validate_topic(cls, value: object) -> str | None:
+        return _clean_topic(value)
+
+    @field_validator("glossary", mode="before")
+    @classmethod
+    def _validate_glossary(cls, value: object) -> list[str] | None:
+        return _clean_glossary(value)
 
     @field_validator("device", mode="before")
     @classmethod
@@ -68,6 +107,18 @@ class ConfigMessage(LanguageMessage):
     target_lang: str | None = None
     lang_map: dict | None = None
     recording: bool | None = None
+    topic: str | None = None
+    glossary: list[str] | None = None
+
+    @field_validator("topic", mode="before")
+    @classmethod
+    def _validate_topic(cls, value: object) -> str | None:
+        return _clean_topic(value)
+
+    @field_validator("glossary", mode="before")
+    @classmethod
+    def _validate_glossary(cls, value: object) -> list[str] | None:
+        return _clean_glossary(value)
 
 
 class FinishMessage(Message):

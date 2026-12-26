@@ -59,6 +59,13 @@ class ConversationSession:
     def set_recording(self, recording: bool) -> None:
         self.participant.recording = recording
 
+    async def set_context(self, *, topic: str | None = None, glossary: list[str] | None = None) -> None:
+        if topic is None and glossary is None:
+            return
+        conversation = self._started()
+        async with conversation.lock:
+            conversation.set_context(topic=topic, glossary=glossary)
+
     async def set_can_speak(self, participant_id: str, can_speak: bool) -> None:
         await self._service.set_can_speak(
             self._started(), self.participant, participant_id, can_speak

@@ -119,6 +119,8 @@ class ApiTranslation(Translator):
         "context_on_fragments": ("context_on_fragments", bool),
         "spoken_register": ("spoken_register", bool),
         "local_fallback": ("local_fallback", dict),
+        "topic": ("topic", str),
+        "glossary": ("glossary", list),
     }
 
     async def load(self) -> None:
@@ -140,6 +142,8 @@ class ApiTranslation(Translator):
         self.strip_punctuation = self.settings.get("strip_punctuation", False)
         self.context_on_fragments = self.settings.get("context_on_fragments", False)
         self.spoken_register = self.settings.get("spoken_register", False)
+        self.topic = (self.settings.get("topic") or "").strip()
+        self.glossary = [str(t).strip() for t in (self.settings.get("glossary") or ()) if str(t).strip()]
         self.usage_path = Path(self.settings.get("usage_path", DEFAULT_USAGE_PATH))
         self.calls = 0
         self.failed = 0
@@ -157,7 +161,30 @@ class ApiTranslation(Translator):
         super().__init__(settings, cfg=cfg)
         self._requests: set[asyncio.Task] = set()
         self.fallback_calls = 0
+        self.topic = (settings.get("topic") or "").strip()
+        self.glossary = [str(t).strip() for t in (settings.get("glossary") or ()) if str(t).strip()]
+        self._room_topic: str | None = None
+        self._room_glossary: list[str] | None = None
         self._init_fallback(settings.get("local_fallback"))
+
+    def start(self, *, topic: str | None = None, glossary: list[str] | tuple[str, ...] | None = None, **_) -> None:
+        self._room_topic = None if topic is None else topic.strip()
+        self._room_glossary = (
+            None
+            if glossary is None
+            else [str(t).strip() for t in glossary if str(t).strip()]
+        )
+
+    def set_context(
+        self,
+        *,
+        topic: str | None = None,
+        glossary: list[str] | tuple[str, ...] | None = None,
+    ) -> None:
+        if topic is not None:
+            self._room_topic = topic.strip()
+        if glossary is not None:
+            self._room_glossary = [str(t).strip() for t in glossary if str(t).strip()]
 
     def _init_fallback(self, cfg: dict | None) -> None:
         self._fallback_cfg = dict(cfg) if cfg else None
@@ -452,6 +479,19 @@ class ApiTranslation(Translator):
         earlier_turns = self._turns_to_show(text, context)
         text = self._for_model(text)
         parts: list[str] = []
+        active_topic = self._room_topic if getattr(self, "_room_topic", None) is not None else getattr(self, "topic", "")
+        active_glossary = (
+            self._room_glossary
+            if getattr(self, "_room_glossary", None) is not None
+            else getattr(self, "glossary", [])
+        )
+        if active_topic:
+            parts.append(f"Conversation topic: {active_topic}")
+        if active_glossary:
+            parts.append(
+                "Preferred terms and names (use these spellings when phonetically similar): "
+                + ", ".join(active_glossary)
+            )
         if earlier_turns:
             listed = "\n".join(f"- {self._for_model(turn)}" for turn in earlier_turns)
             parts.append(

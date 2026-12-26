@@ -41,6 +41,8 @@ class Conversation:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     host_id: str | None = None
     new_participants_can_speak: bool = True
+    topic: str = ""
+    glossary: tuple[str, ...] = ()
     _joined: int = field(default=0, init=False, repr=False)
     _timeline: SegmentTimeline = field(init=False, repr=False)
     _feed: Feed = field(default_factory=Feed, init=False, repr=False)
@@ -118,6 +120,16 @@ class Conversation:
         room = RoomChanged.of(self.host_id, self.participants.values())
         for participant in self.participants.values():
             participant.inbox.put(room)
+
+    def set_context(self, topic: str | None = None, glossary: list[str] | None = None) -> None:
+        if topic is not None:
+            self.topic = topic
+        if glossary is not None:
+            self.glossary = tuple(glossary)
+        for worker in self.translation_workers.values():
+            updater = getattr(worker, "update_context", None)
+            if updater is not None:
+                updater(topic=self.topic, glossary=self.glossary)
 
     def change_languages(
         self,
