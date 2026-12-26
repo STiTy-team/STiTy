@@ -80,6 +80,7 @@ class RevisingCascadePipeline(Pipeline):
         "unclear_confidence": ("unclear_confidence", float),
         "translate_mixed": ("translate_mixed", bool),
         "context_with_translations": ("context_with_translations", bool),
+        "context_with_speakers": ("context_with_speakers", bool),
         "stream_drafts": ("stream_drafts", bool),
     }
 

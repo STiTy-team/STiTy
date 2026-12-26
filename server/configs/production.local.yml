@@ -3,4 +3,4 @@ server:
   port: 8765
 
 stity:
-  pipeline: asr.cohere-2b+mt.hy-mt2-1.8b_prod_local_dual_triton_fp8_fm2_mid20_eol03
+  pipeline: asr.cohere-2b+mt.hy-mt2-1.8b_prod_local_v2_7layer

@@ -204,6 +204,7 @@ class CohereTranscriber(Transcriber):
         "speaker_diarization": ("speaker_diarization", bool),
         "speaker_lang_prior": ("speaker_lang_prior", float),
         "speaker_match_threshold": ("speaker_match_threshold", float),
+        "overlap_detection": ("overlap_detection", bool),
     }
 
     reader = None
@@ -241,6 +242,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("speaker_diarization", False)
         out.setdefault("speaker_lang_prior", 0.0)
         out.setdefault("speaker_match_threshold", 0.38)
+        out.setdefault("overlap_detection", False)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -456,6 +458,7 @@ class CohereTranscriber(Transcriber):
         policy["speculative_decode"] = self.settings["speculative_decode"]
         policy["early_speak"] = self.settings["early_speak"]
         policy["speaker_diarization"] = self.settings["speaker_diarization"]
+        policy["overlap_detection"] = self.settings["overlap_detection"]
         policy["speaker_lang_prior"] = self.settings["speaker_lang_prior"]
         policy["speaker_match_threshold"] = self.settings["speaker_match_threshold"]
         start = {
