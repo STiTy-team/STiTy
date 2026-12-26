@@ -20,6 +20,7 @@ class ConversationMemory:
     ) -> None:
         self.said_so_far = []
         self.turn_pairs = []
+        self.turn_meta: list[tuple[str, str]] = []
         self.home_languages = frozenset(
             langs.norm_code(code) for code in (*languages, target_lang, own_lang) if code
         )
@@ -34,6 +35,12 @@ class ConversationMemory:
             return
         self.said_so_far.append(original)
         self.turn_pairs.append((original, ""))
+        if not hasattr(self, "turn_meta"):
+            self.turn_meta = []
+        spk = (getattr(item, "speaker", "") or "").strip()
+        if spk.lower().startswith("speaker "):
+            spk = f"S{spk.split()[-1]}"
+        self.turn_meta.append((spk, (item.language or "").strip()))
         if item.language:
             self.met_languages |= {item.language}
 
@@ -48,7 +55,20 @@ class ConversationMemory:
                 self.turn_pairs[idx] = (pair_src, tgt)
                 return
 
-    def context_snapshot(self, *, with_translations: bool = False) -> list[str]:
-        if not with_translations:
+    def context_snapshot(self, *, with_translations: bool = False, with_speakers: bool = False) -> list[str]:
+        if not with_translations and not with_speakers:
             return list(self.said_so_far)
-        return [f"{s} => {t}" if (t and t != s) else s for s, t in self.turn_pairs]
+        meta = getattr(self, "turn_meta", [])
+        out: list[str] = []
+        for idx, (s, t) in enumerate(self.turn_pairs):
+            body = f"{s} => {t}" if (with_translations and t and t != s) else s
+            if with_speakers and idx < len(meta):
+                spk, lang = meta[idx]
+                if spk and lang:
+                    body = f"[{spk} ({lang}): {body}]"
+                elif spk:
+                    body = f"[{spk}: {body}]"
+                elif lang:
+                    body = f"[({lang}): {body}]"
+            out.append(body)
+        return out

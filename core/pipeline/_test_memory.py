@@ -1,0 +1,27 @@
+import unittest
+
+from core.components.registry import Transcribed
+from core.pipeline.memory import ConversationMemory
+from core.pipeline.quality_gate import QualityGate
+
+
+class SpeakerMemoryTests(unittest.TestCase):
+    def test_speaker_attributed_bilingual_memory_opt_in(self):
+        mem = ConversationMemory()
+        mem.reset(languages=["ko", "en"], target_lang="en")
+        gate = QualityGate()
+        t1 = Transcribed("안녕하세요.", "ko", "dot", 1.0, 1.2, confidence=-0.05, speaker="Speaker 1")
+        t2 = Transcribed("Hi, I'm Emma.", "en", "dot", 2.5, 2.7, confidence=-0.04, speaker="Speaker 2")
+        mem.remember(t1, t1.original, gate)
+        mem.record_translation(t1.original, "Hello.")
+        mem.remember(t2, t2.original, gate)
+        self.assertEqual(mem.context_snapshot(), ["안녕하세요.", "Hi, I'm Emma."])
+        self.assertEqual(mem.context_snapshot(with_translations=True), ["안녕하세요. => Hello.", "Hi, I'm Emma."])
+        self.assertEqual(
+            mem.context_snapshot(with_translations=True, with_speakers=True),
+            ["[S1 (ko): 안녕하세요. => Hello.]", "[S2 (en): Hi, I'm Emma.]"],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

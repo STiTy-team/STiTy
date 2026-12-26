@@ -52,6 +52,7 @@ DEFAULTS = {
     "unclear_confidence": None,
     "translate_mixed": False,
     "context_with_translations": False,
+    "context_with_speakers": False,
     "stream_drafts": False,
 }
 
@@ -312,7 +313,8 @@ class RevisingTranslationProcessor(Processor):
                     self.target_lang,
                     item.language or None,
                     context=self.memory.context_snapshot(
-                        with_translations=self.cfg_settings["context_with_translations"]
+                        with_translations=self.cfg_settings["context_with_translations"],
+                        with_speakers=self.cfg_settings["context_with_speakers"],
                     ),
                     **kw,
                 ),
@@ -389,7 +391,8 @@ class RevisingTranslationProcessor(Processor):
         last_lang = self.controller.last_draft_lang
         source_context = self.memory.context_snapshot()
         context = self.memory.context_snapshot(
-            with_translations=self.cfg_settings["context_with_translations"]
+            with_translations=self.cfg_settings["context_with_translations"],
+            with_speakers=self.cfg_settings["context_with_speakers"],
         )
         self.memory.remember(item, item.original, self.gate)
         self.controller.reset()
