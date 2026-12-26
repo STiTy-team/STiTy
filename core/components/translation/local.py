@@ -28,6 +28,7 @@ class LocalTranslation(Translator):
         "max_new_tokens": ("max_new_tokens", int),
         "topic": ("topic", str),
         "glossary": ("glossary", list),
+        "glossary_gate": ("glossary_gate", bool),
         "stream_drafts": ("stream_drafts", bool),
     }
 
@@ -39,6 +40,7 @@ class LocalTranslation(Translator):
         super().__init__(settings, cfg=cfg)
         self.topic = (settings.get("topic") or "").strip()
         self.glossary = [str(t).strip() for t in (settings.get("glossary") or ()) if str(t).strip()]
+        self.glossary_gate = bool(settings.get("glossary_gate", False))
         self.stream_drafts = bool(settings.get("stream_drafts", False))
         self._room_topic: str | None = None
         self._room_glossary: list[str] | None = None
@@ -76,6 +78,7 @@ class LocalTranslation(Translator):
         self.max_new_tokens = self.settings.get("max_new_tokens")
         self.topic = (self.settings.get("topic") or "").strip()
         self.glossary = [str(t).strip() for t in (self.settings.get("glossary") or ()) if str(t).strip()]
+        self.glossary_gate = bool(self.settings.get("glossary_gate", False))
         self.stream_drafts = bool(self.settings.get("stream_drafts", False))
         cache_key = ("local-translator", self.model, self.device, self.quant, self.context_turns, self.max_new_tokens)
         log.info("[LOAD] translation model %s", self.model)
@@ -107,6 +110,10 @@ class LocalTranslation(Translator):
         self.calls += 1
         active_topic = self._room_topic if self._room_topic is not None else self.topic
         active_glossary = self._room_glossary if self._room_glossary is not None else self.glossary
+        if active_glossary and self.glossary_gate:
+            from .glossary_gate import select_glossary_terms
+
+            active_glossary = list(select_glossary_terms(text, active_glossary, top_k=2))
         try:
             params = inspect.signature(self.translator.translate).parameters
             kw: dict = {"context": context}

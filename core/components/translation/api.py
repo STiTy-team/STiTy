@@ -150,6 +150,7 @@ class ApiTranslation(Translator):
         "local_fallback": ("local_fallback", dict),
         "topic": ("topic", str),
         "glossary": ("glossary", list),
+        "glossary_gate": ("glossary_gate", bool),
         "stream_drafts": ("stream_drafts", bool),
     }
 
@@ -174,6 +175,7 @@ class ApiTranslation(Translator):
         self.spoken_register = self.settings.get("spoken_register", False)
         self.topic = (self.settings.get("topic") or "").strip()
         self.glossary = [str(t).strip() for t in (self.settings.get("glossary") or ()) if str(t).strip()]
+        self.glossary_gate = bool(self.settings.get("glossary_gate", False))
         self.stream_drafts = bool(self.settings.get("stream_drafts", False))
         self.usage_path = Path(self.settings.get("usage_path", DEFAULT_USAGE_PATH))
         self.calls = 0
@@ -194,6 +196,7 @@ class ApiTranslation(Translator):
         self.fallback_calls = 0
         self.topic = (settings.get("topic") or "").strip()
         self.glossary = [str(t).strip() for t in (settings.get("glossary") or ()) if str(t).strip()]
+        self.glossary_gate = bool(settings.get("glossary_gate", False))
         self.stream_drafts = bool(settings.get("stream_drafts", False))
         self._room_topic: str | None = None
         self._room_glossary: list[str] | None = None
@@ -581,6 +584,10 @@ class ApiTranslation(Translator):
         )
         if active_topic:
             parts.append(f"Conversation topic: {active_topic}")
+        if active_glossary and getattr(self, "glossary_gate", False):
+            from .glossary_gate import select_glossary_terms
+
+            active_glossary = list(select_glossary_terms(text, active_glossary, top_k=2))
         if active_glossary:
             parts.append(
                 "Preferred terms and names (use these spellings when phonetically similar): "
