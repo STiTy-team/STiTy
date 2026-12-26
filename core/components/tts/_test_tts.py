@@ -8,8 +8,10 @@ from core.components.tts.base import (
     TtsBackend,
     crossfade_stitch,
     resample_audio,
+    trim_silence,
 )
 from core.components.tts.openvoice import linear_magnitude_spectrogram
+from core.components.tts.supertonic import EDGE_SILENCE_SEC, SupertonicTts, _clip_sec
 from core.components.tts.voice_profile import (
     EphemeralVoiceBuffer,
     blend_style_vectors,
@@ -35,7 +37,41 @@ def _voiced_tone(f0_hz: float, dur_sec: float = 2.0, sr: int = 16000) -> np.ndar
     return (0.2 * sig / np.max(np.abs(sig))).astype(np.float32)
 
 
+class _FakeConverter:
+    def extract_embedding(self, audio, sample_rate):
+        return np.zeros((1, 256, 1), dtype=np.float32)
+
+    def convert(self, src_audio, src_sr, **_):
+        self.received = src_audio
+        return src_audio + 0.03, src_sr
+
+
 class TtsUnitTests(unittest.TestCase):
+    def test_speed_shortens_the_speech_and_not_the_silence_around_it(self):
+        predicted = np.array([1.4, 2.5, 5.0])
+        normal, fast = _clip_sec(predicted, 1.0), _clip_sec(predicted, 1.5)
+        np.testing.assert_allclose((normal - EDGE_SILENCE_SEC) / (fast - EDGE_SILENCE_SEC), 1.5)
+        self.assertTrue(np.all(normal > predicted))
+        self.assertGreater(float(_clip_sec(np.array([0.1]), 1.5)[0]), EDGE_SILENCE_SEC)
+
+    def test_converter_noise_does_not_hide_the_silence_to_trim(self):
+        silence = np.zeros(20000, dtype=np.float32)
+        converter = _FakeConverter()
+        tts = SupertonicTts(converter=converter)
+        tts._loaded = True
+        tts.sample_rate = 10000
+        tts._resolve_style = lambda *_: (None, None, "F1")
+        tts._infer_chunk = lambda *_: np.concatenate([silence, np.ones(5000, dtype=np.float32), silence])
+        result = tts.synthesize("Hello.", ref_audio=np.ones(32000, dtype=np.float32))
+        self.assertTrue(result.cloned)
+        self.assertEqual(converter.received.size, 400 + 5000 + 400)
+        trimmed = trim_silence(result.audio, result.sample_rate, tail_sec=0.25)
+        self.assertEqual(trimmed.size, 400 + 5000 + 400 + 2500)
+
+    def test_trim_adds_the_tail_the_audio_lacks(self):
+        audio = np.ones(1000, dtype=np.float32)
+        self.assertEqual(trim_silence(audio, 10000, tail_sec=0.25).size, 3500)
+
     def test_voice_profile_separates_low_and_high_pitch(self):
         male = extract_voice_profile(_voiced_tone(110.0), 16000)
         female = extract_voice_profile(_voiced_tone(220.0), 16000)

@@ -6,7 +6,8 @@ from unicodedata import normalize
 
 import numpy as np
 
-from .base import SynthesisResult, TtsBackend
+from .base import SynthesisResult, TtsBackend, trim_silence
+from .numbers import spell_numbers
 from .voice_profile import (
     SpeakerAcousticProfile,
     blend_style_vectors,
@@ -19,6 +20,10 @@ AVAILABLE_LANGS = {
     "fr", "hi", "hr", "hu", "id", "it", "lt", "lv", "nl", "pl", "pt", "ro",
     "ru", "sk", "sl", "sv", "tr", "uk", "vi", "na",
 }
+CONVERTED_TAIL_SEC = 0.04
+EDGE_SILENCE_SEC = 1.0
+SPEECH_MARGIN_SEC = 0.3
+SHORTEST_SPEECH_SEC = 0.15
 MALE_PRESETS = ["M1", "M2", "M3", "M4", "M5"]
 FEMALE_PRESETS = ["F1", "F2", "F3", "F4", "F5"]
 
@@ -64,6 +69,11 @@ def _chunk_text(text: str, max_len: int) -> list[str]:
     return chunks
 
 
+def _clip_sec(predicted_sec: np.ndarray, speed: float) -> np.ndarray:
+    speech_sec = np.maximum(predicted_sec - EDGE_SILENCE_SEC + SPEECH_MARGIN_SEC, SHORTEST_SPEECH_SEC)
+    return EDGE_SILENCE_SEC + speech_sec / max(0.5, speed)
+
+
 def _length_to_mask(lengths: np.ndarray, max_len: int | None = None) -> np.ndarray:
     upper = int(max_len if max_len is not None else lengths.max())
     ids = np.arange(0, upper)
@@ -76,7 +86,8 @@ class _UnicodeProcessor:
         self.indexer = json.loads(indexer_path.read_text())
 
     def preprocess(self, text: str, lang: str) -> str:
-        out = normalize("NFKD", text)
+        code = (lang or "en").lower().split("-")[0]
+        out = normalize("NFKD", spell_numbers(text, code))
         out = _EMOJI_RE.sub("", out)
         for src, dst in _REPL.items():
             out = out.replace(src, dst)
@@ -90,7 +101,6 @@ class _UnicodeProcessor:
         out = re.sub(r"\s+", " ", out).strip()
         if out and not _END_PUNCT_RE.search(out):
             out += "."
-        code = (lang or "en").lower().split("-")[0]
         if code not in AVAILABLE_LANGS:
             code = "na"
         return f"<{code}>{out}</{code}>"
@@ -200,7 +210,7 @@ class SupertonicTts(TtsBackend):
     ) -> np.ndarray:
         text_ids, text_mask = self._processor.encode(text, lang)
         dur = self._dp.run(None, {"text_ids": text_ids, "style_dp": dp, "text_mask": text_mask})[0]
-        dur = np.maximum(dur / max(0.5, speed), 0.15)
+        dur = _clip_sec(dur, speed)
         text_emb = self._enc.run(None, {"text_ids": text_ids, "style_ttl": ttl, "text_mask": text_mask})[0]
         wav_len_max = dur.max() * self.sample_rate
         wav_lengths = (dur * self.sample_rate).astype(np.int64)
@@ -261,6 +271,7 @@ class SupertonicTts(TtsBackend):
         cloned = False
 
         if self.converter is not None and ref_audio is not None and ref_audio.size >= int(ref_sr * 1.0):
+            wav = trim_silence(wav, self.sample_rate, tail_sec=CONVERTED_TAIL_SEC)
             base_key = voice_id
             src_emb = self._src_tone_cache.get(base_key)
             if src_emb is None:

@@ -56,7 +56,7 @@ def trim_silence(
     loud = np.flatnonzero(level > 0.02 * level.max())
     start = max(0, int(loud[0]) - int(lead_sec * sample_rate))
     end = int(loud[-1]) + 1 + int(max(0.0, tail_sec) * sample_rate)
-    return audio[start:end]
+    return np.pad(audio[start:end], (0, max(0, end - audio.size)))
 
 
 def crossfade_stitch(

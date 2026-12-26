@@ -1,0 +1,59 @@
+import unittest
+
+from core.components.tts.numbers import integer_words, spell_numbers
+
+
+class NumberTests(unittest.TestCase):
+    def check(self, lang, cases):
+        for text, spoken in cases.items():
+            self.assertEqual(spell_numbers(text, lang), spoken, text)
+
+    def test_large_english_numbers_become_words(self):
+        self.check(
+            "en",
+            {
+                "We had 1,200 testers.": "We had one thousand two hundred testers.",
+                "It costs $1,250.50.": "It costs one thousand two hundred fifty point five zero dollars.",
+                "3,400,000 people": "three million four hundred thousand people",
+                "₩5,000, please": "five thousand won, please",
+                "$3.5 million": "3.5 million dollars",
+                "$50": "50 dollars",
+                "10~15%": "10 to 15%",
+                "25000": "twenty-five thousand",
+                "3.2%": "3.2%",
+            },
+        )
+
+    def test_large_korean_numbers_become_words(self):
+        self.check(
+            "ko",
+            {
+                "테스터가 1,200명 있었어요.": "테스터가 천이백 명 있었어요.",
+                "12,500원이에요.": "만 이천오백 원이에요.",
+                "한 2,300만 원 정도": "한 이천삼백만 원 정도",
+                "110,000,000원": "일억 천만 원",
+                "비용은 $50예요.": "비용은 50달러예요.",
+                "1,250.5점": "천이백오십 점 오 점",
+                "10~15% 정도": "10에서 십오 퍼센트 정도",
+                "이자가 4.75%예요.": "이자가 사 점 칠오 퍼센트예요.",
+                "0.5%": "영 점 오 퍼센트",
+                "잠깐, 2억 3천이요?": "잠깐, 이억 삼천이요?",
+                "1만 명, 450명": "1만 명, 450명",
+            },
+        )
+
+    def test_what_is_not_a_large_amount_stays_as_written(self):
+        for text in ("in 1998", "010-1234-5678", "Galaxy S2100", "3:30", "450", "v1.2.3000", "007"):
+            for lang in ("en", "ko"):
+                if (text, lang) != ("in 1998", "ko"):
+                    self.assertEqual(spell_numbers(text, lang), text)
+        self.assertEqual(spell_numbers("1,200人", "ja"), "1,200人")
+
+    def test_group_edges(self):
+        self.assertEqual(integer_words(1_000_001, "en"), "one million one")
+        self.assertEqual(integer_words(10_000, "ko"), "만")
+        self.assertEqual(integer_words(100_010_000, "ko"), "일억 일만")
+
+
+if __name__ == "__main__":
+    unittest.main()
