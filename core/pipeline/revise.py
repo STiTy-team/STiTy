@@ -355,6 +355,7 @@ class RevisingCascadePipeline(Pipeline):
                     decision_audio_sec=item.decision_audio_sec,
                     committed_elapsed_sec=item.committed_elapsed_sec,
                     translated_elapsed_sec=timing.elapsed(),
+                    speaker=item.speaker,
                 )
             is_strict_append = len(orig_b) > len(early_b) and orig_b[: len(early_b)] == early_b
             if not is_strict_append and len(orig_b) <= len(early_b) + 1:
@@ -370,6 +371,7 @@ class RevisingCascadePipeline(Pipeline):
                         decision_audio_sec=item.decision_audio_sec,
                         committed_elapsed_sec=item.committed_elapsed_sec,
                         translated_elapsed_sec=timing.elapsed(),
+                        speaker=item.speaker,
                     )
             else:
                 log.info("[EARLY-SPEAK-EXTEND] early=%r -> final=%r", early_emitted_src, item.original)
@@ -391,6 +393,7 @@ class RevisingCascadePipeline(Pipeline):
                 decision_audio_sec=item.decision_audio_sec,
                 committed_elapsed_sec=item.committed_elapsed_sec,
                 translated_elapsed_sec=timing.elapsed(),
+                speaker=item.speaker,
             )
         if use_prefix and translator is not None and target and item.language != target:
             cont, detected = await translator.translate(
@@ -409,6 +412,7 @@ class RevisingCascadePipeline(Pipeline):
                 decision_audio_sec=item.decision_audio_sec,
                 committed_elapsed_sec=item.committed_elapsed_sec,
                 translated_elapsed_sec=timing.elapsed(),
+                speaker=item.speaker,
             )
         translated = await stages.translate(
             self.parts, item, target_lang=target, context=context

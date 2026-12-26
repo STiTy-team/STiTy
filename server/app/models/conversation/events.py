@@ -119,6 +119,7 @@ class FinalOutput:
     commit_reason: str
     sources: tuple[SegmentSource, ...] = ()
     unclear: bool = False
+    speaker: str = ""
 
     @classmethod
     def of(cls, event: ConversationEvent) -> Self:
@@ -134,6 +135,7 @@ class FinalOutput:
             commit_reason=record.commit_reason,
             sources=event.sources,
             unclear=bool(getattr(record, "unclear", False)),
+            speaker=str(getattr(record, "speaker", "") or ""),
         )
 
 

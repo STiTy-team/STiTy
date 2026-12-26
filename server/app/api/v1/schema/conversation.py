@@ -207,7 +207,11 @@ class FinalMessage(Message):
     target_lang: str
     commit_reason: str
     unclear: bool = False
+    speaker: str | None = None
     sources: list[SourceMessage] = []
+
+    def encode(self) -> dict:
+        return self.model_dump(by_alias=True, exclude_none=True)
 
     @classmethod
     def of(cls, transcript: FinalOutput) -> Self:
@@ -221,6 +225,7 @@ class FinalMessage(Message):
             target_lang=transcript.target_lang,
             commit_reason=transcript.commit_reason,
             unclear=transcript.unclear,
+            speaker=transcript.speaker or None,
             sources=[
                 SourceMessage(participant_id=s.participant_id, share=s.share)
                 for s in transcript.sources

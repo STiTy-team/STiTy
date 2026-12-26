@@ -115,6 +115,33 @@ class SimultaneousServerProtocolTest(unittest.TestCase):
         encoded = FinalMessage.of(out_final[0]).encode()
         self.assertTrue(encoded["unclear"])
         self.assertEqual(encoded["commitReason"], "dot")
+        self.assertNotIn("speaker", encoded)
+
+        spk_ev = ConversationEvent(
+            SegmentId("conv-1", 4),
+            Translated(
+                original="안녕하세요.",
+                translation="Hello.",
+                language="ko",
+                target_lang="en",
+                commit_reason="dot",
+                decision_audio_sec=4.0,
+                committed_elapsed_sec=4.1,
+                speaker="Speaker 1",
+            ),
+            3.0,
+            4.0,
+        )
+        p.delivery.accept(
+            ConversationEvent(
+                SegmentId("conv-1", 4),
+                Transcribed("안녕하세요.", "ko", "dot", 4.0, 4.1, speaker="Speaker 1"),
+                3.0,
+                4.0,
+            )
+        )
+        spk_out = p.delivery.accept(spk_ev)
+        self.assertEqual(FinalMessage.of(spk_out[0]).encode()["speaker"], "Speaker 1")
 
     def test_end_to_end_revising_translation_processor_streams_provisional_lcp_and_final(self):
         c1 = "제가 어제 친구들이랑 연세대에 갔는데"

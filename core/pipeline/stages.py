@@ -69,6 +69,7 @@ async def translate(
         decision_audio_sec=item.decision_audio_sec,
         committed_elapsed_sec=item.committed_elapsed_sec,
         translated_elapsed_sec=timing.elapsed(),
+        speaker=item.speaker,
     )
 
 
@@ -81,4 +82,5 @@ def untranslated(item: Transcribed, target_lang: str) -> Translated:
         commit_reason=item.commit_reason,
         decision_audio_sec=item.decision_audio_sec,
         committed_elapsed_sec=item.committed_elapsed_sec,
+        speaker=item.speaker,
     )

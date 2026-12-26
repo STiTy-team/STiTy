@@ -11,6 +11,8 @@ export type TranscriptEntry = {
   time: number;
   /** Low-confidence / doubtful line: rendered muted and not spoken aloud. */
   unclear?: boolean;
+  /** Online single-mic speaker label (e.g. "Speaker 1") when diarization is enabled. */
+  speaker?: string;
 };
 
 export type LivePartial = {

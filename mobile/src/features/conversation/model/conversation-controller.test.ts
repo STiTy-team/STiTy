@@ -984,6 +984,28 @@ describe('ConversationController', () => {
       expect(speech.stop).toHaveBeenCalledTimes(1);
       expect(session().sendAudio.mock.calls[5][0]).toBe(bargeInChunk);
     });
+
+    it('preserves single-mic online speaker labels on committed entries', async () => {
+      const { controller, handlers } = setup();
+      await controller.start();
+      handlers().onFinal({
+        type: 'final',
+        original: '김태호로 예약했습니다.',
+        translation: 'I have a reservation under Kim Tae-ho.',
+        language: 'ko',
+        speaker: 'Speaker 1',
+      });
+      handlers().onFinal({
+        type: 'final',
+        original: 'Welcome!',
+        translation: '어서 오세요!',
+        language: 'en',
+        speaker: 'Speaker 2',
+      });
+      const { entries } = useConversationStore.getState();
+      expect(entries[0]).toMatchObject({ speaker: 'Speaker 1' });
+      expect(entries[1]).toMatchObject({ speaker: 'Speaker 2' });
+    });
   });
 
   describe('demo', () => {

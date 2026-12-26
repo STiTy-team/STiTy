@@ -11,6 +11,11 @@ from pathlib import Path
 
 import numpy as np
 
+try:
+    from .speaker import CamPlusEmbedder, OnlineSpeakerTracker, logprob_margin
+except ImportError:
+    from speaker import CamPlusEmbedder, OnlineSpeakerTracker, logprob_margin
+
 SR = 16000
 WORD_START = "▁"
 MIN_FEATURE_FRAMES = 16
@@ -330,6 +335,9 @@ class CohereModel:
         draft: list[int] | None = None,
         verify_margin: float | None = None,
         verify_early_prev: list | None = None,
+        speaker_tracker=None,
+        speaker_lang_prior: float = 0.0,
+        speaker_diarization: bool = False,
     ):
         feats = self.processor.feature_extractor(
             audio, sampling_rate=SR, return_tensors="pt", return_attention_mask=True
@@ -343,18 +351,40 @@ class CohereModel:
         for code in known:
             if code not in self._lang_token_ids:
                 self._lang_token_ids[code] = self.prompt(code)[-1]
-        logprobs = self.fast_engine.language_logprobs(
+        raw_logprobs = self.fast_engine.language_logprobs(
             ck_list, cv_list, self._prompt_head, {code: self._lang_token_ids[code] for code in known}
+        )
+        spk_vec = None
+        if speaker_tracker is not None and (speaker_diarization or speaker_lang_prior > 0.0):
+            tail_n = int(min(len(audio), max(tail_sec, 2.5) * SR))
+            spk_vec = speaker_tracker.embed_audio(audio[-tail_n:])
+        logprobs = (
+            speaker_tracker.score_logprobs(spk_vec, raw_logprobs, speaker_lang_prior)[0]
+            if (speaker_tracker is not None and speaker_lang_prior > 0.0)
+            else raw_logprobs
         )
         lang, decode_as = choose_language(logprobs, languages)
         latin = {code: logprobs[code] for code in languages if code in LATIN_LANGUAGES}
         self.latin_language = most_likely(latin) if latin else ""
         keep = tail_frames(frames, len(audio) / SR, tail_sec)
+        raw_for_learn = raw_logprobs
         if keep < frames:
-            tail_lp = self.fast_engine.language_logprobs(
+            raw_tail_lp = self.fast_engine.language_logprobs(
                 ck_list, cv_list, self._prompt_head, {code: self._lang_token_ids[code] for code in languages}, cross_slice=keep
             )
+            raw_for_learn = raw_tail_lp
+            tail_lp = (
+                speaker_tracker.score_logprobs(spk_vec, raw_tail_lp, speaker_lang_prior)[0]
+                if (speaker_tracker is not None and speaker_lang_prior > 0.0)
+                else raw_tail_lp
+            )
             lang = most_likely(tail_lp)
+        if speaker_tracker is not None and (speaker_diarization or speaker_lang_prior > 0.0):
+            raw_lang = most_likely({code: raw_for_learn[code] for code in languages if code in raw_for_learn})
+            margin = logprob_margin(raw_for_learn, languages)
+            self.speaker = speaker_tracker.assign_vector(spk_vec, lang=raw_lang, lang_margin=margin)
+        else:
+            self.speaker = ""
         prefix = self.prompt(decode_as) + forced
         max_new = int(len(audio) / SR * MAX_TOKENS_PER_SEC) + MIN_NEW_TOKENS
         ids, tok_lps, tok_margins, ids2 = self.fast_engine.decode(
@@ -421,6 +451,9 @@ class CohereModel:
         draft: list[int] | None = None,
         verify_margin: float | None = None,
         verify_early_prev: list | None = None,
+        speaker_tracker=None,
+        speaker_lang_prior: float = 0.0,
+        speaker_diarization: bool = False,
     ):
         if self.fast_engine is not None:
             if num_beams not in (1, 2):
@@ -428,6 +461,9 @@ class CohereModel:
             return self._fast_hypothesis_in(
                 audio, languages, forced, want_alignment, tail_sec, num_beams,
                 draft=draft, verify_margin=verify_margin, verify_early_prev=verify_early_prev,
+                speaker_tracker=speaker_tracker,
+                speaker_lang_prior=speaker_lang_prior,
+                speaker_diarization=speaker_diarization,
             )
         from transformers.models.cohere_asr_v2.modeling_cohere_asr_v2 import CohereAsrV2EncoderModelOutput
 
@@ -521,6 +557,10 @@ class LocalAgreementStream:
         eol_edge_sec: float = 0.0,
         speculative_decode: bool = False,
         early_speak: bool = False,
+        speaker_diarization: bool = False,
+        speaker_lang_prior: float = 0.0,
+        speaker_match_threshold: float = 0.38,
+        speaker_tracker=None,
     ):
         self.model, self.lang = model, lang
         self.escape_loops = escape_loops
@@ -531,6 +571,11 @@ class LocalAgreementStream:
         self.eol_edge_sec = max(0.0, float(eol_edge_sec or 0.0))
         self.speculative_decode = speculative_decode
         self.early_speak = early_speak
+        self.speaker_diarization = bool(speaker_diarization)
+        self.speaker_lang_prior = max(0.0, float(speaker_lang_prior or 0.0))
+        self.speaker_match_threshold = float(speaker_match_threshold)
+        self.speaker_tracker = speaker_tracker
+        self.speaker = ""
         self.languages = languages or []
         self.language_tail = language_tail
         self.num_beams = max(1, int(num_beams))
@@ -670,20 +715,31 @@ class LocalAgreementStream:
     def _hypothesis(self, audio: np.ndarray, forced: list[int], want_alignment: bool, draft: list[int] | None = None):
         if not self.languages:
             return self.model.hypothesis(audio, self.prompt + forced, want_alignment, self.num_beams)
+        spk_kw = (
+            {
+                "speaker_tracker": self.speaker_tracker,
+                "speaker_lang_prior": self.speaker_lang_prior,
+                "speaker_diarization": self.speaker_diarization,
+            }
+            if getattr(self, "speaker_tracker", None) is not None
+            and (getattr(self, "speaker_diarization", False) or getattr(self, "speaker_lang_prior", 0.0) > 0.0)
+            else {}
+        )
         if draft:
             verify = self.sure_end_margin if len(self.history) >= 1 else None
             need_prev = getattr(self, "early_speak", False) or getattr(self, "eol_edge_sec", 0.0) > 0
             prev = self.history[-1] if (need_prev and self.history) else None
             words, alignment, lang = self.model.hypothesis_in(
                 audio, self.languages, forced, want_alignment, self.language_tail, self.num_beams,
-                draft=draft, verify_margin=verify, verify_early_prev=prev,
+                draft=draft, verify_margin=verify, verify_early_prev=prev, **spk_kw,
             )
         else:
             words, alignment, lang = self.model.hypothesis_in(
-                audio, self.languages, forced, want_alignment, self.language_tail, self.num_beams
+                audio, self.languages, forced, want_alignment, self.language_tail, self.num_beams, **spk_kw,
             )
         self.lang = lang or self.lang
         self.latin_language = self.model.latin_language
+        self.speaker = getattr(self.model, "speaker", "") or self.speaker
         return words, alignment
 
     def _fill_gaps(
@@ -918,6 +974,7 @@ class LocalAgreementStream:
 
 async def serve(model: CohereModel, host: str, port: int) -> None:
     gpu = ThreadPoolExecutor(max_workers=1)
+    embedder = CamPlusEmbedder()
 
     async def session(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         loop = asyncio.get_running_loop()
@@ -928,18 +985,25 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
 
         await reply(model=model.model_id, device=model.device, quant=model.quant)
         stream = None
+        speaker_tracker = OnlineSpeakerTracker(embedder)
         try:
             while True:
                 op, size = HEADER.unpack(await reader.readexactly(HEADER.size))
                 payload = await reader.readexactly(size)
                 if op == b"S":
                     start = json.loads(payload)
+                    policy = start["policy"]
+                    if start.get("reset_speakers"):
+                        speaker_tracker.reset(
+                            threshold=policy.get("speaker_match_threshold", 0.38)
+                        )
                     stream = LocalAgreementStream(
                         model,
                         start["language"],
                         languages=start.get("languages"),
                         language_tail=start.get("language_tail") or 0.0,
-                        **start["policy"],
+                        speaker_tracker=speaker_tracker,
+                        **policy,
                     )
                     await reply(final="", pending="", language=stream.lang)
                 elif op == b"A":
@@ -954,6 +1018,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         ready_end=stream.ready_end_text,
                         ready_end_eol=stream.ready_end_eol_text,
                         step=stream.step_count,
+                        speaker=stream.speaker,
                     )
                 elif op == b"F":
                     final = await loop.run_in_executor(gpu, stream.close)
@@ -963,6 +1028,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         language=stream.lang,
                         latin=stream.latin_language,
                         scores=stream.new_scores(),
+                        speaker=stream.speaker,
                     )
                     stream = None
         except (asyncio.IncompleteReadError, ConnectionError):

@@ -94,7 +94,13 @@ export const conversationActions = {
   setPartial: (partial: LivePartial | null) => set({ partial, speechPending: false }),
 
   /** Adds a committed sentence, taking over the partial bubble when one was showing. */
-  commit: (language: string, text: string, translation: string, unclear = false): string => {
+  commit: (
+    language: string,
+    text: string,
+    translation: string,
+    unclear = false,
+    speaker?: string,
+  ): string => {
     nextEntryId += 1;
     const id = String(nextEntryId);
     const fromPartial = get().partial !== null;
@@ -109,6 +115,7 @@ export const conversationActions = {
           fromPartial,
           time: Date.now(),
           ...(unclear ? { unclear: true } : {}),
+          ...(speaker ? { speaker } : {}),
         },
       ],
       partial: null,

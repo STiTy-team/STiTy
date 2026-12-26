@@ -25,6 +25,7 @@ type Props = {
   translation: string;
   committedTranslation?: string;
   unclear?: boolean;
+  speaker?: string;
   mine: boolean;
   /** False in a room: its mics are mixed, so my language doesn't mean I said it. */
   speakerKnown: boolean;
@@ -41,6 +42,7 @@ export const TranscriptItem = memo(function TranscriptItem({
   translation,
   committedTranslation,
   unclear,
+  speaker,
   mine,
   speakerKnown,
   entrance,
@@ -77,7 +79,11 @@ export const TranscriptItem = memo(function TranscriptItem({
           </Text>
         </View>
         <Text style={styles.whoText} numberOfLines={1}>
-          {live ? t('conversation.transcribing') : languageName(t, language)}
+          {live
+            ? t('conversation.transcribing')
+            : speaker
+              ? `${speaker} · ${languageName(t, language)}`
+              : languageName(t, language)}
         </Text>
       </View>
       {hasLiveTranslation && !mine ? (

@@ -201,12 +201,16 @@ class CohereTranscriber(Transcriber):
         "eol_edge_sec": ("eol_edge_sec", float),
         "speculative_decode": ("speculative_decode", bool),
         "early_speak": ("early_speak", bool),
+        "speaker_diarization": ("speaker_diarization", bool),
+        "speaker_lang_prior": ("speaker_lang_prior", float),
+        "speaker_match_threshold": ("speaker_match_threshold", float),
     }
 
     reader = None
     writer = None
     heard_language = ""
     latin_language = ""
+    current_speaker = ""
 
     @classmethod
     def validate(cls, options: dict, *, kind: str = "transcription") -> dict:
@@ -234,6 +238,9 @@ class CohereTranscriber(Transcriber):
         out.setdefault("eol_edge_sec", 0.0)
         out.setdefault("speculative_decode", False)
         out.setdefault("early_speak", False)
+        out.setdefault("speaker_diarization", False)
+        out.setdefault("speaker_lang_prior", 0.0)
+        out.setdefault("speaker_match_threshold", 0.38)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -269,6 +276,8 @@ class CohereTranscriber(Transcriber):
         self.candidates = codes if self.settings["detect_language"] and len(codes) > 1 else []
         self.heard_language = self.language
         self.latin_language = ""
+        self.current_speaker = ""
+        self._reset_speakers = True
         self.streaming = False
         self.confirmed = ""
         self.confirmed_languages: list[str] = []
@@ -429,12 +438,17 @@ class CohereTranscriber(Transcriber):
         policy["eol_edge_sec"] = self.settings["eol_edge_sec"]
         policy["speculative_decode"] = self.settings["speculative_decode"]
         policy["early_speak"] = self.settings["early_speak"]
+        policy["speaker_diarization"] = self.settings["speaker_diarization"]
+        policy["speaker_lang_prior"] = self.settings["speaker_lang_prior"]
+        policy["speaker_match_threshold"] = self.settings["speaker_match_threshold"]
         start = {
             "language": self.language or None,
             "languages": self.candidates,
             "language_tail": self.settings["language_tail_sec"],
+            "reset_speakers": self._reset_speakers,
             "policy": policy,
         }
+        self._reset_speakers = False
         self._take(await self._send(b"S", json.dumps(start).encode()))
         self.streaming = True
 
@@ -463,6 +477,8 @@ class CohereTranscriber(Transcriber):
         self.ready_end = (reply.get("ready_end") or "").strip()
         self.ready_end_eol = (reply.get("ready_end_eol") or "").strip()
         self.decode_step = int(reply.get("step") or self.decode_step)
+        if reply.get("speaker"):
+            self.current_speaker = reply["speaker"]
 
     def word_language_heard(self) -> str:
         if self.settings["open_languages"] and self.heard_language not in turns.LATIN_LANGUAGES:
@@ -537,6 +553,7 @@ class CohereTranscriber(Transcriber):
                 commit_reason=reason,
                 decision_audio_sec=round(self.fed_samples / audio_mod.SAMPLING_RATE, 3),
                 committed_elapsed_sec=round(timing.elapsed() or 0.0, 4),
+                speaker=self.current_speaker if self.settings["speaker_diarization"] else "",
             )
         )
 

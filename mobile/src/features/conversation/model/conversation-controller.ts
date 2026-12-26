@@ -529,7 +529,7 @@ export class ConversationController {
     }
     this.lastFinal = {
       segment,
-      entryId: actions.commit(language, text, fullTranslation, unclear),
+      entryId: actions.commit(language, text, fullTranslation, unclear, message.speaker?.trim() || undefined),
     };
     if (message.segmentId) this.segmentEntries.set(message.segmentId, this.lastFinal.entryId);
     if (this.segmentEntries.size > 200) {

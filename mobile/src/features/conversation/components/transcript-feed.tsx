@@ -37,6 +37,7 @@ export const TranscriptFeed = () => {
         text={item.entry.text}
         translation={item.entry.translation}
         unclear={item.entry.unclear}
+        speaker={item.entry.speaker}
         mine={item.entry.language === myLanguage}
         speakerKnown={!inRoom}
         entrance={item.entry.fromPartial ? 'firm' : 'appear'}

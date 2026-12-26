@@ -348,6 +348,7 @@ class RevisingTranslationProcessor(Processor):
                 decision_audio_sec=item.decision_audio_sec,
                 committed_elapsed_sec=item.committed_elapsed_sec,
                 translated_elapsed_sec=timing.elapsed(),
+                speaker=item.speaker,
             )
         if self.cfg_settings["translate_mixed"] and item.language == self.target_lang and turns.has_foreign_words(item.original, self.target_lang):
             item = dataclasses.replace(item, language="")
@@ -366,6 +367,7 @@ class RevisingTranslationProcessor(Processor):
                 decision_audio_sec=item.decision_audio_sec,
                 committed_elapsed_sec=item.committed_elapsed_sec,
                 translated_elapsed_sec=timing.elapsed(),
+                speaker=item.speaker,
             )
             return dataclasses.replace(res, unclear=True) if unclear and res.translation else res
         translator = self.parts.get("translation")
@@ -387,6 +389,7 @@ class RevisingTranslationProcessor(Processor):
                 decision_audio_sec=item.decision_audio_sec,
                 committed_elapsed_sec=item.committed_elapsed_sec,
                 translated_elapsed_sec=timing.elapsed(),
+                speaker=item.speaker,
             )
         translated = await stages.translate(
             self.parts, item, target_lang=self.target_lang, context=context

@@ -59,6 +59,7 @@ class Transcribed(Record):
     decision_audio_sec: float
     committed_elapsed_sec: float
     confidence: float | None = None
+    speaker: str = ""
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,7 @@ class Translated(Record):
     committed_elapsed_sec: float
     translated_elapsed_sec: float | None = None
     unclear: bool = False
+    speaker: str = ""
 
 
 @dataclass(frozen=True)

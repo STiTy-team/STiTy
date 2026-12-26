@@ -1,0 +1,64 @@
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+from core.components.transcription.cohere.speaker import (
+    CamPlusEmbedder,
+    DEFAULT_SPEAKER_MODEL,
+    OnlineSpeakerTracker,
+    apply_language_prior,
+    logprob_margin,
+    voiced_slice,
+)
+
+
+class OnlineSpeakerTrackerTest(unittest.TestCase):
+    def test_clusters_two_speakers_and_applies_language_prior_safely(self):
+        tracker = OnlineSpeakerTracker(threshold=0.5, max_speakers=4, learn_margin=4.0)
+        v1a = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
+        v1b = np.array([0.96, 0.28, 0.0, 0.0], dtype=np.float32)
+        v2a = np.array([0.0, 0.0, 1.0, 0.0], dtype=np.float32)
+        v2b = np.array([0.0, 0.0, 0.96, 0.28], dtype=np.float32)
+
+        self.assertEqual(tracker.assign_vector(v1a, lang="ko", lang_margin=6.0), "Speaker 1")
+        self.assertEqual(tracker.assign_vector(v2a, lang="en", lang_margin=6.0), "Speaker 2")
+        self.assertEqual(tracker.assign_vector(v1b, lang="ja", lang_margin=1.0), "Speaker 1")
+        self.assertEqual(tracker.assign_vector(v2b, lang="en", lang_margin=5.0), "Speaker 2")
+        self.assertEqual(tracker.speaker_count, 2)
+
+        noisy_lp = {"ko": -1.2, "ja": -1.0, "en": -3.0}
+        adj, label = tracker.score_logprobs(v1b, noisy_lp, weight=1.0)
+        self.assertEqual(label, "Speaker 1")
+        self.assertGreater(adj["ko"], adj["ja"])
+
+        clear_switch_lp = {"ko": -8.0, "en": -0.2, "ja": -9.0}
+        adj_sw, _ = tracker.score_logprobs(v1b, clear_switch_lp, weight=1.0)
+        self.assertGreater(adj_sw["en"], adj_sw["ko"])
+
+    def test_voiced_slice_and_margin_helpers(self):
+        sil = np.zeros(16000, dtype=np.float32)
+        tone = np.full(16000, 0.2, dtype=np.float32)
+        out = voiced_slice(np.concatenate([sil, tone, sil]))
+        self.assertEqual(len(out), 16000)
+        self.assertEqual(len(voiced_slice(sil)), 0)
+        self.assertAlmostEqual(logprob_margin({"ko": -0.5, "en": -4.5, "ja": -8.0}), 4.0)
+        self.assertEqual(apply_language_prior({"ko": -1.0}, {}, 1.0), {"ko": -1.0})
+
+    def test_graceful_fallback_when_onnx_missing(self):
+        emb = CamPlusEmbedder("/nonexistent/missing.onnx")
+        self.assertIsNone(emb.embed(np.full(32000, 0.1, dtype=np.float32)))
+
+    def test_camplus_embedder_separates_real_audio_if_cached(self):
+        if not DEFAULT_SPEAKER_MODEL.is_file():
+            self.skipTest("CAM++ ONNX not cached")
+        emb = CamPlusEmbedder()
+        rng = np.random.default_rng(0)
+        v = emb.embed((rng.standard_normal(32000) * 0.1).astype(np.float32))
+        self.assertIsNotNone(v)
+        self.assertEqual(v.shape, (512,))
+        self.assertAlmostEqual(float(np.linalg.norm(v)), 1.0, places=4)
+
+
+if __name__ == "__main__":
+    unittest.main()
