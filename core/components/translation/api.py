@@ -147,6 +147,7 @@ class ApiTranslation(Translator):
         "strip_punctuation": ("strip_punctuation", bool),
         "context_on_fragments": ("context_on_fragments", bool),
         "spoken_register": ("spoken_register", bool),
+        "spontaneous_mode": ("spontaneous_mode", bool),
         "local_fallback": ("local_fallback", dict),
         "topic": ("topic", str),
         "glossary": ("glossary", list),
@@ -173,6 +174,7 @@ class ApiTranslation(Translator):
         self.strip_punctuation = self.settings.get("strip_punctuation", False)
         self.context_on_fragments = self.settings.get("context_on_fragments", False)
         self.spoken_register = self.settings.get("spoken_register", False)
+        self.spontaneous_mode = bool(self.settings.get("spontaneous_mode", False))
         self.topic = (self.settings.get("topic") or "").strip()
         self.glossary = [str(t).strip() for t in (self.settings.get("glossary") or ()) if str(t).strip()]
         self.glossary_gate = bool(self.settings.get("glossary_gate", False))
@@ -561,6 +563,10 @@ class ApiTranslation(Translator):
             notes.append(NO_PUNCTUATION_NOTE)
         if getattr(self, "spoken_register", False):
             notes.append(SPOKEN_REGISTER_NOTE)
+        if getattr(self, "spontaneous_mode", False):
+            from core.pipeline.spoken_ledger import SPONTANEOUS_MT_NOTE
+
+            notes.append(SPONTANEOUS_MT_NOTE)
         if with_prefix:
             notes.append(PREFIX_NOTE)
         return " ".join([base, *notes])
