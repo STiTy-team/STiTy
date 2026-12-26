@@ -4,6 +4,7 @@
 (Qwen3-ASR) → translation → mobile client over WebSocket.
 
 > **Active mainline branch:** Use **`codeep`** as the mainline branch (treat `codeep` like `main`; do not commit to or use `main` for now).
+> **Active production roadmap:** Follow [agent/PRODUCTION_ITERATION_PLAN.md](agent/PRODUCTION_ITERATION_PLAN.md) (`M1` → `M14` 7-layer continuous module loop on `codeep`).
 
 ```
 Audio in → VAD

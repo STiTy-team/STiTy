@@ -8,6 +8,7 @@ You are taking over an experiment loop in `/home/hyoungjoojin/Desktop/projects/s
 3. The last ~10 lines of `agent/ledger.jsonl`: every experiment has one line, with its numbers and decision. The newest is 103.
 4. `reports/Realtime speech translation next steps.md`: the research report with ranked ideas and links. The notes behind it are in `research_notes/Realtime speech translation next steps/` (nine topics, start with `00_brief.md`).
 5. `agent/FINAL_PIPELINE_PLAN.md`: read it, never edit, move or delete it.
+6. `agent/PRODUCTION_ITERATION_PLAN.md`: active 7-layer production cascade & continuous module iteration plan (`M1` → `M14`) on branch `codeep` (supersedes the old `core/`-only freeze per user direction 2026-12-26).
 `stity-bench-agent-prompt.md` (repo root) is the original long operating prompt. Where it conflicts with this file or with the user, the user wins, then this file.
 
 ## 2. The system now
