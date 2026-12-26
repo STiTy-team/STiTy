@@ -49,6 +49,22 @@ class NumberTests(unittest.TestCase):
                     self.assertEqual(spell_numbers(text, lang), text)
         self.assertEqual(spell_numbers("1,200人", "ja"), "1,200人")
 
+    def test_short_money_suffixes(self):
+        self.check(
+            "en",
+            {
+                "$3.5M or $20k": "3.5 million dollars or 20 thousand dollars",
+                "$5bn.": "5 billion dollars.",
+                "$1": "1 dollar",
+                "$1-2": "$1-2",
+                "$5x": "$5x",
+            },
+        )
+        self.check("ko", {"$20k는": "이만 달러는", "$1.25M": "백이십오만 달러", "$5는": "5달러는"})
+
+    def test_korean_pieces_are_not_trillions(self):
+        self.check("ko", {"피자 2조각": "피자 2조각", "2조 원": "이조 원"})
+
     def test_group_edges(self):
         self.assertEqual(integer_words(1_000_001, "en"), "one million one")
         self.assertEqual(integer_words(10_000, "ko"), "만")

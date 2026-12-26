@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 
 CURRENCY = {"en": {"$": "dollars", "₩": "won"}, "ko": {"$": "달러", "₩": "원"}}
 RANGE_WORD = {"en": " to ", "ko": "에서 "}
@@ -16,11 +17,13 @@ KO_DIGITS = "영일이삼사오육칠팔구"
 KO_PLACES = ("", "십", "백", "천")
 KO_GROUPS = ("", "만", "억", "조")
 KO_SCALES = "천만억조"
+KO_PIECE = "조각"
+SUFFIXES = {"k": (10**3, "thousand"), "m": (10**6, "million"), "b": (10**9, "billion"), "bn": (10**9, "billion")}
 
 _INTEGER = r"(?:\d{1,3}(?:,\d{3})+|\d+)"
 _RANGE_RE = re.compile(r"(?<=\d)\s*[~〜～]\s*(?=\d)")
 _CURRENCY_RE = re.compile(
-    rf"([$₩])\s?({_INTEGER}(?:\.\d+)?)(?![\d,.]*\d)((?:\s(?:thousand|million|billion|trillion)\b|\s?[천만억조]+)?)"
+    rf"([$₩])\s?({_INTEGER}(?:\.\d+)?)(?![\d,.]*\d)((?:\s(?:thousand|million|billion|trillion)\b|\s?[천만억조]+|(?:[Bb]n|[KkMmBb])(?![A-Za-z]))?)(?![A-Za-z]|-\d)"
 )
 _NUMBER_RE = re.compile(rf"(?<![A-Za-z\d.,:/-])({_INTEGER})(\.\d+)?(?![A-Za-z\d]|[,:/-]\d|\.\d)(\s?%)?")
 
@@ -81,14 +84,26 @@ def spell_numbers(text: str, lang: str) -> str:
 
     def move_currency(match: re.Match) -> str:
         symbol, amount, scale = match.groups()
-        gap = "" if lang == "ko" else " "
-        return f"{amount}{scale}{gap}{CURRENCY[lang][symbol]}"
+        unit = CURRENCY[lang][symbol]
+        suffix = SUFFIXES.get(scale.lower())
+        if lang == "ko":
+            if suffix:
+                amount, scale = f"{Decimal(amount.replace(',', '')) * suffix[0]:f}", ""
+                amount = amount.rstrip("0").rstrip(".") if "." in amount else amount
+            return f"{amount}{scale}{unit}"
+        if suffix:
+            scale = f" {suffix[1]}"
+        if amount == "1" and not scale:
+            unit = unit.removesuffix("s")
+        return f"{amount}{scale} {unit}"
 
     def spell(match: re.Match) -> str:
         integer, decimals, percent = match.groups()
         number = int(integer.replace(",", ""))
         following = text_now[match.end() : match.end() + 1]
-        scaled = lang == "ko" and bool(percent or (following and following in KO_SCALES and number > 1))
+        counts_pieces = text_now.startswith(KO_PIECE, match.end())
+        has_scale = bool(following) and following in KO_SCALES and not counts_pieces
+        scaled = lang == "ko" and bool(percent or (has_scale and number > 1))
         is_year = lang == "en" and "," not in integer and not decimals and number in YEARS
         has_leading_zero = integer.startswith("0") and integer != "0"
         is_large = SPELLED_FROM <= number < LARGEST
