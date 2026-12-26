@@ -22,6 +22,7 @@ from app.services.conversation.errors import (
 from app.services.conversation.session import ConversationSession
 from app.services.copilot import CopilotCollector, MeetingCopilotSidecar
 from app.services.recording import RecordingService
+from app.services.speech import RoomVoices, SpeechService
 from app.services.conversation.workers import (
     TranscriptionWorker,
     TranslationWorker,
@@ -35,8 +36,14 @@ ROOM_CODE_LENGTH = 6
 
 
 class ConversationService:
-    def __init__(self, config: ServerConfig, recorder: RecordingService | None = None):
+    def __init__(
+        self,
+        config: ServerConfig,
+        recorder: RecordingService | None = None,
+        speech: SpeechService | None = None,
+    ):
         self.config = config
+        self.speech = speech or SpeechService(config.tts)
         self._recorder = recorder
         stages = stages_of(config)
         self._transcription_stage = next(s for s in stages if s.runs_per == RunsPer.ROOM)
@@ -86,6 +93,7 @@ class ConversationService:
             "translation_workers": len(workers),
             "degraded_translators": sum(1 for w in workers if getattr(w, "degraded", False)),
             "fallback_calls": sum(int(getattr(w, "fallback_calls", 0) or 0) for w in workers),
+            **self.speech.stats(),
         }
 
     async def join(
@@ -167,6 +175,7 @@ class ConversationService:
                 return
             workers = conversation.start_closing()
         await close_workers(workers)
+        self._forget_voices(conversation)
         conversation.dismiss_participants(error)
         if self.conversations.get(conversation.id) is conversation:
             del self.conversations[conversation.id]
@@ -186,6 +195,9 @@ class ConversationService:
                 return
             if conversation.transcription_worker is None:
                 conversation.audio = ConversationAudio()
+                self._forget_voices(conversation)
+                if self.speech.matches_speakers:
+                    conversation.voices = RoomVoices(self.speech)
                 conversation.transcription_worker = TranscriptionWorker(
                     conversation,
                     await build_processor(self.config, self._transcription_stage),
@@ -193,6 +205,7 @@ class ConversationService:
                         self.close(conversation, AudioFailed("audio pipeline failed"))
                     ),
                     room_recorder=self._recorder.for_room(conversation) if self._recorder else None,
+                    voices=conversation.voices,
                 )
             conversation.open_channel(participant)
 
@@ -206,6 +219,12 @@ class ConversationService:
                     copilot=conversation.copilot,
                 )
         return conversation.detach_unused_translation_workers()
+
+    @staticmethod
+    def _forget_voices(conversation: Conversation) -> None:
+        if conversation.voices is not None:
+            conversation.voices.close()
+            conversation.voices = None
 
     def _get_conversation(self, conversation_id: str | None, *, must_exist: bool) -> Conversation:
         if must_exist:

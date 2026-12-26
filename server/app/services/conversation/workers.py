@@ -13,6 +13,7 @@ from app.models.sources import SourceLevels
 from app.services.copilot import CopilotCollector
 from app.services.metrics import METRICS
 from app.services.recording import RoomRecorder
+from app.services.speech import RoomVoices
 
 log = logging.getLogger(__name__)
 
@@ -24,12 +25,14 @@ class TranscriptionWorker:
         processor: Processor,
         on_fail: Callable[[], None],
         room_recorder: RoomRecorder | None = None,
+        voices: RoomVoices | None = None,
     ):
         self._conversation = conversation
         self._audio = conversation.audio
         self._processor = processor
         self._on_fail = on_fail
         self._room_recorder = room_recorder
+        self._voices = voices
         self._levels: SourceLevels | None = SourceLevels()
         self._task = asyncio.create_task(self._run(), name=f"transcription:{conversation.id}")
 
@@ -77,6 +80,8 @@ class TranscriptionWorker:
                 self._levels = None
         if self._room_recorder is not None:
             self._room_recorder.write(chunk)
+        if self._voices is not None:
+            self._voices.hear(chunk)
 
     def _take_sources(self) -> tuple:
         if self._levels is None:
@@ -89,6 +94,7 @@ class TranscriptionWorker:
             return ()
 
     def _publish(self, records: list, heard_from: float) -> None:
+        published = []
         for record in records:
             event = self._conversation.stamp(record, heard_from, self._audio.seconds)
             if event is None:
@@ -96,6 +102,9 @@ class TranscriptionWorker:
             if isinstance(record, Transcribed):
                 event = replace(event, sources=self._take_sources())
             self._conversation.publish(event)
+            published.append(event)
+        if self._voices is not None:
+            self._voices.learn(published)
 
 
 class TranslationWorker:

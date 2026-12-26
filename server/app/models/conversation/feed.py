@@ -16,6 +16,8 @@ class Inbox[T]:
         self._size = size
         self._droppable = droppable
         self._items: deque[T] = deque()
+        self._background: deque[T] = deque()
+        self.on_background_sent: Callable[[], None] | None = None
         self._overflowed = False
         self._ended = False
         self._ready = asyncio.Event()
@@ -36,6 +38,19 @@ class Inbox[T]:
         self._items.append(item)
         self._ready.set()
 
+    @property
+    def unsent_background(self) -> int:
+        return len(self._background)
+
+    def put_background(self, item: T) -> None:
+        if self._ended or self._overflowed:
+            return
+        self._background.append(item)
+        self._ready.set()
+
+    def discard_background(self, unwanted: Callable[[T], bool] = lambda _: True) -> None:
+        self._background = deque(item for item in self._background if not unwanted(item))
+
     def end(self) -> None:
         self._ended = True
         self._ready.set()
@@ -48,6 +63,11 @@ class Inbox[T]:
                 return self._items.popleft()
             if self._ended:
                 return None
+            if self._background:
+                item = self._background.popleft()
+                if self.on_background_sent is not None:
+                    self.on_background_sent()
+                return item
             self._ready.clear()
             await self._ready.wait()
 

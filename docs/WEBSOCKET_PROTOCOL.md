@@ -14,6 +14,8 @@ The contract between the conversation server (`server/`, message models in
 | `start` | `lang`, `targetLang`, `displayMode`, `langMap`? | Begin streaming (`lang` = code or `"auto"`) |
 | `config` | `langMap`, `lang`?, `targetLang`? | Change translation direction mid-stream (no restart) |
 | `stop` / `finish` | — | End and close / flush final segment but stay open |
+| `speak` | `utteranceId`, `text`, `language`, `rate`?, `speaker`? | Ask the server to say `text` (at most 400 characters). `rate` is held between 0.7 and 1.5 |
+| `stop_speaking` | — | Drop everything this client asked to hear, waiting or in progress |
 | `log` / `tts_log` | — | Client-side telemetry appended to server logs |
 
 ## Server → Client
@@ -21,11 +23,32 @@ The contract between the conversation server (`server/`, message models in
 | `type` | Key fields | Purpose |
 |---|---|---|
 | `hello` | `message`, `serverConfig` | Connected |
-| `ready` | `message` | Streaming initialized |
+| `ready` | `message`, `speech` | Streaming initialized. `speech` is true when the server can answer `speak` |
+| `speech` | `utteranceId`, `seq`, `last`, `text`, `sampleRate`, `audio` | One spoken clause: base64 mono s16le at `sampleRate` (24000). Sent only to the client that asked |
+| `speech_failed` | `utteranceId`, `reason` | That utterance will get no more audio |
 | `config_ok` | `lang`, `targetLang`, `langMap` | Echo of the applied `config` |
 | `partial` | `text`, `language`, `seq` | Uncommitted text so far; the next `partial` or `final` replaces it |
 | `final` | `segmentId`, `start`, `end`, `original`, `translation`, `language`, `targetLang`, `commitReason` | Committed segment, one per requested target |
 | `fold` | `segmentId`, `targetLang`, `original`, `replacement` | A brig pipeline retracts a duplicate: the `final` with that `segmentId` shrinks to `replacement`, or disappears when `replacement` is empty |
+
+**Speech.** An utterance arrives as one `speech` message per clause, `seq` counting from 0, with
+`last: true` on the final one. `text` is the exact piece of the request this chunk speaks, spaces
+included: joining the `text` of every chunk gives back the request, so a client whose utterance fails
+halfway knows where to continue. A client's utterances are spoken in the order it asked. Text messages
+go out ahead of speech that is waiting to be sent. After `stop_speaking`, a chunk already on its way
+can still arrive, so ignore chunks of an utterance you stopped or gave up on. A `speech_failed` can
+come after some chunks were already delivered. Its `reason` is one of:
+
+| `reason` | When |
+|---|---|
+| `unavailable` | Speech is off, or its process is restarting |
+| `text_too_long`, `empty_text`, `unsupported_language` | The request cannot be spoken |
+| `queue_full` | This client already has the most utterances waiting that it may have |
+| `too_late` | The first audio was not ready within the server's limit (1.5 s unless set otherwise). Time spent behind this client's own earlier utterances does not count |
+| `synthesis_failed`, `engine_failed` | The voice engine refused the text, or died |
+
+`speaker` is the label from `final`. It picks a voice like that speaker's when the server has speaker
+matching on and has heard them; otherwise the default voice is used.
 
 `langMap` maps a **detected** language code to its translation target or target**s**
 (`{"ko":"en","ja":"ko"}`, or `{"ko":["en","ja"],"en":["ko"]}` to fan one source out to several).

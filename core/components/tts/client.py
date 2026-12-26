@@ -1,14 +1,24 @@
 import base64
+import contextlib
 import json
 import os
+import queue
 import subprocess
 import sys
 import threading
+import time
+from collections import deque
 from pathlib import Path
 
 DEFAULT_TTS_PYTHON = (
     Path(__file__).resolve().parent.parent / "transcription" / "cohere" / ".venv" / "bin" / "python"
 )
+STDERR_LINES = 20
+CLOSE_TIMEOUT_SEC = 3.0
+
+
+class TtsProcessError(RuntimeError):
+    pass
 
 
 class SubprocessTtsClient:
@@ -22,6 +32,9 @@ class SubprocessTtsClient:
         pin_ecores: bool | None = None,
         python_bin: str | Path | None = None,
         timeout_sec: float = 15.0,
+        start_timeout_sec: float = 60.0,
+        auto_start: bool = True,
+        command: list[str] | None = None,
     ):
         self.mode = mode
         self.threads = int(threads if threads is not None else (6 if mode == "openvoice" else 4))
@@ -32,60 +45,133 @@ class SubprocessTtsClient:
             DEFAULT_TTS_PYTHON if DEFAULT_TTS_PYTHON.is_file() else Path(sys.executable)
         )
         self.timeout_sec = float(timeout_sec)
+        self.start_timeout_sec = float(start_timeout_sec)
+        self.auto_start = bool(auto_start)
+        self._command = command
         self._proc: subprocess.Popen[str] | None = None
+        self._replies: queue.Queue[str | None] = queue.Queue()
+        self._stderr: deque[str] = deque(maxlen=STDERR_LINES)
         self._lock = threading.Lock()
+        self._closed = False
         self._seq = 0
+
+    @property
+    def alive(self) -> bool:
+        proc = self._proc
+        return proc is not None and proc.poll() is None
 
     def start(self) -> dict:
         with self._lock:
-            if self._proc is not None and self._proc.poll() is None:
-                return {"ok": True, "reused": True}
-            env = dict(os.environ)
-            env["OMP_WAIT_POLICY"] = "PASSIVE"
-            env["CUDA_VISIBLE_DEVICES"] = ""
-            repo_root = str(Path(__file__).resolve().parents[3])
-            existing_pp = env.get("PYTHONPATH", "")
-            env["PYTHONPATH"] = f"{repo_root}:{existing_pp}" if existing_pp else repo_root
-            self._proc = subprocess.Popen(
-                [
-                    str(self.python_bin),
-                    "-m",
-                    "core.components.tts.worker_proc",
-                    "--mode",
-                    self.mode,
-                    "--threads",
-                    str(self.threads),
-                    "--steps",
-                    str(self.steps),
-                    "--tau",
-                    str(self.tau),
-                ] + ([] if self.pin_ecores else ["--no-pin"]),
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                text=True,
-                bufsize=1,
-                env=env,
-            )
-            return self._send_locked({"cmd": "ping"})
+            return self._start_locked()
 
-    def _send_locked(self, payload: dict) -> dict:
-        if self._proc is None or self._proc.poll() is not None:
-            raise RuntimeError("TTS worker subprocess is not running")
-        assert self._proc.stdin is not None and self._proc.stdout is not None
+    def _start_locked(self) -> dict:
+        if self._closed:
+            raise TtsProcessError("TTS client is closed")
+        if self.alive:
+            return {"ok": True, "reused": True}
+        env = dict(os.environ)
+        env["OMP_WAIT_POLICY"] = "PASSIVE"
+        env["CUDA_VISIBLE_DEVICES"] = ""
+        repo_root = str(Path(__file__).resolve().parents[3])
+        existing_pp = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = f"{repo_root}:{existing_pp}" if existing_pp else repo_root
+        proc = subprocess.Popen(
+            self._command or self._worker_command(),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+            env=env,
+            start_new_session=True,
+        )
+        self._proc = proc
+        self._replies = queue.Queue()
+        self._stderr = deque(maxlen=STDERR_LINES)
+        for target, args in (
+            (self._read_replies, (proc, self._replies)),
+            (self._read_stderr, (proc, self._stderr)),
+        ):
+            threading.Thread(target=target, args=args, name="tts-client", daemon=True).start()
+        reply = self._send_locked({"cmd": "ping"}, self.start_timeout_sec)
+        if not reply.get("ok"):
+            self._kill()
+            raise TtsProcessError(f"TTS worker failed to start: {reply.get('error')}")
+        return reply
+
+    def _worker_command(self) -> list[str]:
+        return [
+            str(self.python_bin),
+            "-m",
+            "core.components.tts.worker_proc",
+            "--mode",
+            self.mode,
+            "--threads",
+            str(self.threads),
+            "--steps",
+            str(self.steps),
+            "--tau",
+            str(self.tau),
+        ] + ([] if self.pin_ecores else ["--no-pin"])
+
+    @staticmethod
+    def _read_replies(proc: subprocess.Popen, replies: queue.Queue) -> None:
+        with proc.stdout:
+            for line in proc.stdout:
+                replies.put(line)
+        replies.put(None)
+
+    @staticmethod
+    def _read_stderr(proc: subprocess.Popen, lines: deque) -> None:
+        with proc.stderr:
+            for line in proc.stderr:
+                lines.append(line.rstrip())
+
+    def _send_locked(self, payload: dict, timeout_sec: float | None = None) -> dict:
+        proc = self._proc
+        if proc is None or proc.poll() is not None:
+            raise TtsProcessError("TTS worker subprocess is not running")
         self._seq += 1
-        req = dict(payload)
-        req["id"] = str(self._seq)
-        self._proc.stdin.write(json.dumps(req, ensure_ascii=False) + "\n")
-        self._proc.stdin.flush()
-        line = self._proc.stdout.readline()
-        if not line:
-            raise RuntimeError("TTS worker subprocess closed stdout unexpectedly")
-        return json.loads(line)
+        request_id = str(self._seq)
+        timeout = self.timeout_sec if timeout_sec is None else timeout_sec
+        deadline = time.monotonic() + timeout
+        try:
+            proc.stdin.write(json.dumps({**payload, "id": request_id}, ensure_ascii=False) + "\n")
+            proc.stdin.flush()
+            while True:
+                line = self._replies.get(timeout=max(0.0, deadline - time.monotonic()))
+                if line is None:
+                    self._kill()
+                    raise TtsProcessError(
+                        "TTS worker subprocess exited: " + " | ".join(self._stderr or ["no stderr"])
+                    )
+                try:
+                    reply = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(reply, dict) and reply.get("id") == request_id:
+                    return reply
+        except queue.Empty:
+            self._kill()
+            raise TtsProcessError(f"TTS worker gave no answer in {timeout:g}s") from None
+        except (OSError, ValueError) as e:
+            self._kill()
+            raise TtsProcessError(f"TTS worker pipe failed: {e}") from e
+
+    def _kill(self) -> None:
+        proc, self._proc = self._proc, None
+        if proc is None:
+            return
+        proc.kill()
+        proc.wait()
+        with contextlib.suppress(OSError):
+            proc.stdin.close()
 
     def observe_speaker(self, speaker_id: str, pcm16_bytes: bytes, sample_rate: int = 16000) -> dict:
         with self._lock:
-            if self._proc is None or self._proc.poll() is not None:
+            if not self.alive:
                 return {"ok": False}
             return self._send_locked(
                 {
@@ -104,9 +190,12 @@ class SubprocessTtsClient:
         speaker_id: str = "",
         speed: float = 1.0,
         voice: str = "",
+        sample_rate: int = 0,
+        tail_sec: float | None = None,
     ) -> dict:
-        self.start()
         with self._lock:
+            if self.auto_start:
+                self._start_locked()
             return self._send_locked(
                 {
                     "cmd": "synthesize",
@@ -115,25 +204,35 @@ class SubprocessTtsClient:
                     "speaker_id": speaker_id,
                     "speed": speed,
                     "voice": voice,
+                    "sample_rate": sample_rate,
+                    "tail_sec": tail_sec,
                 }
             )
 
     def clear_speakers(self, speaker_id: str = "") -> dict:
         with self._lock:
-            if self._proc is None or self._proc.poll() is not None:
+            if not self.alive:
                 return {"ok": True}
             return self._send_locked({"cmd": "clear_speakers", "speaker_id": speaker_id})
 
     def close(self) -> None:
-        with self._lock:
+        self._closed = True
+        if not self._lock.acquire(timeout=CLOSE_TIMEOUT_SEC):
             proc = self._proc
-            self._proc = None
+            if proc is not None:
+                proc.kill()
+            self._lock.acquire()
+        try:
+            proc = self._proc
             if proc is None:
                 return
             try:
-                if proc.poll() is None and proc.stdin is not None:
+                if proc.poll() is None:
                     proc.stdin.write(json.dumps({"cmd": "shutdown", "id": "close"}) + "\n")
                     proc.stdin.flush()
-                proc.wait(timeout=3.0)
-            except Exception:
-                proc.kill()
+                proc.wait(timeout=CLOSE_TIMEOUT_SEC)
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                pass
+            self._kill()
+        finally:
+            self._lock.release()

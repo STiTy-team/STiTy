@@ -8,6 +8,8 @@ ROOM_GAUGES = (
     "translation_workers",
     "degraded_translators",
     "fallback_calls",
+    "speech_ready",
+    "speech_queue",
 )
 
 
