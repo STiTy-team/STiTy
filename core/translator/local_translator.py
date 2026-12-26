@@ -596,17 +596,41 @@ class LLMTranslator:
             loop = asyncio.get_running_loop()
             delta_cb = lambda s: loop.call_soon_threadsafe(on_delta, s)
         try:
-            translated = await asyncio.to_thread(
-                self._translate_sync, text, target_code, src, ctx, prefix, topic, glossary, delta_cb
-            )
+            extra_kw: dict = {}
+            if prefix:
+                extra_kw["prefix"] = prefix
+            if topic:
+                extra_kw["topic"] = topic
+            if glossary:
+                extra_kw["glossary"] = glossary
+            if delta_cb is not None:
+                extra_kw["on_delta"] = delta_cb
+            if extra_kw:
+                translated = await asyncio.to_thread(
+                    self._translate_sync, text, target_code, src, ctx, **extra_kw
+                )
+            else:
+                translated = await asyncio.to_thread(
+                    self._translate_sync, text, target_code, src, ctx
+                )
             if not prefix and ctx and len(text) > 30 and len(translated) < 0.3 * len(text):
                 logger.info(
                     f"[local-translate] suspiciously short with context "
                     f"({translated[:40]!r} for {len(text)} chars); retrying without"
                 )
-                translated = await asyncio.to_thread(
-                    self._translate_sync, text, target_code, src, [], "", topic, glossary, None
-                )
+                retry_kw: dict = {}
+                if topic:
+                    retry_kw["topic"] = topic
+                if glossary:
+                    retry_kw["glossary"] = glossary
+                if retry_kw:
+                    translated = await asyncio.to_thread(
+                        self._translate_sync, text, target_code, src, [], **retry_kw
+                    )
+                else:
+                    translated = await asyncio.to_thread(
+                        self._translate_sync, text, target_code, src, []
+                    )
         except Exception as e:
             logger.warning(f"[local-translate] failed: {e!r}")
             return "", src
