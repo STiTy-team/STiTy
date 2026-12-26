@@ -1,1 +1,1 @@
-__all__ = ["reference"]
+__all__ = ["fusion", "reference"]
