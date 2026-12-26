@@ -575,6 +575,8 @@ class LocalAgreementStream:
         speaker_lang_prior: float = 0.0,
         speaker_match_threshold: float = 0.38,
         speaker_tracker=None,
+        overlap_detection: bool = False,
+        overlap_detector=None,
     ):
         self.model, self.lang = model, lang
         self.escape_loops = escape_loops
@@ -589,6 +591,10 @@ class LocalAgreementStream:
         self.speaker_lang_prior = max(0.0, float(speaker_lang_prior or 0.0))
         self.speaker_match_threshold = float(0.38 if speaker_match_threshold is None else speaker_match_threshold)
         self.speaker_tracker = speaker_tracker
+        self.overlap_detection = bool(overlap_detection)
+        self.overlap_detector = overlap_detector
+        self.overlap = False
+        self.overlap_prob = 0.0
         self.speaker = ""
         self._last_spk_learn_len = 0
         self.languages = languages or []
@@ -715,6 +721,13 @@ class LocalAgreementStream:
         self.final += confirmed
         self.final_scores += scores
         self.in_window += confirmed
+        if self.overlap_detection and self.overlap_detector is not None and confirmed:
+            ov = self.overlap_detector.detect(window)
+            self.overlap = ov.overlap
+            self.overlap_prob = ov.overlap_prob
+        else:
+            self.overlap = False
+            self.overlap_prob = 0.0
         if (
             confirmed
             and self.speaker_tracker is not None
@@ -724,7 +737,9 @@ class LocalAgreementStream:
             vec = getattr(self.model, "last_speaker_vec", None)
             raw_lang = getattr(self.model, "last_raw_lang", "")
             margin = float(getattr(self.model, "last_lang_margin", 0.0) or 0.0)
-            assigned = self.speaker_tracker.assign_vector(vec, lang=raw_lang, lang_margin=margin, learn=True)
+            assigned = self.speaker_tracker.assign_vector(
+                vec, lang=raw_lang, lang_margin=margin, learn=not self.overlap
+            )
             if assigned:
                 self.speaker = assigned
             self._last_spk_learn_len = len(self.final)
@@ -1004,6 +1019,12 @@ class LocalAgreementStream:
 async def serve(model: CohereModel, host: str, port: int) -> None:
     gpu = ThreadPoolExecutor(max_workers=1)
     embedder = CamPlusEmbedder()
+    overlap_detector = None
+    try:
+        from core.components.overlap.powerset import PowersetOverlapDetector
+        overlap_detector = PowersetOverlapDetector()
+    except Exception:
+        overlap_detector = None
 
     async def session(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         loop = asyncio.get_running_loop()
@@ -1032,6 +1053,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         languages=start.get("languages"),
                         language_tail=start.get("language_tail") or 0.0,
                         speaker_tracker=speaker_tracker,
+                        overlap_detector=overlap_detector,
                         **policy,
                     )
                     await reply(final="", pending="", language=stream.lang)
@@ -1048,6 +1070,8 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         ready_end_eol=stream.ready_end_eol_text,
                         step=stream.step_count,
                         speaker=stream.speaker,
+                        overlap=stream.overlap,
+                        overlap_prob=stream.overlap_prob,
                     )
                 elif op == b"F":
                     final = await loop.run_in_executor(gpu, stream.close)
