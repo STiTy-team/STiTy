@@ -101,7 +101,6 @@
     "unclear": "Vielleicht falsch verstanden",
     "audioHints": {
       "move_closer": "Deine Stimme ist leise. Geh etwas näher ans Telefon.",
-      "high_noise": "Es ist laut hier, manche Wörter werden vielleicht falsch verstanden.",
       "audio_clipping": "Der Ton ist zu laut. Geh etwas weiter vom Telefon weg."
     }
   },

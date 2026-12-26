@@ -101,7 +101,6 @@
     "unclear": "Peut-être mal entendu",
     "audioHints": {
       "move_closer": "Votre voix est faible. Rapprochez-vous un peu du téléphone.",
-      "high_noise": "Il y a du bruit : certains mots peuvent être mal entendus.",
       "audio_clipping": "Le son est trop fort. Éloignez-vous un peu du téléphone."
     }
   },

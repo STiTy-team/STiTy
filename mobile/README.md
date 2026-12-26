@@ -252,7 +252,7 @@ sent 600 ms after the last change, as a `config` with only the changed field, an
 sends them again in `start`. In a room only the host can set them, because the last list sent replaces the
 room's.
 
-`{"type":"audio_hint","hint":"move_closer" | "high_noise" | "audio_clipping" | ""}` shows a banner
+`{"type":"audio_hint","hint":"move_closer" | "audio_clipping" | ""}` shows a banner
 over the top of the transcript for at least 3 seconds, until the hint clears or recording stops.
 
 ## Rooms

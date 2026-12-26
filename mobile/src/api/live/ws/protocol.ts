@@ -84,7 +84,7 @@ const speechFailedSchema = z.object({
 /** Sent only when it changes; '' clears it, and so does a hint this app doesn't know. */
 const audioHintSchema = z.object({
   type: z.literal('audio_hint'),
-  hint: z.enum(['', 'move_closer', 'high_noise', 'audio_clipping']).catch(''),
+  hint: z.enum(['', 'move_closer', 'audio_clipping']).catch(''),
 });
 
 const capacitySchema = z.object({

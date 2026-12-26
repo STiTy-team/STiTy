@@ -101,7 +101,6 @@
     "unclear": "May be misheard",
     "audioHints": {
       "move_closer": "Your voice is quiet. Move a little closer to the phone.",
-      "high_noise": "It's noisy here, so some words may be misheard.",
       "audio_clipping": "The sound is too loud. Move a little away from the phone."
     }
   },

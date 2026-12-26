@@ -101,7 +101,6 @@
     "unclear": "Mungkin salah dengar",
     "audioHints": {
       "move_closer": "Suara Anda pelan. Dekatkan diri sedikit ke ponsel.",
-      "high_noise": "Di sini bising, jadi beberapa kata mungkin salah terdengar.",
       "audio_clipping": "Suaranya terlalu keras. Menjauhlah sedikit dari ponsel."
     }
   },

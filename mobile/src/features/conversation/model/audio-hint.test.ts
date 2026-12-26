@@ -24,19 +24,19 @@ describe('AudioHintDisplay', () => {
 
   it('does not blink when the same hint comes back', () => {
     const { show, display } = setup();
-    display.receive('high_noise');
+    display.receive('audio_clipping');
     display.receive('');
-    display.receive('high_noise');
+    display.receive('audio_clipping');
     jest.advanceTimersByTime(AUDIO_HINT_MIN_MS * 2);
     expect(show).toHaveBeenCalledTimes(1);
   });
 
   it('clears at once and drops a waiting hint', () => {
     const { show, display } = setup();
-    display.receive('high_noise');
     display.receive('audio_clipping');
+    display.receive('move_closer');
     display.clear();
     jest.advanceTimersByTime(AUDIO_HINT_MIN_MS * 2);
-    expect(show.mock.calls).toEqual([['high_noise'], ['']]);
+    expect(show.mock.calls).toEqual([['audio_clipping'], ['']]);
   });
 });

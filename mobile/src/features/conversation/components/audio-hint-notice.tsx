@@ -13,7 +13,6 @@ import { spacing } from '@/theme';
 
 const ICONS: Record<Exclude<AudioHint, ''>, ComponentProps<typeof Notice>['icon']> = {
   move_closer: 'mic-outline',
-  high_noise: 'volume-high-outline',
   audio_clipping: 'warning-outline',
 };
 

@@ -1225,7 +1225,7 @@ describe('microphone hints', () => {
     expect(hint()).toBe('move_closer');
     controller.pause();
     expect(hint()).toBe('');
-    handlers().onAudioHint!({ type: 'audio_hint', hint: 'high_noise' });
+    handlers().onAudioHint!({ type: 'audio_hint', hint: 'audio_clipping' });
     expect(hint()).toBe('');
   });
 
@@ -1233,7 +1233,7 @@ describe('microphone hints', () => {
     const { controller, handlers } = setup();
     await controller.start();
     handlers().onAudioHint!({ type: 'audio_hint', hint: 'move_closer' });
-    handlers().onAudioHint!({ type: 'audio_hint', hint: 'high_noise' });
+    handlers().onAudioHint!({ type: 'audio_hint', hint: 'audio_clipping' });
     controller.end();
     await controller.start();
     jest.advanceTimersByTime(AUDIO_HINT_MIN_MS);
