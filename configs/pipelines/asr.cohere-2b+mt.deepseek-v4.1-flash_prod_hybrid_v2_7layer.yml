@@ -1,6 +1,6 @@
 meta:
   version: 2
-  description: "STiTy v2 7-Layer Hybrid Profile: Dual FP8 + 1.5s local fallback + CAM++ diarization + M4 overlap freeze + stream_drafts + glossary_gate + spontaneous_mode + speaker-attributed bilingual memory"
+  description: "STiTy v2 7-Layer Hybrid Profile: Dual FP8 + 1.5s local fallback + CAM++ diarization + stream_drafts + glossary_gate + spontaneous_mode + speaker-attributed bilingual memory"
   tags: [v2, 7layer, cascade, revise, cohere-2b, fast-fp8, deepseek, local-fallback, diarization, overlap, stream-drafts, glossary-gate, spontaneous, speaker-memory, agent]
 pipeline:
   name: cascade:revise
@@ -60,7 +60,7 @@ pipeline:
     early_speak: true
     speaker_diarization: true
     speaker_lang_prior: 0.35
-    overlap_detection: true
+    overlap_detection: false
   translation:
     name: api
     url: https://openrouter.ai/api/v1

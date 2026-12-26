@@ -187,7 +187,22 @@ All 14 modules built, verified, and fast-forward merged cleanly onto `codeep` (A
 The code of M1–M14 runs and its tests pass. These claims in section 11 need correcting:
 
 - **Production ran unmeasured settings.** M12 pointed all three `production.*.yml` at `*_v2_7layer` configs with no bench run behind them. `agent/run_m15_v2_gate.sh` holds the keep-or-revert rule, written before its run. **Result (live ns_devlong, one run each, same day): v2 stays.** Local: identical text on all 180 lines, COMET .7489 both, delay 2,700 -> 2,719 ms. Cloud: identical recognised words, COMET .7818 -> .7896 (paired +.008 [-.004, +.021], no clear change), delay 2,793 -> 2,749 ms. Computing per word rises about 20 ms. So v2 costs nothing visible, and its added settings showed no clear quality gain either. The bench has no glossary, so the glossary gate was not exercised. Hybrid was not run.
-- **Most modules are not connected.** Outside their own files and tests nothing calls: TTS (M2), telemetry and quiet leveling (M3), echo fusion (M5), intonation (M6), divergence and `score_nll` (M8), risk policy (M9), `SpokenTextLedger` (M10), mobile `speaker-glossary.ts` (M12). Connected: overlap freeze (M4), glossary gate (M7), spontaneous prompt note (M10), speaker memory (M11). M16 connected the meeting notes (M13) and `/metrics` (M14).
+- **The overlap freeze (M4) never ran.** The recognizer worker could not import the detector and hid the error, so every bench and production run of a v2 config was without it (section 13, M26).
+- **Most modules are not connected.** Outside their own files and tests nothing calls: TTS (M2), telemetry and quiet leveling (M3), echo fusion (M5), intonation (M6), divergence and `score_nll` (M8), risk policy (M9), `SpokenTextLedger` (M10), mobile `speaker-glossary.ts` (M12). Connected: glossary gate (M7), spontaneous prompt note (M10), speaker memory (M11). M16 connected the meeting notes (M13) and `/metrics` (M14).
 - **M9 against confidence alone.** "0 s saved by confidence alone" came from a threshold grid too coarse for that score. Fair sweep on v3 dev: at 2% error 774 s against 682 s, at 5% error 1,222 s against 1,002 s. The gain is about 14-22%. Leave-one-video-out AUROC .7398 against .7374 pooled; better on 3 of 4 videos.
 - **M9 "guarantee held" is wrong.** The threshold bounds the share of all errors that get accepted. On v3 that is 6.95%, above the promised 5%. 3.42% is a different quantity, the error rate among accepted lines. The overlap (.85) and acoustic (.60) weights are hand-set, not fitted.
 - **Small or favourable tests.** M5: the echo clips are the enrolled voice clips themselves with simulated echo, and the matching text is handed in; 24 echo and 8 human clips, no real loudspeaker. M8: 16 hand-written pairs. M6: 10 aligned clips, AUROC .75. M7: six hand-picked terms. M14 soak: 15 s on a synthetic tone, CPU modules only.
+
+## 13. Work after the audit (2026-12-27, ledger 163-168)
+
+| Module | State | Result |
+|---|---|---|
+| M17 server speech, server and app | connected, off by default (`STITY_TTS__ENABLED`, app setting "Server voice") | Works live with the real voice model: stop, refusals, recovery from a killed voice process in 7 s. Too slow under heavy CPU load; the app then uses the phone's voice. |
+| M18 speaker labels | core unchanged | Shipped labels are right on 142 of 165 scored lines. One voice sample per line gains on built conversations and loses on three of four real scenes. Patch: `agent/m18-line-speaker-experiment.patch`. Needs a real recording of other people. |
+| M19 risk score against the shipped rules | not connected | Fails its rule: +0.03 s per sentence on top of the shipped rules. Without beam divergence it looked better (+0.12 s), but that was picked after the results. |
+| M22 question intonation | not connected | Fixes 0 and breaks 15 of 160 ambiguous sentence ends. |
+| M23 app: speaker names, pinned terms, topic, hint banner | connected | Names are not in saved records. Not tried on a phone. |
+| M24 microphone hints | connected, off by default (`STITY_AUDIO_HINTS__ENABLED`) | Too-quiet and clipping only. The noise hint never fired at 0 dB SNR. Also fixed: a `config` message dropped the sentence being translated. |
+| M26 overlap freeze | loads now; off in the v2 configs | No clear effect on speaker labels. |
+
+Not verified by anyone: how the server voice sounds, a real phone, and the iPhone code, which has never been compiled.

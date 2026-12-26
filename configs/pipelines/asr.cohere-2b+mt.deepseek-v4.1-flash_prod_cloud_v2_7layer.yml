@@ -1,6 +1,6 @@
 meta:
   version: 2
-  description: "STiTy v2 7-Layer Cloud Flagship: Exp 135 + Exp 140 CAM++ diarization/prior + M4 overlap freeze + Exp 146 stream_drafts + M7 glossary_gate + M10 spontaneous_mode + M11 speaker-attributed bilingual memory"
+  description: "STiTy v2 7-Layer Cloud Flagship: Exp 135 + Exp 140 CAM++ diarization/prior + Exp 146 stream_drafts + M7 glossary_gate + M10 spontaneous_mode + M11 speaker-attributed bilingual memory"
   tags: [v2, 7layer, cascade, revise, cohere-2b, fast-bf16, deepseek, diarization, overlap, stream-drafts, glossary-gate, spontaneous, speaker-memory, agent]
 pipeline:
   name: cascade:revise
@@ -60,7 +60,7 @@ pipeline:
     early_speak: true
     speaker_diarization: true
     speaker_lang_prior: 0.35
-    overlap_detection: true
+    overlap_detection: false
   translation:
     name: api
     url: https://openrouter.ai/api/v1

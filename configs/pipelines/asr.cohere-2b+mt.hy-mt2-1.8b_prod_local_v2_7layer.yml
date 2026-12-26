@@ -1,6 +1,6 @@
 meta:
   version: 2
-  description: "STiTy v2 7-Layer Local $0-API Profile: Dual Custom Triton FP8 + CAM++ diarization + M4 overlap freeze + stream_drafts (49ms TTFT) + glossary_gate (context_turns=0)"
+  description: "STiTy v2 7-Layer Local $0-API Profile: Dual Custom Triton FP8 + CAM++ diarization + stream_drafts (49ms TTFT) + glossary_gate (context_turns=0)"
   tags: [v2, 7layer, cascade, revise, cohere-2b, fast-fp8, hy-mt2, local, triton, diarization, overlap, stream-drafts, glossary-gate, agent]
 pipeline:
   name: cascade:revise
@@ -58,7 +58,7 @@ pipeline:
     early_speak: true
     speaker_diarization: true
     speaker_lang_prior: 0.35
-    overlap_detection: true
+    overlap_detection: false
   translation:
     name: local
     model: tencent/Hy-MT2-1.8B
