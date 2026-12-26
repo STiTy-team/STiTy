@@ -41,8 +41,8 @@ class Conversation:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     host_id: str | None = None
     new_participants_can_speak: bool = True
-    topic: str = ""
-    glossary: tuple[str, ...] = ()
+    topic: str | None = None
+    glossary: tuple[str, ...] | None = None
     copilot: object | None = None
     _joined: int = field(default=0, init=False, repr=False)
     _timeline: SegmentTimeline = field(init=False, repr=False)
@@ -139,10 +139,11 @@ class Conversation:
         target_lang: str | None,
         lang_map: object | None,
     ) -> None:
-        participant.set_languages(lang, target_lang, lang_map)
-        self.unsubscribe(participant.inbox)
-        participant.delivery.reset()
-        self.subscribe(participant.inbox, participant.reads)
+        if lang or target_lang or lang_map is not None:
+            participant.set_languages(lang, target_lang, lang_map)
+            self.unsubscribe(participant.inbox)
+            participant.delivery.reset()
+            self.subscribe(participant.inbox, participant.reads)
         participant.inbox.put(ConversationSettingsChanged())
 
     def open_channel(self, participant: Participant) -> None:
