@@ -6,6 +6,7 @@ export type TelemetryEvent =
   | { name: 'first_translation_shown'; ms: number }
   | { name: 'session_ended'; durationMs: number }
   | { name: 'session_error'; code: string }
+  | { name: 'server_speech_fallback'; reason: string }
   | { name: 'record_opened' };
 
 export type TelemetrySink = {

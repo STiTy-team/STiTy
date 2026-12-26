@@ -85,6 +85,35 @@ describe('session additions', () => {
   });
 });
 
+describe('speech', () => {
+  const speech = {
+    type: 'speech',
+    utteranceId: '17',
+    seq: 0,
+    last: true,
+    sampleRate: 24_000,
+    audio: 'AAA=',
+  };
+
+  it('reads whether the server speaks from ready, and false from servers that say nothing', () => {
+    expect(parseServerMessage(JSON.stringify({ type: 'ready', speech: true }))).toMatchObject({
+      speech: true,
+    });
+    expect(parseServerMessage(JSON.stringify({ type: 'ready' }))).toMatchObject({ speech: false });
+  });
+
+  it('parses audio and failures', () => {
+    expect(parseServerMessage(JSON.stringify(speech))).toEqual(speech);
+    const failed = { type: 'speech_failed', utteranceId: '17', reason: 'busy' };
+    expect(parseServerMessage(JSON.stringify(failed))).toEqual(failed);
+  });
+
+  it('ignores audio it could not play', () => {
+    expect(parseServerMessage(JSON.stringify({ ...speech, sampleRate: 0 }))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ ...speech, audio: undefined }))).toBeNull();
+  });
+});
+
 describe('encodeClientMessage', () => {
   it('serializes the start handshake', () => {
     expect(

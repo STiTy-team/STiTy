@@ -2,6 +2,7 @@ import type { LiveMonitor } from '@/api';
 import type { LanguageCode } from '@/domain/languages';
 import type { OutputMode } from '@/domain/output-modes';
 import type { OutputRoute } from '@/services/audio/audio-output';
+import type { ServerSpeechEvents } from '@/services/speech/server-tts-engine';
 import type { Utterance } from '@/services/speech/speech-player';
 
 /** What the controller needs from the outside world. Tests pass fakes for each. */
@@ -24,6 +25,8 @@ export type SpeechPort = {
   enqueue(utterance: Utterance): void;
   stop(): void;
   readonly activeRoute?: OutputRoute | null;
+  /** Where the session's synthesized speech goes; absent when the phone speaks by itself. */
+  readonly server?: ServerSpeechEvents;
 };
 
 /** What a running session reads, at each start and resume and per chunk and translation. */
@@ -32,6 +35,8 @@ export type SessionPreferences = {
   peerLanguage: LanguageCode;
   outputMode: OutputMode;
   muted: boolean;
+  /** Prefer the server's synthesized voice when the session offers one. */
+  serverVoice: boolean;
   holdToTalk: boolean;
   vibrate: boolean;
   saveRequested: boolean;

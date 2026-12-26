@@ -93,13 +93,40 @@
     "inviteQr": "加入此房间的二维码",
     "roomPeople": "{{count}} 人",
     "micOff": "麦克风已关闭",
-    "micOffNotice": "房主关闭了你的麦克风。你仍可查看对话。"
+    "micOffNotice": "房主关闭了你的麦克风。你仍可查看对话。",
+    "speaker": "说话人 {{number}}",
+    "nameSpeaker": "为说话人命名",
+    "nameSpeakerTitle": "这是谁在说话？",
+    "nameSpeakerMessage": "此说话人的所有发言都会显示这个名字。如果同一个人被分成了两个说话人，请为两者填写相同的名字。留空即可移除名字。",
+    "unclear": "可能听错了",
+    "audioHints": {
+      "move_closer": "声音较小，请离手机近一点。",
+      "audio_clipping": "声音太大，请离手机远一点。"
+    }
   },
   "conversationSettings": {
     "running": "对话仍在进行",
     "paused": "对话已暂停",
     "speak": "朗读翻译",
-    "speakHint": "关闭后只显示字幕。"
+    "speakHint": "关闭后只显示字幕。",
+    "serverVoice": "使用服务器语音",
+    "serverVoiceHint": "用服务器的语音朗读翻译。如果速度慢或不可用，则改用本机语音。"
+  },
+  "glossary": {
+    "title": "名称和术语",
+    "hint": "翻译本次对话时会参考这些名称和术语，也包括你填写的说话人名字。",
+    "topic": "主题",
+    "topicEmpty": "未设置",
+    "topicMessage": "简单写下对话内容，有助于选出正确的意思。",
+    "topicPlaceholder": "例如：公寓租约",
+    "add": "添加术语",
+    "addHint": "添加经常出错的名称或词语。",
+    "pickHint": "点按要添加的词语，或直接输入。",
+    "term": "名称或词语",
+    "translation": "希望的译文（可选）",
+    "addAction": "添加",
+    "remove": "移除{{term}}",
+    "full": "最多可添加 {{max}} 个术语。请先在对话设置中移除一个。"
   },
   "addOns": {
     "title": "附加功能",

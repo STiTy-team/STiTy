@@ -17,6 +17,8 @@ const readySchema = z.object({
   conversationId: z.string().nullable().default(null),
   /** Who this phone is in `room` messages. */
   participantId: z.string().nullable().default(null),
+  /** The server can synthesize translations on `speak`. */
+  speech: z.boolean().default(false),
 });
 
 const roomSchema = z.object({
@@ -60,6 +62,31 @@ const foldSchema = z.object({
   replacement: z.string().default(''),
 });
 
+/** One synthesized clause of a `speak` request, in order; exactly one has `last`. */
+const speechSchema = z.object({
+  type: z.literal('speech'),
+  utteranceId: z.string(),
+  seq: z.number().int().nonnegative(),
+  last: z.boolean(),
+  sampleRate: z.number().int().positive(),
+  /** Base64-encoded PCM, signed 16-bit little-endian, mono. */
+  audio: z.string(),
+  /** The words in this audio, so a failure halfway repeats and loses none. */
+  text: z.string().optional(),
+});
+
+const speechFailedSchema = z.object({
+  type: z.literal('speech_failed'),
+  utteranceId: z.string(),
+  reason: z.string().default(''),
+});
+
+/** Sent only when it changes; '' clears it, and so does a hint this app doesn't know. */
+const audioHintSchema = z.object({
+  type: z.literal('audio_hint'),
+  hint: z.enum(['', 'move_closer', 'audio_clipping']).catch(''),
+});
+
 const capacitySchema = z.object({
   type: z.literal('capacity'),
   active: z.number(),
@@ -81,6 +108,9 @@ const serverMessageSchema = z.discriminatedUnion('type', [
   foldSchema,
   capacitySchema,
   roomSchema,
+  speechSchema,
+  speechFailedSchema,
+  audioHintSchema,
   errorSchema,
 ]);
 
@@ -90,6 +120,10 @@ export type FinalMessage = z.infer<typeof finalSchema>;
 export type FoldMessage = z.infer<typeof foldSchema>;
 export type CapacityMessage = z.infer<typeof capacitySchema>;
 export type RoomMessage = z.infer<typeof roomSchema>;
+export type SpeechMessage = z.infer<typeof speechSchema>;
+export type SpeechFailedMessage = z.infer<typeof speechFailedSchema>;
+export type AudioHintMessage = z.infer<typeof audioHintSchema>;
+export type AudioHint = AudioHintMessage['hint'];
 export type ErrorMessage = z.infer<typeof errorSchema>;
 
 /** Returns null for binary frames, malformed JSON and message types the app does not use. */
@@ -112,6 +146,14 @@ export type DeviceInfo = {
   headset?: boolean;
 };
 
+/** What the conversation is about and the names and terms to keep, for better translation. */
+export type ConversationContext = {
+  /** At most 120 characters. */
+  topic: string;
+  /** At most 32 terms of 48 characters, each "term" or "source=translation". */
+  glossary: string[];
+};
+
 /** Fields after `translate` are optional additions; servers that don't know them ignore them. */
 export type StartMessage = {
   type: 'start';
@@ -128,26 +170,32 @@ export type StartMessage = {
   device?: DeviceInfo;
   /** Development builds: ask the server to save this phone's audio and messages for debugging. */
   recording?: boolean;
-  /** Optional room topic & preferred terms/names for domain-accurate translation. */
-  topic?: string;
-  glossary?: string[];
+} & Partial<ConversationContext>;
+
+export type SpeakRequest = {
+  utteranceId: string;
+  /** At most 400 characters. */
+  text: string;
+  language: string;
+  rate: number;
+  speaker?: string;
 };
 
 export type ClientMessage =
   | StartMessage
-  | {
+  | ({
       type: 'config';
       lang?: string;
       targetLang?: string;
       recording?: boolean;
-      topic?: string;
-      glossary?: string[];
-    }
+    } & Partial<ConversationContext>)
   | { type: 'stop' }
   | { type: 'ping' }
   | { type: 'set_mic'; participantId: string; canSpeak: boolean }
   | { type: 'set_all_mics'; canSpeak: boolean }
   | { type: 'remove_participant'; participantId: string }
+  | ({ type: 'speak' } & SpeakRequest)
+  | { type: 'stop_speaking' }
   | { type: 'tts_log'; text: string; lang: string; start: string; end: string };
 
 export const encodeClientMessage = (message: ClientMessage): string => JSON.stringify(message);

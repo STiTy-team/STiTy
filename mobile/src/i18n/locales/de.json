@@ -93,13 +93,40 @@
     "inviteQr": "QR-Code zum Beitreten",
     "roomPeople": "{{count}} Personen",
     "micOff": "Mikro aus",
-    "micOffNotice": "Die Raumleitung hat dein Mikro ausgeschaltet. Du kannst dem Gespräch weiter folgen."
+    "micOffNotice": "Die Raumleitung hat dein Mikro ausgeschaltet. Du kannst dem Gespräch weiter folgen.",
+    "speaker": "Stimme {{number}}",
+    "nameSpeaker": "Diese Stimme benennen",
+    "nameSpeakerTitle": "Wer spricht hier?",
+    "nameSpeakerMessage": "Der Name steht bei allen Sätzen dieser Stimme. Wurde eine Person in zwei Stimmen aufgeteilt, gib beiden denselben Namen. Leer lassen, um den Namen zu entfernen.",
+    "unclear": "Vielleicht falsch verstanden",
+    "audioHints": {
+      "move_closer": "Deine Stimme ist leise. Geh etwas näher ans Telefon.",
+      "audio_clipping": "Der Ton ist zu laut. Geh etwas weiter vom Telefon weg."
+    }
   },
   "conversationSettings": {
     "running": "Das Gespräch läuft weiter",
     "paused": "Das Gespräch ist pausiert",
     "speak": "Übersetzungen vorlesen",
-    "speakHint": "Ausschalten, um nur Untertitel zu sehen."
+    "speakHint": "Ausschalten, um nur Untertitel zu sehen.",
+    "serverVoice": "Serverstimme",
+    "serverVoiceHint": "Liest Übersetzungen mit der Stimme des Servers vor. Ist sie langsam oder nicht verfügbar, übernimmt die Stimme dieses Telefons."
+  },
+  "glossary": {
+    "title": "Namen und Begriffe",
+    "hint": "Übersetzungen in diesem Gespräch berücksichtigen diese Namen und Begriffe, auch die Namen, die du Stimmen gibst.",
+    "topic": "Thema",
+    "topicEmpty": "Nicht festgelegt",
+    "topicMessage": "Ein paar Worte zum Gespräch helfen, die richtige Bedeutung zu wählen.",
+    "topicPlaceholder": "z. B. Mietvertrag",
+    "add": "Begriff hinzufügen",
+    "addHint": "Füge einen Namen oder ein Wort hinzu, das oft falsch erscheint.",
+    "pickHint": "Tippe auf die Wörter oder gib den Begriff ein.",
+    "term": "Name oder Wort",
+    "translation": "Übersetzen als (optional)",
+    "addAction": "Hinzufügen",
+    "remove": "{{term}} entfernen",
+    "full": "Du kannst bis zu {{max}} Begriffe hinzufügen. Entferne zuerst einen in den Gesprächseinstellungen."
   },
   "addOns": {
     "title": "Zusatzfunktionen",

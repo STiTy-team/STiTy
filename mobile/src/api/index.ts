@@ -68,12 +68,18 @@ export { setMockFailure } from '@/api/mock/runtime';
 export { SessionOpenError, SessionRefusedError } from '@/api/live/ws/asr-session';
 export { AUDIO_FORMAT } from '@/api/live/ws/protocol';
 export type {
+  AudioHint,
+  AudioHintMessage,
   CapacityMessage,
+  ConversationContext,
   DeviceInfo,
   RoomMessage,
   FinalMessage,
   FoldMessage,
   PartialMessage,
+  SpeakRequest,
+  SpeechFailedMessage,
+  SpeechMessage,
 } from '@/api/live/ws/protocol';
 export type { AsrSessionHandlers, SessionLanguages } from '@/api/live/ws/asr-session';
 export type { ServerSnapshot, ServerStatus } from '@/api/live/ws/server-monitor';

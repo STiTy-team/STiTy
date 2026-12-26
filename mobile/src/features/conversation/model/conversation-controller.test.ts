@@ -6,8 +6,10 @@ import {
 } from '@/api';
 import { joinRoom } from '@/domain/rooms';
 import { MicrophonePermissionError } from '@/services/audio/microphone';
+import type { ServerSpeechPort } from '@/services/speech/server-tts-engine';
 
-import { ConversationController } from './conversation-controller';
+import { AUDIO_HINT_MIN_MS } from './audio-hint';
+import { CONTEXT_DEBOUNCE_MS, ConversationController } from './conversation-controller';
 import {
   conversationActions,
   selectCanInvite,
@@ -43,6 +45,7 @@ type FakeSession = LiveSession & {
   close: jest.Mock<Promise<void>, []>;
   configure: jest.Mock;
   setRecording: jest.Mock;
+  setContext: jest.Mock;
   sendAudio: jest.Mock;
   logSpeech: jest.Mock;
   setMic: jest.Mock;
@@ -55,6 +58,9 @@ const fakeSession = (conversationId: string | null, roomCode: string | null): Fa
     conversationId,
     roomCode: conversationId ? null : roomCode,
     participantId: 'me',
+    speech: false,
+    speak: jest.fn(),
+    stopSpeaking: jest.fn(),
     setMic: jest.fn(),
     setAllMics: jest.fn(),
     removeParticipant: jest.fn(),
@@ -64,6 +70,7 @@ const fakeSession = (conversationId: string | null, roomCode: string | null): Fa
     }),
     configure: jest.fn(),
     setRecording: jest.fn(),
+    setContext: jest.fn(),
     sendAudio: jest.fn(),
     logSpeech: jest.fn(),
   };
@@ -75,6 +82,7 @@ type Overrides = {
   ready?: boolean;
   /** What the server answers in `ready`. */
   conversationId?: string | null;
+  speech?: boolean;
 };
 
 const setup = (overrides: Overrides = {}) => {
@@ -89,6 +97,7 @@ const setup = (overrides: Overrides = {}) => {
       options.save ? (options.conversationId ?? overrides.conversationId ?? null) : null,
       options.room?.code ?? SERVER_CODE,
     );
+    session.speech = overrides.speech ?? false;
     sessions.push(session);
     return session;
   };
@@ -103,7 +112,17 @@ const setup = (overrides: Overrides = {}) => {
     start: jest.fn(async () => {}),
     stop: jest.fn(),
   } satisfies MicrophonePort;
-  const speech = { enqueue: jest.fn(), stop: jest.fn() } satisfies SpeechPort;
+  const serverEvents = {
+    onSpeech: jest.fn(),
+    onSpeechFailed: jest.fn(),
+    onDisconnected: jest.fn(),
+  };
+  const speech = {
+    enqueue: jest.fn(),
+    stop: jest.fn(),
+    server: serverEvents,
+  } satisfies SpeechPort;
+  let speechServer!: ServerSpeechPort;
   const monitor = {
     waitUntilReady: jest.fn(async () => overrides.ready ?? true),
     start: jest.fn(),
@@ -117,6 +136,7 @@ const setup = (overrides: Overrides = {}) => {
     peerLanguage: 'ko',
     outputMode: 'speaker',
     muted: false,
+    serverVoice: false,
     holdToTalk: false,
     vibrate: false,
     saveRequested: true,
@@ -139,7 +159,10 @@ const setup = (overrides: Overrides = {}) => {
       onMicrophoneFailure = options.onFailure;
       return microphone;
     },
-    createSpeechPlayer: () => speech,
+    createSpeechPlayer: (_onSpoken, server) => {
+      speechServer = server;
+      return speech;
+    },
   });
 
   return {
@@ -148,6 +171,7 @@ const setup = (overrides: Overrides = {}) => {
     session: () => sessions[sessions.length - 1]!,
     microphone,
     speech,
+    speechServer,
     monitor,
     output,
     openSession,
@@ -477,6 +501,71 @@ describe('ConversationController', () => {
     handlers().onFinal({ type: 'final', original: 'Hi', translation: '안녕', language: 'en' });
 
     expect(speech.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('offers the server voice only when the session has one and the user wants it', async () => {
+    const without = setup({ preferences: { serverVoice: true } });
+    await without.controller.start();
+    expect(without.speechServer.isAvailable()).toBe(false);
+    expect(useConversationStore.getState().serverSpeech).toBe(false);
+    without.controller.end();
+
+    const { controller, speechServer, preferences, session } = setup({ speech: true });
+    expect(speechServer.isAvailable()).toBe(false);
+    await controller.start();
+    expect(useConversationStore.getState().serverSpeech).toBe(true);
+    expect(speechServer.isAvailable()).toBe(false);
+    preferences.serverVoice = true;
+    expect(speechServer.isAvailable()).toBe(true);
+
+    const request = { utteranceId: '1', text: 'Hi', language: 'en', rate: 1.15 };
+    speechServer.speak(request);
+    speechServer.stopSpeaking();
+    expect(session().speak).toHaveBeenCalledWith(request);
+    expect(session().stopSpeaking).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes server speech, passes the speaker on, and reports a lost connection', async () => {
+    const { controller, speech, handlers, speechServer } = setup({
+      speech: true,
+      preferences: { serverVoice: true },
+    });
+    await controller.start();
+    handlers().onFinal({
+      type: 'final',
+      original: '안녕하세요',
+      translation: 'Hello',
+      language: 'ko',
+      speaker: 'Speaker 2',
+    });
+    expect(speech.enqueue).toHaveBeenCalledWith({
+      text: 'Hello',
+      language: 'en',
+      route: 'speaker',
+      speaker: 'Speaker 2',
+    });
+
+    const chunk = {
+      type: 'speech' as const,
+      utteranceId: '1',
+      seq: 0,
+      last: true,
+      sampleRate: 24_000,
+      audio: '',
+    };
+    const on = handlers();
+    on.onSpeech?.(chunk);
+    on.onSpeechFailed?.({ type: 'speech_failed', utteranceId: '1', reason: 'busy' });
+    expect(speech.server.onSpeech).toHaveBeenCalledWith(chunk);
+    expect(speech.server.onSpeechFailed).toHaveBeenCalledTimes(1);
+
+    speech.stop.mockClear();
+    on.onLost();
+    expect(speech.stop).toHaveBeenCalled();
+    expect(speech.server.onDisconnected).toHaveBeenCalledTimes(1);
+    expect(speechServer.isAvailable()).toBe(false);
+    on.onSpeech?.(chunk);
+    expect(speech.server.onSpeech).toHaveBeenCalledTimes(1);
   });
 
   it('sends a language change to the running session', async () => {
@@ -1051,5 +1140,103 @@ describe('ConversationController', () => {
       expect(controller.end()).toMatchObject({ conversationId: null });
       expect(useConversationStore.getState()).toMatchObject({ phase: 'idle', demo: false });
     });
+  });
+});
+
+describe('topic and glossary', () => {
+  beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate'] }));
+  afterEach(() => jest.useRealTimers());
+
+  it('sends one config with only the changed field after a pause in editing', async () => {
+    const { controller, session, openSession } = setup();
+    await controller.start();
+    expect(openSession.mock.calls[0]![0].context).toEqual({});
+
+    conversationActions.pinTerm('Euljiro');
+    controller.applyContext();
+    jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS - 1);
+    conversationActions.nameSpeaker('Speaker 1', 'Emma');
+    controller.applyContext();
+    jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS - 1);
+    expect(session().setContext).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    expect(session().setContext.mock.calls).toEqual([[{ glossary: ['Emma', 'Euljiro'] }]]);
+    expect(session().configure).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing when a change is undone', async () => {
+    const { controller, session } = setup();
+    await controller.start();
+    conversationActions.pinTerm('A');
+    conversationActions.unpinTerm('A');
+    controller.applyContext();
+    jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS);
+    expect(session().setContext).not.toHaveBeenCalled();
+  });
+
+  it('starts the next session with everything after a lost connection', async () => {
+    const { controller, handlers, openSession, session } = setup();
+    await controller.start();
+    conversationActions.setTopic('Lease');
+    conversationActions.pinTerm('A');
+    controller.applyContext();
+    jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS);
+
+    handlers().onLost();
+    conversationActions.setTopic('');
+    controller.applyContext();
+    jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS);
+    await controller.resume();
+    expect(openSession.mock.calls[1]![0].context).toEqual({ topic: '', glossary: ['A'] });
+    expect(session().setContext).not.toHaveBeenCalled();
+  });
+
+  it('forgets names, terms and topic when the conversation ends', async () => {
+    const { controller, openSession } = setup();
+    await controller.start();
+    conversationActions.pinTerm('A');
+    conversationActions.nameSpeaker('Speaker 1', 'Emma');
+    controller.end();
+    await controller.start();
+    expect(openSession.mock.calls[1]![0].context).toEqual({});
+  });
+
+  it('leaves the host’s terms alone from a guest’s phone', async () => {
+    const { controller, session, openSession } = setup();
+    conversationActions.pinTerm('A');
+    await controller.start({ room: joinRoom('ABC234') });
+    expect(openSession.mock.calls[0]![0].context).toEqual({});
+    controller.applyContext();
+    jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS);
+    expect(session().setContext).not.toHaveBeenCalled();
+  });
+});
+
+describe('microphone hints', () => {
+  beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate'] }));
+  afterEach(() => jest.useRealTimers());
+
+  const hint = () => useConversationStore.getState().audioHint;
+
+  it('shows a hint while recording and clears it at once on pause', async () => {
+    const { controller, handlers } = setup();
+    await controller.start();
+    handlers().onAudioHint!({ type: 'audio_hint', hint: 'move_closer' });
+    expect(hint()).toBe('move_closer');
+    controller.pause();
+    expect(hint()).toBe('');
+    handlers().onAudioHint!({ type: 'audio_hint', hint: 'audio_clipping' });
+    expect(hint()).toBe('');
+  });
+
+  it('does not bring a waiting hint into the next conversation', async () => {
+    const { controller, handlers } = setup();
+    await controller.start();
+    handlers().onAudioHint!({ type: 'audio_hint', hint: 'move_closer' });
+    handlers().onAudioHint!({ type: 'audio_hint', hint: 'audio_clipping' });
+    controller.end();
+    await controller.start();
+    jest.advanceTimersByTime(AUDIO_HINT_MIN_MS);
+    expect(hint()).toBe('');
   });
 });

@@ -1,9 +1,16 @@
 import { create } from 'zustand';
 
+import type { AudioHint } from '@/api';
 import type { Room, Roster } from '@/domain/rooms';
 
 import type { ConversationErrorCode } from './conversation-error';
 import type { ConversationPhase } from './conversation-machine';
+import {
+  pinGlossaryTerm,
+  renameSpeaker,
+  sanitizeTopic,
+  type SpeakerNames,
+} from './speaker-glossary';
 import type { FeedEvent, LivePartial, SettingChange, TranscriptEntry } from './transcript';
 
 type ConversationState = {
@@ -27,8 +34,17 @@ type ConversationState = {
   roster: Roster | null;
   /** Who this phone is in the roster. */
   participantId: string | null;
+  /** The running session's server can read translations aloud. */
+  serverSpeech: boolean;
   /** Hold-to-talk is held down. */
   talking: boolean;
+  /** Names the user gave the server's speaker labels; the same name twice is one person. */
+  speakerNames: SpeakerNames;
+  /** Terms the user pinned, newest first, each "term" or "source=translation". */
+  glossaryTerms: string[];
+  topic: string;
+  /** How to be heard better, while the server says so. */
+  audioHint: AudioHint;
 };
 
 const INITIAL_STATE: ConversationState = {
@@ -45,7 +61,12 @@ const INITIAL_STATE: ConversationState = {
   room: null,
   roster: null,
   participantId: null,
+  serverSpeech: false,
   talking: false,
+  speakerNames: {},
+  glossaryTerms: [],
+  topic: '',
+  audioHint: '',
 };
 
 export const useConversationStore = create<ConversationState>()(() => INITIAL_STATE);
@@ -61,6 +82,13 @@ export const selectMicOff = ({ roster, participantId }: ConversationState) =>
 
 export const selectCanInvite = (state: ConversationState) =>
   state.room?.code != null && state.conversationId === null;
+
+/**
+ * The topic and terms belong to the whole room and the last ones sent win, so only the host sets
+ * them. A demo has no translator to tell.
+ */
+export const selectCanSetContext = (state: ConversationState) =>
+  !state.demo && (!selectInRoom(state) || selectIsHost(state));
 
 let nextEntryId = 0;
 let nextEventId = 0;
@@ -88,7 +116,16 @@ export const conversationActions = {
   setRoom: (room: Room | null) => set({ room }),
   setRoster: (roster: Roster | null) => set({ roster }),
   setParticipantId: (participantId: string | null) => set({ participantId }),
+  setServerSpeech: (serverSpeech: boolean) => set({ serverSpeech }),
   setTalking: (talking: boolean) => set({ talking }),
+  setAudioHint: (audioHint: AudioHint) => set({ audioHint }),
+  nameSpeaker: (speaker: string, name: string) =>
+    set(({ speakerNames }) => ({ speakerNames: renameSpeaker(speakerNames, speaker, name) })),
+  pinTerm: (term: string) =>
+    set(({ glossaryTerms }) => ({ glossaryTerms: pinGlossaryTerm(glossaryTerms, term) })),
+  unpinTerm: (term: string) =>
+    set(({ glossaryTerms }) => ({ glossaryTerms: glossaryTerms.filter((item) => item !== term) })),
+  setTopic: (topic: string) => set({ topic: sanitizeTopic(topic) }),
   markSpeechPending: () => set({ speechPending: true }),
   clearLive: () => set({ partial: null, speechPending: false }),
   setPartial: (partial: LivePartial | null) => set({ partial, speechPending: false }),

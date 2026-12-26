@@ -2,7 +2,7 @@ import type { RecordSummary, Retention, TranscriptDocument } from '@/domain/reco
 import type { Room } from '@/domain/rooms';
 
 import type { AsrSessionHandlers, SessionLanguages, StartOptions } from '@/api/live/ws/asr-session';
-import type { DeviceInfo } from '@/api/live/ws/protocol';
+import type { ConversationContext, DeviceInfo, SpeakRequest } from '@/api/live/ws/protocol';
 import type { ServerMonitor } from '@/api/live/ws/server-monitor';
 
 export type FeatureFlags = {
@@ -78,6 +78,8 @@ export type LiveOpenOptions = {
   room: Room | null;
   /** Ask the server to save this phone's audio and messages for debugging; it may refuse. */
   recording: boolean;
+  /** The topic and terms to start with; a field left out keeps what the server has. */
+  context: Partial<ConversationContext>;
   device: DeviceInfo;
   handlers: AsrSessionHandlers;
 };
@@ -89,14 +91,21 @@ export type LiveSession = {
   roomCode: string | null;
   /** Who this phone is in the room's roster. */
   participantId: string | null;
+  /** The server offered to synthesize translations; answers arrive in `onSpeech`. */
+  speech: boolean;
   readonly isOpen: boolean;
   sendAudio(pcm: ArrayBuffer): void;
   configure(languages: SessionLanguages): void;
   setRecording(recording: boolean): void;
+  /** Changes the topic or terms of the running stream; a field left out stays as it is. */
+  setContext(changes: Partial<ConversationContext>): void;
   /** Host only; the server ignores these from anyone else. */
   setMic(participantId: string, canSpeak: boolean): void;
   setAllMics(canSpeak: boolean): void;
   removeParticipant(participantId: string): void;
+  speak(request: SpeakRequest): void;
+  /** Drops everything this phone asked the server to speak. */
+  stopSpeaking(): void;
   logSpeech(entry: { text: string; lang: string; start: string; end: string }): void;
   /**
    * Sends `stop` and waits for the server to flush its last `final` and close, or for a short

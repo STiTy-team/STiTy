@@ -15,6 +15,8 @@ jest.mock('@modules/stity-audio', () => ({
     releaseAudioSession: jest.fn(),
     speak: jest.fn(),
     stopSpeaking: jest.fn(),
+    playSpeechAudio: jest.fn(),
+    stopSpeechAudio: jest.fn(),
   },
 }));
 

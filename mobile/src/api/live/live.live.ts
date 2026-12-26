@@ -27,11 +27,12 @@ export const createLiveSession = (
         throw error;
       }
     },
-    async open({ languages, save, conversationId, room, recording, device, handlers }) {
+    async open({ languages, save, conversationId, room, recording, context, device, handlers }) {
       const token = save ? await auth.accessToken() : null;
       const session = new AsrSession(url, handlers);
       const ready = await session.open({
         ...languages,
+        ...context,
         clientVersion: appInfo.version,
         recording,
         device,
@@ -43,15 +44,19 @@ export const createLiveSession = (
         conversationId: token ? ready.conversationId : null,
         roomCode: token ? null : ready.conversationId,
         participantId: ready.participantId,
+        speech: ready.speech,
         get isOpen() {
           return session.isOpen;
         },
         sendAudio: (pcm) => session.sendAudio(pcm),
         configure: (next) => session.configure(next),
         setRecording: (next) => session.setRecording(next),
+        setContext: (changes) => session.setContext(changes),
         setMic: (participantId, canSpeak) => session.setMic(participantId, canSpeak),
         setAllMics: (canSpeak) => session.setAllMics(canSpeak),
         removeParticipant: (participantId) => session.removeParticipant(participantId),
+        speak: (request) => session.speak(request),
+        stopSpeaking: () => session.stopSpeaking(),
         logSpeech: (entry) => session.logSpeech(entry),
         close: () => session.close(),
       };

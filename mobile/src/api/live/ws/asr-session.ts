@@ -1,9 +1,14 @@
 import type {
+  AudioHintMessage,
   CapacityMessage,
+  ConversationContext,
   FinalMessage,
   FoldMessage,
   PartialMessage,
   RoomMessage,
+  SpeakRequest,
+  SpeechFailedMessage,
+  SpeechMessage,
   StartMessage,
 } from './protocol';
 import { WebSocketConnection } from './websocket-connection';
@@ -21,6 +26,10 @@ export type AsrSessionHandlers = {
   onFold?: (message: FoldMessage) => void;
   onCapacity: (message: CapacityMessage) => void;
   onRoom: (message: RoomMessage) => void;
+  onSpeech?: (message: SpeechMessage) => void;
+  onSpeechFailed?: (message: SpeechFailedMessage) => void;
+  /** How to be heard better changed; an empty hint means the sound is fine. */
+  onAudioHint?: (message: AudioHintMessage) => void;
   /** The server or network closed the session, with the server's reason if it gave one. */
   onLost: (reason?: string) => void;
   /** The stream reached its end with nothing lost. Only scripted sessions end on their own. */
@@ -31,7 +40,11 @@ export type SessionLanguages = { lang: string; targetLang: string };
 
 export type StartOptions = Omit<StartMessage, 'type' | 'translate'>;
 
-type SessionReady = { conversationId: string | null; participantId: string | null };
+type SessionReady = {
+  conversationId: string | null;
+  participantId: string | null;
+  speech: boolean;
+};
 
 export class SessionOpenError extends Error {}
 
@@ -82,6 +95,7 @@ export class AsrSession {
               settle({
                 conversationId: message.conversationId,
                 participantId: message.participantId,
+                speech: message.speech,
               });
               return;
             case 'partial':
@@ -98,6 +112,15 @@ export class AsrSession {
               return;
             case 'room':
               this.handlers.onRoom(message);
+              return;
+            case 'speech':
+              this.handlers.onSpeech?.(message);
+              return;
+            case 'speech_failed':
+              this.handlers.onSpeechFailed?.(message);
+              return;
+            case 'audio_hint':
+              this.handlers.onAudioHint?.(message);
               return;
             case 'error':
               if (settled) return;
@@ -137,6 +160,11 @@ export class AsrSession {
     this.connection?.send({ type: 'config', recording });
   }
 
+  /** Names only the changed fields, so languages and recording stay as they are. */
+  setContext(changes: Partial<ConversationContext>): void {
+    this.connection?.send({ type: 'config', ...changes });
+  }
+
   setMic(participantId: string, canSpeak: boolean): void {
     this.connection?.send({ type: 'set_mic', participantId, canSpeak });
   }
@@ -151,6 +179,14 @@ export class AsrSession {
 
   sendAudio(pcm: ArrayBuffer): void {
     this.connection?.sendBinary(pcm);
+  }
+
+  speak(request: SpeakRequest): void {
+    this.connection?.send({ type: 'speak', ...request });
+  }
+
+  stopSpeaking(): void {
+    this.connection?.send({ type: 'stop_speaking' });
   }
 
   logSpeech(entry: { text: string; lang: string; start: string; end: string }): void {

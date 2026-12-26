@@ -176,6 +176,11 @@ microphone or a socket open.
    uploads a transcript.
 4. The translation comes from the server and is spoken by `SpeechPlayer` on the route chosen by
    `planPlayback`. A `final` without a translation is shown as said and isn't spoken.
+   When the server's `ready` says `speech: true`, Conversation settings offers **Server voice** (off
+   by default). `ServerTtsEngine` then asks the server for the audio with `speak`, one sentence at a
+   time and up to one line ahead of the one playing, and plays it through `stity-audio`. The phone's
+   own voice takes over a line when the server fails, disconnects or sends no audio for 1500 ms, from
+   the first clause not heard yet; each takeover is logged and sent as `server_speech_fallback`.
 5. Going to the background pauses and releases the socket and microphone, and cancels a start
    or resume in flight; returning resumes and resends the same `conversationId`, so the
    conversation stays one record. A conversation already paused stays paused. Only `background`
@@ -230,10 +235,25 @@ typed `Api` from `getApi()`; `EXPO_PUBLIC_API_MOCKS` decides per area whether th
 
 ## Telemetry
 
-`services/telemetry.ts` reports uncaught errors and five events with no transcript text in them:
+`services/telemetry.ts` reports uncaught errors and six events with no transcript text in them:
 `session_started`, `first_translation_shown` (ms), `session_ended` (duration),
-`session_error` (code) and `record_opened`. They go to the device log until a crash and analytics
+`session_error` (code), `server_speech_fallback` (reason) and `record_opened`. They go to the device log until a crash and analytics
 vendor is plugged in with `setTelemetrySink`.
+
+## Speaker names, terms and microphone hints
+
+When a `final` carries a `speaker` label, tapping it names that speaker on all of their lines. Two
+labels given the same name read as one person. Long-pressing a line pins a word from it, with an
+optional translation (`source=translation`), and conversation settings lists the pinned terms and the
+topic. Names, terms and topic last until the conversation ends; records don't get the names.
+
+Names and terms go to the server as `glossary`, at most 32 of 48 characters, names first. An edit is
+sent 600 ms after the last change, as a `config` with only the changed field, and every new session
+sends them again in `start`. In a room only the host can set them, because the last list sent replaces the
+room's.
+
+`{"type":"audio_hint","hint":"move_closer" | "audio_clipping" | ""}` shows a banner
+over the top of the transcript for at least 3 seconds, until the hint clears or recording stops.
 
 ## Rooms
 

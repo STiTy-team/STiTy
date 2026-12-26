@@ -95,12 +95,24 @@ export const useConversationLifecycle = () => {
       noteChange(...languageChanges(next, previous));
     });
 
+    const stopWatchingContext = useConversationStore.subscribe((next, previous) => {
+      if (
+        isInConversation(next.phase) &&
+        (next.speakerNames !== previous.speakerNames ||
+          next.glossaryTerms !== previous.glossaryTerms ||
+          next.topic !== previous.topic)
+      ) {
+        controller.applyContext();
+      }
+    });
+
     const appState = AppState.addEventListener('change', followAppState(controller));
 
     return () => {
       appState.remove();
       stopWatchingConversation();
       stopWatchingLanguages();
+      stopWatchingContext();
       stopMirroring();
       controller.end();
       monitor.stop();

@@ -7,6 +7,7 @@ import {
   selectInRoom,
   useConversationStore,
 } from '@/features/conversation/model/conversation-store';
+import { speakerLabel } from '@/features/conversation/speaker-label';
 import { usePreferencesStore } from '@/stores/preferences-store';
 import { makeStyles, spacing, typography } from '@/theme';
 
@@ -21,6 +22,7 @@ export const LargeFeed = () => {
   const partial = useConversationStore((state) => state.partial);
   const talking = useConversationStore((state) => state.talking);
   const myLanguage = usePreferencesStore((state) => state.myLanguage);
+  const speakerNames = useConversationStore((state) => state.speakerNames);
   const inRoom = useConversationStore(selectInRoom);
   const holdToTalk = useConversationPreferences((state) => state.holdToTalk);
 
@@ -76,12 +78,19 @@ export const LargeFeed = () => {
   const headline = mine ? last.text : last.translation || last.text;
   const secondary = mine ? last.translation : last.translation ? last.text : '';
 
+  const who = last.speaker
+    ? `${speakerLabel(t, last.speaker, speakerNames)} · ${languageName(t, last.language)}`
+    : mine && !inRoom
+      ? t('conversation.me')
+      : languageName(t, last.language);
+
   return (
     <ScrollView contentContainerStyle={styles.stage} accessibilityLiveRegion="polite">
       <Text style={styles.who}>
-        {mine && !inRoom ? t('conversation.me') : languageName(t, last.language)}
+        {who}
+        {last.unclear && <Text style={styles.unclear}> · {t('conversation.unclear')}</Text>}
       </Text>
-      <Text style={styles.headline}>{headline}</Text>
+      <Text style={[styles.headline, last.unclear && styles.live]}>{headline}</Text>
       {!!secondary && <Text style={styles.secondary}>{secondary}</Text>}
     </ScrollView>
   );
@@ -97,6 +106,7 @@ const useStyles = makeStyles((colors) => ({
   },
   who: { ...typography.label, color: colors.textSecondary },
   headline: { ...typography.display, color: colors.text },
+  unclear: { color: colors.warning },
   live: { color: colors.textSecondary },
   secondary: { ...typography.body, fontSize: 17, lineHeight: 25, color: colors.textSecondary },
   prompt: {

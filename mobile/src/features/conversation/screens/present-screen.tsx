@@ -185,6 +185,7 @@ const Sentence = ({
   size: number;
   faded: boolean;
 }) => {
+  const { t } = useTranslation();
   const headline = entry.translation || entry.text;
   return (
     <View style={[styles.sentence, faded && styles.faded]}>
@@ -192,6 +193,11 @@ const Sentence = ({
       {!!entry.translation && (
         <Text style={[styles.original, { fontSize: size * 0.5, lineHeight: size * 0.7 }]}>
           {entry.text}
+        </Text>
+      )}
+      {entry.unclear && (
+        <Text style={[styles.unclear, { fontSize: size * 0.4, lineHeight: size * 0.56 }]}>
+          {t('conversation.unclear')}
         </Text>
       )}
     </View>
@@ -222,6 +228,7 @@ const styles = StyleSheet.create({
   faded: { opacity: 0.4 },
   headline: { fontFamily: fonts.semibold, color: colors.text, letterSpacing: -0.4 },
   original: { fontFamily: fonts.regular, color: colors.textSecondary },
+  unclear: { fontFamily: fonts.regular, color: colors.warning },
   prompt: { fontFamily: fonts.semibold, color: colors.textTertiary, textAlign: 'center' },
   error: {
     fontFamily: fonts.regular,

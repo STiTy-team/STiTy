@@ -31,6 +31,16 @@ class StityAudioModule : Module() {
 
   private var synthesizer: SpeechSynthesizer? = null
 
+  private val player = SpeechAudioPlayer(
+    onFinished = { id -> sendEvent(EVENT_PLAYBACK_FINISHED, mapOf("utteranceId" to id)) },
+    onFailed = { id, playedMs, message ->
+      sendEvent(
+        EVENT_PLAYBACK_FAILED,
+        mapOf("utteranceId" to id, "playedMs" to playedMs, "message" to message),
+      )
+    },
+  )
+
   private fun speech(): SpeechSynthesizer =
     synthesizer ?: SpeechSynthesizer(
       context,
@@ -43,7 +53,14 @@ class StityAudioModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("StityAudio")
 
-    Events(EVENT_AUDIO_CHUNK, EVENT_CAPTURE_ERROR, EVENT_SPEECH_FINISHED, EVENT_SPEECH_FAILED)
+    Events(
+      EVENT_AUDIO_CHUNK,
+      EVENT_CAPTURE_ERROR,
+      EVENT_SPEECH_FINISHED,
+      EVENT_SPEECH_FAILED,
+      EVENT_PLAYBACK_FINISHED,
+      EVENT_PLAYBACK_FAILED,
+    )
 
     AsyncFunction("getMicrophonePermissionAsync") { promise: Promise ->
       Permissions.getPermissionsWithPermissionsManager(
@@ -103,8 +120,18 @@ class StityAudioModule : Module() {
       synthesizer?.stop()
     }
 
+    Function("playSpeechAudio") {
+        utteranceId: String, data: String, sampleRate: Int, last: Boolean ->
+      player.play(utteranceId, data, sampleRate, last)
+    }
+
+    Function("stopSpeechAudio") {
+      player.stop()
+    }
+
     OnDestroy {
       capture.stop()
+      player.stop()
       synthesizer?.shutdown()
       synthesizer = null
     }
@@ -115,5 +142,7 @@ class StityAudioModule : Module() {
     const val EVENT_CAPTURE_ERROR = "onCaptureError"
     const val EVENT_SPEECH_FINISHED = "onSpeechFinished"
     const val EVENT_SPEECH_FAILED = "onSpeechFailed"
+    const val EVENT_PLAYBACK_FINISHED = "onPlaybackFinished"
+    const val EVENT_PLAYBACK_FAILED = "onPlaybackFailed"
   }
 }

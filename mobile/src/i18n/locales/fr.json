@@ -93,13 +93,40 @@
     "inviteQr": "QR code pour rejoindre ce salon",
     "roomPeople": "{{count}} personnes",
     "micOff": "Micro coupé",
-    "micOffNotice": "L’hôte a coupé votre micro. Vous pouvez continuer à suivre la conversation."
+    "micOffNotice": "L’hôte a coupé votre micro. Vous pouvez continuer à suivre la conversation.",
+    "speaker": "Intervenant {{number}}",
+    "nameSpeaker": "Nommer cet intervenant",
+    "nameSpeakerTitle": "Qui parle ?",
+    "nameSpeakerMessage": "Le nom s’affiche sur toutes les phrases de cet intervenant. Si une même personne apparaît comme deux intervenants, donnez-leur le même nom. Laissez vide pour retirer le nom.",
+    "unclear": "Peut-être mal entendu",
+    "audioHints": {
+      "move_closer": "Votre voix est faible. Rapprochez-vous un peu du téléphone.",
+      "audio_clipping": "Le son est trop fort. Éloignez-vous un peu du téléphone."
+    }
   },
   "conversationSettings": {
     "running": "La conversation continue",
     "paused": "La conversation est en pause",
     "speak": "Lire les traductions à voix haute",
-    "speakHint": "Désactivez pour n'afficher que les sous-titres."
+    "speakHint": "Désactivez pour n'afficher que les sous-titres.",
+    "serverVoice": "Voix du serveur",
+    "serverVoiceHint": "Lit les traductions avec la voix du serveur. Si elle est lente ou indisponible, la voix de ce téléphone prend le relais."
+  },
+  "glossary": {
+    "title": "Noms et termes",
+    "hint": "Les traductions de cette conversation tiennent compte de ces noms et termes, y compris des noms d’intervenants que vous saisissez.",
+    "topic": "Sujet",
+    "topicEmpty": "Non défini",
+    "topicMessage": "Quelques mots sur la conversation aident à choisir le bon sens.",
+    "topicPlaceholder": "ex. : bail d’appartement",
+    "add": "Ajouter un terme",
+    "addHint": "Ajoutez un nom ou un mot souvent mal rendu.",
+    "pickHint": "Touchez les mots à ajouter ou saisissez le terme.",
+    "term": "Nom ou mot",
+    "translation": "Traduire par (facultatif)",
+    "addAction": "Ajouter",
+    "remove": "Retirer {{term}}",
+    "full": "Vous pouvez ajouter jusqu’à {{max}} termes. Retirez-en d’abord un dans les réglages de la conversation."
   },
   "addOns": {
     "title": "Options",

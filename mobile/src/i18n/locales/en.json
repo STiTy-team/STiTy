@@ -93,13 +93,40 @@
     "inviteQr": "QR code to join this room",
     "roomPeople": "{{count}} people",
     "micOff": "Mic off",
-    "micOffNotice": "The host turned your mic off. You can still follow the conversation."
+    "micOffNotice": "The host turned your mic off. You can still follow the conversation.",
+    "speaker": "Speaker {{number}}",
+    "nameSpeaker": "Name this speaker",
+    "nameSpeakerTitle": "Who is this?",
+    "nameSpeakerMessage": "The name shows on all of this speaker's lines. If one person was split into two speakers, give both the same name. Leave it empty to remove the name.",
+    "unclear": "May be misheard",
+    "audioHints": {
+      "move_closer": "Your voice is quiet. Move a little closer to the phone.",
+      "audio_clipping": "The sound is too loud. Move a little away from the phone."
+    }
   },
   "conversationSettings": {
     "running": "The conversation is still running",
     "paused": "The conversation is paused",
     "speak": "Read translations aloud",
-    "speakHint": "Turn off to see subtitles only."
+    "speakHint": "Turn off to see subtitles only.",
+    "serverVoice": "Server voice",
+    "serverVoiceHint": "Reads translations in the server's voice. If it's slow or unavailable, this phone's voice takes over."
+  },
+  "glossary": {
+    "title": "Names and terms",
+    "hint": "Translations follow these names and terms in this conversation. Speaker names you enter are included.",
+    "topic": "Topic",
+    "topicEmpty": "Not set",
+    "topicMessage": "A few words about the conversation help pick the right meaning.",
+    "topicPlaceholder": "e.g. Apartment lease",
+    "add": "Add a term",
+    "addHint": "Add a name or word that keeps coming out wrong.",
+    "pickHint": "Tap the words to keep, or type the term.",
+    "term": "Name or word",
+    "translation": "Translate as (optional)",
+    "addAction": "Add",
+    "remove": "Remove {{term}}",
+    "full": "You can add up to {{max}} terms. Remove one in conversation settings first."
   },
   "addOns": {
     "title": "Add-ons",

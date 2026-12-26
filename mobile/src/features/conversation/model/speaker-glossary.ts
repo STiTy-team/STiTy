@@ -1,70 +1,107 @@
+import type { ConversationContext } from '@/api';
+
+/** The server's own limits; anything longer is cut there. */
 export const MAX_GLOSSARY_TERMS = 32;
 export const MAX_GLOSSARY_TERM_LENGTH = 48;
+export const MAX_TOPIC_LENGTH = 120;
+/** Leaves room for speaker names, which share the server's list. */
+export const MAX_PINNED_TERMS = 24;
 
-export type AcousticCoachHint = '' | 'move_closer' | 'high_noise' | 'audio_clipping';
+export type SpeakerNames = Record<string, string>;
 
-export function sanitizeGlossaryTerm(raw: string): string {
-  return raw.trim().replace(/\s+/g, ' ').slice(0, MAX_GLOSSARY_TERM_LENGTH);
-}
+export const EMPTY_CONTEXT: ConversationContext = { topic: '', glossary: [] };
 
-export function renameSpeaker(
-  names: Record<string, string>,
-  speakerId: string,
+const collapse = (raw: string) => raw.trim().replace(/\s+/g, ' ');
+
+export const sanitizeGlossaryTerm = (raw: string): string =>
+  collapse(raw).slice(0, MAX_GLOSSARY_TERM_LENGTH).trim();
+
+export const sanitizeTopic = (raw: string): string =>
+  collapse(raw).slice(0, MAX_TOPIC_LENGTH).trim();
+
+const sameText = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** An empty name goes back to the server's label. A name already in use keeps its spelling. */
+export const renameSpeaker = (
+  names: SpeakerNames,
+  speaker: string,
   displayName: string,
-): Record<string, string> {
-  const id = speakerId.trim();
+): SpeakerNames => {
+  const { [speaker]: _previous, ...others } = names;
   const clean = sanitizeGlossaryTerm(displayName);
-  if (!id) return names;
-  if (!clean) {
-    const next = { ...names };
-    delete next[id];
-    return next;
-  }
-  return { ...names, [id]: clean };
-}
+  if (!clean) return others;
+  const known = Object.values(others).find((name) => sameText(name, clean));
+  return { ...others, [speaker]: known ?? clean };
+};
 
-export function pinGlossaryTerm(existing: readonly string[], rawTerm: string): string[] {
+/** "source=translation", or the term alone when it has no fixed translation. */
+export const glossaryTerm = (source: string, translation: string): string =>
+  [source, translation].map(collapse).filter(Boolean).join('=');
+
+/** A term as it reads on screen: "을지로 → Euljiro". */
+export const describeTerm = (term: string): string => {
+  const at = term.indexOf('=');
+  return at < 0 ? term : `${term.slice(0, at)} → ${term.slice(at + 1)}`;
+};
+
+const sourceOf = (term: string) => term.split('=', 1)[0]!;
+
+/** A new translation for the same word replaces the old one. */
+export const pinGlossaryTerm = (terms: readonly string[], rawTerm: string): string[] => {
   const clean = sanitizeGlossaryTerm(rawTerm);
-  if (!clean) return [...existing];
-  const deduped = [clean, ...existing.filter((item) => sanitizeGlossaryTerm(item) !== clean)];
-  return deduped.slice(0, MAX_GLOSSARY_TERMS);
-}
+  if (!clean) return [...terms];
+  const others = terms.filter((term) => !sameText(sourceOf(term), sourceOf(clean)));
+  return [clean, ...others].slice(0, MAX_PINNED_TERMS);
+};
 
-export function syncGlossaryWithSpeakers(
-  existingGlossary: readonly string[],
-  speakerNames: Record<string, string>,
-): string[] {
-  let out = existingGlossary.map(sanitizeGlossaryTerm).filter(Boolean);
-  for (const name of Object.values(speakerNames)) {
-    const clean = sanitizeGlossaryTerm(name);
-    if (clean && !out.includes(clean)) {
-      out = [...out, clean];
-    }
-  }
-  return out.slice(0, MAX_GLOSSARY_TERMS);
-}
+/** Speaker names first, then pinned terms, without repeats. */
+export const conversationContext = ({
+  topic,
+  glossaryTerms,
+  speakerNames,
+}: {
+  topic: string;
+  glossaryTerms: readonly string[];
+  speakerNames: SpeakerNames;
+}): ConversationContext => ({
+  topic,
+  glossary: [...new Set([...Object.values(speakerNames), ...glossaryTerms])].slice(
+    0,
+    MAX_GLOSSARY_TERMS,
+  ),
+});
 
-export function acousticCoachMessage(hint: AcousticCoachHint): string | null {
-  switch (hint) {
-    case 'move_closer':
-      return 'Voice is quiet — move closer to the microphone.';
-    case 'high_noise':
-      return 'High background noise detected — accuracy may drop.';
-    case 'audio_clipping':
-      return 'Audio is clipping — step slightly back from the microphone.';
-    default:
-      return null;
-  }
-}
+/** Only the fields that differ, so a change never touches anything else; null when none do. */
+export const contextChanges = (
+  next: ConversationContext,
+  previous: ConversationContext,
+): Partial<ConversationContext> | null => {
+  const changes: Partial<ConversationContext> = {
+    ...(next.topic !== previous.topic && { topic: next.topic }),
+    ...(next.glossary.join('\n') !== previous.glossary.join('\n') && { glossary: next.glossary }),
+  };
+  return Object.keys(changes).length > 0 ? changes : null;
+};
 
-export function formatSpeakerChipLabel(
-  speakerId: string | undefined,
-  speakerNames: Record<string, string>,
-): string | null {
-  const raw = speakerId?.trim();
-  if (!raw) return null;
-  const named = speakerNames[raw]?.trim();
-  if (named) return named;
-  const match = /^speaker\s+(\d+)$/i.exec(raw);
-  return match ? `S${match[1]}` : raw;
-}
+/** What a new session starts with: every filled field, and an empty one the server had filled. */
+export const startingContext = (
+  next: ConversationContext,
+  sent: ConversationContext,
+): Partial<ConversationContext> => ({
+  ...((next.topic || sent.topic) && { topic: next.topic }),
+  ...((next.glossary.length > 0 || sent.glossary.length > 0) && { glossary: next.glossary }),
+});
+
+/** The words of a sentence without the punctuation around them, for picking a term. */
+export const wordsOf = (text: string): string[] => [
+  ...new Set(
+    text
+      .split(/\s+/)
+      .map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+      .filter(Boolean),
+  ),
+];
+
+/** "Speaker 2" → "2"; null for a label in any other form. */
+export const speakerNumber = (speaker: string): string | null =>
+  /^speaker\s+(\d+)$/i.exec(speaker)?.[1] ?? null;

@@ -24,6 +24,8 @@ type PromptOptions = Omit<DialogOptions, 'destructive'> & {
   value: string;
   placeholder?: string;
   maxLength?: number;
+  /** Confirming an empty field resolves '' instead of null, for a value that can be cleared. */
+  allowEmpty?: boolean;
 };
 
 type OpenDialog = DialogOptions & {
@@ -49,16 +51,17 @@ const open = (dialog: Omit<OpenDialog, 'resolve'>) =>
 export const showDialog = async (options: DialogOptions): Promise<boolean> =>
   (await open(options)).confirmed;
 
-/** Asks for one line of text; resolves null when cancelled or left empty. */
+/** Asks for one line of text; resolves null when cancelled, or left empty without `allowEmpty`. */
 export const showPrompt = async ({
   value,
   placeholder,
   maxLength,
+  allowEmpty = false,
   ...options
 }: PromptOptions): Promise<string | null> => {
   const result = await open({ ...options, input: { value, placeholder, maxLength } });
   const text = result.value.trim();
-  return result.confirmed && text ? text : null;
+  return result.confirmed && (text || allowEmpty) ? text : null;
 };
 
 const close = (confirmed: boolean, value = '') => {
