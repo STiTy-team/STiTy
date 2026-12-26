@@ -325,3 +325,34 @@ def test_connective_far_behind_the_speaker_waits_for_the_next_one():
     words = "길거리에서 그런 외국 사람을 봤는데 막 인사해 보는 거야 이렇게 뉴욕".split()
     assert find_run_on_cut(words, 8, at_connectives=True) == 0
     assert find_run_on_cut(words + ["에서"] * 5, 8, at_connectives=True) == 5
+
+
+def offered_language(t, text, heard, latin="en", final=""):
+    t._take({"final": final, "pending": text, "language": heard, "latin": latin})
+    t._offer_partial()
+    return t._drain()[-1].language
+
+
+def test_a_partial_keeps_the_heard_language_by_default():
+    t = transcriber(["ko", "en"], open_languages=True)
+    assert offered_language(t, "Mild is my friend.", "ko") == "ko"
+
+
+def test_a_partial_can_take_its_language_from_its_text():
+    t = transcriber(["ko", "en"], open_languages=True, partial_language_from_text=True)
+    assert offered_language(t, "Mild is my friend.", "ko") == "en"
+    assert offered_language(t, "Yeah, yeah, sure.", "el") == "en"
+    assert offered_language(t, "걱정 마세요.", "en") == "ko"
+    assert offered_language(t, "", "ko") == "ko"
+
+
+def test_a_partial_and_its_commit_agree_on_the_language():
+    t = transcriber(["ko", "en"], open_languages=True, partial_language_from_text=True)
+    drafted = offered_language(t, "", "en", final="Wait, 이모?")
+    t._commit_confirmed("dot")
+    assert t._drain()[0].language == drafted == "en"
+
+
+def test_a_partial_takes_its_language_from_its_text_without_open_languages():
+    t = transcriber(["ko", "en"], script_language_guard=True, partial_language_from_text=True)
+    assert offered_language(t, "Not dollars.", "ko", latin="") == "en"

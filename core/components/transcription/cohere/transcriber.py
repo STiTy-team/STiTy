@@ -189,6 +189,7 @@ class CohereTranscriber(Transcriber):
         "cut_at_unmarked_ends": ("cut_at_unmarked_ends", bool),
         "cut_at_language_turns": ("cut_at_language_turns", bool),
         "script_language_guard": ("script_language_guard", bool),
+        "partial_language_from_text": ("partial_language_from_text", bool),
         "num_beams": ("num_beams", int),
         "split_language_turns": ("split_language_turns", bool),
         "open_languages": ("open_languages", bool),
@@ -227,6 +228,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("cut_at_unmarked_ends", False)
         out.setdefault("cut_at_language_turns", False)
         out.setdefault("script_language_guard", False)
+        out.setdefault("partial_language_from_text", False)
         out.setdefault("num_beams", 1)
         out.setdefault("split_language_turns", False)
         out.setdefault("open_languages", False)
@@ -622,6 +624,14 @@ class CohereTranscriber(Transcriber):
             return 0.0
         return max(0.0, consumed / audio_mod.SAMPLING_RATE - voiced_until)
 
+    def _partial_language(self) -> str:
+        words = self.confirmed.split()
+        pending = self.pending.split()
+        if not self.settings["partial_language_from_text"] or not (words or pending):
+            return self.heard_language
+        heard = self.confirmed_languages + [self.word_language_heard()] * len(pending)
+        return self.language_of(" ".join(words + pending), heard)
+
     def _offer_partial(self) -> None:
         text = turns.without_needless_spaces(f"{self.confirmed} {self.pending}".strip())
         sil = round(self._vad_silence_sec(), 2)
@@ -634,7 +644,7 @@ class CohereTranscriber(Transcriber):
         self.out.append(
             Partial(
                 text=text,
-                language=self.heard_language,
+                language=self._partial_language(),
                 seq=self.partial_seq,
                 confirmed=self.confirmed,
                 pending=self.pending,
