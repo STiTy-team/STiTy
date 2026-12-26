@@ -1,0 +1,199 @@
+import re
+from collections import deque
+from dataclasses import dataclass
+
+import numpy as np
+
+RATE = 8000
+BAND_HZ = (300.0, 3400.0)
+FRAME_SEC = 0.02
+ROOM_TAIL_SEC = 0.25
+MIN_LINE_SEC = 0.2
+STRETCH_LETTERS = 12
+NON_WORD_RE = re.compile(r"[\W_]+")
+
+
+@dataclass(frozen=True)
+class EchoDecision:
+    is_echo: bool
+    reason: str
+    audio_match: float = 0.0
+    covered: float = 0.0
+    text_match: float = 0.0
+    spoken_text: str = ""
+    speaker: str = ""
+
+
+@dataclass(frozen=True)
+class SpokenUtterance:
+    text: str
+    speaker: str
+    audio: np.ndarray
+    sent_sec: float
+    expected_end_sec: float
+
+    @property
+    def seconds(self) -> float:
+        return self.audio.size / RATE
+
+
+def to_rate(audio: np.ndarray, sample_rate: int) -> np.ndarray:
+    x = np.asarray(audio, dtype=np.float32).reshape(-1)
+    if sample_rate == RATE or x.size == 0:
+        return x
+    size = round(x.size * RATE / sample_rate)
+    spectrum = np.fft.rfft(x)
+    kept = np.zeros(size // 2 + 1, dtype=spectrum.dtype)
+    n = min(kept.size, spectrum.size)
+    kept[:n] = spectrum[:n]
+    return (np.fft.irfft(kept, size) * (size / x.size)).astype(np.float32)
+
+
+def letters_of(text: str) -> str:
+    return NON_WORD_RE.sub("", (text or "").lower())
+
+
+def heard_in(heard: str, spoken: str) -> float:
+    """Share of `heard` found, in order and in one stretch, somewhere inside `spoken`."""
+    if not heard or not spoken:
+        return 0.0
+    target = np.frombuffer(spoken.encode("utf-32-le"), dtype=np.uint32)
+    steps = np.arange(target.size + 1)
+    row = np.zeros(target.size + 1, dtype=np.int64)
+    for i, ch in enumerate(np.frombuffer(heard.encode("utf-32-le"), dtype=np.uint32), 1):
+        best = np.minimum(row[:-1] + (target != ch), row[1:] + 1)
+        row = np.minimum.accumulate(np.concatenate(([i], best)) - steps) + steps
+    return max(0.0, 1.0 - float(row.min()) / len(heard))
+
+
+def least_heard_stretch(heard: str, spoken: str) -> float:
+    """`heard_in` of the worst stretch, so a few words of someone else show up inside a long echo."""
+    if len(heard) <= STRETCH_LETTERS:
+        return heard_in(heard, spoken)
+    last = len(heard) - STRETCH_LETTERS
+    starts = {*range(0, last, STRETCH_LETTERS // 4), last}
+    return min(heard_in(heard[i : i + STRETCH_LETTERS], spoken) for i in starts)
+
+
+def place(line: np.ndarray, spoken: np.ndarray, earliest: int, latest: int) -> tuple[float, int]:
+    """How strongly `spoken` is heard in `line`, and at which sample of `line` it starts."""
+    size = 1 << int(line.size + spoken.size).bit_length()
+    cross = np.fft.rfft(line, size) * np.conj(np.fft.rfft(spoken, size))
+    hz = np.fft.rfftfreq(size, 1.0 / RATE)
+    cross = np.where((hz >= BAND_HZ[0]) & (hz <= BAND_HZ[1]), cross / (np.abs(cross) + 1e-12), 0.0)
+    peaks = np.abs(np.fft.irfft(cross, size))
+    noise = float(np.sqrt(np.mean(peaks**2)))
+    starts = np.arange(max(earliest, 1 - spoken.size), min(latest, line.size - 1) + 1)
+    if starts.size == 0 or noise <= 0.0:
+        return 0.0, 0
+    values = peaks[starts % size]
+    at = int(np.argmax(values))
+    return float(values[at]) / noise, int(starts[at])
+
+
+def speech_frames(x: np.ndarray) -> np.ndarray:
+    step = int(FRAME_SEC * RATE)
+    n = x.size // step
+    if n == 0:
+        return np.zeros(0, dtype=bool)
+    power = np.mean(x[: n * step].reshape(n, step) ** 2, axis=1)
+    floor, top = np.percentile(power, 10), np.percentile(power, 95)
+    return power > max(4.0 * floor, 0.01 * top, 1e-7) if top > 4.0 * floor else power > 1e-7
+
+
+def frames_covered(count: int, placed: list[tuple[np.ndarray, int]]) -> np.ndarray:
+    """Which frames of the line fall where our own speech, or its echo in the room, was sounding."""
+    step = int(FRAME_SEC * RATE)
+    covered = np.zeros(count, dtype=bool)
+    tail = int(ROOM_TAIL_SEC / FRAME_SEC)
+    for spoken, start in placed:
+        for frame in np.flatnonzero(speech_frames(spoken)):
+            at = round(start / step) + int(frame)
+            covered[max(0, at - 1) : max(0, at + tail + 1)] = True
+    return covered
+
+
+class EchoDetector:
+    """Recognises a line that is our own synthesized speech, heard back through the microphone.
+
+    A line is dropped only when three things hold at once: the audio we sent is in it, that audio
+    accounts for most of the time somebody speaks, and no stretch of words is foreign to what we sent. Any doubt
+    keeps the line, because losing a person's words is worse than one repeated translation.
+    """
+
+    def __init__(
+        self,
+        *,
+        min_audio_match: float = 20.0,
+        min_covered: float = 0.55,
+        min_text_match: float = 0.5,
+        max_delay_sec: float = 5.0,
+        max_utterances: int = 32,
+    ):
+        self.min_audio_match = float(min_audio_match)
+        self.min_covered = float(min_covered)
+        self.min_text_match = float(min_text_match)
+        self.max_delay_sec = float(max_delay_sec)
+        self._spoken: deque[SpokenUtterance] = deque(maxlen=max(1, int(max_utterances)))
+
+    def note_spoken(
+        self, text: str, audio: np.ndarray, sample_rate: int, at_sec: float, speaker: str = ""
+    ) -> None:
+        """`at_sec`: position of the microphone stream when this audio was handed to the client."""
+        samples = to_rate(audio, sample_rate)
+        if samples.size == 0:
+            return
+        begins = max(float(at_sec), self._spoken[-1].expected_end_sec if self._spoken else 0.0)
+        self._spoken.append(
+            SpokenUtterance(text, speaker, samples, float(at_sec), begins + samples.size / RATE)
+        )
+
+    def is_echo(
+        self,
+        line_text: str,
+        line_audio: np.ndarray,
+        start_sec: float,
+        end_sec: float,
+        sample_rate: int = 16000,
+    ) -> EchoDecision:
+        """`line_audio` begins at `start_sec`. Safe to call from a worker thread."""
+        candidates = [
+            u
+            for u in list(self._spoken)
+            if u.sent_sec <= end_sec and u.expected_end_sec + self.max_delay_sec >= start_sec
+        ]
+        if not candidates:
+            return EchoDecision(False, "nothing_spoken")
+        line = to_rate(line_audio, sample_rate)
+        if line.size < MIN_LINE_SEC * RATE:
+            return EchoDecision(False, "too_short")
+
+        strongest, best, placed = 0.0, candidates[-1], []
+        for spoken in candidates:
+            earliest = int((spoken.sent_sec - start_sec) * RATE)
+            latest = int((spoken.expected_end_sec - spoken.seconds + self.max_delay_sec - start_sec) * RATE)
+            strength, start = place(line, spoken.audio, earliest, latest)
+            if strength > strongest:
+                strongest, best = strength, spoken
+            if strength >= self.min_audio_match:
+                placed.append((spoken.audio, start))
+        strongest = round(strongest, 1)
+        if not placed:
+            return EchoDecision(False, "not_our_audio", strongest)
+
+        speaking = speech_frames(line)
+        covered = frames_covered(speaking.size, placed)
+        share = round(float(np.mean(covered[speaking])) if speaking.any() else 0.0, 3)
+        words = round(
+            least_heard_stretch(letters_of(line_text), letters_of(" ".join(u.text for u in candidates))), 3
+        )
+        if share < self.min_covered:
+            reason = "someone_else_speaks"
+        elif words < self.min_text_match:
+            reason = "other_words"
+        else:
+            reason = "echo"
+        return EchoDecision(reason == "echo", reason, strongest, share, words, best.text, best.speaker)
+
+    def clear(self) -> None:
+        self._spoken.clear()
