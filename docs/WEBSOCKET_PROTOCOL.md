@@ -27,7 +27,7 @@ The contract between the conversation server (`server/`, message models in
 | `speech` | `utteranceId`, `seq`, `last`, `text`, `sampleRate`, `audio` | One spoken clause: base64 mono s16le at `sampleRate` (24000). Sent only to the client that asked |
 | `speech_failed` | `utteranceId`, `reason` | That utterance will get no more audio |
 | `config_ok` | `lang`, `targetLang`, `langMap` | Echo of the applied `config` |
-| `partial` | `text`, `language`, `seq` | Uncommitted text so far; the next `partial` or `final` replaces it |
+| `partial` | `text`, `language`, `seq` | Uncommitted text so far; the next `partial` or `final` replaces it. An empty one with no `final` before it means the line was dropped |
 | `final` | `segmentId`, `start`, `end`, `original`, `translation`, `language`, `targetLang`, `commitReason` | Committed segment, one per requested target |
 | `fold` | `segmentId`, `targetLang`, `original`, `replacement` | A brig pipeline retracts a duplicate: the `final` with that `segmentId` shrinks to `replacement`, or disappears when `replacement` is empty |
 | `audio_hint` | `hint` | This phone's microphone: `move_closer`, `audio_clipping`, or `""` when it is fine again. Sent only on change, and only if the server has hints on |

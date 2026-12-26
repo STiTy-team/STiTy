@@ -126,6 +126,7 @@ everything else works. If it dies later, it is restarted after 1 s, then 2 s, 4 
 | `MATCH_SPEAKER` | `false` | Speak each line in a voice like its speaker's. Needs a pipeline that labels speakers |
 | `THREADS` | 4, or 6 for `openvoice` | CPU threads for the voice process |
 | `SLOW_CORES_ONLY` | `false` | Keep the voice process off the fast CPU cores. A clause then takes about twice as long (800 against 393 ms, median) |
+| `DROP_ECHO` | `false` | Drop lines in which the microphone only heard our own speech. Does nothing without `ENABLED` |
 | `MAX_QUEUE` | 8 | Utterances one client may have waiting |
 | `MAX_WAIT_MS` | 1500 | An utterance whose first audio takes longer is dropped, not counting time behind the same client's earlier utterances; 0 turns this off |
 | `TIMEOUT_SEC` | 8 | A clause that takes longer counts as a dead process |
@@ -140,6 +141,14 @@ With `MATCH_SPEAKER`, the last 12 seconds of each room are kept in memory. When 
 label is finished, up to 6 seconds of it go to the voice process as that speaker's sample. Nothing is
 written to disk, and the samples are deleted when the room closes or all its mics go off and on again.
 
+With `DROP_ECHO`, the last 30 seconds of each room and the speech sent to its phones are kept in memory.
+A finished line is dropped when its audio matches speech we sent, that speech covers most of the line,
+and the line has no words of its own. A dropped line is not sent, translated, spoken, noted or used as a
+voice sample. Its live text can show on screen until then. Translations spoken before a line is
+finished wait for its end whenever our speech is found in it. If the check fails, the room keeps
+all its lines and the check stays off there until all mics go off and on again. Pipelines that translate
+in the room stage (`zero`, `brig`) are not covered, nor is the voice of the phone itself.
+
 ## Metrics
 
 `GET /api/v1/metrics` answers in Prometheus text format. `asr_chunk` is the time the transcription
@@ -152,7 +161,10 @@ wait behind earlier utterances),
 `stity_speech_dropped_total` (stopped, too late or queue full) count utterances.
 `stity_speech_default_voice_total` counts utterances of a known speaker that got the default voice,
 `stity_speech_voice_failed_total` samples that could not be learned, and `stity_tts_restarts_total` and
-`stity_tts_start_failed_total` process trouble. `stity_speech_ready` and `stity_speech_queue` show the
+`stity_tts_start_failed_total` process trouble. With `DROP_ECHO`, `stity_echo_dropped_total` counts dropped
+lines, `stity_echo_kept_other_words_total` and `stity_echo_kept_someone_else_speaks_total` lines kept
+although our speech was in them, `stity_echo_early_held_total` early pieces that had to wait,
+`stity_echo_check_failed_total` rooms where the check broke, and `echo_check` is the time per check. `stity_speech_ready` and `stity_speech_queue` show the
 current state.
 
 ## Connect a client
@@ -217,6 +229,7 @@ app/
   services/conversation/    joining, leaving, the transcription and per-language translation workers
   services/coach.py         too-quiet and clipping hints per phone
   services/copilot/         meeting notes kept in memory per room
+  services/echo.py          finds our own speech in what a room's mics heard
   services/speech/          one voice process, its queue per client, speaker samples per room
   services/recording.py     per-connection audio + message recording (server/logs/recordings/)
   models/                   conversation state, inboxes and feeds, audio channel mixing

@@ -45,6 +45,7 @@ class Conversation:
     glossary: tuple[str, ...] | None = None
     copilot: object | None = None
     voices: object | None = None
+    echo: object | None = None
     _joined: int = field(default=0, init=False, repr=False)
     _timeline: SegmentTimeline = field(init=False, repr=False)
     _feed: Feed = field(default_factory=Feed, init=False, repr=False)

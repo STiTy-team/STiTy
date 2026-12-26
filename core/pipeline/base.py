@@ -22,7 +22,8 @@ class Processor:
     stage produced, once per target language. `process` returns what the stage made
     of one item, `finish` whatever it was still holding when the stream ended.
     `skip` is an item the caller chose not to process, which a stage that keeps
-    context may still want to see.
+    context may still want to see. `forget_line` means the line whose partials it was
+    fed will never be committed.
     """
 
     def __init__(self, parts: dict[str, Component], *, settings: dict | None = None):
@@ -39,6 +40,9 @@ class Processor:
         raise NotImplementedError
 
     def skip(self, item) -> None:
+        pass
+
+    def forget_line(self) -> None:
         pass
 
     async def finish(self) -> list:

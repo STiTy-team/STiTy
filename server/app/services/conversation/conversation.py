@@ -22,6 +22,7 @@ from app.services.conversation.errors import (
 )
 from app.services.conversation.session import ConversationSession
 from app.services.copilot import CopilotCollector, MeetingCopilotSidecar
+from app.services.echo import RoomEcho
 from app.services.recording import RecordingService
 from app.services.speech import RoomVoices, SpeechService
 from app.services.conversation.workers import (
@@ -200,6 +201,8 @@ class ConversationService:
                 self._forget_voices(conversation)
                 if self.speech.matches_speakers:
                     conversation.voices = RoomVoices(self.speech)
+                if self.config.tts.enabled and self.config.tts.drop_echo:
+                    conversation.echo = RoomEcho(conversation.audio, conversation.echo)
                 conversation.transcription_worker = TranscriptionWorker(
                     conversation,
                     await build_processor(self.config, self._transcription_stage),
@@ -208,6 +211,7 @@ class ConversationService:
                     ),
                     room_recorder=self._recorder.for_room(conversation) if self._recorder else None,
                     voices=conversation.voices,
+                    echo=conversation.echo,
                 )
             conversation.open_channel(participant)
 

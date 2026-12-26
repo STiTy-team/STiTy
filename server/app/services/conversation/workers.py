@@ -3,7 +3,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import replace
 
-from core.components.registry import Transcribed, Translated
+from core.components.registry import Partial, Transcribed, Translated
 from core.pipeline import Processor
 from core.utils import logging, stream
 from core.utils.audio import MultiChannelAudio
@@ -11,6 +11,7 @@ from core.utils.audio import MultiChannelAudio
 from app.models.conversation import Conversation, ConversationEvent, Inbox, Worker, is_partial
 from app.models.sources import SourceLevels
 from app.services.copilot import CopilotCollector
+from app.services.echo import RoomEcho
 from app.services.metrics import METRICS
 from app.services.recording import RoomRecorder
 from app.services.speech import RoomVoices
@@ -26,6 +27,7 @@ class TranscriptionWorker:
         on_fail: Callable[[], None],
         room_recorder: RoomRecorder | None = None,
         voices: RoomVoices | None = None,
+        echo: RoomEcho | None = None,
     ):
         self._conversation = conversation
         self._audio = conversation.audio
@@ -33,6 +35,8 @@ class TranscriptionWorker:
         self._on_fail = on_fail
         self._room_recorder = room_recorder
         self._voices = voices
+        self._echo = echo
+        self._partial_seq = 0
         self._levels: SourceLevels | None = SourceLevels()
         self._task = asyncio.create_task(self._run(), name=f"transcription:{conversation.id}")
 
@@ -58,8 +62,8 @@ class TranscriptionWorker:
                 started = time.perf_counter()
                 records = await self._processor.process(chunk)
                 METRICS.observe_ms("asr_chunk", (time.perf_counter() - started) * 1000.0)
-                self._publish(records, chunk.start)
-            self._publish(await self._processor.finish(), self._audio.seconds)
+                await self._publish(records, chunk.start)
+            await self._publish(await self._processor.finish(), self._audio.seconds)
         except Exception:
             log.exception("Transcription worker failed for conversation %s", conversation_id)
             self._audio.end()
@@ -82,6 +86,8 @@ class TranscriptionWorker:
             self._room_recorder.write(chunk)
         if self._voices is not None:
             self._voices.hear(chunk)
+        if self._echo is not None:
+            self._echo.hear(chunk)
 
     def _take_sources(self) -> tuple:
         if self._levels is None:
@@ -93,7 +99,7 @@ class TranscriptionWorker:
             self._levels = None
             return ()
 
-    def _publish(self, records: list, heard_from: float) -> None:
+    async def _publish(self, records: list, heard_from: float) -> None:
         published = []
         for record in records:
             event = self._conversation.stamp(record, heard_from, self._audio.seconds)
@@ -101,8 +107,16 @@ class TranscriptionWorker:
                 continue
             if isinstance(record, Transcribed):
                 event = replace(event, sources=self._take_sources())
+                if self._echo is not None and await self._echo.drops(event):
+                    cleared = Partial(text="", language="", seq=self._partial_seq)
+                    self._conversation.publish(replace(event, record=cleared, dropped=True))
+                    continue
+            elif isinstance(record, Partial):
+                self._partial_seq = record.seq
             self._conversation.publish(event)
             published.append(event)
+        if self._echo is not None and any(isinstance(r, Transcribed) for r in records):
+            self._echo.end_lines(self._audio.seconds)
         if self._voices is not None:
             self._voices.learn(published)
 
@@ -121,6 +135,7 @@ class TranslationWorker:
         self._processor = processor
         self._inbox = conversation.subscribe(Inbox(droppable=is_partial))
         self._idle = asyncio.Event()
+        self._held: list[tuple[ConversationEvent, Translated]] = []
         self._task = asyncio.create_task(self._run(), name=f"translation:{conversation.id}:{lang}")
 
     @property
@@ -175,6 +190,15 @@ class TranslationWorker:
 
     async def _translate(self, event: ConversationEvent) -> None:
         record = event.record
+        if event.dropped:
+            self._forget_line()
+            return
+        if self._is_dropped(event):
+            return
+        if isinstance(record, Transcribed):
+            self._release_held()
+        elif isinstance(record, Partial) and not record.text.strip():
+            self._held.clear()
         if not self._processor.accepts(record):
             return
         if not self._conversation.wants_translation(record.language, into=self._lang):
@@ -183,7 +207,7 @@ class TranslationWorker:
             return
         set_emitter = getattr(self._processor, "set_emitter", None)
         if set_emitter is not None:
-            set_emitter(lambda output: self._conversation.publish(replace(event, record=output), self._lang))
+            set_emitter(lambda output: self._publish(event, output))
         started = time.perf_counter()
         try:
             outputs = await self._processor.process(record)
@@ -193,11 +217,56 @@ class TranslationWorker:
         if isinstance(record, Transcribed):
             METRICS.observe_ms("mt_final", (time.perf_counter() - started) * 1000.0)
         for output in outputs:
-            published = replace(event, record=output)
-            self._conversation.publish(published, self._lang)
-            if isinstance(output, Translated):
-                self._count(output)
-                self._note(published)
+            if await self._must_wait(event, output):
+                METRICS.inc("stity_echo_early_held_total")
+                self._held.append((event, output))
+            else:
+                self._publish(event, output)
+
+    def _is_dropped(self, event: ConversationEvent) -> bool:
+        echo = self._conversation.echo
+        return echo is not None and echo.is_dropped(event)
+
+    async def _must_wait(self, event: ConversationEvent, output: object) -> bool:
+        echo = self._conversation.echo
+        if (
+            echo is None
+            or not isinstance(event.record, Partial)
+            or not isinstance(output, Translated)
+            or not output.translation.strip()
+        ):
+            return False
+        return bool(self._held) or await echo.hears_us(event)
+
+    def _publish(self, event: ConversationEvent, output: object) -> None:
+        if self._is_dropped(event):
+            return
+        if self._held and isinstance(output, Partial):
+            output = self._without_held(output)
+        published = replace(event, record=output)
+        self._conversation.publish(published, self._lang)
+        if isinstance(output, Translated):
+            self._count(output)
+            self._note(published)
+
+    def _without_held(self, partial: Partial) -> Partial:
+        held = " ".join(piece.translation for _, piece in self._held)
+        return replace(
+            partial,
+            committed_translation=partial.committed_translation.removesuffix(held).rstrip(),
+            translation=f"{held} {partial.translation}".strip(),
+        )
+
+    def _release_held(self) -> None:
+        held, self._held = self._held, []
+        for event, piece in held:
+            self._publish(event, piece)
+
+    def _forget_line(self) -> None:
+        self._held.clear()
+        self._processor.forget_line()
+        if self._copilot is not None:
+            self._copilot.forget_line(self._lang)
 
     def _count(self, output: Translated) -> None:
         if not output.original.strip():

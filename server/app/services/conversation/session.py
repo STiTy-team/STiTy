@@ -1,7 +1,14 @@
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING
 
-from app.models.conversation import AudioHint, Closed, Conversation, Overflow, Participant
+from app.models.conversation import (
+    AudioHint,
+    Closed,
+    Conversation,
+    Overflow,
+    Participant,
+    SpeechChunk,
+)
 from app.services.coach import MicCoach
 from app.services.conversation.errors import ConversationNotStarted, ParticipantTooSlow
 from app.services.conversation.workers import close_workers
@@ -129,6 +136,9 @@ class ConversationSession:
             while (item := await self.participant.inbox.get()) is not None:
                 if isinstance(item, Closed):
                     raise item.error
+                if isinstance(item, SpeechChunk) and self.conversation is not None:
+                    if self.conversation.echo is not None:
+                        self.conversation.echo.note_sent(item)
                 for event in self.participant.delivery.accept(item):
                     yield event
         except Overflow as e:

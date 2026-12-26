@@ -32,6 +32,9 @@ class CopilotCollector:
             )
         )
 
+    def forget_line(self, lang: str) -> None:
+        self._spoken.pop(lang, None)
+
     def notes(self, lang: str, *, topic: str = "") -> MeetingCopilotSidecar:
         notes = self._notes.get(lang) or MeetingCopilotSidecar()
         notes.topic = topic.strip()

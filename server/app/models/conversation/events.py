@@ -23,6 +23,7 @@ class ConversationEvent:
     started_at: float
     ended_at: float
     sources: tuple[SegmentSource, ...] = ()
+    dropped: bool = False
 
 
 class SegmentTimeline:
@@ -214,4 +215,8 @@ class Closed:
 
 
 def is_partial(item: object) -> bool:
-    return isinstance(item, ConversationEvent) and isinstance(item.record, Partial)
+    return (
+        isinstance(item, ConversationEvent)
+        and isinstance(item.record, Partial)
+        and not item.dropped
+    )

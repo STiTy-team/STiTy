@@ -92,6 +92,9 @@ class RevisingTranslationProcessor(Processor):
         elif isinstance(item, Partial) and not item.text.strip():
             self.controller.reset()
 
+    def forget_line(self) -> None:
+        self.controller.reset()
+
     def _min_commit_words(self) -> int:
         cfg = getattr(self, "cfg", None)
         tr_cfg = getattr(cfg, "transcription", None)
