@@ -870,9 +870,11 @@ describe('ConversationController', () => {
 
     it('speaks mid-sentence lcp chunks immediately and avoids duplicate TTS on final commit', async () => {
       const { controller, handlers, speech } = setup({
-        myLanguage: 'en',
-        peerLanguage: 'ko',
-        outputMode: 'speaker',
+        preferences: {
+          myLanguage: 'en',
+          peerLanguage: 'ko',
+          outputMode: 'speaker',
+        },
       });
       await controller.start();
 
@@ -917,10 +919,12 @@ describe('ConversationController', () => {
 
     it('renders unclear lines muted and does not speak or vibrate on them', async () => {
       const { controller, handlers, speech, feedback } = setup({
-        myLanguage: 'en',
-        peerLanguage: 'ko',
-        outputMode: 'speaker',
-        vibrate: true,
+        preferences: {
+          myLanguage: 'en',
+          peerLanguage: 'ko',
+          outputMode: 'speaker',
+          vibrate: true,
+        },
       });
       await controller.start();
 

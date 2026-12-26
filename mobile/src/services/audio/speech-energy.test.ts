@@ -1,4 +1,9 @@
-import { hasBargeInEnergy, hasSpeechEnergy, silenceFrame } from './speech-energy';
+import {
+  AdaptiveEchoGuard,
+  hasBargeInEnergy,
+  hasSpeechEnergy,
+  silenceFrame,
+} from './speech-energy';
 
 const pcm = (amplitude: number, samples = 1_600) => {
   const view = new DataView(new ArrayBuffer(samples * 2));
@@ -34,5 +39,39 @@ describe('hasBargeInEnergy and silenceFrame', () => {
     const silent = new Uint8Array(silenceFrame(64));
     expect(silent.byteLength).toBe(64);
     expect(silent.every((b) => b === 0)).toBe(true);
+  });
+});
+
+describe('AdaptiveEchoGuard', () => {
+  it('adapts to louder loudspeaker echo floor and still triggers on strong human barge-in', () => {
+    const guard = new AdaptiveEchoGuard(3);
+    // Steady loudspeaker echo at amp=0.08 (~0.056 RMS) raises the echo floor without self-barge-in.
+    for (let i = 0; i < 6; i += 1) {
+      expect(guard.process(pcm(0.08), true)).toEqual({ action: 'suppress' });
+    }
+    expect(guard.echoFloor).toBeGreaterThan(0.035);
+    // Strong close-mic human speech (amp=0.35, ~0.25 RMS) immediately triggers barge-in.
+    expect(guard.process(pcm(0.35), true)).toEqual({ action: 'barge_in' });
+  });
+
+  it('rejects a single-chunk medium transient click while confirming sustained 2-chunk barge-in', () => {
+    const guard = new AdaptiveEchoGuard(3);
+    // amp=0.18 (~0.127 RMS < 0.14 instant threshold, > 0.065 adaptive threshold, peak >= 0.16) requires 2 chunks.
+    expect(guard.process(pcm(0.18), true)).toEqual({ action: 'suppress' });
+    expect(guard.process(pcm(0.03), true)).toEqual({ action: 'suppress' });
+    expect(guard.process(pcm(0.18), true)).toEqual({ action: 'suppress' });
+    expect(guard.process(pcm(0.18), true)).toEqual({ action: 'barge_in' });
+  });
+
+  it('holds suppression for the configured echo tail after playback stops and resets cleanly', () => {
+    const guard = new AdaptiveEchoGuard(2);
+    expect(guard.process(pcm(0.05), true)).toEqual({ action: 'suppress' });
+    expect(guard.process(pcm(0.05), false)).toEqual({ action: 'suppress' });
+    expect(guard.process(pcm(0.05), false)).toEqual({ action: 'suppress' });
+    expect(guard.process(pcm(0.05), false)).toEqual({ action: 'pass' });
+
+    expect(guard.process(pcm(0.05), true)).toEqual({ action: 'suppress' });
+    guard.clearTail();
+    expect(guard.process(pcm(0.05), false)).toEqual({ action: 'pass' });
   });
 });

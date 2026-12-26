@@ -1,6 +1,6 @@
 import StityAudio from '@modules/stity-audio';
 
-import { computeSpeechRate, SpeechPlayer } from './speech-player';
+import { computeSpeechRate, SpeechPlayer, type TtsEngine } from './speech-player';
 
 jest.mock('@modules/stity-audio', () => {
   const listeners = new Map<string, Set<(payload: { utteranceId: string }) => void>>();
@@ -139,5 +139,31 @@ describe('SpeechPlayer', () => {
     expect(p2.isSpeaking).toBe(false);
     expect(failStates).toEqual([true, false]);
     p2.dispose();
+  });
+
+  it('supports pluggable streaming TtsEngine with automatic next-clause prefetch', () => {
+    const finishListeners: Array<(id: string) => void> = [];
+    const engine: TtsEngine = {
+      setOutputRoute: jest.fn(),
+      speak: jest.fn(),
+      stopSpeaking: jest.fn(),
+      prefetch: jest.fn(),
+      onFinished: jest.fn((cb) => {
+        finishListeners.push(cb);
+        return { remove: jest.fn() };
+      }),
+      onFailed: jest.fn(() => ({ remove: jest.fn() })),
+    };
+
+    const player = new SpeechPlayer(jest.fn(), { engine });
+    player.enqueue({ text: 'First clause,', language: 'en', route: 'speaker' });
+    player.enqueue({ text: 'second clause.', language: 'en', route: 'speaker' });
+
+    expect(engine.speak).toHaveBeenCalledWith('1', 'First clause,', 'en-US', 1.15);
+    expect(engine.prefetch).toHaveBeenCalledWith('second clause.', 'en-US', 1.15);
+
+    finishListeners.forEach((cb) => cb('1'));
+    expect(engine.speak).toHaveBeenLastCalledWith('2', 'second clause.', 'en-US', 1.15);
+    player.dispose();
   });
 });

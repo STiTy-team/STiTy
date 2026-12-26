@@ -1,5 +1,4 @@
 import StityAudio, { type OutputRoute } from '@modules/stity-audio';
-import type { EventSubscription } from 'expo';
 
 import { toLanguageTag } from '@/domain/languages';
 
@@ -9,40 +8,68 @@ const MAX_COALESCED_CHARS = 240;
 
 export function computeSpeechRate(queuedCount: number): number {
   const index = Math.max(0, Math.min(queuedCount, RATE_LADDER.length - 1));
-  return RATE_LADDER[index];
+  return RATE_LADDER[index] ?? 1.45;
 }
 
 export type Utterance = { text: string; language: string; route: OutputRoute };
 
 export type SpokenUtterance = Utterance & { startedAt: string; endedAt: string };
 
+export type TtsSubscription = { remove: () => void };
+
+/**
+ * Pluggable TTS engine boundary so OS speech and low-latency streaming neural TTS
+ * backends (with optional next-clause prefetch) share the exact same queue & rate ladder.
+ */
+export interface TtsEngine {
+  setOutputRoute(route: OutputRoute): void;
+  speak(utteranceId: string, text: string, languageTag: string, rate: number): void;
+  stopSpeaking(): void;
+  prefetch?(text: string, languageTag: string, rate: number): void;
+  onFinished(cb: (utteranceId: string) => void): TtsSubscription;
+  onFailed(cb: (utteranceId: string) => void): TtsSubscription;
+}
+
+export function createNativeTtsEngine(): TtsEngine {
+  return {
+    setOutputRoute: (route) => StityAudio.setOutputRoute(route),
+    speak: (utteranceId, text, languageTag, rate) =>
+      StityAudio.speak(utteranceId, text, languageTag, rate),
+    stopSpeaking: () => StityAudio.stopSpeaking(),
+    onFinished: (cb) => StityAudio.addListener('onSpeechFinished', ({ utteranceId }) => cb(utteranceId)),
+    onFailed: (cb) => StityAudio.addListener('onSpeechFailed', ({ utteranceId }) => cb(utteranceId)),
+  };
+}
+
 export type SpeechPlayerOptions = {
   onSpeakingChange?: (speaking: boolean) => void;
+  engine?: TtsEngine;
 };
 
 /**
- * Speaks translations one at a time with adaptive catch-up rate and bounded backlog coalescing.
- * Each utterance can go to a different output (the "both" mode alternates speaker and earpiece),
- * so the queue lives here rather than in the TTS engine.
+ * Speaks translations one at a time with adaptive catch-up rate, bounded backlog coalescing,
+ * and optional next-utterance streaming prefetch.
  */
 export class SpeechPlayer {
   private queue: Utterance[] = [];
   private current: { id: string; utterance: Utterance; startedAt: string } | null = null;
   private nextId = 0;
-  private readonly subscriptions: EventSubscription[];
+  private readonly engine: TtsEngine;
+  private readonly subscriptions: TtsSubscription[];
 
   constructor(
     private readonly onSpoken: (utterance: SpokenUtterance) => void,
     private readonly options: SpeechPlayerOptions = {},
   ) {
+    this.engine = options.engine ?? createNativeTtsEngine();
     this.subscriptions = [
-      StityAudio.addListener('onSpeechFinished', ({ utteranceId }) => {
+      this.engine.onFinished((utteranceId) => {
         if (this.current?.id !== utteranceId) return;
         const { utterance, startedAt } = this.current;
         this.onSpoken({ ...utterance, startedAt, endedAt: new Date().toISOString() });
         this.playNext();
       }),
-      StityAudio.addListener('onSpeechFailed', ({ utteranceId }) => {
+      this.engine.onFailed((utteranceId) => {
         if (this.current?.id === utteranceId) this.playNext();
       }),
     ];
@@ -78,20 +105,34 @@ export class SpeechPlayer {
     while (this.queue.length > MAX_QUEUED_UTTERANCES) {
       this.queue.shift();
     }
-    if (!this.current) this.playNext();
+    if (!this.current) {
+      this.playNext();
+    } else {
+      this.prefetchHead();
+    }
   }
 
   stop(): void {
     const wasSpeaking = this.current !== null;
     this.queue = [];
     this.current = null;
-    StityAudio.stopSpeaking();
+    this.engine.stopSpeaking();
     if (wasSpeaking) this.options.onSpeakingChange?.(false);
   }
 
   dispose(): void {
     this.stop();
     this.subscriptions.forEach((subscription) => subscription.remove());
+  }
+
+  private prefetchHead(): void {
+    const head = this.queue[0];
+    if (!head || !this.engine.prefetch) return;
+    try {
+      this.engine.prefetch(head.text, toLanguageTag(head.language), computeSpeechRate(this.queue.length - 1));
+    } catch {
+      // Prefetch is best-effort and must never interrupt playback.
+    }
   }
 
   private playNext(): void {
@@ -107,13 +148,14 @@ export class SpeechPlayer {
     const rate = computeSpeechRate(this.queue.length);
     this.current = { id, utterance: next, startedAt: new Date().toISOString() };
     try {
-      StityAudio.setOutputRoute(next.route);
-      StityAudio.speak(id, next.text, toLanguageTag(next.language), rate);
+      this.engine.setOutputRoute(next.route);
+      this.engine.speak(id, next.text, toLanguageTag(next.language), rate);
     } catch {
       this.current = null;
       if (wasSpeaking) this.options.onSpeakingChange?.(false);
       return;
     }
     if (!wasSpeaking) this.options.onSpeakingChange?.(true);
+    this.prefetchHead();
   }
 }

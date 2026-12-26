@@ -17,7 +17,11 @@ import type { OutputMode } from '@/domain/output-modes';
 import { newRoom, type Room } from '@/domain/rooms';
 import { createLogger } from '@/lib/logger';
 import { MicrophonePermissionError } from '@/services/audio/microphone';
-import { hasBargeInEnergy, hasSpeechEnergy, silenceFrame } from '@/services/audio/speech-energy';
+import {
+  AdaptiveEchoGuard,
+  hasSpeechEnergy,
+  silenceFrame,
+} from '@/services/audio/speech-energy';
 import type { SpokenUtterance } from '@/services/speech/speech-player';
 import type { TelemetryEvent } from '@/services/telemetry';
 
@@ -126,7 +130,7 @@ export class ConversationController {
   private inBackground = false;
   private startedAt: number | null = null;
   private firstTranslationTracked = false;
-  private speakerEchoTailChunks = 0;
+  private readonly echoGuard = new AdaptiveEchoGuard(SPEAKER_ECHO_TAIL_CHUNKS);
   /** The newest committed segment, so extra finals for other targets join its bubble. */
   private lastFinal: { segment: string; entryId: string } | null = null;
   /** Server segment id -> transcript entry, so a brig `fold` can edit the line it retracts. */
@@ -240,7 +244,7 @@ export class ConversationController {
     if (this.phase !== 'recording') return;
     actions.setTalking(talking);
     if (talking) {
-      this.speakerEchoTailChunks = 0;
+      this.echoGuard.clearTail();
       this.speech.stop();
     }
   }
@@ -415,7 +419,7 @@ export class ConversationController {
   }
 
   private stopCapture(): void {
-    this.speakerEchoTailChunks = 0;
+    this.echoGuard.reset();
     this.speech.stop();
     this.microphone.stop();
     actions.clearLive();
@@ -423,7 +427,7 @@ export class ConversationController {
   }
 
   private releaseTransport(): void {
-    this.speakerEchoTailChunks = 0;
+    this.echoGuard.reset();
     this.speech.stop();
     this.microphone.stop();
     this.closeSession();
@@ -448,19 +452,12 @@ export class ConversationController {
     const { presenting } = usePresentingStore.getState();
     if (this.deps.preferences().holdToTalk && !presenting && !talking) return;
     const playingOnSpeaker = this.speech.activeRoute === 'speaker';
-    if (playingOnSpeaker) {
-      this.speakerEchoTailChunks = SPEAKER_ECHO_TAIL_CHUNKS;
-    }
-    const inEchoWindow = playingOnSpeaker || this.speakerEchoTailChunks > 0;
-    if (inEchoWindow) {
-      if (!playingOnSpeaker) this.speakerEchoTailChunks -= 1;
-      if (hasBargeInEnergy(pcm)) {
-        this.speakerEchoTailChunks = 0;
-        if (playingOnSpeaker) this.speech.stop();
-      } else {
-        this.session?.sendAudio(silenceFrame(pcm.byteLength));
-        return;
-      }
+    const decision = this.echoGuard.process(pcm, playingOnSpeaker);
+    if (decision.action === 'barge_in') {
+      if (playingOnSpeaker) this.speech.stop();
+    } else if (decision.action === 'suppress') {
+      this.session?.sendAudio(silenceFrame(pcm.byteLength));
+      return;
     }
     if (!partial && !speechPending && hasSpeechEnergy(pcm)) actions.markSpeechPending();
     this.session?.sendAudio(pcm);
