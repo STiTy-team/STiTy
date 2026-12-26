@@ -1,3 +1,4 @@
+import logging
 import math
 import threading
 from collections import Counter
@@ -5,6 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+
+log = logging.getLogger(__name__)
 
 SR = 16000
 DEFAULT_SPEAKER_MODEL = Path.home() / ".cache/stity_models/campplus_voxceleb_16k.onnx"
@@ -20,14 +23,19 @@ def voiced_slice(
     rms_thresh: float = 0.01,
 ) -> np.ndarray:
     if audio.size == 0:
-        return audio
+        return np.zeros(0, dtype=np.float32)
     step = max(1, int(sr * frame_ms / 1000))
     n_frames = len(audio) // step
     if n_frames == 0:
-        return audio
+        finite = np.isfinite(audio)
+        return audio[finite].astype(np.float32, copy=False) if finite.all() else np.zeros(0, dtype=np.float32)
     frames = audio[: n_frames * step].reshape(n_frames, step)
-    rms = np.sqrt(np.mean(frames * frames, axis=1))
-    keep = frames[rms >= rms_thresh]
+    finite_rows = np.isfinite(frames).all(axis=1)
+    if not finite_rows.any():
+        return np.zeros(0, dtype=np.float32)
+    valid = frames[finite_rows]
+    rms = np.sqrt(np.mean(valid * valid, axis=1))
+    keep = valid[rms >= rms_thresh]
     if keep.size == 0:
         return np.zeros(0, dtype=np.float32)
     return keep.reshape(-1).astype(np.float32, copy=False)
@@ -43,9 +51,10 @@ def apply_language_prior(
     total = sum(lang_counts.values())
     if total <= 0:
         return dict(logprobs)
-    denom = total + 0.1 * max(len(logprobs), 1)
+    alpha = 0.1
+    denom = 1.0 + alpha * max(len(logprobs), 1)
     return {
-        lang: score + weight * math.log((lang_counts.get(lang, 0) + 0.1) / denom)
+        lang: score + weight * math.log((lang_counts.get(lang, 0) / total + alpha) / denom)
         for lang, score in logprobs.items()
     }
 
@@ -78,6 +87,7 @@ class CamPlusEmbedder:
             if self._failed:
                 return False
             if not self.model_path.is_file():
+                log.warning("[SPEAKER-EMBED] model missing at %s; disabling diarization", self.model_path)
                 self._failed = True
                 return False
             try:
@@ -85,12 +95,14 @@ class CamPlusEmbedder:
 
                 opts = ort.SessionOptions()
                 opts.intra_op_num_threads = self.num_threads
-                self._net = ort.InferenceSession(
+                net = ort.InferenceSession(
                     str(self.model_path), opts, providers=["CPUExecutionProvider"]
                 )
-                self._input_name = self._net.get_inputs()[0].name
+                self._input_name = net.get_inputs()[0].name
+                self._net = net
                 return True
-            except Exception:
+            except Exception as e:
+                log.warning("[SPEAKER-EMBED] failed to load %s: %s", self.model_path, e)
                 self._failed = True
                 return False
 
@@ -103,22 +115,40 @@ class CamPlusEmbedder:
         max_samples = int(MAX_EMBED_SEC * SR)
         if len(voiced) > max_samples:
             voiced = voiced[-max_samples:]
-        import torch
-        import torchaudio.compliance.kaldi as kaldi
+        try:
+            import torch
+            import torchaudio.compliance.kaldi as kaldi
 
-        fbank = kaldi.fbank(
-            torch.from_numpy(voiced)[None] * 32768.0,
-            num_mel_bins=80,
-            sample_frequency=SR,
-            dither=0.0,
-        )
-        fbank = (fbank - fbank.mean(0)).numpy()[None].astype(np.float32, copy=False)
-        with self._lock:
-            vec = self._net.run(None, {self._input_name: fbank})[0][0]
+            fbank = kaldi.fbank(
+                torch.from_numpy(voiced)[None] * 32768.0,
+                num_mel_bins=80,
+                sample_frequency=SR,
+                dither=0.0,
+            )
+            fbank = (fbank - fbank.mean(0)).numpy()[None].astype(np.float32, copy=False)
+            with self._lock:
+                vec = self._net.run(None, {self._input_name: fbank})[0][0]
+        except Exception as e:
+            log.warning("[SPEAKER-EMBED] inference failed: %s", e)
+            return None
+        if not np.isfinite(vec).all():
+            return None
         norm = float(np.linalg.norm(vec))
         if norm <= 1e-8 or not math.isfinite(norm):
             return None
         return (vec / norm).astype(np.float32, copy=False)
+
+
+def _normalize_vector(vec: np.ndarray | None) -> np.ndarray | None:
+    if vec is None:
+        return None
+    arr = np.asarray(vec, dtype=np.float32)
+    if arr.ndim != 1 or arr.size == 0 or not np.isfinite(arr).all():
+        return None
+    norm = float(np.linalg.norm(arr))
+    if norm <= 1e-8 or not math.isfinite(norm):
+        return None
+    return (arr / norm).astype(np.float32, copy=False)
 
 
 @dataclass
@@ -131,7 +161,9 @@ class _SpeakerEntry:
     @property
     def unit(self) -> np.ndarray:
         norm = float(np.linalg.norm(self.centroid_sum))
-        return self.centroid_sum / norm if norm > 1e-8 else self.centroid_sum
+        if norm <= 1e-8 or not math.isfinite(norm):
+            return self.centroid_sum
+        return self.centroid_sum / norm
 
 
 class OnlineSpeakerTracker:
@@ -139,7 +171,7 @@ class OnlineSpeakerTracker:
         self,
         embedder: CamPlusEmbedder | None = None,
         *,
-        threshold: float = 0.45,
+        threshold: float = 0.38,
         max_speakers: int = 8,
         learn_margin: float = 4.0,
     ):
@@ -148,7 +180,6 @@ class OnlineSpeakerTracker:
         self.max_speakers = max(1, int(max_speakers))
         self.learn_margin = float(learn_margin)
         self._entries: list[_SpeakerEntry] = []
-        self.last_speaker = ""
 
     def reset(
         self,
@@ -164,7 +195,6 @@ class OnlineSpeakerTracker:
         if learn_margin is not None:
             self.learn_margin = float(learn_margin)
         self._entries = []
-        self.last_speaker = ""
 
     @property
     def speaker_count(self) -> int:
@@ -183,9 +213,10 @@ class OnlineSpeakerTracker:
         return best_entry, best_sim
 
     def match_vector(self, vec: np.ndarray | None) -> tuple[str, dict[str, int]]:
-        if vec is None:
+        unit = _normalize_vector(vec)
+        if unit is None:
             return "", {}
-        entry, sim = self._best_match(vec)
+        entry, sim = self._best_match(unit)
         if entry is None or sim < self.threshold:
             return "", {}
         return entry.label, dict(entry.langs)
@@ -196,25 +227,29 @@ class OnlineSpeakerTracker:
         *,
         lang: str = "",
         lang_margin: float = 0.0,
+        learn: bool = True,
     ) -> str:
-        if vec is None:
-            return self.last_speaker
-        entry, sim = self._best_match(vec)
+        unit = _normalize_vector(vec)
+        if unit is None:
+            return ""
+        entry, sim = self._best_match(unit)
+        matched = False
         if entry is not None and sim >= self.threshold:
-            if sim >= self.threshold + 0.05 or entry.count < 3:
-                entry.centroid_sum = entry.centroid_sum + vec
+            matched = True
+            if learn and sim >= self.threshold + 0.05:
+                entry.centroid_sum = entry.centroid_sum + unit
                 entry.count += 1
         elif len(self._entries) < self.max_speakers:
             entry = _SpeakerEntry(
                 label=f"Speaker {len(self._entries) + 1}",
-                centroid_sum=vec.astype(np.float32, copy=True),
+                centroid_sum=unit.copy(),
             )
             self._entries.append(entry)
-        elif entry is None:
-            return self.last_speaker
-        if lang and lang_margin >= self.learn_margin:
+            matched = True
+        if entry is None:
+            return ""
+        if learn and matched and lang and lang_margin >= self.learn_margin:
             entry.langs[lang] += 1
-        self.last_speaker = entry.label
         return entry.label
 
     def embed_audio(self, audio: np.ndarray) -> np.ndarray | None:

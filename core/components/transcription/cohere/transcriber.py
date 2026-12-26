@@ -281,6 +281,7 @@ class CohereTranscriber(Transcriber):
         self.streaming = False
         self.confirmed = ""
         self.confirmed_languages: list[str] = []
+        self.confirmed_speakers: list[str] = []
         self.confirmed_scores: list[tuple[float, int]] = []
         self.pending = ""
         self.ready_end = ""
@@ -335,7 +336,15 @@ class CohereTranscriber(Transcriber):
         return False
 
     async def _rehear_at_home(self) -> None:
-        first = self.confirmed, self.confirmed_languages, self.confirmed_scores, self.heard_language, self.latin_language
+        first = (
+            self.confirmed,
+            self.confirmed_languages,
+            self.confirmed_speakers,
+            self.confirmed_scores,
+            self.heard_language,
+            self.latin_language,
+            self.current_speaker,
+        )
         candidates = self.candidates
         self.candidates = self.home_languages
         self._drop_confirmed(len(self.confirmed_languages))
@@ -353,7 +362,15 @@ class CohereTranscriber(Transcriber):
         accepted = language in self.home_languages and score is not None and score >= self.settings["rehear_confidence"]
         log.info("[ASR-REHEAR] %s %r -> %r (%s, %s)", "took" if accepted else "kept", first[0], self.confirmed, language, score)
         if not accepted:
-            self.confirmed, self.confirmed_languages, self.confirmed_scores, self.heard_language, self.latin_language = first
+            (
+                self.confirmed,
+                self.confirmed_languages,
+                self.confirmed_speakers,
+                self.confirmed_scores,
+                self.heard_language,
+                self.latin_language,
+                self.current_speaker,
+            ) = first
 
     def _settle(self) -> None:
         self.unsettled = self.unsettled[-seconds(REPLAY_TAIL_SEC) :]
@@ -448,8 +465,9 @@ class CohereTranscriber(Transcriber):
             "reset_speakers": self._reset_speakers,
             "policy": policy,
         }
-        self._reset_speakers = False
         self._take(await self._send(b"S", json.dumps(start).encode()))
+        self._reset_speakers = False
+        self.current_speaker = ""
         self.streaming = True
 
     async def _send(self, op: bytes, payload: bytes) -> dict:
@@ -471,14 +489,15 @@ class CohereTranscriber(Transcriber):
         added, scores = split_clauses(added, scores)
         self.confirmed = " ".join(self.confirmed.split() + added)
         self.latin_language = reply.get("latin") or self.latin_language
+        if "speaker" in reply:
+            self.current_speaker = reply.get("speaker") or ""
         self.confirmed_languages += [self.word_language_heard()] * len(added)
+        self.confirmed_speakers += [self.current_speaker] * len(added)
         self.confirmed_scores += scores
         self.pending = reply["pending"].strip()
         self.ready_end = (reply.get("ready_end") or "").strip()
         self.ready_end_eol = (reply.get("ready_end_eol") or "").strip()
         self.decode_step = int(reply.get("step") or self.decode_step)
-        if reply.get("speaker"):
-            self.current_speaker = reply["speaker"]
 
     def word_language_heard(self) -> str:
         if self.settings["open_languages"] and self.heard_language not in turns.LATIN_LANGUAGES:
@@ -514,7 +533,14 @@ class CohereTranscriber(Transcriber):
     def _commit_confirmed(self, reason: str, cut: int | None = None) -> None:
         words = self.confirmed.split()
         cut = len(words) if cut is None else cut
-        self._commit(" ".join(words[:cut]), reason, self.confirmed_languages[:cut], self.confirmed_scores[:cut])
+        speakers = getattr(self, "confirmed_speakers", [])[:cut]
+        self._commit(
+            " ".join(words[:cut]),
+            reason,
+            self.confirmed_languages[:cut],
+            self.confirmed_scores[:cut],
+            speakers,
+        )
         self._drop_confirmed(cut)
         self.ready_end = ""
         self.ready_end_eol = ""
@@ -522,14 +548,29 @@ class CohereTranscriber(Transcriber):
     def _drop_confirmed(self, cut: int) -> None:
         self.confirmed = " ".join(self.confirmed.split()[cut:])
         self.confirmed_languages = self.confirmed_languages[cut:]
+        if hasattr(self, "confirmed_speakers"):
+            self.confirmed_speakers = self.confirmed_speakers[cut:]
         self.confirmed_scores = self.confirmed_scores[cut:]
 
-    def _commit(self, text: str, reason: str, word_languages: list[str], scores: list = ()) -> None:
+    def _commit(
+        self,
+        text: str,
+        reason: str,
+        word_languages: list[str],
+        scores: list = (),
+        word_speakers: list[str] = (),
+    ) -> None:
         words = text.split()
         self.said += words
         cuts = turns.language_turns(words, word_languages) if self.settings["split_language_turns"] else []
         for start, end in zip([0, *cuts], [*cuts, len(words)]):
-            self._commit_turn(" ".join(words[start:end]), reason, word_languages[start:end], scores[start:end])
+            self._commit_turn(
+                " ".join(words[start:end]),
+                reason,
+                word_languages[start:end],
+                scores[start:end],
+                word_speakers[start:end],
+            )
 
     def language_of(self, text: str, word_languages: list[str]) -> str:
         if self.settings["open_languages"]:
@@ -542,9 +583,20 @@ class CohereTranscriber(Transcriber):
             script_guard=self.settings["script_language_guard"],
         )
 
-    def _commit_turn(self, text: str, reason: str, word_languages: list[str], scores: list = ()) -> None:
+    def _commit_turn(
+        self,
+        text: str,
+        reason: str,
+        word_languages: list[str],
+        scores: list = (),
+        word_speakers: list[str] = (),
+    ) -> None:
         if not text:
             return
+        speaker = ""
+        if self.settings["speaker_diarization"]:
+            counts = Counter(s for s in word_speakers if s)
+            speaker = counts.most_common(1)[0][0] if counts else self.current_speaker
         self.out.append(
             Transcribed(
                 original=turns.without_needless_spaces(text),
@@ -553,7 +605,7 @@ class CohereTranscriber(Transcriber):
                 commit_reason=reason,
                 decision_audio_sec=round(self.fed_samples / audio_mod.SAMPLING_RATE, 3),
                 committed_elapsed_sec=round(timing.elapsed() or 0.0, 4),
-                speaker=self.current_speaker if self.settings["speaker_diarization"] else "",
+                speaker=speaker,
             )
         )
 

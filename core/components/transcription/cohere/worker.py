@@ -204,6 +204,10 @@ class CohereModel:
         self.word_margins: list[float] = []
         self.beam2_words: list[str] = []
         self.latin_language = ""
+        self.speaker = ""
+        self.last_speaker_vec = None
+        self.last_raw_lang = ""
+        self.last_lang_margin = 0.0
         self._lang_token_ids = {lang: self.prompt(lang)[-1] for lang in self.known_languages}
         self._prompt_head = self.prompt(None)[:-1]
 
@@ -338,7 +342,12 @@ class CohereModel:
         speaker_tracker=None,
         speaker_lang_prior: float = 0.0,
         speaker_diarization: bool = False,
+        speaker_learn: bool = False,
     ):
+        self.speaker = ""
+        self.last_speaker_vec = None
+        self.last_raw_lang = ""
+        self.last_lang_margin = 0.0
         feats = self.processor.feature_extractor(
             audio, sampling_rate=SR, return_tensors="pt", return_attention_mask=True
         )
@@ -382,9 +391,12 @@ class CohereModel:
         if speaker_tracker is not None and (speaker_diarization or speaker_lang_prior > 0.0):
             raw_lang = most_likely({code: raw_for_learn[code] for code in languages if code in raw_for_learn})
             margin = logprob_margin(raw_for_learn, languages)
-            self.speaker = speaker_tracker.assign_vector(spk_vec, lang=raw_lang, lang_margin=margin)
-        else:
-            self.speaker = ""
+            self.last_speaker_vec = spk_vec
+            self.last_raw_lang = raw_lang
+            self.last_lang_margin = margin
+            self.speaker = speaker_tracker.assign_vector(
+                spk_vec, lang=raw_lang, lang_margin=margin, learn=speaker_learn
+            )
         prefix = self.prompt(decode_as) + forced
         max_new = int(len(audio) / SR * MAX_TOKENS_PER_SEC) + MIN_NEW_TOKENS
         ids, tok_lps, tok_margins, ids2 = self.fast_engine.decode(
@@ -454,6 +466,7 @@ class CohereModel:
         speaker_tracker=None,
         speaker_lang_prior: float = 0.0,
         speaker_diarization: bool = False,
+        speaker_learn: bool = False,
     ):
         if self.fast_engine is not None:
             if num_beams not in (1, 2):
@@ -464,6 +477,7 @@ class CohereModel:
                 speaker_tracker=speaker_tracker,
                 speaker_lang_prior=speaker_lang_prior,
                 speaker_diarization=speaker_diarization,
+                speaker_learn=speaker_learn,
             )
         from transformers.models.cohere_asr_v2.modeling_cohere_asr_v2 import CohereAsrV2EncoderModelOutput
 
@@ -573,9 +587,10 @@ class LocalAgreementStream:
         self.early_speak = early_speak
         self.speaker_diarization = bool(speaker_diarization)
         self.speaker_lang_prior = max(0.0, float(speaker_lang_prior or 0.0))
-        self.speaker_match_threshold = float(speaker_match_threshold)
+        self.speaker_match_threshold = float(0.38 if speaker_match_threshold is None else speaker_match_threshold)
         self.speaker_tracker = speaker_tracker
         self.speaker = ""
+        self._last_spk_learn_len = 0
         self.languages = languages or []
         self.language_tail = language_tail
         self.num_beams = max(1, int(num_beams))
@@ -700,6 +715,19 @@ class LocalAgreementStream:
         self.final += confirmed
         self.final_scores += scores
         self.in_window += confirmed
+        if (
+            confirmed
+            and self.speaker_tracker is not None
+            and (self.speaker_diarization or self.speaker_lang_prior > 0.0)
+            and len(self.final) > self._last_spk_learn_len
+        ):
+            vec = getattr(self.model, "last_speaker_vec", None)
+            raw_lang = getattr(self.model, "last_raw_lang", "")
+            margin = float(getattr(self.model, "last_lang_margin", 0.0) or 0.0)
+            assigned = self.speaker_tracker.assign_vector(vec, lang=raw_lang, lang_margin=margin, learn=True)
+            if assigned:
+                self.speaker = assigned
+            self._last_spk_learn_len = len(self.final)
         self.partial = words[n:]
         self.history = [h[n:] for h in self.history if common_prefix(h, words) >= n]
         if need_trim and not last and alignment is not None:
@@ -720,6 +748,7 @@ class LocalAgreementStream:
                 "speaker_tracker": self.speaker_tracker,
                 "speaker_lang_prior": self.speaker_lang_prior,
                 "speaker_diarization": self.speaker_diarization,
+                "speaker_learn": False,
             }
             if getattr(self, "speaker_tracker", None) is not None
             and (getattr(self, "speaker_diarization", False) or getattr(self, "speaker_lang_prior", 0.0) > 0.0)
@@ -739,7 +768,7 @@ class LocalAgreementStream:
             )
         self.lang = lang or self.lang
         self.latin_language = self.model.latin_language
-        self.speaker = getattr(self.model, "speaker", "") or self.speaker
+        self.speaker = getattr(self.model, "speaker", "")
         return words, alignment
 
     def _fill_gaps(

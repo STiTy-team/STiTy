@@ -68,14 +68,15 @@ export const TranscriptItem = memo(function TranscriptItem({
   const headline = mine ? text : liveCombinedTranslation || text;
   const secondary = mine ? liveCombinedTranslation : liveCombinedTranslation ? text : '';
   const code = language.toUpperCase();
-  const me = mine && speakerKnown;
+  const me = mine && speakerKnown && !speaker;
+  const speakerBadge = speaker ? speaker.replace(/^Speaker\s+/i, 'S').slice(0, 3).toUpperCase() : '';
 
   return (
     <Animated.View style={[styles.item, me && styles.mine, animated]}>
       <View style={styles.who}>
         <View style={[styles.avatar, me && styles.avatarMine]}>
           <Text style={[styles.avatarText, me && styles.avatarTextMine]}>
-            {me ? t('conversation.me') : code}
+            {me ? t('conversation.me') : speakerBadge || code}
           </Text>
         </View>
         <Text style={styles.whoText} numberOfLines={1}>

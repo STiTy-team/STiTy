@@ -36,6 +36,22 @@ class OnlineSpeakerTrackerTest(unittest.TestCase):
         adj_sw, _ = tracker.score_logprobs(v1b, clear_switch_lp, weight=1.0)
         self.assertGreater(adj_sw["en"], adj_sw["ko"])
 
+    def test_bounded_prior_capacity_guard_and_non_finite_safety(self):
+        bounded = apply_language_prior({"ko": -8.0, "en": -0.2}, {"ko": 500}, weight=1.0)
+        self.assertGreater(bounded["en"], bounded["ko"])
+
+        tracker = OnlineSpeakerTracker(threshold=0.5, max_speakers=1, learn_margin=4.0)
+        v1 = np.array([1.0, 0.0], dtype=np.float32)
+        v2 = np.array([0.0, 1.0], dtype=np.float32)
+        self.assertEqual(tracker.assign_vector(v1, lang="ko", lang_margin=6.0), "Speaker 1")
+        tracker.assign_vector(v2, lang="en", lang_margin=8.0)
+        _, counts = tracker.match_vector(v1)
+        self.assertEqual(counts, {"ko": 1})
+
+        self.assertEqual(tracker.assign_vector(np.array([np.nan, 1.0], dtype=np.float32)), "")
+        bad_audio = np.concatenate([np.full(16000, np.inf, dtype=np.float32), np.full(16000, 0.2, dtype=np.float32)])
+        self.assertEqual(len(voiced_slice(bad_audio)), 16000)
+
     def test_voiced_slice_and_margin_helpers(self):
         sil = np.zeros(16000, dtype=np.float32)
         tone = np.full(16000, 0.2, dtype=np.float32)
