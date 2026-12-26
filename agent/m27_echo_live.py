@@ -313,7 +313,7 @@ def report(mode, phone, lines, notes, metrics, out):
         until = (phone.starts[i + 1][0] if i + 1 < len(phone.starts) else phone.now) + 8
         near = [f for f in phone.finals if start < f["at"] < until and f not in phone.loops]
         share = covered(l["reference"]["transcript"], " ".join(f["original"] for f in near))
-        human.append(dict(line=l["id"], over=over, share=round(share, 2)))
+        human.append(dict(line=l["id"], over=over, share=round(share, 2), start=round(start, 2), end=round(end, 2)))
         mine = [f for f in near if covered(f["original"], l["reference"]["transcript"]) >= 0.6]
         if mine:
             lags.append((mine[-1]["at"] - end) * 1000)
