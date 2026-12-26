@@ -135,6 +135,8 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
             if self.recording:
                 encoded = message.encode()
                 if isinstance(message, SpeechMessage):
+                    pcm_bytes = len(message.audio) * 3 // 4 - message.audio.count("=")
+                    encoded["audioSeconds"] = round(pcm_bytes / 2 / message.sample_rate, 3)
                     encoded["audio"] = ""
                 self.recording.message("out", encoded)
             yield message

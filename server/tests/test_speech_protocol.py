@@ -59,6 +59,21 @@ class SpeechProtocolTests(SpeechTestCase):
             },
         )
 
+    async def test_recording_keeps_the_length_of_speech_but_not_its_audio(self):
+        handler = await self.handler(await self.open())
+        recorded = []
+        handler.recording = SimpleNamespace(message=lambda direction, message: recorded.append(message))
+        audio = base64.b64encode(bytes(24000)).decode()
+
+        async def messages():
+            yield SpeechMessage(utterance_id="1", seq=0, last=True, text="Hello.", sample_rate=24000, audio=audio)
+
+        handler._messages = messages
+        sent = [message async for message in handler.produce_message()]
+        self.assertEqual(sent[0].audio, audio)
+        self.assertNotIn("audioSeconds", sent[0].encode())
+        self.assertEqual((recorded[0]["audio"], recorded[0]["audioSeconds"]), ("", 0.5))
+
     async def test_stop_message_and_leaving_drop_speech(self):
         service = await self.open()
         handler = await self.handler(service)

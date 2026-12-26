@@ -84,7 +84,7 @@ Each time recording turns on it writes a new folder,
 | File | What |
 |---|---|
 | `audio.wav` | Every PCM frame the client sent while recording, 16 kHz mono s16le |
-| `events.jsonl` | Every JSON message in both directions except `ping` (`speech` without its audio): `{"t", "audioSeconds", "direction": "in"\|"out", "message"}`. `t` is seconds since the connection opened, `audioSeconds` how much audio had arrived by then |
+| `events.jsonl` | Every JSON message in both directions except `ping` (`speech` without its audio, but with its length as `audioSeconds`): `{"t", "audioSeconds", "direction": "in"\|"out", "message"}`. `t` is seconds since the connection opened, `audioSeconds` how much audio had arrived by then |
 | `meta.json` | Participant id, the `device` from `start`, pipeline file name, the `serverConfig` the client got in `hello`, start time; end time and audio length are added when recording stops |
 
 While any client records, the transcription worker also writes the whole room to a sibling

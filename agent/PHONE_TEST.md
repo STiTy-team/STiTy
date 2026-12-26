@@ -1,0 +1,40 @@
+# Phone test (about 15 minutes)
+
+What only a real phone can tell us: how much of our own voice its microphone still hears, whether
+the voices sound good, and whether the app works on the device.
+
+Use a development build of the app (`pnpm android` in `mobile/`), because only those can record on
+the server. The phone and this computer must be on the same Wi-Fi. This command opens no public
+tunnel, so the audio stays on that network, and the local pipeline costs nothing:
+
+```bash
+cd <repo> && set -a && . ./.env && set +a
+STITY_PROFILE=local STITY_TTS__ENABLED=true STITY_RECORDING__ALLOWED=true PYTHONPATH=server:. \
+  uv run --project bench --no-sync --with dependency-injector --with pyfiglet --with qrcode python -m app
+```
+
+In the app: Profile → Developer → Server, enter `ws://<computer's Wi-Fi address>:8765`. In the
+conversation settings turn on **Record on server**, and set the output to the phone speaker.
+
+1. **Echo.** Phone on the table, normal volume. One person says ten sentences, Korean and English.
+   After each one stay silent until the phone has finished speaking.
+2. **Talking over it.** Five more sentences, this time starting while the phone is still speaking.
+3. **Voices.** Listen to a few translations each way. Are they clear and natural?
+4. **App.** Name a speaker, add a term, open the settings, switch the output, lock and unlock.
+
+Then measure the echo from step 1. Record steps 1 and 2 as separate conversations:
+
+```bash
+bench/.venv/bin/python agent/m30_phone_echo.py server/logs/recordings/<date>/<time>-<participant id>
+```
+
+| Echo against the person | What to do |
+|---|---|
+| 20 dB quieter or more, or not above the noise | Speaker mode is fine as it is |
+| 10 to 20 dB quieter | Turn on `STITY_TTS__DROP_ECHO` and repeat step 2 |
+| Less than 10 dB quieter | Subtract our speech before recognition (ledger 174), or require earphones |
+
+The limits come from simulated rooms (`agent/m27_echo_live.py`), so check them against how many
+sentences from step 2 were lost. The recordings hold people's voices: delete them afterwards.
+
+On an iPhone, build on a Mac first. The Swift code for playing server speech has never been compiled.
