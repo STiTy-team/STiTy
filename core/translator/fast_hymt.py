@@ -631,3 +631,45 @@ class FastHyMTEngine:
                         pass
                 pos += 1
             return out
+
+    @torch.no_grad()
+    def score_nll(self, prefix_ids: list[int], target_ids: list[int]) -> float:
+        if not prefix_ids or not target_ids:
+            return 0.0
+        full = prefix_ids + target_ids
+        if len(full) > self.max_seq_len:
+            overflow = len(full) - self.max_seq_len
+            prefix_ids = prefix_ids[overflow:]
+            if not prefix_ids:
+                return 0.0
+            full = prefix_ids + target_ids
+        p_len = len(prefix_ids)
+        t_len = len(target_ids)
+        with self._gen_lock, torch.cuda.device(self.k_cache.device):
+            self._cached_prompt = []
+            inp = torch.tensor([full[:-1]], device=self.k_cache.device, dtype=torch.long)
+            delta = inp.shape[1]
+            h = self._embed(inp)
+            cos = self.cos_table[:delta].unsqueeze(0)
+            sin = self.sin_table[:delta].unsqueeze(0)
+            for idx, layer in enumerate(self.layers):
+                residual = h
+                x = rms_norm(h, layer.in_norm, layer.eps)
+                qkv = fp8_linear(x, layer.qkv_w, layer.qkv_s)
+                q = qkv[..., : layer.q_size].view(1, delta, self.n_heads, self.head_dim).transpose(1, 2)
+                k = qkv[..., layer.q_size : layer.q_size + layer.kv_size].view(1, delta, self.n_kv, self.head_dim).transpose(1, 2)
+                v = qkv[..., layer.q_size + layer.kv_size :].view(1, delta, self.n_kv, self.head_dim).transpose(1, 2)
+                q, k = apply_rope(q, k, cos, sin)
+                q = rms_norm(q, layer.q_norm, layer.eps)
+                k = rms_norm(k, layer.k_norm, layer.eps)
+                attn = F.scaled_dot_product_attention(q, k, v, is_causal=(delta > 1), enable_gqa=True)
+                h = residual + fp8_linear(attn.transpose(1, 2).reshape(1, delta, -1), layer.o_w, layer.o_s)
+                residual = h
+                gu = fp8_linear(rms_norm(h, layer.post_norm, layer.eps), layer.gu_w, layer.gu_s)
+                gs = layer.gate_size
+                h = residual + fp8_linear(F.silu(gu[..., :gs]) * gu[..., gs:], layer.down_w, layer.down_s)
+            tgt_h = rms_norm(h[:, p_len - 1 : p_len - 1 + t_len, :], self.final_norm, self.eps)
+            logits = fp8_linear(tgt_h, self.emb_w, self.emb_s).float()
+            targets = torch.tensor([target_ids], device=self.k_cache.device, dtype=torch.long)
+            loss = F.cross_entropy(logits.view(-1, logits.shape[-1]), targets.view(-1), reduction="mean")
+            return float(loss.item())
