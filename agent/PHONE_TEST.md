@@ -28,6 +28,10 @@ Then measure the echo from step 1. Record steps 1 and 2 as separate conversation
 bench/.venv/bin/python agent/m30_phone_echo.py server/logs/recordings/<date>/<time>-<participant id>
 ```
 
+If the phone keeps translating its own voice and never goes quiet, stop: the echo is too strong, use
+the last row. The script refuses a recording in which people spoke over the phone. In a rehearsal
+with simulated echo at -20 dB it read -15 dB, so it may show the echo about 5 dB louder than it is.
+
 | Echo against the person | What to do |
 |---|---|
 | 20 dB quieter or more, or not above the noise | Speaker mode is fine as it is |
