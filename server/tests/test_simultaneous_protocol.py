@@ -538,6 +538,63 @@ class SimultaneousServerProtocolTest(unittest.TestCase):
         conv.set_context(topic=cfg_msg.topic, glossary=cfg_msg.glossary)
         self.assertEqual(seen[-1], ("Korean business dinner in Seoul", ("Brightline",)))
 
+    def test_streaming_drafts_emit_incremental_partials_through_translation_worker(self):
+        from app.models.conversation import Conversation
+        from app.services.conversation.workers import TranslationWorker
+
+        class _StreamingMT:
+            def start(self, **_):
+                pass
+
+            async def close(self):
+                pass
+
+            async def translate(self, text, target_lang, source_lang=None, context=None, prefix="", on_delta=None):
+                if on_delta is not None:
+                    on_delta("We need")
+                    await asyncio.sleep(0.05)
+                    on_delta("We need to cut latency.")
+                return "We need to cut latency.", source_lang or "ko"
+
+        async def run():
+            conv = Conversation(id="STRM01")
+            p = Participant(id="p1", inbox=Inbox(), lang="en", target_lang="en")
+            conv.add(p)
+            proc = RevisingTranslationProcessor(
+                parts={"translation": _StreamingMT()},
+                settings={"min_src_words": 2, "stream_drafts": True},
+            )
+            worker = TranslationWorker(conv, "en", proc)
+            await asyncio.sleep(0.01)
+            conv.publish(
+                conv.stamp(
+                    Partial(
+                        text="우리는 지연을 줄여야",
+                        language="ko",
+                        seq=1,
+                        confirmed="우리는 지연을",
+                        pending="줄여야",
+                    ),
+                    0.0,
+                    1.0,
+                )
+            )
+            await worker.settle()
+            await worker.close()
+            p.inbox.end()
+            partials = []
+            while (msg := await p.inbox.get()) is not None:
+                if isinstance(msg, ConversationEvent):
+                    for out in p.delivery.accept(msg):
+                        if isinstance(out, PartialTranscript) and out.translation:
+                            partials.append(out.translation)
+            return partials
+
+        streamed = asyncio.run(run())
+        self.assertGreaterEqual(len(streamed), 2)
+        self.assertEqual(streamed[0], "We need")
+        self.assertEqual(streamed[-1], "We need to cut latency.")
+
 
 if __name__ == "__main__":
     unittest.main()

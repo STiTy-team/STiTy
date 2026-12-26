@@ -26,11 +26,47 @@ class LocalTranslation(Translator):
         "quant": ("quant", str),
         "context_turns": ("context_turns", _context_turns),
         "max_new_tokens": ("max_new_tokens", int),
+        "topic": ("topic", str),
+        "glossary": ("glossary", list),
+        "stream_drafts": ("stream_drafts", bool),
     }
 
     translator = None
     calls = 0
     failed = 0
+
+    def __init__(self, settings: dict, *, cfg):
+        super().__init__(settings, cfg=cfg)
+        self.topic = (settings.get("topic") or "").strip()
+        self.glossary = [str(t).strip() for t in (settings.get("glossary") or ()) if str(t).strip()]
+        self.stream_drafts = bool(settings.get("stream_drafts", False))
+        self._room_topic: str | None = None
+        self._room_glossary: list[str] | None = None
+
+    def start(
+        self,
+        *,
+        topic: str | None = None,
+        glossary: list[str] | tuple[str, ...] | None = None,
+        **_,
+    ) -> None:
+        self._room_topic = None if topic is None else topic.strip()
+        self._room_glossary = (
+            None
+            if glossary is None
+            else [str(t).strip() for t in glossary if str(t).strip()]
+        )
+
+    def set_context(
+        self,
+        *,
+        topic: str | None = None,
+        glossary: list[str] | tuple[str, ...] | None = None,
+    ) -> None:
+        if topic is not None:
+            self._room_topic = topic.strip()
+        if glossary is not None:
+            self._room_glossary = [str(t).strip() for t in glossary if str(t).strip()]
 
     async def load(self) -> None:
         self.model = self.settings.get("model", DEFAULT_MODEL)
@@ -38,6 +74,9 @@ class LocalTranslation(Translator):
         self.quant = self.settings.get("quant")
         self.context_turns = self.settings.get("context_turns")
         self.max_new_tokens = self.settings.get("max_new_tokens")
+        self.topic = (self.settings.get("topic") or "").strip()
+        self.glossary = [str(t).strip() for t in (self.settings.get("glossary") or ()) if str(t).strip()]
+        self.stream_drafts = bool(self.settings.get("stream_drafts", False))
         cache_key = ("local-translator", self.model, self.device, self.quant, self.context_turns, self.max_new_tokens)
         log.info("[LOAD] translation model %s", self.model)
         self.translator = await cache.load(cache_key, self._build_translator)
@@ -61,18 +100,26 @@ class LocalTranslation(Translator):
         source_lang: str | None = None,
         context: list[str] | None = None,
         prefix: str = "",
+        on_delta=None,
     ) -> tuple[str, str]:
         if not text.strip() or not target_lang:
             return "", ""
         self.calls += 1
+        active_topic = self._room_topic if self._room_topic is not None else self.topic
+        active_glossary = self._room_glossary if self._room_glossary is not None else self.glossary
         try:
-            accepts_prefix = "prefix" in inspect.signature(self.translator.translate).parameters
-            if prefix and accepts_prefix:
-                return await self.translator.translate(
-                    text, target_lang, source_lang, context=context, prefix=prefix
-                )
-            return await self.translator.translate(text, target_lang, source_lang, context=context)
-        except Exception as e:  # noqa: BLE001
+            params = inspect.signature(self.translator.translate).parameters
+            kw: dict = {"context": context}
+            if prefix and "prefix" in params:
+                kw["prefix"] = prefix
+            if active_topic and "topic" in params:
+                kw["topic"] = active_topic
+            if active_glossary and "glossary" in params:
+                kw["glossary"] = active_glossary
+            if on_delta is not None and self.stream_drafts and "on_delta" in params:
+                kw["on_delta"] = on_delta
+            return await self.translator.translate(text, target_lang, source_lang, **kw)
+        except Exception as e:
             self.failed += 1
             log.warning("[TRANS-ERROR] %s", e)
             return "", ""

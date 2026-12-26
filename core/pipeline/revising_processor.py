@@ -1,5 +1,7 @@
 import asyncio
 import dataclasses
+import inspect
+import time
 
 from core.components.registry import Partial, Transcribed, Translated
 from core.utils import timing, turns
@@ -50,6 +52,7 @@ DEFAULTS = {
     "unclear_confidence": None,
     "translate_mixed": False,
     "context_with_translations": False,
+    "stream_drafts": False,
 }
 
 
@@ -58,6 +61,7 @@ class RevisingTranslationProcessor(Processor):
         super().start(languages=languages, target_lang=target_lang)
         self.cfg_settings = {**DEFAULTS, **self.settings}
         self.target_lang = target_lang
+        self._emit = None
         self.gate = QualityGate(
             min_confidence=self.cfg_settings["min_confidence"],
             newcomer_confidence=self.cfg_settings["newcomer_confidence"],
@@ -66,6 +70,9 @@ class RevisingTranslationProcessor(Processor):
         self.memory = ConversationMemory()
         self.memory.reset(languages=languages, target_lang=target_lang)
         self.controller = CommitController(self.cfg_settings)
+
+    def set_emitter(self, emit) -> None:
+        self._emit = emit
 
     def accepts(self, item) -> bool:
         return isinstance(item, (Partial, Transcribed))
@@ -256,7 +263,48 @@ class RevisingTranslationProcessor(Processor):
             return []
         force_prefix = self.cfg_settings["force_prefix"]
         prefix = " ".join(self.controller.spoken_tokens) if force_prefix and self.controller.spoken_tokens else ""
-        kw = {"prefix": prefix} if prefix else {}
+        kw: dict = {"prefix": prefix} if prefix else {}
+        emit = getattr(self, "_emit", None)
+        stream_done = False
+        emitted_stream = False
+        stream_lang = item.language or self.controller.last_draft_lang
+        committed_str = " ".join(self.controller.spoken_tokens)
+        if (
+            self.cfg_settings.get("stream_drafts")
+            and emit is not None
+            and "on_delta" in inspect.signature(translator.translate).parameters
+        ):
+            last_sent_at = 0.0
+            last_sent_text = ""
+            spoken_snapshot = list(self.controller.spoken_tokens)
+
+            def on_delta(partial_text: str) -> None:
+                nonlocal last_sent_at, last_sent_text, emitted_stream
+                if stream_done:
+                    return
+                text_out = partial_text.strip()
+                if not force_prefix and spoken_snapshot and text_out:
+                    text_out = " ".join(align_unspoken_suffix(spoken_snapshot, text_out.split()))
+                if not text_out or text_out == last_sent_text:
+                    return
+                now_mono = time.monotonic()
+                if last_sent_at > 0.0 and (now_mono - last_sent_at) < 0.04:
+                    return
+                last_sent_at = now_mono
+                last_sent_text = text_out
+                emitted_stream = True
+                emit(
+                    Partial(
+                        text=item.text,
+                        language=stream_lang,
+                        seq=item.seq,
+                        translation=text_out,
+                        committed_translation=committed_str,
+                        target_lang=self.target_lang,
+                    )
+                )
+
+            kw["on_delta"] = on_delta
         try:
             draft_text, detected = await asyncio.wait_for(
                 translator.translate(
@@ -271,8 +319,32 @@ class RevisingTranslationProcessor(Processor):
                 DRAFT_PATIENCE_SEC,
             )
         except Exception:
+            if emitted_stream:
+                return [
+                    Partial(
+                        text=item.text,
+                        language=stream_lang,
+                        seq=item.seq,
+                        translation=self.controller.last_draft_text,
+                        committed_translation=committed_str,
+                        target_lang=self.target_lang,
+                    )
+                ]
             return []
+        finally:
+            stream_done = True
         if not draft_text.strip() or (not item.language and detected == self.target_lang):
+            if emitted_stream:
+                return [
+                    Partial(
+                        text=item.text,
+                        language=stream_lang,
+                        seq=item.seq,
+                        translation=self.controller.last_draft_text,
+                        committed_translation=committed_str,
+                        target_lang=self.target_lang,
+                    )
+                ]
             return []
         lang = item.language or detected or ""
         new_tokens, provisional_tail = self.controller.evaluate_draft(

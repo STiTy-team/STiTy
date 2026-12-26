@@ -394,3 +394,109 @@ class LocalFallbackTest(unittest.TestCase):
         cleared = tr._prompt("수서역에서 출발해요.", "en", "ko", [])
         self.assertNotIn("Conversation topic:", cleared[1]["content"])
         self.assertNotIn("Preferred terms", cleared[1]["content"])
+
+    def test_local_translation_and_hymt_prompt_support_topic_glossary_and_streaming(self):
+        from core.components.translation.local import LocalTranslation
+        from core.translator.local_translator import HyMTTranslator
+
+        hymt = HyMTTranslator(model_name="tencent/Hy-MT2-1.8B", quant="fast_fp8")
+        plain = hymt._messages("이 차 없습니다.", "en", "ko", [])
+        self.assertNotIn("[Background Information]", plain[0]["content"])
+        with_gloss = hymt._messages(
+            "이 차 없습니다.",
+            "en",
+            "ko",
+            [],
+            topic="After-work dinner",
+            glossary=["2차 (second round)"],
+        )
+        self.assertIn("[Background Information]", with_gloss[0]["content"])
+        self.assertIn("Conversation topic: After-work dinner", with_gloss[0]["content"])
+        self.assertIn("2차 (second round)", with_gloss[0]["content"])
+
+        seen_calls = []
+
+        class StreamLocalStub:
+            async def translate(
+                self,
+                text,
+                target_code,
+                source_code=None,
+                context=None,
+                prefix="",
+                topic="",
+                glossary=None,
+                on_delta=None,
+            ):
+                seen_calls.append((topic, tuple(glossary or ()), on_delta is not None))
+                if on_delta is not None:
+                    on_delta("Oh, I can't")
+                    on_delta("Oh, I can't do a second round.")
+                return "Oh, I can't do a second round.", source_code or "ko"
+
+        local = LocalTranslation({"model": "tencent/Hy-MT2-1.8B", "stream_drafts": True}, cfg=None)
+        local.translator = StreamLocalStub()
+        local.set_context(topic="After-work dinner", glossary=["2차 (second round)"])
+        deltas = []
+        out, lang = asyncio.run(local.translate("이 차 없습니다.", "en", "ko", on_delta=deltas.append))
+        self.assertEqual((out, lang), ("Oh, I can't do a second round.", "ko"))
+        self.assertEqual(seen_calls[-1], ("After-work dinner", ("2차 (second round)",), True))
+        self.assertEqual(deltas, ["Oh, I can't", "Oh, I can't do a second round."])
+
+    def test_api_stream_drafts_parses_sse_and_strips_think_and_prefix(self):
+        import tempfile
+        from pathlib import Path
+
+        class FakeStreamResponse:
+            def raise_for_status(self):
+                return None
+
+            async def aiter_lines(self):
+                for line in (
+                    ": OPENROUTER PROCESSING",
+                    'data: {"choices":[{"delta":{"content":"<th"}}]}',
+                    'data: {"choices":[{"delta":{"content":"ink>check"}}]}',
+                    'data: {"choices":[{"delta":{"content":"</think>We"}}]}',
+                    'data: {"choices":[{"delta":{"content":" went to"}}]}',
+                    'data: {"choices":[{"delta":{"content":" the park."}}]}',
+                    'data: {"provider":"wafer","usage":{"prompt_tokens":10,"completion_tokens":5,"cost":0.0001},"choices":[{"delta":{},"finish_reason":"stop"}]}',
+                    "data: [DONE]",
+                ):
+                    yield line
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+        class FakeClient:
+            def stream(self, method, url, json):
+                self.last_json = json
+                return FakeStreamResponse()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tr = ApiTranslation({"model": "m", "stream_drafts": True}, cfg=None)
+            tr.url = "https://example.invalid/v1"
+            tr.model = "m"
+            tr.reasoning_effort = ""
+            tr.context_turns = 1
+            tr.max_tokens = 64
+            tr.extra_body = {"usage": {"include": True}}
+            tr.strip_punctuation = False
+            tr.calls = 0
+            tr.failed = 0
+            tr.cost_usd = 0.0
+            tr.usage_path = Path(tmpdir) / "usage.jsonl"
+            tr.client = FakeClient()
+
+            deltas = []
+            out, lang = asyncio.run(
+                tr.translate("우리 공원에 갔어요.", "en", "ko", prefix="We went", on_delta=deltas.append)
+            )
+            self.assertTrue(tr.client.last_json["stream"])
+            self.assertEqual((out, lang), ("to the park.", "ko"))
+            self.assertNotIn("<th", deltas)
+            self.assertNotIn("We", deltas)
+            self.assertEqual(deltas[-1], "to the park.")
+            self.assertEqual(tr.calls, 1)

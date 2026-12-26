@@ -47,6 +47,35 @@ def _norm_tok(token: str) -> str:
     return NON_WORD.sub("", token.lower())
 
 
+_THINK_PREFIXES = ("<", "<t", "<th", "<thi", "<thin", "<think")
+
+
+def _clean_stream_partial(raw: str) -> str | None:
+    if raw.count("<think>") > raw.count("</think>"):
+        return None
+    stripped = without_reasoning(raw)
+    tail = stripped.rstrip()
+    if any(tail.endswith(p) for p in _THINK_PREFIXES):
+        return None
+    return stripped
+
+
+def _strip_stream_prefix(spoken: str, partial: str) -> str:
+    clean = partial.strip()
+    if not clean:
+        return ""
+    said = spoken.strip()
+    if not said:
+        return clean
+    pn = [_norm_tok(t) for t in said.split()]
+    rn = [_norm_tok(t) for t in clean.split()]
+    if rn and len(rn) < len(pn) and pn[: len(rn)] == rn:
+        return ""
+    if len(clean) < len(said) and said.lower().startswith(clean.lower()):
+        return ""
+    return strip_spoken_prefix(said, clean)
+
+
 def strip_spoken_prefix(prefix: str, reply: str) -> str:
     text = reply.strip()
     if text in ("", "-", "—", "–"):
@@ -121,6 +150,7 @@ class ApiTranslation(Translator):
         "local_fallback": ("local_fallback", dict),
         "topic": ("topic", str),
         "glossary": ("glossary", list),
+        "stream_drafts": ("stream_drafts", bool),
     }
 
     async def load(self) -> None:
@@ -144,6 +174,7 @@ class ApiTranslation(Translator):
         self.spoken_register = self.settings.get("spoken_register", False)
         self.topic = (self.settings.get("topic") or "").strip()
         self.glossary = [str(t).strip() for t in (self.settings.get("glossary") or ()) if str(t).strip()]
+        self.stream_drafts = bool(self.settings.get("stream_drafts", False))
         self.usage_path = Path(self.settings.get("usage_path", DEFAULT_USAGE_PATH))
         self.calls = 0
         self.failed = 0
@@ -163,6 +194,7 @@ class ApiTranslation(Translator):
         self.fallback_calls = 0
         self.topic = (settings.get("topic") or "").strip()
         self.glossary = [str(t).strip() for t in (settings.get("glossary") or ()) if str(t).strip()]
+        self.stream_drafts = bool(settings.get("stream_drafts", False))
         self._room_topic: str | None = None
         self._room_glossary: list[str] | None = None
         self._init_fallback(settings.get("local_fallback"))
@@ -174,6 +206,8 @@ class ApiTranslation(Translator):
             if glossary is None
             else [str(t).strip() for t in glossary if str(t).strip()]
         )
+        if self._local is not None:
+            self._local.start(topic=self._room_topic, glossary=self._room_glossary)
 
     def set_context(
         self,
@@ -185,6 +219,8 @@ class ApiTranslation(Translator):
             self._room_topic = topic.strip()
         if glossary is not None:
             self._room_glossary = [str(t).strip() for t in glossary if str(t).strip()]
+        if self._local is not None:
+            self._local.set_context(topic=topic, glossary=glossary)
 
     def _init_fallback(self, cfg: dict | None) -> None:
         self._fallback_cfg = dict(cfg) if cfg else None
@@ -252,10 +288,18 @@ class ApiTranslation(Translator):
                     for k, v in self._fallback_cfg.items()
                     if k in LocalTranslation.SETTINGS
                 }
+                if "stream_drafts" not in local_opts and getattr(self, "stream_drafts", False):
+                    local_opts["stream_drafts"] = True
+                if "topic" not in local_opts and getattr(self, "topic", ""):
+                    local_opts["topic"] = self.topic
+                if "glossary" not in local_opts and getattr(self, "glossary", None):
+                    local_opts["glossary"] = list(self.glossary)
                 local = LocalTranslation(
                     LocalTranslation.validate(local_opts, kind="translation"), cfg=self.cfg
                 )
                 await local.load()
+                if self._room_topic is not None or self._room_glossary is not None:
+                    local.start(topic=self._room_topic, glossary=self._room_glossary)
                 self._local = local
             except Exception as e:  # noqa: BLE001
                 self._fallback_disabled = True
@@ -273,25 +317,37 @@ class ApiTranslation(Translator):
         source_lang: str | None,
         context: list[str],
         spoken: str,
+        on_delta=None,
     ) -> tuple[str, str]:
         local = await self._ensure_local()
         if local is None:
             return "", ""
+        done = False
         try:
+            call_kw: dict = {"context": context, "prefix": spoken}
+            if on_delta is not None:
+                call_kw["on_delta"] = lambda s: None if done else on_delta(s)
             out, lang = await asyncio.wait_for(
-                local.translate(text, target_lang, source_lang, context=context, prefix=spoken),
+                local.translate(
+                    text,
+                    target_lang,
+                    source_lang,
+                    **call_kw,
+                ),
                 timeout=self._local_timeout_sec,
             )
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.warning("[TRANS-FALLBACK-ERROR] %s", e)
             try:
                 import torch
 
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
             return "", ""
+        finally:
+            done = True
         cleaned = without_reasoning(out)
         if spoken:
             cleaned = strip_spoken_prefix(spoken, cleaned)
@@ -342,7 +398,8 @@ class ApiTranslation(Translator):
     async def translate(self, text: str, target_lang: str,
                         source_lang: str | None = None,
                         context: list[str] | None = None,
-                        prefix: str = "") -> tuple[str, str]:
+                        prefix: str = "",
+                        on_delta=None) -> tuple[str, str]:
         if not text.strip() or not target_lang:
             return "", ""
         if source_lang == target_lang:
@@ -350,10 +407,47 @@ class ApiTranslation(Translator):
         spoken = prefix.strip()
         ctx = context or []
         prompt = self._prompt(text.strip(), target_lang, source_lang, ctx, prefix=spoken)
+        use_stream = on_delta is not None and getattr(self, "stream_drafts", False)
+        if use_stream:
+            cloud_cb = (lambda s: on_delta(_strip_stream_prefix(spoken, s))) if spoken else on_delta
+            has_fb = self._fallback_cfg is not None and not self._fallback_disabled
+            if has_fb and self._breaker_open:
+                self._maybe_schedule_probe(prompt, allow_empty=bool(spoken))
+                out, lang = await self._translate_local(
+                    text.strip(), target_lang, source_lang, ctx, spoken, on_delta=on_delta
+                )
+                if out:
+                    return out, lang
+            started = time.monotonic()
+            try:
+                coro = self._chat_stream(
+                    prompt, self.model, on_delta=cloud_cb, allow_empty=bool(spoken)
+                )
+                reply = await (
+                    asyncio.wait_for(coro, timeout=self._fallback_after_sec) if has_fb else coro
+                )
+            except asyncio.CancelledError:
+                if has_fb and time.monotonic() - started >= self._fallback_after_sec:
+                    self._record_api_failure("stream_cancelled_slow")
+                raise
+            except Exception as e:
+                self.failed += 1
+                self._record_api_failure(type(e).__name__)
+                log.warning("[TRANS-STREAM-ERROR] %s", e)
+                if has_fb:
+                    return await self._translate_local(
+                        text.strip(), target_lang, source_lang, ctx, spoken, on_delta=on_delta
+                    )
+                return "", ""
+            self._record_api_success()
+            cleaned = without_reasoning(reply)
+            if spoken:
+                return strip_spoken_prefix(spoken, cleaned), source_lang or ""
+            return cleaned, source_lang or ""
         if self._fallback_cfg is None or self._fallback_disabled:
             try:
                 reply = await (self._ask(prompt, allow_empty=True) if spoken else self._ask(prompt))
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.failed += 1
                 log.warning("[TRANS-ERROR] %s", e)
                 return "", ""
@@ -555,6 +649,73 @@ class ApiTranslation(Translator):
             if answered:
                 return answered[0].result()
         return done.pop().result()
+
+    async def _chat_stream(
+        self,
+        messages: list[dict],
+        model: str,
+        *,
+        on_delta,
+        allow_empty: bool = False,
+    ) -> str:
+        body = {
+            "model": model,
+            "messages": messages,
+            "max_tokens": self.max_tokens,
+            **self.extra_body,
+            "stream": True,
+        }
+        if "usage" in self.extra_body and "stream_options" not in body:
+            body["stream_options"] = {"include_usage": True}
+        if self.reasoning_effort:
+            body["reasoning_effort"] = self.reasoning_effort
+        chunks: list[str] = []
+        finish_reason: str | None = None
+        usage_meta: dict = {}
+        async with self.client.stream("POST", f"{self.url}/chat/completions", json=body) as response:
+            response.raise_for_status()
+            async for raw_line in response.aiter_lines():
+                line = raw_line.strip()
+                if not line or not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if payload == "[DONE]":
+                    break
+                try:
+                    event = json.loads(payload)
+                except json.JSONDecodeError:
+                    continue
+                if event.get("error"):
+                    raise RuntimeError(f"stream error from {model}: {event['error']}")
+                if event.get("provider"):
+                    usage_meta["provider"] = event["provider"]
+                if event.get("usage"):
+                    usage_meta["usage"] = event["usage"]
+                if event.get("estimated_cost"):
+                    usage_meta["estimated_cost"] = event["estimated_cost"]
+                choices = event.get("choices") or ()
+                if not choices:
+                    continue
+                choice = choices[0]
+                if choice.get("finish_reason"):
+                    finish_reason = choice["finish_reason"]
+                    if finish_reason == "error":
+                        raise RuntimeError(f"stream terminated with error from {model}")
+                delta_text = (choice.get("delta") or {}).get("content") or ""
+                if not delta_text:
+                    continue
+                chunks.append(delta_text)
+                clean = _clean_stream_partial("".join(chunks))
+                if clean:
+                    try:
+                        on_delta(clean)
+                    except Exception:
+                        log.debug("[TRANS-STREAM] on_delta callback failed", exc_info=True)
+        content = "".join(chunks)
+        self._record_usage(usage_meta, model, finish_reason)
+        if not allow_empty and not without_reasoning(content):
+            raise EmptyReply(f"empty reply from {model} (finish_reason={finish_reason})")
+        return content
 
     async def _chat(self, messages: list[dict], model: str, *, allow_empty: bool = False, elsewhere: bool = False) -> str:
         body = {"model": model, "messages": messages, "max_tokens": self.max_tokens,

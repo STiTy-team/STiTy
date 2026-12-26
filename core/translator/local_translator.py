@@ -442,33 +442,59 @@ class LLMTranslator:
         return "\n".join(lines)
 
     def _messages(
-        self, text: str, target_code: str, source_code: str, context: Optional[list] = None
+        self,
+        text: str,
+        target_code: str,
+        source_code: str,
+        context: Optional[list] = None,
+        *,
+        topic: str = "",
+        glossary: Optional[list[str] | tuple[str, ...]] = None,
     ) -> list[dict]:
         """chat template 에 넣을 메시지. 모델마다 지시문 형식이 달라 서브클래스가 바꾼다."""
+        parts: list[str] = []
+        if topic:
+            parts.append(f"Conversation topic: {topic}")
+        if glossary:
+            parts.append(
+                "Preferred terms and names (use these spellings when phonetically similar): "
+                + ", ".join(glossary)
+            )
         if context:
             ctx_block = self._context_block(context, target_code)
-            user = (
+            parts.append(
                 f"Earlier turns of the conversation, oldest first (context only — they may "
                 f"be other speakers and other languages; do NOT translate these, do NOT "
-                f"repeat their translation):\n{ctx_block}\n\n"
+                f"repeat their translation):\n{ctx_block}"
+            )
+            parts.append(
                 f"Translate ONLY the line below, which is in {self._name(source_code)}, into "
                 f"{self._name(target_code)}. It may be garbled or incomplete — translate it "
                 f"as it is, do not replace it with anything from the context.\n\n{text}"
             )
         else:
-            user = (
+            parts.append(
                 f"Translate the following {self._name(source_code)} sentence into "
                 f"{self._name(target_code)}.\n\n{text}"
             )
-        return [{"role": "system", "content": self.SYSTEM}, {"role": "user", "content": user}]
+        return [{"role": "system", "content": self.SYSTEM}, {"role": "user", "content": "\n\n".join(parts)}]
 
     def _build_prompt(
-        self, text: str, target_code: str, source_code: str, context: Optional[list] = None
+        self,
+        text: str,
+        target_code: str,
+        source_code: str,
+        context: Optional[list] = None,
+        *,
+        topic: str = "",
+        glossary: Optional[list[str] | tuple[str, ...]] = None,
     ) -> str:
         tok = self._tokenizer
-        msgs = self._messages(text, target_code, source_code, context)
+        if topic or glossary:
+            msgs = self._messages(text, target_code, source_code, context, topic=topic, glossary=glossary)
+        else:
+            msgs = self._messages(text, target_code, source_code, context)
         try:
-            # Qwen3 계열은 생각 모드를 끄지 않으면 출력이 길어져 자막 지연이 커진다.
             return tok.apply_chat_template(
                 msgs, tokenize=False, add_generation_prompt=True, enable_thinking=False
             )
@@ -482,6 +508,9 @@ class LLMTranslator:
         source_code: str,
         context: Optional[list] = None,
         prefix: str = "",
+        topic: str = "",
+        glossary: Optional[list[str] | tuple[str, ...]] = None,
+        on_delta=None,
     ) -> str:
         self._ensure_loaded()
         if source_code and source_code == target_code:
@@ -492,10 +521,7 @@ class LLMTranslator:
 
         with self._lock:
             tok, model = self._tokenizer, self._model
-            # chat template 이 BOS 를 이미 써 넣는다. 토크나이저가 또 붙이면 gemma 계열은
-            # `<bos><bos>` 로 시작한다(실측, unsloth/gemma-3-4b-it). apply_chat_template 의
-            # tokenize=True 경로도 같은 이유로 add_special_tokens=False 를 쓴다.
-            prompt = self._build_prompt(text, target_code, source_code, context)
+            prompt = self._build_prompt(text, target_code, source_code, context, topic=topic, glossary=glossary)
             if prefix:
                 prompt = prompt + prefix
             enc = tok(
@@ -551,6 +577,9 @@ class LLMTranslator:
         source_code: Optional[str] = None,
         context: Optional[list] = None,
         prefix: str = "",
+        topic: str = "",
+        glossary: Optional[list[str] | tuple[str, ...]] = None,
+        on_delta=None,
     ) -> tuple[str, str]:
         """(번역문, 소스 언어 코드). ``context`` 는 앞 발화 원문 리스트(오래된 것부터)."""
         if not text.strip() or not target_code:
@@ -562,11 +591,13 @@ class LLMTranslator:
         ctx = list(context or [])[-self.context_window :] if self.context_window else []
         if ctx and self._is_fragment(text):
             ctx = []
+        delta_cb = None
+        if on_delta is not None:
+            loop = asyncio.get_running_loop()
+            delta_cb = lambda s: loop.call_soon_threadsafe(on_delta, s)
         try:
-            translated = await (
-                asyncio.to_thread(self._translate_sync, text, target_code, src, ctx, prefix)
-                if prefix
-                else asyncio.to_thread(self._translate_sync, text, target_code, src, ctx)
+            translated = await asyncio.to_thread(
+                self._translate_sync, text, target_code, src, ctx, prefix, topic, glossary, delta_cb
             )
             if not prefix and ctx and len(text) > 30 and len(translated) < 0.3 * len(text):
                 logger.info(
@@ -574,7 +605,7 @@ class LLMTranslator:
                     f"({translated[:40]!r} for {len(text)} chars); retrying without"
                 )
                 translated = await asyncio.to_thread(
-                    self._translate_sync, text, target_code, src, []
+                    self._translate_sync, text, target_code, src, [], "", topic, glossary, None
                 )
         except Exception as e:
             logger.warning(f"[local-translate] failed: {e!r}")
@@ -648,12 +679,29 @@ class HyMTTranslator(LLMTranslator):
     )
 
     def _messages(
-        self, text: str, target_code: str, source_code: str, context: Optional[list] = None
+        self,
+        text: str,
+        target_code: str,
+        source_code: str,
+        context: Optional[list] = None,
+        *,
+        topic: str = "",
+        glossary: Optional[list[str] | tuple[str, ...]] = None,
     ) -> list[dict]:
         target = self._name(target_code)
+        bg_parts: list[str] = []
+        if topic:
+            bg_parts.append(f"Conversation topic: {topic}")
+        if glossary:
+            bg_parts.append(
+                "Preferred terms and names (use these spellings when phonetically similar): "
+                + ", ".join(glossary)
+            )
         if context:
+            bg_parts.append(self._context_block(context, target_code))
+        if bg_parts:
             content = self.CONTEXT_PROMPT.format(
-                background=self._context_block(context, target_code), target=target, text=text
+                background="\n".join(bg_parts), target=target, text=text
             )
         else:
             content = self.PROMPT.format(target=target, text=text)
@@ -701,23 +749,52 @@ class HyMTTranslator(LLMTranslator):
         source_code: str,
         context: Optional[list] = None,
         prefix: str = "",
+        topic: str = "",
+        glossary: Optional[list[str] | tuple[str, ...]] = None,
+        on_delta=None,
     ) -> str:
         if self.quant != "fast_fp8":
-            return super()._translate_sync(text, target_code, source_code, context, prefix)
+            return super()._translate_sync(
+                text, target_code, source_code, context, prefix, topic, glossary, on_delta
+            )
         self._ensure_loaded()
         if getattr(self, "_fast_engine", None) is None:
-            return super()._translate_sync(text, target_code, source_code, context, prefix)
+            return super()._translate_sync(
+                text, target_code, source_code, context, prefix, topic, glossary, on_delta
+            )
         if source_code and source_code == target_code:
             if prefix:
                 return text[len(prefix) :].lstrip() if text.startswith(prefix) else ""
             return text
         with self._lock:
             tok = self._tokenizer
-            prompt = self._build_prompt(text, target_code, source_code, context)
+            prompt = self._build_prompt(
+                text, target_code, source_code, context, topic=topic, glossary=glossary
+            )
             if prefix:
                 prompt = prompt + prefix
             prompt_ids = tok(prompt, add_special_tokens=False)["input_ids"]
-            gen_ids = self._fast_engine.generate(prompt_ids, self.max_new_tokens, self._eos_ids)
+            on_token = None
+            if on_delta is not None:
+                think_prefixes = ("<", "<t", "<th", "<thi", "<thin", "<think")
+
+                def on_token(ids: list[int]) -> None:
+                    partial = tok.decode(ids, skip_special_tokens=True)
+                    if partial.endswith("\ufffd"):
+                        return
+                    if partial.count("<think>") > partial.count("</think>"):
+                        return
+                    if "</think>" in partial:
+                        partial = partial.split("</think>")[-1]
+                    tail = partial.rstrip()
+                    if any(tail.endswith(p) for p in think_prefixes):
+                        return
+                    partial = partial.strip()
+                    if partial:
+                        on_delta(partial)
+            gen_ids = self._fast_engine.generate(
+                prompt_ids, self.max_new_tokens, self._eos_ids, on_token=on_token
+            )
             s = tok.decode(gen_ids, skip_special_tokens=True).strip()
         if "</think>" in s:
             s = s.split("</think>")[-1].strip()

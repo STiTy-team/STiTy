@@ -582,7 +582,13 @@ class FastHyMTEngine:
         return logits[0, 0].argmax(dim=-1)
 
     @torch.no_grad()
-    def generate(self, prompt_ids: list[int], max_new_tokens: int, eos_ids: set[int]) -> list[int]:
+    def generate(
+        self,
+        prompt_ids: list[int],
+        max_new_tokens: int,
+        eos_ids: set[int],
+        on_token=None,
+    ) -> list[int]:
         if not prompt_ids or max_new_tokens <= 0:
             return []
         max_prompt = self.max_seq_len - 1
@@ -604,6 +610,11 @@ class FastHyMTEngine:
             if next_tok in eos_ids:
                 return []
             out = [next_tok]
+            if on_token is not None:
+                try:
+                    on_token(list(out))
+                except Exception:
+                    pass
             pos = seq_len
             for _ in range(max_new - 1):
                 self.g_tok.fill_(next_tok)
@@ -613,5 +624,10 @@ class FastHyMTEngine:
                 if next_tok in eos_ids:
                     break
                 out.append(next_tok)
+                if on_token is not None and len(out) % 2 == 1:
+                    try:
+                        on_token(list(out))
+                    except Exception:
+                        pass
                 pos += 1
             return out

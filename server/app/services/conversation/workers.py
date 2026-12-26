@@ -161,7 +161,15 @@ class TranslationWorker:
         if not self._conversation.wants_translation(record.language, into=self._lang):
             self._processor.skip(record)
             return
-        for output in await self._processor.process(record):
+        set_emitter = getattr(self._processor, "set_emitter", None)
+        if set_emitter is not None:
+            set_emitter(lambda output: self._conversation.publish(replace(event, record=output), self._lang))
+        try:
+            outputs = await self._processor.process(record)
+        finally:
+            if set_emitter is not None:
+                set_emitter(None)
+        for output in outputs:
             self._conversation.publish(replace(event, record=output), self._lang)
 
 
