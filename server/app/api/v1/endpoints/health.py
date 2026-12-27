@@ -16,12 +16,11 @@ async def healthz(
     service: HealthService = Depends(Provide[Container.health_service]),
     conversations: ConversationService = Depends(Provide[Container.conversation_service]),
 ):
-    stats = service.runtime(conversations)
-    status = "degraded" if stats and stats.get("degraded_translators", 0) > 0 else "ok"
     return HealthResult(
-        status=status,
+        status=service.check(conversations),
         pipeline=service.pipeline(),
-        runtime=stats,
+        runtime=service.runtime(conversations),
+        workers=conversations.worker_health(),
     )
 
 
@@ -31,6 +30,6 @@ async def metrics(
     service: HealthService = Depends(Provide[Container.health_service]),
     conversations: ConversationService = Depends(Provide[Container.conversation_service]),
 ):
-    stats = service.runtime(conversations)
+    stats = {**service.runtime(conversations), **conversations.worker_health()}
     body = METRICS.render_prometheus(room_stats=stats)
     return Response(content=body, media_type="text/plain; version=0.0.4; charset=utf-8")

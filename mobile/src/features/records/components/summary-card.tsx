@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Text, View } from 'react-native';
 
-import type { TranscriptSummary } from '@/domain/records';
+import type { TranscriptSpeaker, TranscriptSummary } from '@/domain/records';
+import { ownerTitle } from '@/features/records/speaker-title';
 import { makeStyles, radius, spacing, typography, useColors } from '@/theme';
 
 const List = ({ title, items }: { title: string; items?: string[] }) => {
@@ -26,7 +27,13 @@ const List = ({ title, items }: { title: string; items?: string[] }) => {
  * The server's summary. Pending and unavailable take a single quiet line so the transcript
  * below never jumps when the summary arrives.
  */
-export const SummaryCard = ({ summary }: { summary: TranscriptSummary }) => {
+export const SummaryCard = ({
+  summary,
+  speakers,
+}: {
+  summary: TranscriptSummary;
+  speakers: readonly TranscriptSpeaker[];
+}) => {
   const { t } = useTranslation();
   const styles = useStyles();
   const colors = useColors();
@@ -45,7 +52,7 @@ export const SummaryCard = ({ summary }: { summary: TranscriptSummary }) => {
   }
 
   const actionItems = summary.actionItems?.map((item) =>
-    item.owner ? `${item.text} — ${item.owner}` : item.text,
+    item.owner ? `${item.text} — ${ownerTitle(item.owner, speakers)}` : item.text,
   );
 
   return (

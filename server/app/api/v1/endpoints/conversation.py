@@ -176,6 +176,9 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
     async def handle_message(self, message: ClientMessage | bytes) -> None:
         if isinstance(message, StartMessage):
             self.session.set_device(message.device)
+            self.session.participant.takes_late_translations = message.late_translations
+        if isinstance(message, StartMessage | ConfigMessage):
+            self.session.set_speaker_names(message.speaker_names)
         if isinstance(message, StartMessage | ConfigMessage) and message.recording is not None:
             self._set_recording(message.recording)
         self._record(message)
@@ -241,7 +244,15 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
         if isinstance(message, bytes):
             self.recording.audio(message)
         else:
-            self.recording.message("in", message.encode())
+            self.recording.message("in", self._without_speaker_names(message))
+
+    def _without_speaker_names(self, message: ClientMessage) -> dict:
+        encoded = message.encode()
+        encoded.pop("speakerNames", None)
+        names = set(self.session.participant.speaker_names.values())
+        if names and encoded.get("glossary"):
+            encoded["glossary"] = [term for term in encoded["glossary"] if term not in names]
+        return encoded
 
     async def _refusable(self, action: Awaitable[None], what: str) -> None:
         try:

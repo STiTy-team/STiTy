@@ -83,7 +83,7 @@ export const withMockRecording = (live: LiveApi): LiveApi => ({
                 language: message.language,
                 original: message.original.trim(),
                 translation: message.translation.trim(),
-                speaker: message.speaker,
+                speaker: message.speaker?.trim() || undefined,
               }).catch(logFailure);
             }
             options.handlers.onFinal(message);

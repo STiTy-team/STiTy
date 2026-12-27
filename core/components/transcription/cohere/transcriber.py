@@ -45,6 +45,7 @@ POLICY_DEFAULTS = {
 }
 CONNECT_TIMEOUT_SEC = 5.0
 HEADER = struct.Struct(">cI")
+_starting: dict[int, asyncio.Task] = {}
 SENTENCE_END = re.compile(r"[.?!。？！]$")
 CLAUSE_PUNCT = re.compile(r"[,;:]$")
 KO_CLAUSE_END = re.compile(
@@ -257,9 +258,13 @@ class CohereTranscriber(Transcriber):
         kw = self.settings
         await cache.load(
             ("cohere-worker", kw["port"], kw["model"], kw.get("quant") or "none"),
-            self._start_worker_unless_running,
+            self._start_shared_worker,
         )
-        self.reader, self.writer, hello = await self._connect()
+        try:
+            self.reader, self.writer, hello = await self._connect()
+        except OSError:
+            await self._start_shared_worker()
+            self.reader, self.writer, hello = await self._connect()
         log.info("[LOAD] cohere transcription %s on %s", hello["model"], hello["device"])
 
     async def close(self) -> None:
@@ -373,7 +378,7 @@ class CohereTranscriber(Transcriber):
         score = self.open_confidence()
         language = self.language_of(self.confirmed, self.confirmed_languages) if self.confirmed else ""
         accepted = language in self.home_languages and score is not None and score >= self.settings["rehear_confidence"]
-        log.info("[ASR-REHEAR] %s %r -> %r (%s, %s)", "took" if accepted else "kept", first[0], self.confirmed, language, score)
+        log.info("[ASR-REHEAR] %s %r -> %r (%s, %s)", "took" if accepted else "kept", logging.said(first[0]), logging.said(self.confirmed), language, score)
         if not accepted:
             (
                 self.confirmed,
@@ -402,7 +407,7 @@ class CohereTranscriber(Transcriber):
 
     async def _replay(self) -> dict:
         await self.close()
-        await self._start_worker_unless_running()
+        await self._start_shared_worker()
         self.reader, self.writer, _ = await self._connect()
         await self._open_stream(self.unsettled)
         self._drop_confirmed(len(self.confirmed_languages))
@@ -412,6 +417,14 @@ class CohereTranscriber(Transcriber):
         self._drop_confirmed(again)
         log.info("[ASR-RECOVER] replayed %.1fs, %d words already said", len(self.unsettled) / seconds(1), again)
         return reply
+
+    async def _start_shared_worker(self) -> None:
+        port = self.settings["port"]
+        start = _starting.get(port)
+        if start is None or start.done():
+            start = _starting[port] = asyncio.create_task(self._start_worker_unless_running())
+            start.add_done_callback(lambda t: t.cancelled() or t.exception())
+        await asyncio.shield(start)
 
     async def _start_worker_unless_running(self) -> None:
         if await self._worker_is_up():

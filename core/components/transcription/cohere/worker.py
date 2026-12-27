@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import gc
 import json
+import os
 import re
 import struct
 import sys
@@ -38,6 +39,10 @@ DEFAULT_EOL_EDGE_MARGIN = 1.5
 ANY_SPACED_LANGUAGE = "en"
 HEADER = struct.Struct(">cI")
 LATIN_LANGUAGES = frozenset({"de", "en", "es", "fr", "it", "nl", "pl", "pt", "vi"})
+
+
+def said(text: str) -> str:
+    return text if os.environ.get("STITY_LOG_SPEECH", "").strip() == "1" else f"<{len(text)} chars>"
 
 
 def trailing_silence(x: np.ndarray, frame: float = 0.03, thr_db: float = 12.0) -> float:
@@ -301,7 +306,7 @@ class CohereModel:
         if self.eos not in ids:
             print(
                 f"[DEGENERATE] {len(ids)} tokens for {len(audio) / SR:.1f}s of audio without an end; "
-                f"dropped: {self.tok.decode(ids[-24:])!r}",
+                f"dropped: {said(self.tok.decode(ids[-24:]))!r}",
                 file=sys.stderr,
                 flush=True,
             )
@@ -405,7 +410,7 @@ class CohereModel:
         if self.eos not in ids:
             print(
                 f"[DEGENERATE] {len(ids)} tokens for {len(audio) / SR:.1f}s of audio without an end; "
-                f"dropped: {self.tok.decode(ids[-24:])!r}",
+                f"dropped: {said(self.tok.decode(ids[-24:]))!r}",
                 file=sys.stderr,
                 flush=True,
             )
@@ -527,7 +532,7 @@ class CohereModel:
         if self.eos not in ids:
             print(
                 f"[DEGENERATE] {len(ids)} tokens for {len(audio) / SR:.1f}s of audio without an end; "
-                f"dropped: {self.tok.decode(ids[-24:])!r}",
+                f"dropped: {said(self.tok.decode(ids[-24:]))!r}",
                 file=sys.stderr,
                 flush=True,
             )
@@ -824,7 +829,7 @@ class LocalAgreementStream:
         confidence = sum(s for s, _ in scores) / tokens if tokens else 0.0
         sure = is_real_speech(self._join(words), confidence) and not ends_in_loop([i for _, ids in words for i in ids])
         print(
-            f"[GAP] {len(audio) / SR:.1f}s {lang} {confidence:.2f} {'kept' if sure else 'dropped'}: {self._join(words)}",
+            f"[GAP] {len(audio) / SR:.1f}s {lang} {confidence:.2f} {'kept' if sure else 'dropped'}: {said(self._join(words))}",
             file=sys.stderr,
             flush=True,
         )

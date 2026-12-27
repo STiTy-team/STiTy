@@ -8,7 +8,7 @@ from pathlib import Path
 from core.errors import ConfigError
 from core.utils import logging
 
-from . import translators
+from . import translators, usage
 from .base import Translator
 from .local_qwen_3_5_4b.translator import (SYSTEM_PROMPT, ends_a_sentence,
                                            language_name, without_reasoning)
@@ -387,7 +387,9 @@ class ApiTranslation(Translator):
         if self._probe_task is not None and not self._probe_task.done():
             self._probe_task.cancel()
         if self._requests:
-            await asyncio.wait(self._requests, timeout=LATE_REPLY_WAIT_SEC)
+            _, unanswered = await asyncio.wait(self._requests, timeout=LATE_REPLY_WAIT_SEC)
+            if unanswered:
+                log.warning("[USAGE-UNKNOWN] left %d calls to %s unanswered", len(unanswered), self.model)
         log.info(
             "[USAGE] calls=%d failed=%d fallback=%d cost_usd=%.4f",
             self.calls,
@@ -432,6 +434,7 @@ class ApiTranslation(Translator):
                     asyncio.wait_for(coro, timeout=self._fallback_after_sec) if has_fb else coro
                 )
             except asyncio.CancelledError:
+                log.warning("[USAGE-UNKNOWN] left 1 streamed call to %s unfinished", self.model)
                 if has_fb and time.monotonic() - started >= self._fallback_after_sec:
                     self._record_api_failure("stream_cancelled_slow")
                 raise
@@ -633,15 +636,19 @@ class ApiTranslation(Translator):
         while True:
             await asyncio.sleep(pause)
             try:
-                return await self._chat(messages, self.fallback_model, allow_empty=allow_empty, elsewhere=elsewhere)
+                return await asyncio.shield(
+                    self._request(messages, self.fallback_model, allow_empty, elsewhere)
+                )
             except Exception as e:  # noqa: BLE001
                 if not may_pass(e) or time.monotonic() + pause > give_up_at:
                     raise
                 log.warning("[TRANS-RETRY] %r, trying again", e)
             pause, elsewhere = min(2 * pause, LONGEST_PAUSE_SEC), not elsewhere
 
-    def _request(self, messages: list[dict], allow_empty: bool, elsewhere: bool = False) -> asyncio.Task:
-        task = asyncio.create_task(self._chat(messages, self.model, allow_empty=allow_empty, elsewhere=elsewhere))
+    def _request(
+        self, messages: list[dict], model: str, allow_empty: bool, elsewhere: bool = False
+    ) -> asyncio.Task:
+        task = asyncio.create_task(self._chat(messages, model, allow_empty=allow_empty, elsewhere=elsewhere))
         self._requests.add(task)
         task.add_done_callback(self._requests.discard)
         task.add_done_callback(lambda t: t.cancelled() or t.exception())
@@ -650,12 +657,12 @@ class ApiTranslation(Translator):
     async def _first_reply(self, messages: list[dict], *, allow_empty: bool) -> str:
         patience = self.settings.get("second_try_after_sec")
         if not patience:
-            return await self._chat(messages, self.model, allow_empty=allow_empty)
-        waiting = {self._request(messages, allow_empty)}
+            return await asyncio.shield(self._request(messages, self.model, allow_empty))
+        waiting = {self._request(messages, self.model, allow_empty)}
         done, _ = await asyncio.wait(waiting, timeout=patience)
         if not done:
             log.info("[TRANS-SECOND-TRY] no reply after %.1fs", patience)
-            waiting.add(self._request(messages, allow_empty, elsewhere=True))
+            waiting.add(self._request(messages, self.model, allow_empty, elsewhere=True))
         while waiting:
             done, waiting = await asyncio.wait(waiting, return_when=asyncio.FIRST_COMPLETED)
             answered = [t for t in done if not t.exception()]
@@ -685,6 +692,7 @@ class ApiTranslation(Translator):
         chunks: list[str] = []
         finish_reason: str | None = None
         usage_meta: dict = {}
+        usage.book(self.usage_path).ensure_recordable()
         async with self.client.stream("POST", f"{self.url}/chat/completions", json=body) as response:
             response.raise_for_status()
             async for raw_line in response.aiter_lines():
@@ -735,6 +743,7 @@ class ApiTranslation(Translator):
                 **(next_provider_first(self.extra_body) if elsewhere else self.extra_body)}
         if self.reasoning_effort:
             body["reasoning_effort"] = self.reasoning_effort
+        usage.book(self.usage_path).ensure_recordable()
         response = await self.client.post(f"{self.url}/chat/completions", json=body)
         response.raise_for_status()
         data = response.json()
@@ -747,14 +756,12 @@ class ApiTranslation(Translator):
 
     def _record_usage(self, data: dict, model: str, finish_reason: str | None) -> None:
         self.calls += 1
-        usage = data.get("usage") or {}
-        cost = float((data.get("estimated_cost") or {}).get("amount") or usage.get("cost") or 0.0)
+        spent = data.get("usage") or {}
+        cost = float((data.get("estimated_cost") or {}).get("amount") or spent.get("cost") or 0.0)
         self.cost_usd += cost
         line = {"t": time.time(), "model": model,
-                "in": usage.get("prompt_tokens"), "out": usage.get("completion_tokens"),
+                "in": spent.get("prompt_tokens"), "out": spent.get("completion_tokens"),
                 "cost": cost, "finish": finish_reason, "provider": data.get("provider")}
-        with self.usage_path.open("a") as f:
-            f.write(json.dumps(line) + "\n")
-        log.info("[USAGE-CALL] %s", json.dumps(line))
+        usage.book(self.usage_path).record(line)
         if self.calls % USAGE_LOG_EVERY == 0:
             log.info("[USAGE] calls=%d cost_usd=%.4f", self.calls, self.cost_usd)

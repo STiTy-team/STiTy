@@ -166,7 +166,7 @@ class ContinuationTranslation(ApiTranslation):
             self.corrections += 1
         finished = reply["finished"] or closing
         log.info("[CONTINUATION] piece=%d finished=%s corrected=%s said=%r",
-                 len(sentence.sources), finished, reply["corrected"], spoken)
+                 len(sentence.sources), finished, reply["corrected"], logging.said(spoken))
         if finished:
             self._close()
         return spoken, source_lang or ""

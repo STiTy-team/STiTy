@@ -5,6 +5,7 @@ import { toLanguageTag } from '@/domain/languages';
 const RATE_LADDER = [1.15, 1.25, 1.35, 1.45] as const;
 const MAX_QUEUED_UTTERANCES = 6;
 const MAX_COALESCED_CHARS = 240;
+const MAX_WAIT_MS = 6_000;
 
 export function computeSpeechRate(queuedCount: number): number {
   const index = Math.max(0, Math.min(queuedCount, RATE_LADDER.length - 1));
@@ -18,6 +19,10 @@ export type Utterance = {
   /** The server's label for who spoke, when it separates speakers. */
   speaker?: string;
 };
+
+type Line = { text: string; queuedAt: number };
+
+type QueuedUtterance = Omit<Utterance, 'text'> & { lines: Line[] };
 
 export type SpokenUtterance = Utterance & { startedAt: string; endedAt: string };
 
@@ -52,22 +57,30 @@ export function createNativeTtsEngine(): TtsEngine {
     speak: (utteranceId, text, languageTag, rate) =>
       StityAudio.speak(utteranceId, text, languageTag, rate),
     stopSpeaking: () => StityAudio.stopSpeaking(),
-    onFinished: (cb) => StityAudio.addListener('onSpeechFinished', ({ utteranceId }) => cb(utteranceId)),
-    onFailed: (cb) => StityAudio.addListener('onSpeechFailed', ({ utteranceId }) => cb(utteranceId)),
+    onFinished: (cb) =>
+      StityAudio.addListener('onSpeechFinished', ({ utteranceId }) => cb(utteranceId)),
+    onFailed: (cb) =>
+      StityAudio.addListener('onSpeechFailed', ({ utteranceId }) => cb(utteranceId)),
   };
 }
 
 const separatorFor = (language: string): string => (/^(zh|ja)\b/i.test(language) ? '' : ' ');
 
-const joinText = (first: Utterance, text: string): string =>
-  `${first.text}${separatorFor(first.language)}${text}`;
+const textOf = ({ language, lines }: QueuedUtterance): string =>
+  lines.map(({ text }) => text).join(separatorFor(language));
 
-const canJoin = (first: Utterance, second: Utterance): boolean =>
+const join = (first: QueuedUtterance, second: QueuedUtterance): QueuedUtterance => ({
+  ...first,
+  lines: [...first.lines, ...second.lines],
+});
+
+const canJoin = (first: QueuedUtterance, second: QueuedUtterance): boolean =>
   first.language === second.language &&
   first.route === second.route &&
-  joinText(first, second.text).length <= MAX_COALESCED_CHARS;
+  textOf(join(first, second)).length <= MAX_COALESCED_CHARS;
 
-const speakerArgument = ({ speaker }: Utterance): [] | [string] => (speaker ? [speaker] : []);
+const speakerArgument = ({ speaker }: Pick<Utterance, 'speaker'>): [] | [string] =>
+  speaker ? [speaker] : [];
 
 export type SpeechPlayerOptions = {
   onSpeakingChange?: (speaking: boolean) => void;
@@ -76,10 +89,11 @@ export type SpeechPlayerOptions = {
 
 /**
  * Speaks translations one at a time with adaptive catch-up rate, bounded backlog coalescing,
- * and optional next-utterance streaming prefetch.
+ * and optional next-utterance streaming prefetch. A line that waited too long is skipped, oldest
+ * first, so the voice stays with the conversation; the newest line is always spoken.
  */
 export class SpeechPlayer {
-  private queue: Utterance[] = [];
+  private queue: QueuedUtterance[] = [];
   private current: { id: string; utterance: Utterance; startedAt: string } | null = null;
   private nextId = 0;
   private readonly engine: TtsEngine;
@@ -119,14 +133,16 @@ export class SpeechPlayer {
   enqueue(utterance: Utterance): void {
     const text = utterance.text.trim();
     if (!text) return;
+    const { language, route, speaker } = utterance;
+    const added = { language, route, speaker, lines: [{ text, queuedAt: Date.now() }] };
     const last = this.queue[this.queue.length - 1];
-    const sameVoice =
-      !this.engine.distinguishesSpeakers || last?.speaker === utterance.speaker;
-    if (last && sameVoice && canJoin(last, { ...utterance, text })) {
-      last.text = joinText(last, text);
+    const sameVoice = !this.engine.distinguishesSpeakers || last?.speaker === speaker;
+    if (last && sameVoice && canJoin(last, added)) {
+      this.queue[this.queue.length - 1] = join(last, added);
     } else {
-      this.queue.push({ ...utterance, text });
+      this.queue.push(added);
     }
+    this.skipOldLines();
     while (this.queue.length > MAX_QUEUED_UTTERANCES) {
       if (!this.joinAcrossSpeakers()) this.queue.shift();
     }
@@ -159,9 +175,19 @@ export class SpeechPlayer {
     const first = this.queue[index];
     const second = this.queue[index + 1];
     if (!first || !second) return false;
-    first.text = joinText(first, second.text);
-    this.queue.splice(index + 1, 1);
+    this.queue.splice(index, 2, join(first, second));
     return true;
+  }
+
+  private skipOldLines(): void {
+    const newest = this.queue.at(-1)?.lines.at(-1);
+    const oldest = Date.now() - MAX_WAIT_MS;
+    this.queue = this.queue
+      .map((item) => ({
+        ...item,
+        lines: item.lines.filter((line) => line === newest || line.queuedAt >= oldest),
+      }))
+      .filter(({ lines }) => lines.length > 0);
   }
 
   private prefetchHead(): void {
@@ -169,7 +195,7 @@ export class SpeechPlayer {
     if (!head || !this.engine.prefetch) return;
     try {
       this.engine.prefetch(
-        head.text,
+        textOf(head),
         toLanguageTag(head.language),
         computeSpeechRate(this.queue.length - 1),
         ...speakerArgument(head),
@@ -181,12 +207,15 @@ export class SpeechPlayer {
 
   private playNext(): void {
     const wasSpeaking = this.current !== null;
-    const next = this.queue.shift();
-    if (!next) {
+    this.skipOldLines();
+    const queued = this.queue.shift();
+    if (!queued) {
       this.current = null;
       if (wasSpeaking) this.options.onSpeakingChange?.(false);
       return;
     }
+    const { language, route, speaker } = queued;
+    const next: Utterance = { text: textOf(queued), language, route, ...(speaker && { speaker }) };
     this.nextId += 1;
     const id = String(this.nextId);
     const rate = computeSpeechRate(this.queue.length);

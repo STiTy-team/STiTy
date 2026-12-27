@@ -1,4 +1,5 @@
 import type { ConversationContext } from '@/api';
+import { sameSpeakerNames, type SpeakerNames } from '@/domain/speakers';
 
 /** The server's own limits; anything longer is cut there. */
 export const MAX_GLOSSARY_TERMS = 32;
@@ -6,8 +7,6 @@ export const MAX_GLOSSARY_TERM_LENGTH = 48;
 export const MAX_TOPIC_LENGTH = 120;
 /** Leaves room for speaker names, which share the server's list. */
 export const MAX_PINNED_TERMS = 24;
-
-export type SpeakerNames = Record<string, string>;
 
 export const EMPTY_CONTEXT: ConversationContext = { topic: '', glossary: [] };
 
@@ -69,6 +68,7 @@ export const conversationContext = ({
     0,
     MAX_GLOSSARY_TERMS,
   ),
+  speakerNames,
 });
 
 /** Only the fields that differ, so a change never touches anything else; null when none do. */
@@ -79,6 +79,9 @@ export const contextChanges = (
   const changes: Partial<ConversationContext> = {
     ...(next.topic !== previous.topic && { topic: next.topic }),
     ...(next.glossary.join('\n') !== previous.glossary.join('\n') && { glossary: next.glossary }),
+    ...(!sameSpeakerNames(next.speakerNames ?? {}, previous.speakerNames ?? {}) && {
+      speakerNames: next.speakerNames ?? {},
+    }),
   };
   return Object.keys(changes).length > 0 ? changes : null;
 };
@@ -90,6 +93,8 @@ export const startingContext = (
 ): Partial<ConversationContext> => ({
   ...((next.topic || sent.topic) && { topic: next.topic }),
   ...((next.glossary.length > 0 || sent.glossary.length > 0) && { glossary: next.glossary }),
+  ...((Object.keys(next.speakerNames ?? {}).length > 0 ||
+    Object.keys(sent.speakerNames ?? {}).length > 0) && { speakerNames: next.speakerNames ?? {} }),
 });
 
 /** The words of a sentence without the punctuation around them, for picking a term. */
@@ -101,7 +106,3 @@ export const wordsOf = (text: string): string[] => [
       .filter(Boolean),
   ),
 ];
-
-/** "Speaker 2" → "2"; null for a label in any other form. */
-export const speakerNumber = (speaker: string): string | null =>
-  /^speaker\s+(\d+)$/i.exec(speaker)?.[1] ?? null;

@@ -27,6 +27,10 @@ def attach(path) -> None:
     _writer = JsonlWriter(path)
 
 
+def is_attached() -> bool:
+    return _writer is not None
+
+
 def close() -> None:
     global _writer
     if _writer is not None:

@@ -9,6 +9,8 @@ from app.models.conversation.events import (
     FinalOutput,
     FoldOutput,
     PartialTranscript,
+    ShowWaitingLines,
+    TranslationLate,
 )
 from app.models.conversation.feed import Inbox
 
@@ -25,7 +27,9 @@ class Participant:
     number: int = 0
     can_speak: bool = True
     recording: bool = False
+    takes_late_translations: bool = False
     device: dict | None = None
+    speaker_names: dict[str, str] = field(default_factory=dict, repr=False)
     delivery: "Delivery" = field(init=False)
 
     def __post_init__(self) -> None:
@@ -64,16 +68,28 @@ class Participant:
 
 
 class Delivery:
+    """Holds each line until its translation is there, so lines arrive in order.
+
+    A client that takes late translations gets a line that waited too long as said, and its
+    translation as a second `final` of the same segment. Any other client keeps waiting.
+    """
+
     def __init__(self, participant: Participant):
         self._participant = participant
         self._queues: dict[str, deque[int]] = {}
         self._ready: dict[str, dict[int, ConversationEvent]] = {}
+        self._lines: dict[str, dict[int, ConversationEvent]] = {}
+        self._late: dict[str, set[int]] = {}
 
     def reset(self) -> None:
         self._queues.clear()
         self._ready.clear()
+        self._lines.clear()
+        self._late.clear()
 
     def accept(self, item: object) -> list:
+        if isinstance(item, ShowWaitingLines):
+            return self._show_waiting()
         if not isinstance(item, ConversationEvent):
             return [item]
         record, number = item.record, item.segment.number
@@ -91,10 +107,13 @@ class Delivery:
             if targets:
                 for target in targets:
                     self._enqueue(target, number)
+                    self._lines[target][number] = item
             else:
                 self._enqueue("", number)
                 self._ready[""][number] = item
             return self._flush()
+        if isinstance(record, TranslationLate):
+            return self._show_late(record.target_lang, number)
         if isinstance(record, Folded):
             if record.target_lang in self._participant.reads:
                 return [FoldOutput.of(item)]
@@ -107,6 +126,9 @@ class Delivery:
                 and record.target_lang in self._participant.reads
             ):
                 return [FinalOutput.of(item)]
+            if number in self._late.get(record.target_lang, ()):
+                self._late[record.target_lang].remove(number)
+                return [FinalOutput.of(item)] if record.original.strip() else []
             if number in self._queues.get(record.target_lang, ()):
                 self._ready[record.target_lang][number] = item
                 return self._flush()
@@ -122,13 +144,48 @@ class Delivery:
     def _enqueue(self, target: str, number: int) -> None:
         self._queues.setdefault(target, deque()).append(number)
         self._ready.setdefault(target, {})
+        self._lines.setdefault(target, {})
+        self._late.setdefault(target, set())
+
+    def _show_late(self, target: str, number: int) -> list:
+        lines = self._lines.get(target, {})
+        if not self._participant.takes_late_translations or number not in lines:
+            return []
+        out = []
+        queue = self._queues[target]
+        while queue and queue[0] <= number:
+            waiting = queue.popleft()
+            translated = self._ready[target].pop(waiting, None)
+            line = lines.pop(waiting)
+            if translated is not None:
+                if translated.record.original.strip():
+                    out.append(FinalOutput.of(translated))
+            else:
+                self._late[target].add(waiting)
+                out.append(FinalOutput.untranslated(line, target, pending=True))
+        return [*out, *self._flush()]
+
+    def _show_waiting(self) -> list:
+        out = []
+        for target, queue in self._queues.items():
+            while queue:
+                number = queue.popleft()
+                line = self._lines[target].pop(number, None)
+                translated = self._ready[target].pop(number, None)
+                if translated is not None and translated.record.original.strip():
+                    out.append(FinalOutput.of(translated))
+                elif line is not None:
+                    out.append(FinalOutput.untranslated(line, target, pending=False))
+        return out
 
     def _flush(self) -> list:
         out = []
         for target, queue in self._queues.items():
             ready = self._ready[target]
             while queue and queue[0] in ready:
-                event = ready.pop(queue.popleft())
+                number = queue.popleft()
+                event = ready.pop(number)
+                self._lines[target].pop(number, None)
                 if event.record.original.strip():
                     out.append(FinalOutput.of(event))
         return out

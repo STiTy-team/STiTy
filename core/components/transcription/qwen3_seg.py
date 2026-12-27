@@ -280,7 +280,7 @@ def collapse_repetition(text: str, max_repeats: int = REP_DEDUP_MAX_REPEATS) -> 
 
     result = result.strip()
     if dropped:
-        log.info("[REPEAT-COLLAPSE] before=%r after=%r", text, result)
+        log.info("[REPEAT-COLLAPSE] before=%r after=%r", logging.said(text), logging.said(result))
     return result
 
 
@@ -498,7 +498,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
         if not (state.text or "").strip() and getattr(state, "_last_nonempty_text", ""):
             state.text = state._last_nonempty_text
         log.info(
-            "[SLOT-RESET] cause=repetition-loop text=%r", strip_asr_text((state.text or "").strip())
+            "[SLOT-RESET] cause=repetition-loop text=%r", logging.said(strip_asr_text((state.text or "").strip()))
         )
         await self._flush_uncommitted(reason="vad")
         self._reset_slot()
@@ -511,7 +511,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
         if not text:
             return
         self._utterance_open = True
-        log.info("[UTTERANCE-START] text=%r", text)
+        log.info("[UTTERANCE-START] text=%r", logging.said(text))
 
     def _close_utterance(self, reason: str) -> None:
         if not self._utterance_open:
@@ -531,7 +531,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
             current, slot["committed_display"], slot["committed_seg_count"]
         )
         cut = uncommitted.rfind(SEG_TAG)
-        log.info("[SEG-TOKEN] text=%r", display_of(uncommitted if cut == -1 else uncommitted[:cut]))
+        log.info("[SEG-TOKEN] text=%r", logging.said(display_of(uncommitted if cut == -1 else uncommitted[:cut])))
 
     async def _reshape_slot(
         self,
@@ -565,8 +565,8 @@ class Qwen3SegTranscription(Qwen3Transcription):
             log.info(
                 "[SLOT-RESET] cause=dangling-lang-header carry_sec=%.2f tail=%r slot_committed=%r",
                 carry.shape[0] / audio_mod.SAMPLING_RATE,
-                decoded[-40:],
-                committed,
+                logging.said(decoded[-40:]),
+                logging.said(committed),
             )
             self._offer_partial(force=True)
             return
@@ -594,8 +594,8 @@ class Qwen3SegTranscription(Qwen3Transcription):
                 "slot_committed=%r",
                 audio_sec,
                 MAX_AUDIO_ACCUM_SEC,
-                seed_text,
-                committed,
+                logging.said(seed_text),
+                logging.said(committed),
             )
             return
 
@@ -616,7 +616,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
                 "[SLOT-RESET] cause=%s carry_sec=%.2f slot_committed=%r",
                 cause,
                 0.0 if carry is None else carry.shape[0] / audio_mod.SAMPLING_RATE,
-                committed,
+                logging.said(committed),
             )
             return
 
@@ -633,7 +633,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
             log.info(
                 "[SLOT-RESET] cause=dot carry_sec=%.2f slot_committed=%r",
                 carry.shape[0] / audio_mod.SAMPLING_RATE,
-                committed,
+                logging.said(committed),
             )
 
     def _restart_with_audio(
@@ -804,7 +804,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
     @staticmethod
     def _log_duplicate(duplicate: tuple[str, str], text: str) -> None:
         rule, matched = duplicate
-        log.info("[DEDUP-SKIP] rule=%s text=%r matched=%r", rule, text, matched)
+        log.info("[DEDUP-SKIP] rule=%s text=%r matched=%r", rule, logging.said(text), logging.said(matched))
 
     def _cross_dup_match(self, sentence: str) -> str | None:
         key = fuzzy_key(sentence)
@@ -831,8 +831,8 @@ class Qwen3SegTranscription(Qwen3Transcription):
                 kept = " ".join(words[len(previous_words) :]).lstrip(" ,.;:!?")
                 log.info(
                     "[DEDUP-TRIM] rule=committed-prefix removed=%r kept=%r",
-                    " ".join(words[: len(previous_words)]),
-                    kept,
+                    logging.said(" ".join(words[: len(previous_words)])),
+                    logging.said(kept),
                 )
                 return kept
         return sentence
@@ -960,7 +960,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
                 if not (final and remaining.strip()):
                     break
                 trigger = "dot" if self.enable_dot_commit else "seg"
-                log.info("[COMMIT-LEFTOVER] reason=%s text=%r", trigger, remaining.strip())
+                log.info("[COMMIT-LEFTOVER] reason=%s text=%r", trigger, logging.said(remaining.strip()))
                 take(remaining.strip(), trigger)
                 break
 
@@ -984,7 +984,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
                     is False
                 ):
                     if chunk_end and slot.get("pending_dot_text") != sentence:
-                        log.info("[DOT-PENDING] text=%r after=%r", sentence, after.strip())
+                        log.info("[DOT-PENDING] text=%r after=%r", logging.said(sentence), logging.said(after.strip()))
                         slot["pending_dot_text"] = sentence
                         slot["pending_dot_accum"] = accum
                     break
@@ -1023,7 +1023,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
             return False
         slot.pop("pending_dot_text", None)
         slot.pop("pending_dot_accum", None)
-        log.info("[DOT-CONFIRM] rule=%s text=%r after=%r", rule, sentence, after.strip())
+        log.info("[DOT-CONFIRM] rule=%s text=%r after=%r", rule, logging.said(sentence), logging.said(after.strip()))
         return True
 
     def _advance_cursor(self, latest_text: str, extracted: list, force_reason: str | None) -> list:
@@ -1127,25 +1127,25 @@ class Qwen3SegTranscription(Qwen3Transcription):
             if items:
                 text, trigger = items[0]
                 items[0] = (deferred + " " + text, trigger)
-                log.info("[COMMIT-JOIN] held=%r next=%r", deferred, text)
+                log.info("[COMMIT-JOIN] held=%r next=%r", logging.said(deferred), logging.said(text))
             else:
                 items = [(deferred, "seg")]
         merged: list = []
         for text, trigger in items:
             if merged and is_short_fragment(merged[-1][0]):
-                log.info("[COMMIT-JOIN] held=%r next=%r", merged[-1][0], text)
+                log.info("[COMMIT-JOIN] held=%r next=%r", logging.said(merged[-1][0]), logging.said(text))
                 merged[-1] = (merged[-1][0] + " " + text, trigger)
             else:
                 merged.append((text, trigger))
         if not closing and merged and is_short_fragment(merged[-1][0]):
             text, _trigger = merged.pop()
             self._deferred_fragment = text
-            log.info("[COMMIT-HOLD] text=%r", text)
+            log.info("[COMMIT-HOLD] text=%r", logging.said(text))
         return merged
 
     @staticmethod
     def _log_drop(rule: str, gate: str, reason: str, text: str) -> None:
-        log.info("[DROP] rule=%s gate=%s reason=%s text=%r", rule, gate, reason, text)
+        log.info("[DROP] rule=%s gate=%s reason=%s text=%r", rule, gate, reason, logging.said(text))
 
     def _drop_commit_candidate(self, original: str, reason: str) -> bool:
         text = strip_lang_headers(original or "")
@@ -1182,7 +1182,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
             reason,
             start,
             end,
-            original,
+            logging.said(original),
         )
         return True
 
@@ -1192,7 +1192,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
             return
         stripped = strip_lang_headers(original)
         if stripped != original:
-            log.debug("[HEADER-STRIP] text=%r kept=%r", original, stripped)
+            log.debug("[HEADER-STRIP] text=%r kept=%r", logging.said(original), logging.said(stripped))
             original = stripped
             if not original:
                 return
@@ -1219,7 +1219,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
                 committed_elapsed_sec=round(timing.elapsed() or 0.0, 4),
             )
         )
-        log.debug("[COMMIT] reason=%s text=%r", reason, original)
+        log.debug("[COMMIT] reason=%s text=%r", reason, logging.said(original))
 
     async def _flush_uncommitted(self, reason: str) -> None:
         slot = self.slot
@@ -1240,7 +1240,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
         text = self._apply_commit_guards(text)
         if deferred:
             text = (deferred + " " + text).strip()
-            log.info("[COMMIT-JOIN] held=%r next=<flush>", deferred)
+            log.info("[COMMIT-JOIN] held=%r next=<flush>", logging.said(deferred))
         if not text:
             return
         text = self._strip_dot_switch_tail(text)
@@ -1264,7 +1264,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
                 split.append(remaining.strip())
             if len(split) > 1:
                 parts = split
-                log.debug("[FLUSH-SPLIT] text=%r parts=%r", text, parts)
+                log.debug("[FLUSH-SPLIT] text=%r parts=%r", logging.said(text), logging.said(parts))
 
         for part in parts:
             self._emit_final(part, reason)
@@ -1293,7 +1293,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
         while skip < len(text) and text[skip] in PUNCT + " ":
             skip += 1
         stripped = text[skip:].strip()
-        log.info("[DEDUP-TRIM] rule=dot-suffix removed=%r kept=%r", text[:skip].strip(), stripped)
+        log.info("[DEDUP-TRIM] rule=dot-suffix removed=%r kept=%r", logging.said(text[:skip].strip()), logging.said(stripped))
         return stripped
 
     def _trim_tail_silence(self, speech: Speech | None) -> None:
@@ -1343,7 +1343,7 @@ class Qwen3SegTranscription(Qwen3Transcription):
         state.buffer = audio[start:end].copy()
         await self._decode(state)
         retried = (state.text or "").strip()
-        log.info("[UTTERANCE-RETRY] cause=empty-decode text=%r", retried)
+        log.info("[UTTERANCE-RETRY] cause=empty-decode text=%r", logging.said(retried))
         if retried:
             slot["state"] = state
             self.state = state

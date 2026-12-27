@@ -113,6 +113,55 @@ describe('SpeechPlayer', () => {
     player.dispose();
   });
 
+  describe('when speech falls behind', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    const line = (text: string, speaker?: string) =>
+      ({ text, language: 'ko', route: 'speaker', ...(speaker && { speaker }) }) as const;
+
+    it('skips lines that waited too long and speaks the ones after them', () => {
+      const onSpoken = jest.fn();
+      const player = new SpeechPlayer(onSpoken);
+      player.enqueue(line('지금 말하는 줄.'));
+      player.enqueue(line('오래된 줄.'));
+      jest.advanceTimersByTime(4_000);
+      player.enqueue(line('새 줄.'));
+      jest.advanceTimersByTime(3_000);
+
+      mockAudio.__emit('onSpeechFinished', { utteranceId: '1' });
+      expect(mockAudio.speak).toHaveBeenLastCalledWith('2', '새 줄.', 'ko-KR', 1.15);
+      mockAudio.__emit('onSpeechFinished', { utteranceId: '2' });
+      expect(onSpoken.mock.calls.map(([spoken]) => spoken.text)).toEqual([
+        '지금 말하는 줄.',
+        '새 줄.',
+      ]);
+      expect(player.isSpeaking).toBe(false);
+      player.dispose();
+    });
+
+    it('always speaks the newest line, however long it waited', () => {
+      const player = new SpeechPlayer(jest.fn());
+      player.enqueue(line('긴 줄.'));
+      player.enqueue(line('앞 줄.'));
+      player.enqueue(line('마지막 줄.'));
+      jest.advanceTimersByTime(60_000);
+      mockAudio.__emit('onSpeechFinished', { utteranceId: '1' });
+      expect(mockAudio.speak).toHaveBeenLastCalledWith('2', '마지막 줄.', 'ko-KR', 1.15);
+      player.dispose();
+    });
+
+    it('never cuts the line being spoken', () => {
+      const player = new SpeechPlayer(jest.fn());
+      player.enqueue(line('긴 줄.'));
+      jest.advanceTimersByTime(60_000);
+      player.enqueue(line('다음 줄.'));
+      expect(mockAudio.stopSpeaking).not.toHaveBeenCalled();
+      expect(mockAudio.speak).toHaveBeenCalledTimes(1);
+      player.dispose();
+    });
+  });
+
   it('avoids re-entrancy when onSpeakingChange stops playback and handles failure/CJK coalescing', () => {
     const states: boolean[] = [];
     const player = new SpeechPlayer(jest.fn(), {

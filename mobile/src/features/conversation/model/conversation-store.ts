@@ -2,15 +2,11 @@ import { create } from 'zustand';
 
 import type { AudioHint } from '@/api';
 import type { Room, Roster } from '@/domain/rooms';
+import type { SpeakerNames } from '@/domain/speakers';
 
 import type { ConversationErrorCode } from './conversation-error';
 import type { ConversationPhase } from './conversation-machine';
-import {
-  pinGlossaryTerm,
-  renameSpeaker,
-  sanitizeTopic,
-  type SpeakerNames,
-} from './speaker-glossary';
+import { pinGlossaryTerm, renameSpeaker, sanitizeTopic } from './speaker-glossary';
 import type { FeedEvent, LivePartial, SettingChange, TranscriptEntry } from './transcript';
 
 type ConversationState = {
@@ -170,6 +166,20 @@ export const conversationActions = {
   /** A brig fold with nothing left removes the bubble; the transcription pane still shows it. */
   removeEntry: (id: string): void =>
     set(({ entries }) => ({ entries: entries.filter((entry) => entry.id !== id) })),
+
+  /** The translation a line was shown without; it continues what was said of it before. */
+  fillTranslation: (id: string, translation: string, unclear: boolean): void =>
+    set(({ entries }) => ({
+      entries: entries.map((entry) =>
+        entry.id !== id
+          ? entry
+          : {
+              ...entry,
+              translation: [entry.translation, translation].filter(Boolean).join(' '),
+              ...(unclear ? { unclear: true } : {}),
+            },
+      ),
+    })),
 
   /** A later final for the same segment (another target language) joins its bubble. */
   appendTranslation: (id: string, translation: string): void =>

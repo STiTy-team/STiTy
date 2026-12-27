@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { SpeakerNames } from '@/domain/speakers';
+
 /** Wire contract with the ASR server — see docs/WEBSOCKET_PROTOCOL.md at the repository root. */
 
 export const CONVERSATION_PATH = '/api/v1/ws';
@@ -51,6 +53,8 @@ const finalSchema = z.object({
   /** Present once the server separates speakers. */
   speaker: z.string().optional(),
   unclear: z.boolean().optional(),
+  /** The translation is late: it follows in another final of the same segment and target. */
+  pending: z.boolean().optional(),
 });
 
 const foldSchema = z.object({
@@ -152,6 +156,8 @@ export type ConversationContext = {
   topic: string;
   /** At most 32 terms of 48 characters, each "term" or "source=translation". */
   glossary: string[];
+  /** The whole list each time. For this person's own notes; other people in the room don't get it. */
+  speakerNames?: SpeakerNames;
 };
 
 /** Fields after `translate` are optional additions; servers that don't know them ignore them. */
@@ -170,6 +176,8 @@ export type StartMessage = {
   device?: DeviceInfo;
   /** Development builds: ask the server to save this phone's audio and messages for debugging. */
   recording?: boolean;
+  /** This app fills in a translation that comes after its line; without it the server holds the line. */
+  lateTranslations?: boolean;
 } & Partial<ConversationContext>;
 
 export type SpeakRequest = {

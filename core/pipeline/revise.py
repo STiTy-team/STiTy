@@ -378,7 +378,7 @@ class RevisingCascadePipeline(Pipeline):
             is_strict_append = len(orig_b) > len(early_b) and orig_b[: len(early_b)] == early_b
             if not is_strict_append and len(orig_b) <= len(early_b) + 1:
                 ratio = difflib.SequenceMatcher(None, early_b, orig_b, autojunk=False).ratio()
-                log.info("[EARLY-SPEAK-DIFF] ratio=%.2f early=%r -> final=%r", ratio, early_emitted_src, item.original)
+                log.info("[EARLY-SPEAK-DIFF] ratio=%.2f early=%r -> final=%r", ratio, logging.said(early_emitted_src), logging.said(item.original))
                 if ratio >= 0.70:
                     return Translated(
                         original=item.original,
@@ -392,7 +392,7 @@ class RevisingCascadePipeline(Pipeline):
                         speaker=item.speaker,
                     )
             else:
-                log.info("[EARLY-SPEAK-EXTEND] early=%r -> final=%r", early_emitted_src, item.original)
+                log.info("[EARLY-SPEAK-EXTEND] early=%r -> final=%r", logging.said(early_emitted_src), logging.said(item.original))
         if (
             item.original.strip()
             and same_utterance(item.original, last_src)

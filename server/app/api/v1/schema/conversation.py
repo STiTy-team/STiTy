@@ -31,6 +31,8 @@ DEVICE_VALUE_LENGTH = 64
 MAX_TOPIC_LENGTH = 120
 MAX_GLOSSARY_TERMS = 32
 MAX_GLOSSARY_TERM_LENGTH = 48
+MAX_SPEAKER_NAMES = 32
+MAX_SPEAKER_NAME_LENGTH = 48
 
 
 def _clean_topic(value: object) -> str | None:
@@ -57,6 +59,20 @@ def _clean_glossary(value: object) -> list[str] | None:
     return out
 
 
+def _clean_speaker_names(value: object) -> dict[str, str] | None:
+    if not isinstance(value, dict):
+        return None
+    out: dict[str, str] = {}
+    for label, name in value.items():
+        label = " ".join(str(label).split())[:MAX_SPEAKER_NAME_LENGTH]
+        name = " ".join(str(name or "").split())[:MAX_SPEAKER_NAME_LENGTH]
+        if label and name:
+            out[label] = name
+            if len(out) >= MAX_SPEAKER_NAMES:
+                break
+    return out
+
+
 class Message(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
 
@@ -78,8 +94,10 @@ class StartMessage(LanguageMessage):
     target_lang: str = ""
     lang_map: dict | None = None
     recording: bool = False
+    late_translations: bool = False
     topic: str | None = None
     glossary: list[str] | None = None
+    speaker_names: dict[str, str] | None = None
 
     @field_validator("topic", mode="before")
     @classmethod
@@ -90,6 +108,11 @@ class StartMessage(LanguageMessage):
     @classmethod
     def _validate_glossary(cls, value: object) -> list[str] | None:
         return _clean_glossary(value)
+
+    @field_validator("speaker_names", mode="before")
+    @classmethod
+    def _validate_speaker_names(cls, value: object) -> dict[str, str] | None:
+        return _clean_speaker_names(value)
 
     @field_validator("device", mode="before")
     @classmethod
@@ -111,6 +134,7 @@ class ConfigMessage(LanguageMessage):
     recording: bool | None = None
     topic: str | None = None
     glossary: list[str] | None = None
+    speaker_names: dict[str, str] | None = None
 
     @field_validator("topic", mode="before")
     @classmethod
@@ -121,6 +145,11 @@ class ConfigMessage(LanguageMessage):
     @classmethod
     def _validate_glossary(cls, value: object) -> list[str] | None:
         return _clean_glossary(value)
+
+    @field_validator("speaker_names", mode="before")
+    @classmethod
+    def _validate_speaker_names(cls, value: object) -> dict[str, str] | None:
+        return _clean_speaker_names(value)
 
 
 class FinishMessage(Message):
@@ -309,6 +338,7 @@ class FinalMessage(Message):
     target_lang: str
     commit_reason: str
     unclear: bool = False
+    pending: bool | None = None
     speaker: str | None = None
     sources: list[SourceMessage] = []
 
@@ -327,6 +357,7 @@ class FinalMessage(Message):
             target_lang=transcript.target_lang,
             commit_reason=transcript.commit_reason,
             unclear=transcript.unclear,
+            pending=transcript.pending or None,
             speaker=transcript.speaker or None,
             sources=[
                 SourceMessage(participant_id=s.participant_id, share=s.share)

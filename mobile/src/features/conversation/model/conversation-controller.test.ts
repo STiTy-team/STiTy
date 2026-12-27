@@ -1,6 +1,7 @@
 import {
   SessionRefusedError,
   type AsrSessionHandlers,
+  type FinalMessage,
   type LiveOpenOptions,
   type LiveSession,
 } from '@/api';
@@ -9,7 +10,11 @@ import { MicrophonePermissionError } from '@/services/audio/microphone';
 import type { ServerSpeechPort } from '@/services/speech/server-tts-engine';
 
 import { AUDIO_HINT_MIN_MS } from './audio-hint';
-import { CONTEXT_DEBOUNCE_MS, ConversationController } from './conversation-controller';
+import {
+  CONTEXT_DEBOUNCE_MS,
+  ConversationController,
+  LATE_SPEECH_LIMIT_MS,
+} from './conversation-controller';
 import {
   conversationActions,
   selectCanInvite,
@@ -130,6 +135,7 @@ const setup = (overrides: Overrides = {}) => {
   } satisfies ServerMonitorPort;
   const output = { route: jest.fn(), release: jest.fn() } satisfies AudioOutputPort;
   const track = jest.fn();
+  const saveSpeakerNames = jest.fn(async () => {});
   const feedback = { translationArrived: jest.fn() };
   const preferences: SessionPreferences = {
     myLanguage: 'en',
@@ -152,6 +158,7 @@ const setup = (overrides: Overrides = {}) => {
     preferences: () => preferences,
     device: () => ({ platform: 'ios', headset: true }),
     onCapacity: jest.fn(),
+    saveSpeakerNames,
     track,
     feedback,
     createMicrophone: (options) => {
@@ -176,6 +183,7 @@ const setup = (overrides: Overrides = {}) => {
     output,
     openSession,
     openIntro,
+    saveSpeakerNames,
     track,
     feedback,
     preferences,
@@ -935,6 +943,93 @@ describe('ConversationController', () => {
     });
   });
 
+  describe('a translation that comes after its line', () => {
+    const line = (segmentId: string, translation = '', extra = {}): FinalMessage => ({
+      type: 'final',
+      segmentId,
+      original: `말 ${segmentId}`,
+      translation,
+      language: 'ko',
+      targetLang: 'en',
+      start: `0:00:0${segmentId}`,
+      end: `0:00:0${segmentId}`,
+      ...extra,
+    });
+    const shown = () =>
+      useConversationStore.getState().entries.map(({ text, translation }) => [text, translation]);
+
+    it('fills each line in place, in any order, and speaks it once', async () => {
+      const { controller, handlers, speech } = setup();
+      await controller.start();
+
+      handlers().onFinal(line('1', '', { pending: true }));
+      handlers().onFinal(line('2', '', { pending: true }));
+      expect(shown()).toEqual([
+        ['말 1', ''],
+        ['말 2', ''],
+      ]);
+      expect(speech.enqueue).not.toHaveBeenCalled();
+
+      handlers().onFinal(line('1', 'one'));
+      handlers().onFinal(line('3', 'three'));
+      handlers().onFinal(line('2', 'two'));
+
+      expect(shown()).toEqual([
+        ['말 1', 'one'],
+        ['말 2', 'two'],
+        ['말 3', 'three'],
+      ]);
+      expect(speech.enqueue.mock.calls.map(([spoken]) => spoken.text)).toEqual([
+        'one',
+        'three',
+        'two',
+      ]);
+    });
+
+    it('continues the part that was already spoken, and leaves the live line alone', async () => {
+      const { controller, handlers } = setup();
+      await controller.start();
+      handlers().onFinal(line('0', 'I went,', { original: '', commitReason: 'lcp' }));
+      handlers().onFinal(line('1', '', { pending: true }));
+      handlers().onPartial({ type: 'partial', text: '다음', language: 'ko' });
+
+      handlers().onFinal(line('1', 'and it was full.'));
+
+      expect(shown()).toEqual([['말 1', 'I went, and it was full.']]);
+      expect(useConversationStore.getState().partial?.text).toBe('다음');
+    });
+
+    it('shows but does not speak one that is very late or unclear', async () => {
+      const { controller, handlers, speech } = setup();
+      await controller.start();
+      const now = jest.spyOn(Date, 'now');
+      const start = 1_000_000;
+      now.mockReturnValue(start);
+      handlers().onFinal(line('1', '', { pending: true }));
+      handlers().onFinal(line('2', '', { pending: true }));
+      handlers().onFinal(line('2', 'two', { unclear: true }));
+      now.mockReturnValue(start + LATE_SPEECH_LIMIT_MS + 1);
+      handlers().onFinal(line('1', 'one'));
+      now.mockRestore();
+
+      expect(shown()).toEqual([
+        ['말 1', 'one'],
+        ['말 2', 'two'],
+      ]);
+      expect(useConversationStore.getState().entries[1]?.unclear).toBe(true);
+      expect(speech.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('keeps a line as said when its translation never comes', async () => {
+      const { controller, handlers } = setup();
+      await controller.start();
+      handlers().onFinal(line('1', '', { pending: true }));
+      handlers().onFinal(line('1'));
+
+      expect(shown()).toEqual([['말 1', '']]);
+    });
+  });
+
   describe('simultaneous streaming and unclear lines', () => {
     it('merges live provisional translation on partial without dropping source text', async () => {
       const { controller, handlers } = setup();
@@ -1173,7 +1268,9 @@ describe('topic and glossary', () => {
     jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS - 1);
     expect(session().setContext).not.toHaveBeenCalled();
     jest.advanceTimersByTime(1);
-    expect(session().setContext.mock.calls).toEqual([[{ glossary: ['Emma', 'Euljiro'] }]]);
+    expect(session().setContext.mock.calls).toEqual([
+      [{ glossary: ['Emma', 'Euljiro'], speakerNames: { 'Speaker 1': 'Emma' } }],
+    ]);
     expect(session().configure).not.toHaveBeenCalled();
   });
 
@@ -1222,6 +1319,70 @@ describe('topic and glossary', () => {
     controller.applyContext();
     jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS);
     expect(session().setContext).not.toHaveBeenCalled();
+  });
+});
+
+describe('speaker names in the saved record', () => {
+  const name = (controller: ConversationController, speaker: string, to: string) => {
+    conversationActions.nameSpeaker(speaker, to);
+    controller.applyContext();
+  };
+
+  it('saves each naming, renaming and clearing as the whole list', async () => {
+    const { controller, saveSpeakerNames } = setup({ conversationId: 'rec-1' });
+    await controller.start();
+    expect(saveSpeakerNames).not.toHaveBeenCalled();
+    name(controller, 'Speaker 1', 'Minji');
+    await flush();
+    name(controller, 'Speaker 3', 'minji');
+    await flush();
+    name(controller, 'Speaker 1', '');
+    await flush();
+    expect(saveSpeakerNames.mock.calls).toEqual([
+      ['rec-1', { 'Speaker 1': 'Minji' }],
+      ['rec-1', { 'Speaker 1': 'Minji', 'Speaker 3': 'Minji' }],
+      ['rec-1', { 'Speaker 3': 'Minji' }],
+    ]);
+    controller.end();
+    await flush();
+    expect(saveSpeakerNames).toHaveBeenCalledTimes(3);
+  });
+
+  it('saves names given before the conversation had a record, once it has one', async () => {
+    const { controller, session, preferences, saveSpeakerNames } = setup({
+      conversationId: 'rec-1',
+      preferences: { saveRequested: false },
+    });
+    await controller.start();
+    name(controller, 'Speaker 1', 'Minji');
+    await flush();
+    expect(saveSpeakerNames).not.toHaveBeenCalled();
+
+    preferences.saveRequested = true;
+    session().isOpen = false;
+    controller.pause();
+    await controller.resume();
+    expect(saveSpeakerNames.mock.calls).toEqual([['rec-1', { 'Speaker 1': 'Minji' }]]);
+  });
+
+  it('saves a name given while disconnected, even if the conversation then ends', async () => {
+    const { controller, handlers, saveSpeakerNames } = setup({ conversationId: 'rec-1' });
+    await controller.start();
+    handlers().onLost();
+    name(controller, 'Speaker 1', 'Minji');
+    controller.end();
+    await flush();
+    expect(saveSpeakerNames.mock.calls).toEqual([['rec-1', { 'Speaker 1': 'Minji' }]]);
+  });
+
+  it('saves nothing for a room, and keeps names out of usage events', async () => {
+    const { controller, saveSpeakerNames, track } = setup({ conversationId: 'rec-1' });
+    await controller.start({ room: joinRoom('ABC234') });
+    name(controller, 'Speaker 1', 'Minji');
+    controller.end();
+    await flush();
+    expect(saveSpeakerNames).not.toHaveBeenCalled();
+    expect(JSON.stringify(track.mock.calls)).not.toContain('Minji');
   });
 });
 

@@ -49,7 +49,7 @@ class Qwen3SegTranscriptionV2(Qwen3SegTranscription):
             reason,
             start,
             end,
-            original,
+            logging.said(original),
         )
         return True
 

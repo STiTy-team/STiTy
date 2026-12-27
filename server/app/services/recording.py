@@ -1,6 +1,6 @@
 import time
 import wave
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -31,6 +31,8 @@ def _open_wav(path: Path) -> wave.Wave_write:
 
 
 class SessionRecording:
+    """What one client sent and got. A write that fails ends the recording, not the connection."""
+
     def __init__(self, directory: Path, meta: dict):
         directory.mkdir(parents=True, exist_ok=True)
         self.directory = directory
@@ -39,6 +41,7 @@ class SessionRecording:
         self._frames = 0
         self._audio = _open_wav(directory / "audio.wav")
         self._events = open(directory / "events.jsonl", "w", encoding="utf-8")
+        self._failed = False
         write_json(directory / "meta.json", meta)
 
     @property
@@ -46,7 +49,7 @@ class SessionRecording:
         return self._frames / SAMPLING_RATE
 
     def audio(self, pcm: bytes) -> None:
-        self._audio.writeframes(pcm)
+        self._attempt(lambda: self._audio.writeframes(pcm))
         self._frames += len(pcm) // SAMPLE_WIDTH
 
     def message(self, direction: Literal["in", "out"], message: dict) -> None:
@@ -56,12 +59,25 @@ class SessionRecording:
             "direction": direction,
             "message": message,
         }
-        self._events.write(dumps(event) + "\n")
-        self._events.flush()
+        self._attempt(lambda: print(dumps(event), file=self._events, flush=True))
 
     def close(self) -> None:
-        self._audio.close()
-        self._events.close()
+        for finish in (self._audio.close, self._events.close, self._write_meta):
+            try:
+                finish()
+            except OSError:
+                log.exception("Failed to finish recording %s", self.directory)
+
+    def _attempt(self, write: Callable[[], None]) -> None:
+        if self._failed:
+            return
+        try:
+            write()
+        except OSError:
+            log.exception("Stopped recording to %s", self.directory)
+            self._failed = True
+
+    def _write_meta(self) -> None:
         write_json(
             self.directory / "meta.json",
             {
@@ -191,17 +207,19 @@ class RecordingService:
             return None
         now = datetime.now()
         directory = self._directory(now, participant_id)
-        recording = SessionRecording(
-            directory,
-            {
-                "participantId": participant_id,
-                "device": device,
-                "pipeline": self._pipeline,
-                "serverConfig": self._server_config,
-                "sampleRate": SAMPLING_RATE,
-                "startedAt": now.isoformat(timespec="seconds"),
-            },
-        )
+        meta = {
+            "participantId": participant_id,
+            "device": device,
+            "pipeline": self._pipeline,
+            "serverConfig": self._server_config,
+            "sampleRate": SAMPLING_RATE,
+            "startedAt": now.isoformat(timespec="seconds"),
+        }
+        try:
+            recording = SessionRecording(directory, meta)
+        except OSError:
+            log.exception("Could not record participant %s", participant_id)
+            return None
         log.info("Recording participant %s to %s", participant_id, directory)
         return recording
 

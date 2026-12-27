@@ -54,7 +54,13 @@ export const transcriptDocumentSchema = z.object({
   languages: z.array(z.string()),
   myLanguage: z.string(),
   speakers: z.array(
-    z.object({ id: z.string(), label: z.string(), language: z.string(), isMe: z.boolean() }),
+    z.object({
+      id: z.string(),
+      label: z.string(),
+      name: z.string().optional(),
+      language: z.string(),
+      isMe: z.boolean(),
+    }),
   ),
   paragraphs: z.array(
     z.object({

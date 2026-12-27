@@ -17,6 +17,7 @@ import {
 import { normalizeLanguageCode } from '@/domain/languages';
 import type { OutputMode } from '@/domain/output-modes';
 import { newRoom, type Room } from '@/domain/rooms';
+import type { SpeakerNames } from '@/domain/speakers';
 import { createLogger } from '@/lib/logger';
 import { MicrophonePermissionError } from '@/services/audio/microphone';
 import { AdaptiveEchoGuard, hasSpeechEnergy, silenceFrame } from '@/services/audio/speech-energy';
@@ -43,6 +44,7 @@ import {
   usePresentingStore,
 } from './conversation-store';
 import { planPlayback, sessionRoute } from './playback-policy';
+import { RecordNames } from './record-names';
 import {
   contextChanges,
   conversationContext,
@@ -60,6 +62,8 @@ import type {
 const SERVER_READY_TIMEOUT_MS = 30_000;
 export const CONTEXT_DEBOUNCE_MS = 600;
 const SPEAKER_ECHO_TAIL_CHUNKS = 3;
+/** A translation that comes later than this after its line is shown but not spoken. */
+export const LATE_SPEECH_LIMIT_MS = 6_000;
 
 const log = createLogger('conversation');
 
@@ -84,6 +88,7 @@ export type ConversationDependencies = {
     onSpoken: (utterance: SpokenUtterance) => void,
     server: ServerSpeechPort,
   ) => SpeechPort;
+  saveSpeakerNames: (recordId: string, names: SpeakerNames) => Promise<void>;
   track: (event: TelemetryEvent) => void;
   feedback: { translationArrived: () => void };
 };
@@ -146,10 +151,13 @@ export class ConversationController {
   private lastFinal: { segment: string; entryId: string } | null = null;
   /** Server segment id -> transcript entry, so a brig `fold` can edit the line it retracts. */
   private segmentEntries = new Map<string, string>();
+  /** Lines shown before their translation, by segment and target, and when. */
+  private pendingLines = new Map<string, { entryId: string; shownAt: number }>();
   private readonly audioHint = new AudioHintDisplay(actions.setAudioHint);
   /** The topic and terms the server last got from this conversation. */
   private sentContext: ConversationContext = EMPTY_CONTEXT;
   private contextTimer: ReturnType<typeof setTimeout> | null = null;
+  private recordNames: RecordNames | null = null;
 
   constructor(private readonly deps: ConversationDependencies) {
     this.microphone = deps.createMicrophone({
@@ -259,6 +267,8 @@ export class ConversationController {
     this.deps.output.release();
     this.cancelContextUpdate();
     this.sentContext = EMPTY_CONTEXT;
+    this.saveSpeakerNames();
+    this.recordNames = null;
     actions.reset();
     this.transition('ended');
     if (!this.inBackground) this.deps.monitor.start();
@@ -313,8 +323,12 @@ export class ConversationController {
     this.session?.setRecording(this.deps.preferences().serverRecording);
   }
 
-  /** Waits for a pause in editing; without a session, the next one starts with the change. */
+  /**
+   * Waits for a pause in editing; without a session, the next one starts with the change. The
+   * record gets new names at once, because its request doesn't need a session.
+   */
   applyContext(): void {
+    this.saveSpeakerNames();
     this.cancelContextUpdate();
     this.contextTimer = setTimeout(() => this.sendContext(), CONTEXT_DEBOUNCE_MS);
   }
@@ -391,6 +405,7 @@ export class ConversationController {
       const { myLanguage, peerLanguage, saveRequested, serverRecording } = this.deps.preferences();
       const { conversationId, room } = useConversationStore.getState();
       const generation = ++this.generation;
+      this.pendingLines.clear();
       const canSetContext = selectCanSetContext(useConversationStore.getState());
       const context = conversationContext(useConversationStore.getState());
       const current = () => generation === this.generation;
@@ -424,6 +439,7 @@ export class ConversationController {
       if (canSetContext) this.sentContext = context;
       this.sendContext();
       actions.setConversationId(session.conversationId ?? conversationId);
+      this.saveSpeakerNames();
       actions.setParticipantId(session.participantId);
       actions.setServerSpeech(session.speech);
       if (room) {
@@ -446,6 +462,16 @@ export class ConversationController {
     this.sentContext = context;
   }
 
+  /** Names given before the record existed are saved once it does. */
+  private saveSpeakerNames(): void {
+    const { conversationId, speakerNames } = useConversationStore.getState();
+    if (!conversationId) return;
+    if (this.recordNames?.recordId !== conversationId) {
+      this.recordNames = new RecordNames(conversationId, this.deps.saveSpeakerNames);
+    }
+    this.recordNames.update(speakerNames);
+  }
+
   private cancelContextUpdate(): void {
     if (this.contextTimer) clearTimeout(this.contextTimer);
     this.contextTimer = null;
@@ -457,6 +483,7 @@ export class ConversationController {
     this.firstTranslationTracked = false;
     this.lastFinal = null;
     this.segmentEntries.clear();
+    this.pendingLines.clear();
     if (!this.isDemo) this.deps.track({ name: 'session_started' });
   }
 
@@ -573,11 +600,23 @@ export class ConversationController {
       return;
     }
 
+    const pendingKey = `${message.segmentId}|${message.targetLang ?? ''}`;
+    const pending = this.pendingLines.get(pendingKey);
+    if (pending) {
+      this.pendingLines.delete(pendingKey);
+      if (!translation) return;
+      actions.fillTranslation(pending.entryId, translation, unclear);
+      if (unclear || Date.now() - pending.shownAt > LATE_SPEECH_LIMIT_MS) return;
+      this.announceTranslation(language, translation, message.speaker);
+      return;
+    }
+
     const prevCommitted = useConversationStore.getState().partial?.committedTranslation ?? '';
     const fullTranslation = [prevCommitted, translation].filter(Boolean).join(' ');
     const segment = `${message.start ?? ''}|${message.end ?? ''}|${language}|${text}`;
     if (this.lastFinal && this.lastFinal.segment === segment) {
       if (translation) actions.appendTranslation(this.lastFinal.entryId, translation);
+      if (message.pending) this.awaitTranslation(pendingKey, this.lastFinal.entryId);
       return;
     }
     this.lastFinal = {
@@ -591,12 +630,17 @@ export class ConversationController {
       ),
     };
     if (message.segmentId) this.segmentEntries.set(message.segmentId, this.lastFinal.entryId);
+    if (message.pending) this.awaitTranslation(pendingKey, this.lastFinal.entryId);
     if (this.segmentEntries.size > 200) {
       const oldest = this.segmentEntries.keys().next().value;
       if (oldest !== undefined) this.segmentEntries.delete(oldest);
     }
     if (!translation || unclear) return;
     this.announceTranslation(language, translation, message.speaker);
+  }
+
+  private awaitTranslation(key: string, entryId: string): void {
+    this.pendingLines.set(key, { entryId, shownAt: Date.now() });
   }
 
   private announceTranslation(language: string, translation: string, speaker?: string): void {

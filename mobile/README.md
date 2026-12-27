@@ -250,10 +250,22 @@ vendor is plugged in with `setTelemetrySink`.
 When a `final` carries a `speaker` label, tapping it names that speaker on all of their lines. Two
 labels given the same name read as one person. Long-pressing a line pins a word from it, with an
 optional translation (`source=translation`), and conversation settings lists the pinned terms and the
-topic. Names, terms and topic last until the conversation ends; records don't get the names.
+topic. Names, terms and topic last until the conversation ends.
 
-Names and terms go to the server as `glossary`, at most 32 of 48 characters, names first. An edit is
-sent 600 ms after the last change, as a `config` with only the changed field, and every new session
+A saved record keeps the names. The app sends the whole list with
+`PATCH /conversations/{id}` `{"speakerNames": {"Speaker 1": "Minji"}}` as soon as the record exists and
+after every change, so a name given before the record existed is saved too, and renaming or clearing
+replaces the old one. The server puts each name in `speakers[].name` of the record, next to `label`; the
+speaker's `id` is the label from `final`. The transcript, its shared text and the owners of action
+items show the name; a record without names opens with the labels it had. `RecordNames`
+(`model/record-names.ts`) sends one request at a time and tries again after 2, 10 and 30 seconds when
+offline, also after End, but not once the app is closed. The server must accept names only from the record's owner, and
+a shared room has no record, so nobody can change another person's names. Names are personal data: they
+are stored in the record, are deleted with it, and never go in a log, a usage event or a web address.
+
+Names and terms go to the server as `glossary`, at most 32 of 48 characters, names first, and the names
+again as `speakerNames`, which the server uses for this person's meeting notes. An edit is
+sent 600 ms after the last change, as a `config` with only the changed fields, and every new session
 sends them again in `start`. In a room only the host can set them, because the last list sent replaces the
 room's.
 
