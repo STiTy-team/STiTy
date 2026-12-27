@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { SpeakerNames } from '@/domain/speakers';
+
 /** Wire contract with the ASR server — see docs/WEBSOCKET_PROTOCOL.md at the repository root. */
 
 export const CONVERSATION_PATH = '/api/v1/ws';
@@ -152,6 +154,8 @@ export type ConversationContext = {
   topic: string;
   /** At most 32 terms of 48 characters, each "term" or "source=translation". */
   glossary: string[];
+  /** The whole list each time. For this person's own notes; other people in the room don't get it. */
+  speakerNames?: SpeakerNames;
 };
 
 /** Fields after `translate` are optional additions; servers that don't know them ignore them. */

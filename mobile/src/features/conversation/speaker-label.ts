@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 
-import { speakerNumber, type SpeakerNames } from './model/speaker-glossary';
+import { speakerNumber, type SpeakerNames } from '@/domain/speakers';
 
 /** The name the user gave, or the server's label in the app's language. */
 export const speakerLabel = (t: TFunction, speaker: string, names: SpeakerNames): string => {

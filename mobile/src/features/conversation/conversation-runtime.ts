@@ -43,6 +43,7 @@ export const getConversationController = (): ConversationController =>
             track({ name: 'server_speech_fallback', reason }),
           )
         : noSpeech,
+    saveSpeakerNames: (recordId, names) => getApi().conversations.nameSpeakers(recordId, names),
     track,
     feedback: haptics,
   }));

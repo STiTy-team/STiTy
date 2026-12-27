@@ -130,6 +130,7 @@ const setup = (overrides: Overrides = {}) => {
   } satisfies ServerMonitorPort;
   const output = { route: jest.fn(), release: jest.fn() } satisfies AudioOutputPort;
   const track = jest.fn();
+  const saveSpeakerNames = jest.fn(async () => {});
   const feedback = { translationArrived: jest.fn() };
   const preferences: SessionPreferences = {
     myLanguage: 'en',
@@ -152,6 +153,7 @@ const setup = (overrides: Overrides = {}) => {
     preferences: () => preferences,
     device: () => ({ platform: 'ios', headset: true }),
     onCapacity: jest.fn(),
+    saveSpeakerNames,
     track,
     feedback,
     createMicrophone: (options) => {
@@ -176,6 +178,7 @@ const setup = (overrides: Overrides = {}) => {
     output,
     openSession,
     openIntro,
+    saveSpeakerNames,
     track,
     feedback,
     preferences,
@@ -1173,7 +1176,9 @@ describe('topic and glossary', () => {
     jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS - 1);
     expect(session().setContext).not.toHaveBeenCalled();
     jest.advanceTimersByTime(1);
-    expect(session().setContext.mock.calls).toEqual([[{ glossary: ['Emma', 'Euljiro'] }]]);
+    expect(session().setContext.mock.calls).toEqual([
+      [{ glossary: ['Emma', 'Euljiro'], speakerNames: { 'Speaker 1': 'Emma' } }],
+    ]);
     expect(session().configure).not.toHaveBeenCalled();
   });
 
@@ -1222,6 +1227,70 @@ describe('topic and glossary', () => {
     controller.applyContext();
     jest.advanceTimersByTime(CONTEXT_DEBOUNCE_MS);
     expect(session().setContext).not.toHaveBeenCalled();
+  });
+});
+
+describe('speaker names in the saved record', () => {
+  const name = (controller: ConversationController, speaker: string, to: string) => {
+    conversationActions.nameSpeaker(speaker, to);
+    controller.applyContext();
+  };
+
+  it('saves each naming, renaming and clearing as the whole list', async () => {
+    const { controller, saveSpeakerNames } = setup({ conversationId: 'rec-1' });
+    await controller.start();
+    expect(saveSpeakerNames).not.toHaveBeenCalled();
+    name(controller, 'Speaker 1', 'Minji');
+    await flush();
+    name(controller, 'Speaker 3', 'minji');
+    await flush();
+    name(controller, 'Speaker 1', '');
+    await flush();
+    expect(saveSpeakerNames.mock.calls).toEqual([
+      ['rec-1', { 'Speaker 1': 'Minji' }],
+      ['rec-1', { 'Speaker 1': 'Minji', 'Speaker 3': 'Minji' }],
+      ['rec-1', { 'Speaker 3': 'Minji' }],
+    ]);
+    controller.end();
+    await flush();
+    expect(saveSpeakerNames).toHaveBeenCalledTimes(3);
+  });
+
+  it('saves names given before the conversation had a record, once it has one', async () => {
+    const { controller, session, preferences, saveSpeakerNames } = setup({
+      conversationId: 'rec-1',
+      preferences: { saveRequested: false },
+    });
+    await controller.start();
+    name(controller, 'Speaker 1', 'Minji');
+    await flush();
+    expect(saveSpeakerNames).not.toHaveBeenCalled();
+
+    preferences.saveRequested = true;
+    session().isOpen = false;
+    controller.pause();
+    await controller.resume();
+    expect(saveSpeakerNames.mock.calls).toEqual([['rec-1', { 'Speaker 1': 'Minji' }]]);
+  });
+
+  it('saves a name given while disconnected, even if the conversation then ends', async () => {
+    const { controller, handlers, saveSpeakerNames } = setup({ conversationId: 'rec-1' });
+    await controller.start();
+    handlers().onLost();
+    name(controller, 'Speaker 1', 'Minji');
+    controller.end();
+    await flush();
+    expect(saveSpeakerNames.mock.calls).toEqual([['rec-1', { 'Speaker 1': 'Minji' }]]);
+  });
+
+  it('saves nothing for a room, and keeps names out of usage events', async () => {
+    const { controller, saveSpeakerNames, track } = setup({ conversationId: 'rec-1' });
+    await controller.start({ room: joinRoom('ABC234') });
+    name(controller, 'Speaker 1', 'Minji');
+    controller.end();
+    await flush();
+    expect(saveSpeakerNames).not.toHaveBeenCalled();
+    expect(JSON.stringify(track.mock.calls)).not.toContain('Minji');
   });
 });
 

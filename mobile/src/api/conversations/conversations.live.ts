@@ -15,5 +15,7 @@ export const createLiveConversations = (http: HttpClient): ConversationsApi => (
   get: (id) => http.request({ path: recordPath(id), schema: transcriptDocumentSchema, auth: true }),
   rename: (id, title) =>
     http.request({ method: 'PATCH', path: recordPath(id), body: { title }, auth: true }),
+  nameSpeakers: (id, speakerNames) =>
+    http.request({ method: 'PATCH', path: recordPath(id), body: { speakerNames }, auth: true }),
   remove: (id) => http.request({ method: 'DELETE', path: recordPath(id), auth: true }),
 });

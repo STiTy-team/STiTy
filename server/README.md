@@ -84,7 +84,7 @@ Each time recording turns on it writes a new folder,
 | File | What |
 |---|---|
 | `audio.wav` | Every PCM frame the client sent while recording, 16 kHz mono s16le |
-| `events.jsonl` | Every JSON message in both directions except `ping` (`speech` without its audio, but with its length as `audioSeconds`): `{"t", "audioSeconds", "direction": "in"\|"out", "message"}`. `t` is seconds since the connection opened, `audioSeconds` how much audio had arrived by then |
+| `events.jsonl` | Every JSON message in both directions except `ping` (`speech` without its audio, but with its length as `audioSeconds`; `start` and `config` without the names given to speakers): `{"t", "audioSeconds", "direction": "in"\|"out", "message"}`. `t` is seconds since the connection opened, `audioSeconds` how much audio had arrived by then |
 | `meta.json` | Participant id, the `device` from `start`, pipeline file name, the `serverConfig` the client got in `hello`, start time; end time and audio length are added when recording stops |
 
 While any client records, the transcription worker also writes the whole room to a sibling
@@ -105,6 +105,12 @@ from before they joined:
 `GET /api/v1/rooms/{code}/notes?participant_id=<from ready>&lang=en&format=json|markdown`
 
 Closing the room deletes them.
+
+Speakers appear under the names in the reader's own `speakerNames` (from `start` or `config`), also on
+lines noted before the name was given, and otherwise as `S1`, `S2`. Each person in a room gets only the
+names they gave, so nobody sees or replaces another person's. Names are kept in memory until that
+person disconnects. They are not logged, and a recording leaves out `speakerNames` and the same names in
+`glossary`.
 
 ## Microphone hints
 

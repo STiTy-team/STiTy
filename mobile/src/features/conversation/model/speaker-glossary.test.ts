@@ -70,6 +70,17 @@ describe('what the server is told', () => {
     expect(contextChanges({ topic: '', glossary: ['A'] }, before)).toEqual({ topic: '' });
   });
 
+  it('sends the whole list of names when one changes', () => {
+    const none = { topic: '', glossary: [] };
+    const named = { ...none, speakerNames: { 'Speaker 1': 'Emma', 'Speaker 2': 'Kim' } };
+    const swapped = { ...none, speakerNames: { 'Speaker 1': 'Kim', 'Speaker 2': 'Emma' } };
+    expect(contextChanges(named, none)).toEqual({ speakerNames: named.speakerNames });
+    expect(contextChanges(swapped, named)).toEqual({ speakerNames: swapped.speakerNames });
+    expect(contextChanges(none, named)).toEqual({ speakerNames: {} });
+    expect(startingContext(named, EMPTY_CONTEXT)).toEqual({ speakerNames: named.speakerNames });
+    expect(startingContext(EMPTY_CONTEXT, named)).toEqual({ speakerNames: {} });
+  });
+
   it('starts with filled fields, and clears one the server had', () => {
     expect(startingContext(EMPTY_CONTEXT, EMPTY_CONTEXT)).toEqual({});
     expect(startingContext({ topic: '', glossary: ['A'] }, EMPTY_CONTEXT)).toEqual({

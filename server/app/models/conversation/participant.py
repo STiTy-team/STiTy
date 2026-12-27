@@ -26,6 +26,7 @@ class Participant:
     can_speak: bool = True
     recording: bool = False
     device: dict | None = None
+    speaker_names: dict[str, str] = field(default_factory=dict, repr=False)
     delivery: "Delivery" = field(init=False)
 
     def __post_init__(self) -> None:

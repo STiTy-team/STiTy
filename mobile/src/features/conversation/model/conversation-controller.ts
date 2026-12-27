@@ -17,6 +17,7 @@ import {
 import { normalizeLanguageCode } from '@/domain/languages';
 import type { OutputMode } from '@/domain/output-modes';
 import { newRoom, type Room } from '@/domain/rooms';
+import type { SpeakerNames } from '@/domain/speakers';
 import { createLogger } from '@/lib/logger';
 import { MicrophonePermissionError } from '@/services/audio/microphone';
 import { AdaptiveEchoGuard, hasSpeechEnergy, silenceFrame } from '@/services/audio/speech-energy';
@@ -43,6 +44,7 @@ import {
   usePresentingStore,
 } from './conversation-store';
 import { planPlayback, sessionRoute } from './playback-policy';
+import { RecordNames } from './record-names';
 import {
   contextChanges,
   conversationContext,
@@ -84,6 +86,7 @@ export type ConversationDependencies = {
     onSpoken: (utterance: SpokenUtterance) => void,
     server: ServerSpeechPort,
   ) => SpeechPort;
+  saveSpeakerNames: (recordId: string, names: SpeakerNames) => Promise<void>;
   track: (event: TelemetryEvent) => void;
   feedback: { translationArrived: () => void };
 };
@@ -150,6 +153,7 @@ export class ConversationController {
   /** The topic and terms the server last got from this conversation. */
   private sentContext: ConversationContext = EMPTY_CONTEXT;
   private contextTimer: ReturnType<typeof setTimeout> | null = null;
+  private recordNames: RecordNames | null = null;
 
   constructor(private readonly deps: ConversationDependencies) {
     this.microphone = deps.createMicrophone({
@@ -259,6 +263,8 @@ export class ConversationController {
     this.deps.output.release();
     this.cancelContextUpdate();
     this.sentContext = EMPTY_CONTEXT;
+    this.saveSpeakerNames();
+    this.recordNames = null;
     actions.reset();
     this.transition('ended');
     if (!this.inBackground) this.deps.monitor.start();
@@ -313,8 +319,12 @@ export class ConversationController {
     this.session?.setRecording(this.deps.preferences().serverRecording);
   }
 
-  /** Waits for a pause in editing; without a session, the next one starts with the change. */
+  /**
+   * Waits for a pause in editing; without a session, the next one starts with the change. The
+   * record gets new names at once, because its request doesn't need a session.
+   */
   applyContext(): void {
+    this.saveSpeakerNames();
     this.cancelContextUpdate();
     this.contextTimer = setTimeout(() => this.sendContext(), CONTEXT_DEBOUNCE_MS);
   }
@@ -424,6 +434,7 @@ export class ConversationController {
       if (canSetContext) this.sentContext = context;
       this.sendContext();
       actions.setConversationId(session.conversationId ?? conversationId);
+      this.saveSpeakerNames();
       actions.setParticipantId(session.participantId);
       actions.setServerSpeech(session.speech);
       if (room) {
@@ -444,6 +455,16 @@ export class ConversationController {
     if (!changes) return;
     this.session.setContext(changes);
     this.sentContext = context;
+  }
+
+  /** Names given before the record existed are saved once it does. */
+  private saveSpeakerNames(): void {
+    const { conversationId, speakerNames } = useConversationStore.getState();
+    if (!conversationId) return;
+    if (this.recordNames?.recordId !== conversationId) {
+      this.recordNames = new RecordNames(conversationId, this.deps.saveSpeakerNames);
+    }
+    this.recordNames.update(speakerNames);
   }
 
   private cancelContextUpdate(): void {

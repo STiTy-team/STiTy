@@ -74,6 +74,10 @@ class ConversationSession:
     def set_device(self, device: dict | None) -> None:
         self.participant.device = device
 
+    def set_speaker_names(self, names: dict[str, str] | None) -> None:
+        if names is not None:
+            self.participant.speaker_names = names
+
     def set_recording(self, recording: bool) -> None:
         self.participant.recording = recording
 

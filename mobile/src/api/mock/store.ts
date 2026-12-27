@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import type { Profile } from '@/api/types';
 import type { RecordedSegment, TranscriptDocument } from '@/domain/records';
+import type { SpeakerNames } from '@/domain/speakers';
 import { createLogger } from '@/lib/logger';
 
 import { seedMockData } from './fixtures';
@@ -20,6 +21,7 @@ export type MockRecord = {
   segments: RecordedSegment[];
   /** Meeting fixtures label speakers; two-person records infer them from the language. */
   speakers?: { id: string; label: string; language: string; isMe: boolean }[];
+  speakerNames?: SpeakerNames;
   summary: TranscriptDocument['summary'];
   chapters?: TranscriptDocument['chapters'];
   glossary?: TranscriptDocument['glossary'];

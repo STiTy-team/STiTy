@@ -50,6 +50,11 @@ class MeetingCopilotSidecar:
         else:
             self._speaker_names.pop(raw, None)
 
+    def replace_speaker_names(self, names: dict[str, str]) -> None:
+        self._speaker_names.clear()
+        for speaker_id, display_name in names.items():
+            self.set_speaker_name(speaker_id, display_name)
+
     def _display_speaker(self, speaker_id: str) -> str:
         raw = (speaker_id or "").strip()
         if not raw:
@@ -68,7 +73,7 @@ class MeetingCopilotSidecar:
         if match:
             self._actions.append(
                 ActionItem(
-                    speaker=self._display_speaker(turn.speaker),
+                    speaker=turn.speaker,
                     original=turn.original.strip(),
                     translation=turn.translation.strip(),
                     timestamp_sec=turn.timestamp_sec,
@@ -97,7 +102,9 @@ class MeetingCopilotSidecar:
             "speakers": dict(spk_counts.most_common()),
             "languages": dict(lang_counts.most_common()),
             "key_facts": list(self._facts),
-            "action_items": [asdict(a) for a in self._actions],
+            "action_items": [
+                {**asdict(a), "speaker": self._display_speaker(a.speaker)} for a in self._actions
+            ],
             "recent_highlights": highlights,
         }
 

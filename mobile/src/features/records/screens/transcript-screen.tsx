@@ -35,6 +35,7 @@ import {
   type TranscriptView,
 } from '@/features/records/model/reading-preferences';
 import { findMatches, transcriptText } from '@/features/records/model/records-model';
+import { speakerTitle } from '@/features/records/speaker-title';
 import { track } from '@/services/telemetry';
 import { makeStyles, radius, spacing, typography } from '@/theme';
 
@@ -118,9 +119,7 @@ export const TranscriptScreen = () => {
   const labelOf = useCallback(
     (paragraph: TranscriptParagraph) => {
       const speaker = speakers.get(paragraph.speakerId);
-      const who = speaker?.isMe
-        ? t('viewer.me')
-        : (speaker?.label ?? paragraph.language.toUpperCase());
+      const who = speaker ? speakerTitle(t, speaker) : paragraph.language.toUpperCase();
       return `${who} · ${formatOffset(paragraph.startMs)}`;
     },
     [speakers, t],
@@ -288,7 +287,7 @@ export const TranscriptScreen = () => {
       <Text style={styles.meta}>
         {document.languages.map((code) => code.toUpperCase()).join(' ↔ ')}
       </Text>
-      {showSummary && <SummaryCard summary={document.summary} />}
+      {showSummary && <SummaryCard summary={document.summary} speakers={document.speakers} />}
       {!!document.chapters?.length && (
         <View style={styles.chapters}>
           <Text style={styles.sectionTitle} accessibilityRole="header">

@@ -11,8 +11,8 @@ The contract between the conversation server (`server/`, message models in
 
 | `type` | Key fields | Purpose |
 |---|---|---|
-| `start` | `lang`, `targetLang`, `displayMode`, `langMap`?, `topic`?, `glossary`? | Begin streaming (`lang` = code or `"auto"`) |
-| `config` | `langMap`?, `lang`?, `targetLang`?, `topic`?, `glossary`? | Change translation direction or translation context mid-stream (no restart); a field left out stays as it was |
+| `start` | `lang`, `targetLang`, `displayMode`, `langMap`?, `topic`?, `glossary`?, `speakerNames`? | Begin streaming (`lang` = code or `"auto"`) |
+| `config` | `langMap`?, `lang`?, `targetLang`?, `topic`?, `glossary`?, `speakerNames`? | Change translation direction or translation context mid-stream (no restart); a field left out stays as it was |
 | `stop` / `finish` | — | End and close / flush final segment but stay open |
 | `speak` | `utteranceId`, `text`, `language`, `rate`?, `speaker`? | Ask the server to say `text` (at most 400 characters). `rate` is held between 0.7 and 1.5 |
 | `stop_speaking` | — | Drop everything this client asked to hear, waiting or in progress |
@@ -34,6 +34,11 @@ The contract between the conversation server (`server/`, message models in
 
 `topic` (up to 120 characters) and `glossary` (up to 32 terms of 48, `"term"` or `"term=translation"`)
 belong to the whole room and guide its translations; `""` and `[]` clear them.
+
+`speakerNames` (up to 32, label and name up to 48 characters each) is what this person calls the speakers,
+by the `speaker` label of `final`: `{"Speaker 1": "Minji"}`. It is always the whole list, so `{}` clears it.
+It belongs to the person who sent it: it names speakers in the meeting notes they ask for, and nobody
+else in the room receives it. `final` keeps the server's label.
 
 **Speech.** An utterance arrives as one `speech` message per clause, `seq` counting from 0, with
 `last: true` on the final one. `text` is the exact piece of the request this chunk speaks, spaces

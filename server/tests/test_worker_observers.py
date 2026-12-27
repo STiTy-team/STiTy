@@ -1,6 +1,5 @@
 import asyncio
 import unittest
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from core.components.registry import Partial, Transcribed, Translated
@@ -84,7 +83,8 @@ class WorkerObserverTests(unittest.TestCase):
 
     def test_notes_need_the_setting_and_a_place_in_the_room(self):
         service = ConversationService.__new__(ConversationService)
-        room = Conversation("ROOM", participants={"p1": SimpleNamespace()}, copilot=CopilotCollector())
+        participant = Participant(id="p1", inbox=Inbox())
+        room = Conversation("ROOM", participants={"p1": participant}, copilot=CopilotCollector())
         service.conversations = {"ROOM": room}
         self.assertEqual(service.notes("ROOM", "p1", "en").summary()["turn_count"], 0)
         with self.assertRaises(ConversationNotFound):

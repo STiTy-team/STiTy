@@ -11,7 +11,15 @@ export type RecordSummary = {
   firstLine: string;
 };
 
-export type TranscriptSpeaker = { id: string; label: string; language: string; isMe: boolean };
+export type TranscriptSpeaker = {
+  /** The `speaker` label of the live `final`s, when they had one. */
+  id: string;
+  label: string;
+  /** What the user called them; absent when never named, and in records saved without names. */
+  name?: string;
+  language: string;
+  isMe: boolean;
+};
 
 export type TranscriptParagraph = {
   id: string;

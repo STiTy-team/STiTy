@@ -84,7 +84,11 @@ class ConversationService:
             or participant_id not in conversation.participants
         ):
             raise ConversationNotFound(f"no notes for {conversation_id}")
-        return conversation.copilot.notes(lang, topic=conversation.topic or "")
+        return conversation.copilot.notes(
+            lang,
+            topic=conversation.topic or "",
+            speaker_names=conversation.participants[participant_id].speaker_names,
+        )
 
     def stats(self) -> dict:
         open_rooms = [c for c in self.conversations.values() if c.is_open]

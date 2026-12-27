@@ -2,15 +2,11 @@ import { create } from 'zustand';
 
 import type { AudioHint } from '@/api';
 import type { Room, Roster } from '@/domain/rooms';
+import type { SpeakerNames } from '@/domain/speakers';
 
 import type { ConversationErrorCode } from './conversation-error';
 import type { ConversationPhase } from './conversation-machine';
-import {
-  pinGlossaryTerm,
-  renameSpeaker,
-  sanitizeTopic,
-  type SpeakerNames,
-} from './speaker-glossary';
+import { pinGlossaryTerm, renameSpeaker, sanitizeTopic } from './speaker-glossary';
 import type { FeedEvent, LivePartial, SettingChange, TranscriptEntry } from './transcript';
 
 type ConversationState = {

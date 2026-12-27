@@ -34,14 +34,26 @@ const matches = (record: MockRecord, search: string): boolean => {
   );
 };
 
-/** Two people sharing a phone are told apart by language, as playback does: mine is me. */
-const speakersOf = (record: MockRecord): TranscriptDocument['speakers'] =>
-  record.speakers ??
-  record.languages.map((language) => ({
+/** Lines without a speaker label are told apart by language, as playback does: mine is me. */
+const inferSpeakers = (record: MockRecord): TranscriptDocument['speakers'] => {
+  const labelled = new Map(
+    record.segments.flatMap(({ speaker, language }) =>
+      speaker ? [[speaker, { id: speaker, label: speaker, language, isMe: false }] as const] : [],
+    ),
+  );
+  const byLanguage = record.languages.map((language) => ({
     id: language,
     label: language.toUpperCase(),
     language,
     isMe: language === record.myLanguage,
+  }));
+  return [...byLanguage, ...labelled.values()];
+};
+
+const speakersOf = (record: MockRecord): TranscriptDocument['speakers'] =>
+  (record.speakers ?? inferSpeakers(record)).map((speaker) => ({
+    ...speaker,
+    name: record.speakerNames?.[speaker.id],
   }));
 
 const toDocument = (record: MockRecord): TranscriptDocument => {
@@ -54,9 +66,7 @@ const toDocument = (record: MockRecord): TranscriptDocument => {
     languages: record.languages,
     myLanguage: record.myLanguage,
     speakers,
-    paragraphs: buildParagraphs(record.segments, (segment) =>
-      record.speakers && segment.speaker ? segment.speaker : segment.language,
-    ),
+    paragraphs: buildParagraphs(record.segments, (segment) => segment.speaker ?? segment.language),
     summary: record.summary,
     chapters: record.chapters,
     glossary: record.glossary,
@@ -92,6 +102,12 @@ export const createMockConversations = (): ConversationsApi => ({
     mockCall(null, () =>
       mockStore.update((data) => {
         findRecord(data.records, id).title = title;
+      }),
+    ),
+  nameSpeakers: (id, names) =>
+    mockCall(null, () =>
+      mockStore.update((data) => {
+        findRecord(data.records, id).speakerNames = { ...names };
       }),
     ),
   remove: (id) =>

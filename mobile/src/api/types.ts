@@ -1,5 +1,6 @@
 import type { RecordSummary, Retention, TranscriptDocument } from '@/domain/records';
 import type { Room } from '@/domain/rooms';
+import type { SpeakerNames } from '@/domain/speakers';
 
 import type { AsrSessionHandlers, SessionLanguages, StartOptions } from '@/api/live/ws/asr-session';
 import type { ConversationContext, DeviceInfo, SpeakRequest } from '@/api/live/ws/protocol';
@@ -55,11 +56,13 @@ export type Page<T> = { items: T[]; nextCursor: string | null };
 
 export type RecordsQuery = { cursor?: string; search?: string };
 
-/** Records are written by the server while it streams results; the app only reads and manages them. */
+/** Records are written by the server while it streams results; the app reads, names and manages them. */
 export type ConversationsApi = {
   list(query: RecordsQuery): Promise<Page<RecordSummary>>;
   get(id: string): Promise<TranscriptDocument>;
   rename(id: string, title: string): Promise<void>;
+  /** Replaces every name in the record; names of labels the record doesn't have are ignored. */
+  nameSpeakers(id: string, names: SpeakerNames): Promise<void>;
   remove(id: string): Promise<void>;
 };
 
