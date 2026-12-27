@@ -13,6 +13,7 @@ from app.services.conversation.errors import (
     RemovedFromRoom,
     RoomEnded,
     ServerShutdown,
+    SessionReplaced,
 )
 from app.services.conversation.session import ConversationSession
 from app.services.recording import RecordingService
@@ -31,6 +32,7 @@ __all__ = [
     "RemovedFromRoom",
     "RoomEnded",
     "ServerShutdown",
+    "SessionReplaced",
     "init_conversation_service",
 ]
 

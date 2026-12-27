@@ -63,6 +63,14 @@ const SERVER_READY_TIMEOUT_MS = 30_000;
 export const CONTEXT_DEBOUNCE_MS = 600;
 const SPEAKER_ECHO_TAIL_CHUNKS = 3;
 
+/** How long to wait before each try to reconnect; after the last one the conversation pauses. */
+export const RECONNECT_PAUSES_MS = [0, 1_000, 2_000, 4_000, 8_000, 8_000];
+/** No try starts later than this: the server gives the seat away after 45 s. */
+const RECONNECT_WINDOW_MS = 40_000;
+const RECONNECT_TIMEOUT_MS = 8_000;
+/** A connection that lasted this long makes the next loss a new one, with all its tries. */
+export const STABLE_CONNECTION_MS = 10_000;
+
 const log = createLogger('conversation');
 
 type OpenSession = (options: LiveOpenOptions) => Promise<LiveSession>;
@@ -126,6 +134,11 @@ class Attempt {
   }
 }
 
+/** This phone's place in the room, kept by the server for a while after a lost connection. */
+type Seat = { token: string; received: number; left: boolean };
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /**
  * Runs a conversation: microphone → live session → transcript store → speech. Translation comes
  * from the server. It lives outside React so the flow can be read top to bottom and tested with
@@ -154,6 +167,10 @@ export class ConversationController {
   private sentContext: ConversationContext = EMPTY_CONTEXT;
   private contextTimer: ReturnType<typeof setTimeout> | null = null;
   private recordNames: RecordNames | null = null;
+  private seat: Seat | null = null;
+  private connectedAt = 0;
+  private reconnectTries = 0;
+  private reconnectAttempt: Attempt | null = null;
 
   constructor(private readonly deps: ConversationDependencies) {
     this.microphone = deps.createMicrophone({
@@ -233,6 +250,8 @@ export class ConversationController {
   async resume(): Promise<void> {
     if (!this.transition('resume')) return;
     actions.fail(null);
+    if (this.reconnecting) return this.captureWhileReconnecting();
+    this.reconnectTries = 0;
     const attempt = this.beginAttempt();
     try {
       await this.connectAndCapture(attempt);
@@ -244,7 +263,7 @@ export class ConversationController {
       this.finishAttempt(attempt);
       this.releaseTransport();
       this.transition('resumeFailed');
-      this.fail(errorCode(error));
+      this.fail(this.codeAfterRefusal(error));
     }
   }
 
@@ -259,7 +278,10 @@ export class ConversationController {
     this.cancelAttempt();
     this.startedAt = null;
     this.pausedByBackground = false;
+    this.leaveLostSeat();
     this.releaseTransport();
+    this.seat = null;
+    this.reconnectTries = 0;
     this.deps.output.release();
     this.cancelContextUpdate();
     this.sentContext = EMPTY_CONTEXT;
@@ -347,6 +369,7 @@ export class ConversationController {
       this.stopCapture();
       this.closeSession({ keepFinals: phase === 'recording' });
     } else if (phase === 'paused') {
+      this.cancelAttempt();
       this.closeSession();
     }
     this.deps.monitor.stop();
@@ -365,6 +388,10 @@ export class ConversationController {
 
   private get phase(): ConversationPhase {
     return useConversationStore.getState().phase;
+  }
+
+  private get reconnecting(): boolean {
+    return this.attempt !== null && this.attempt === this.reconnectAttempt;
   }
 
   private get isDemo(): boolean {
@@ -394,31 +421,41 @@ export class ConversationController {
     this.attempt = null;
   }
 
-  /** A resumed session names the same record, so the server appends instead of starting anew. */
   private async connectAndCapture(attempt: Attempt): Promise<void> {
+    await this.connect(attempt);
+    if (this.isDemo) return;
+    await this.microphone.start();
+    attempt.check();
+    this.deps.output.route(sessionRoute(this.deps.preferences().outputMode));
+  }
+
+  /** A resumed session names the same record, so the server appends instead of starting anew. */
+  private async connect(attempt: Attempt, timeoutMs?: number): Promise<void> {
     const demo = this.isDemo;
     if (!this.session?.isOpen) {
-      const { myLanguage, peerLanguage, saveRequested, serverRecording } = this.deps.preferences();
-      const { conversationId, room } = useConversationStore.getState();
+      const { room } = useConversationStore.getState();
       const generation = ++this.generation;
       const canSetContext = selectCanSetContext(useConversationStore.getState());
       const context = conversationContext(useConversationStore.getState());
       const current = () => generation === this.generation;
+      const wanted = () => current() || this.draining === generation;
       const open = demo ? this.deps.openIntro : this.deps.openSession;
       const session = await open({
-        languages: { lang: myLanguage, targetLang: peerLanguage },
-        save: !demo && saveRequested && !room?.shared,
-        conversationId,
-        room,
-        recording: !demo && serverRecording,
+        ...this.sessionOptions(),
+        ...(timeoutMs && { timeoutMs }),
         context: canSetContext ? startingContext(context, this.sentContext) : {},
-        device: this.deps.device(),
         handlers: {
           onPartial: (message) => current() && this.handlePartial(message),
-          onFinal: (message) =>
-            (current() || this.draining === generation) && this.handleFinal(message),
-          onFold: (message) =>
-            (current() || this.draining === generation) && this.handleFold(message),
+          onFinal: (message) => {
+            if (!wanted()) return;
+            if (current()) this.countReceived();
+            this.handleFinal(message);
+          },
+          onFold: (message) => {
+            if (!wanted()) return;
+            if (current()) this.countReceived();
+            this.handleFold(message);
+          },
           onCapacity: (message) => current() && this.handleCapacity(message),
           onRoom: (message) => current() && this.handleRoom(message),
           onSpeech: (message) => current() && this.speech.server?.onSpeech(message),
@@ -431,20 +468,133 @@ export class ConversationController {
       if (attempt.stopped) void session.close();
       attempt.check();
       this.session = session;
+      this.connectedAt = Date.now();
+      this.takeSeat(session);
       if (canSetContext) this.sentContext = context;
-      this.sendContext();
+      const { conversationId } = useConversationStore.getState();
       actions.setConversationId(session.conversationId ?? conversationId);
       this.saveSpeakerNames();
+      if (!session.resumed) this.restartSpeakers();
+      this.sendContext();
       actions.setParticipantId(session.participantId);
       actions.setServerSpeech(session.speech);
       if (room) {
         actions.setRoom({ ...room, code: session.roomCode ?? room.code, joining: false });
       }
     }
-    if (demo) return;
-    await this.microphone.start();
-    attempt.check();
-    this.deps.output.route(sessionRoute(this.deps.preferences().outputMode));
+  }
+
+  private sessionOptions(): Omit<LiveOpenOptions, 'handlers' | 'context'> {
+    const { myLanguage, peerLanguage, saveRequested, serverRecording } = this.deps.preferences();
+    const { conversationId, room, roster, participantId, demo } = useConversationStore.getState();
+    const guest = roster !== null && roster.hostId !== participantId;
+    return {
+      languages: { lang: myLanguage, targetLang: peerLanguage },
+      save: !demo && saveRequested && !room?.shared,
+      conversationId,
+      // A guest coming back to a room that has closed must not open an empty one under its code.
+      room: room && { ...room, joining: room.joining || guest },
+      recording: !demo && serverRecording,
+      device: this.deps.device(),
+      ...(this.seat && { resume: { token: this.seat.token, received: this.seat.received } }),
+    };
+  }
+
+  private takeSeat({ resumeToken, resumed }: LiveSession): void {
+    const received = resumed ? (this.seat?.received ?? 0) : 0;
+    this.seat = resumeToken ? { token: resumeToken, received, left: false } : null;
+  }
+
+  private countReceived(): void {
+    if (this.seat) this.seat.received += 1;
+  }
+
+  /** The names are saved to the record first; the next ones belong to other labels. */
+  private restartSpeakers(): void {
+    actions.restartSpeakers();
+    actions.clearLive();
+    this.recordNames = null;
+  }
+
+  /**
+   * Tries to take the seat back, with growing pauses. While paused it does so without a word and
+   * without the microphone, so a host's room outlives a short drop.
+   */
+  private async reconnect(): Promise<void> {
+    const lostAt = Date.now();
+    for (;;) {
+      const attempt = this.beginAttempt();
+      this.reconnectAttempt = attempt;
+      try {
+        const pause = RECONNECT_PAUSES_MS[this.reconnectTries];
+        if (pause === undefined || Date.now() - lostAt + pause > RECONNECT_WINDOW_MS) {
+          throw new ConversationError('connectionLost');
+        }
+        this.reconnectTries += 1;
+        await wait(pause);
+        attempt.check();
+        await this.connect(attempt, RECONNECT_TIMEOUT_MS);
+        this.finishAttempt(attempt);
+        this.transition('started');
+        return;
+      } catch (error) {
+        if (attempt.cancelled) return;
+        this.finishAttempt(attempt);
+        const code = this.codeAfterRefusal(error);
+        if (code === 'serverUnreachable' || (attempt.stopped && !isClosedRoom(code))) continue;
+        this.reconnectTries = 0;
+        this.stopWith(code);
+        return;
+      }
+    }
+  }
+
+  /** Resume during a quiet reconnect: that one goes on and brings the conversation back. */
+  private async captureWhileReconnecting(): Promise<void> {
+    try {
+      await this.microphone.start();
+    } catch (error) {
+      this.stopWith(errorCode(error));
+      return;
+    }
+    if (isInConversation(this.phase)) {
+      this.deps.output.route(sessionRoute(this.deps.preferences().outputMode));
+    }
+  }
+
+  private stopWith(code: ConversationErrorCode): void {
+    if (this.transition('interrupt') || this.transition('resumeFailed')) this.stopCapture();
+    this.fail(code);
+  }
+
+  /** A room that is gone is forgotten, so the next resume opens this phone's own. */
+  private codeAfterRefusal(error: unknown): ConversationErrorCode {
+    const code = errorCode(error);
+    if (!isClosedRoom(code)) return code;
+    this.forgetRoom();
+    return code === 'roomNotFound' ? 'roomEnded' : code;
+  }
+
+  /** End without a connection: one try to tell the server, so the others needn't wait for us. */
+  private leaveLostSeat(): void {
+    if (!this.seat || this.seat.left || this.session?.isOpen) return;
+    const options = this.sessionOptions();
+    this.deps
+      .openSession({
+        ...options,
+        room: options.room && { ...options.room, joining: true },
+        timeoutMs: RECONNECT_TIMEOUT_MS,
+        context: {},
+        handlers: SILENT_HANDLERS,
+      })
+      .then((session) => session.close())
+      .catch(() => log.debug('the server was not told about the end'));
+  }
+
+  private forgetRoom(): void {
+    this.seat = null;
+    actions.setRoom(null);
+    actions.setRoster(null);
   }
 
   private sendContext(): void {
@@ -490,6 +640,7 @@ export class ConversationController {
     this.session = null;
     this.draining = null;
     if (!closing) return;
+    if (closing.isOpen && this.seat) this.seat.left = true;
     if (keepFinals) this.draining = closingGeneration;
     void closing.close().finally(() => {
       if (this.draining === closingGeneration) this.draining = null;
@@ -665,21 +816,31 @@ export class ConversationController {
     }
   }
 
-  /** During a start or resume the attempt fails; afterwards the conversation pauses with an error. */
+  /**
+   * During a start or resume the attempt fails. Afterwards the app reconnects if the server keeps
+   * seats, and otherwise the conversation pauses with an error.
+   */
   private handleConnectionLost(reason?: string): void {
     this.closeSession();
     const closedRoom = reason ? CLOSED_ROOM_ERRORS[reason] : undefined;
-    if (closedRoom) {
-      actions.setRoom(null);
-      actions.setRoster(null);
-    }
+    if (closedRoom) this.forgetRoom();
     const code = closedRoom ?? 'connectionLost';
     if (isConnecting(this.phase)) {
       this.attempt?.fail(new ConversationError(code));
       return;
     }
     this.pausedByBackground = false;
-    this.interrupt(code);
+    if (this.seat) {
+      if (Date.now() - this.connectedAt >= STABLE_CONNECTION_MS) this.reconnectTries = 0;
+      this.transition('reconnect');
+      actions.stopWaitingForSpeech();
+      this.audioHint.clear();
+      this.echoGuard.reset();
+      actions.setTalking(false);
+      void this.reconnect();
+    } else {
+      this.interrupt(code);
+    }
     this.speech.server?.onDisconnected();
   }
 
@@ -708,10 +869,25 @@ const CLOSED_ROOM_ERRORS: Record<string, ConversationErrorCode> = {
   room_ended: 'roomEnded',
 };
 
+const isClosedRoom = (code: ConversationErrorCode): boolean =>
+  code === 'roomNotFound' || Object.values(CLOSED_ROOM_ERRORS).includes(code);
+
+const SILENT_HANDLERS: LiveOpenOptions['handlers'] = {
+  onPartial: () => {},
+  onFinal: () => {},
+  onCapacity: () => {},
+  onRoom: () => {},
+  onLost: () => {},
+};
+
 const errorCode = (error: unknown): ConversationErrorCode => {
   if (error instanceof ConversationError) return error.code;
   if (error instanceof MicrophonePermissionError) return 'microphoneDenied';
-  if (error instanceof SessionRefusedError && error.code === ROOM_NOT_FOUND) return 'roomNotFound';
+  if (error instanceof SessionRefusedError && error.code) {
+    if (error.code === ROOM_NOT_FOUND) return 'roomNotFound';
+    const closedRoom = CLOSED_ROOM_ERRORS[error.code];
+    if (closedRoom) return closedRoom;
+  }
   if (error instanceof SessionOpenError) return 'serverUnreachable';
   if (error instanceof ApiError) return 'serverUnreachable';
   log.error('unexpected conversation error', error);

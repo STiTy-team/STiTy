@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState, Platform, type AppStateStatus } from 'react-native';
 
+import { listensWhileHidden } from '@/config/background-listening';
 import {
   getConversationController,
   getServerMonitor,
@@ -42,13 +43,15 @@ const languageChanges = (next: LanguageSettings, previous: LanguageSettings): Se
 /**
  * Only `background` releases the session. iOS reports `inactive` for Control Center, a call
  * banner or the app switcher, while the app keeps running and the microphone keeps working.
+ * `staysOpen` is asked when the app is hidden: a conversation in a desktop browser goes on.
  */
 export const followAppState = (
   controller: Pick<ConversationController, 'enterBackground' | 'enterForeground'>,
+  staysOpen: () => boolean = () => false,
 ) => {
   let inBackground = false;
   return (next: AppStateStatus) => {
-    if (next === 'background' && !inBackground) {
+    if (next === 'background' && !inBackground && !staysOpen()) {
       inBackground = true;
       controller.enterBackground();
     } else if (next === 'active' && inBackground) {
@@ -56,6 +59,19 @@ export const followAppState = (
       controller.enterForeground();
     }
   };
+};
+
+const isDesktopBrowser = (): boolean =>
+  Platform.OS === 'web' && listensWhileHidden(navigator.userAgent, navigator.maxTouchPoints);
+
+/** Closing the page is End; without this the server would keep the room waiting for us. */
+const endWithPage = (controller: Pick<ConversationController, 'end'>): (() => void) => {
+  if (Platform.OS !== 'web') return () => {};
+  const leave = ({ persisted }: PageTransitionEvent) => {
+    if (!persisted) controller.end();
+  };
+  window.addEventListener('pagehide', leave);
+  return () => window.removeEventListener('pagehide', leave);
 };
 
 /** Connects the conversation runtime to the app: server status, app state and preferences. */
@@ -106,10 +122,18 @@ export const useConversationLifecycle = () => {
       }
     });
 
-    const appState = AppState.addEventListener('change', followAppState(controller));
+    const appState = AppState.addEventListener(
+      'change',
+      followAppState(
+        controller,
+        () => isDesktopBrowser() && isInConversation(useConversationStore.getState().phase),
+      ),
+    );
+    const stopWatchingPage = endWithPage(controller);
 
     return () => {
       appState.remove();
+      stopWatchingPage();
       stopWatchingConversation();
       stopWatchingLanguages();
       stopWatchingContext();

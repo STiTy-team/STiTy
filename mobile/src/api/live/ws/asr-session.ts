@@ -11,9 +11,11 @@ import type {
   SpeechMessage,
   StartMessage,
 } from './protocol';
-import { WebSocketConnection } from './websocket-connection';
+import { WebSocketConnection, type ConnectionHandlers } from './websocket-connection';
 
 const OPEN_TIMEOUT_MS = 15_000;
+/** Pings often enough to notice within about 8 s that the network went silent. */
+const HEARTBEAT = { intervalMs: 2_000, silenceMs: 6_000 };
 /** How long close() waits for the server's closing `final` after `stop`. */
 const CLOSE_GRACE_MS = 2_000;
 /** The server closes with 4000 + an HTTP status and puts its error code in the reason. */
@@ -44,6 +46,8 @@ type SessionReady = {
   conversationId: string | null;
   participantId: string | null;
   speech: boolean;
+  resumeToken: string | null;
+  resumed: boolean;
 };
 
 export class SessionOpenError extends Error {}
@@ -72,7 +76,7 @@ export class AsrSession {
   }
 
   /** Resolves with the conversation's id and who this phone is in it. */
-  open(start: StartOptions): Promise<SessionReady> {
+  open(start: StartOptions, timeoutMs = OPEN_TIMEOUT_MS): Promise<SessionReady> {
     this.abandon('Reopened');
 
     return new Promise((resolve, reject) => {
@@ -85,7 +89,7 @@ export class AsrSession {
         else resolve(result);
       };
 
-      const connection = new WebSocketConnection(this.url, {
+      const events: ConnectionHandlers = {
         onMessage: (message) => {
           switch (message.type) {
             case 'hello':
@@ -96,6 +100,8 @@ export class AsrSession {
                 conversationId: message.conversationId,
                 participantId: message.participantId,
                 speech: message.speech,
+                resumeToken: message.resumeToken,
+                resumed: message.resumed,
               });
               return;
             case 'partial':
@@ -140,13 +146,14 @@ export class AsrSession {
             settle(new SessionRefusedError(reason, reason));
           else settle(new SessionOpenError('Connection closed before the session was ready'));
         },
-      });
+      };
+      const connection = new WebSocketConnection(this.url, events, HEARTBEAT);
       this.connection = connection;
 
       const timeout = setTimeout(() => {
         if (this.connection === connection) this.abandon('Open timed out');
         settle(new SessionOpenError('Timed out waiting for the server'));
-      }, OPEN_TIMEOUT_MS);
+      }, timeoutMs);
     });
   }
 

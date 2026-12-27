@@ -40,6 +40,11 @@ class AudioFailed(ConversationError):
     status_code = 500
 
 
+class SessionReplaced(ConversationError):
+    code = "session_replaced"
+    status_code = 409
+
+
 class ServerShutdown(ConversationError):
     code = "shutdown"
     status_code = 503

@@ -32,7 +32,7 @@ type Props = {
 /**
  * Sound and output on either side of the microphone, for the live screen and Present alike.
  * The microphone is red only while it records; paused, it becomes the accent "resume" button,
- * and after a failed start it retries.
+ * and after a failed start it retries. While the app reconnects it spins, and still pauses.
  */
 export const SessionControls = ({ holdToTalk = false, present, onInteract }: Props) => {
   const { t } = useTranslation();
@@ -55,7 +55,8 @@ export const SessionControls = ({ holdToTalk = false, present, onInteract }: Pro
     action();
   };
   const nextOutput = OUTPUT_MODES[(OUTPUT_MODES.indexOf(outputMode) + 1) % OUTPUT_MODES.length]!;
-  const busy = isConnecting(phase) || phase === 'ending';
+  const reconnecting = phase === 'reconnecting';
+  const busy = (isConnecting(phase) && !reconnecting) || phase === 'ending';
   const recording = phase === 'recording';
 
   const mic = busy
@@ -66,17 +67,23 @@ export const SessionControls = ({ holdToTalk = false, present, onInteract }: Pro
           onPress: () => controller.pause(),
           style: styles.micRecording,
         }
-      : phase === 'paused'
+      : reconnecting
         ? {
-            label: t('conversation.resume'),
-            onPress: () => void controller.resume(),
+            label: t('conversation.pause'),
+            onPress: () => controller.pause(),
             style: styles.micIdle,
           }
-        : {
-            label: t('conversation.retry'),
-            onPress: () => void controller.start(),
-            style: styles.micIdle,
-          };
+        : phase === 'paused'
+          ? {
+              label: t('conversation.resume'),
+              onPress: () => void controller.resume(),
+              style: styles.micIdle,
+            }
+          : {
+              label: t('conversation.retry'),
+              onPress: () => void controller.start(),
+              style: styles.micIdle,
+            };
 
   const sideSpacer = <View style={styles.side} />;
 
@@ -130,10 +137,10 @@ export const SessionControls = ({ holdToTalk = false, present, onInteract }: Pro
             disabled={busy}
             accessibilityRole="button"
             accessibilityLabel={mic.label}
-            accessibilityState={{ busy }}
+            accessibilityState={{ busy: busy || reconnecting }}
             style={({ pressed }) => [styles.mic, mic.style, pressed && styles.pressed]}
           >
-            {busy ? (
+            {busy || reconnecting ? (
               <ActivityIndicator color={colors.onAccent} />
             ) : recording ? (
               <View style={styles.stop} />

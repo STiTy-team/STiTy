@@ -194,6 +194,11 @@ class AudioHint:
 
 
 @dataclass(frozen=True)
+class Pong:
+    pass
+
+
+@dataclass(frozen=True)
 class SpeechChunk:
     utterance_id: str
     seq: int

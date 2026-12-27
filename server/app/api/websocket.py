@@ -18,6 +18,7 @@ from app.utils.errors import STiTyApiError, close_code_for
 log = logging.getLogger(__name__)
 
 NORMAL_CLOSE = 1000
+WAITING_MESSAGES = 32
 
 
 class OutgoingMessage(Protocol):
@@ -29,12 +30,19 @@ class WebSocketConnectionHandler[IncomingMessage](ABC):
         self.websocket = websocket
         self._parser = parser
         self._stopped = False
+        self._arrived: asyncio.Queue = asyncio.Queue(WAITING_MESSAGES)
+        self._sender: asyncio.Task
+        self._cut_by: STiTyApiError | None = None
 
     @abstractmethod
     async def handle_connect(self) -> None: ...
 
     @abstractmethod
     async def handle_message(self, message: IncomingMessage | bytes) -> None: ...
+
+    def answer_at_once(self, message: IncomingMessage | bytes) -> bool:
+        """True for a message answered here, ahead of those still waiting to be handled."""
+        return False
 
     @abstractmethod
     def produce_message(self) -> AsyncIterator[OutgoingMessage]: ...
@@ -50,26 +58,54 @@ class WebSocketConnectionHandler[IncomingMessage](ABC):
             await self._fail(e)
             return
 
-        sender = asyncio.create_task(self._send_all())
+        self._sender = asyncio.create_task(self._send_all())
+        reader = asyncio.create_task(self._read_all())
         try:
             async for message in self._receive_all():
                 await self.handle_message(message)
         except Exception as e:
             await self._fail(e)
         finally:
+            reader.cancel()
             await self.handle_disconnect()
-            await sender
+            await asyncio.gather(reader, self._sender, return_exceptions=True)
+        if self._cut_by is not None:
+            await self._close(self._cut_by.close_code, self._cut_by.code)
         await self._close(NORMAL_CLOSE)
 
     def stop(self) -> None:
         self._stopped = True
 
+    def stop_sending(self) -> None:
+        self._sender.cancel()
+
+    def cut(self, reason: STiTyApiError) -> None:
+        """Ends this connection from outside, dropping what it still had to handle and send."""
+        self.stop()
+        self._cut_by = reason
+        self.stop_sending()
+        while not self._arrived.empty():
+            self._arrived.get_nowait()
+        self._arrived.put_nowait(None)
+
     async def _receive_all(self) -> AsyncIterator[IncomingMessage | bytes]:
-        while not self._stopped and (frame := await self._receive_frame()) is not None:
-            if frame.get("bytes") is not None:
-                yield frame["bytes"]
-            elif (message := self._parse(frame.get("text") or "")) is not None:
+        while not self._stopped and (message := await self._arrived.get()) is not None:
+            if isinstance(message, Exception):
+                raise message
+            if not self._stopped:
                 yield message
+
+    async def _read_all(self) -> None:
+        try:
+            while (frame := await self._receive_frame()) is not None:
+                message = frame.get("bytes")
+                if message is None:
+                    message = self._parse(frame.get("text") or "")
+                if message is not None and not self.answer_at_once(message):
+                    await self._arrived.put(message)
+            await self._arrived.put(None)
+        except Exception as e:
+            await self._arrived.put(e)
 
     async def _receive_frame(self) -> Frame | None:
         try:

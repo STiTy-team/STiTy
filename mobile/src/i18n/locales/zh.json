@@ -56,6 +56,7 @@
     "paused": "已暂停",
     "demo": "演示",
     "connecting": "连接中…",
+    "reconnecting": "正在重新连接…",
     "emptyTitle": "请开始说话",
     "emptyHint": "用任一对话语言说话即可。",
     "me": "我",

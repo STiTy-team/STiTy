@@ -62,6 +62,8 @@ const createScriptedLive = ({ script, timing, mocked }: ScriptedOptions): LiveAp
         roomCode: null,
         participantId: null,
         speech: false,
+        resumeToken: null,
+        resumed: true,
         get isOpen() {
           return open;
         },

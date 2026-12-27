@@ -61,6 +61,10 @@ class TtsSettings(BaseModel):
     python_bin: Path | None = None
 
 
+class ResumeSettings(BaseModel):
+    hold_sec: float = Field(default=45.0, ge=0)
+
+
 class StitySettings(BaseModel):
     pipeline: str
 
@@ -73,6 +77,7 @@ class AppSettings(BaseSettings):
     copilot: CopilotSettings = CopilotSettings()
     audio_hints: AudioHintSettings = AudioHintSettings()
     tts: TtsSettings = TtsSettings()
+    resume: ResumeSettings = ResumeSettings()
     stity: StitySettings
 
     @classmethod
@@ -110,6 +115,7 @@ class ServerConfig(ConfigBody):
     copilot: CopilotSettings = CopilotSettings()
     audio_hints: AudioHintSettings = AudioHintSettings()
     tts: TtsSettings = TtsSettings()
+    resume: ResumeSettings = ResumeSettings()
     pipeline_name: str
     stity: PipelineConfig
 
@@ -123,6 +129,7 @@ def load_config() -> ServerConfig:
             "copilot": settings.copilot.model_dump(),
             "audio_hints": settings.audio_hints.model_dump(),
             "tts": settings.tts.model_dump(),
+            "resume": settings.resume.model_dump(),
             "pipeline_name": settings.stity.pipeline,
             "stity": core_config.load_pipeline(settings.stity.pipeline),
         },

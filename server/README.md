@@ -84,7 +84,7 @@ Each time recording turns on it writes a new folder,
 | File | What |
 |---|---|
 | `audio.wav` | Every PCM frame the client sent while recording, 16 kHz mono s16le |
-| `events.jsonl` | Every JSON message in both directions except `ping` (`speech` without its audio, but with its length as `audioSeconds`; `start` and `config` without the names given to speakers): `{"t", "audioSeconds", "direction": "in"\|"out", "message"}`. `t` is seconds since the connection opened, `audioSeconds` how much audio had arrived by then |
+| `events.jsonl` | Every JSON message in both directions except `ping` and `pong` (`speech` without its audio, but with its length as `audioSeconds`; `start` and `config` without the names given to speakers; `start` and `ready` without `resumeToken`): `{"t", "audioSeconds", "direction": "in"\|"out", "message"}`. `t` is seconds since the connection opened, `audioSeconds` how much audio had arrived by then |
 | `meta.json` | Participant id, the `device` from `start`, pipeline file name, the `serverConfig` the client got in `hello`, start time; end time and audio length are added when recording stops |
 
 While any client records, the transcription worker also writes the whole room to a sibling
@@ -109,8 +109,27 @@ Closing the room deletes them.
 Speakers appear under the names in the reader's own `speakerNames` (from `start` or `config`), also on
 lines noted before the name was given, and otherwise as `S1`, `S2`. Each person in a room gets only the
 names they gave, so nobody sees or replaces another person's. Names are kept in memory until that
-person disconnects. They are not logged, and a recording leaves out `speakerNames` and the same names in
+person leaves. They are not logged, and a recording leaves out `speakerNames` and the same names in
 `glossary`.
+
+## Reconnecting
+
+When the connection of an app that asked for it (`resumable` in `start`) drops, its place in the room is
+kept for `STITY_RESUME__HOLD_SEC` seconds (45; 0 turns it off). The app comes back with a private token
+and is the same person: same number, host role, settings and speaker names
+([protocol](../docs/WEBSOCKET_PROTOCOL.md#reconnecting)). While someone is away:
+
+- The room stays open, also when it is the host. If they don't return in time they leave, and a missing
+  host ends the room for everyone. `stop` (End in the app) never waits.
+- A line they were in the middle of is finished with 1.5 s of silence, unless someone else is talking, and
+  translated. Lines are kept for them until they return (the usual 256-message inbox; live drafts are
+  not sent again).
+- The transcription worker stays, which is what keeps speaker numbers stable. It waits for audio, so
+  a room with nobody in it uses no CPU or GPU, and everything is freed when the time is up.
+- Apps that didn't ask leave at once.
+
+Tokens are 32 random bytes. The server stores only their digest (`services/conversation/seats.py`), in
+memory, and never writes them to a log or a recording.
 
 ## Microphone hints
 
@@ -218,11 +237,12 @@ server they were built with — see [mobile/README.md](../mobile/README.md#confi
 
 - No HTTP API to create or list conversations. `GET /api/v1/rooms/{code}` only answers whether one
   is open: 204, or 404 `conversation_not_found`. A conversation exists while at least one client is
-  in it. A client that sends no `conversationId` gets a new short code in `ready`; one that sends an
+  in it or has its place kept. A client that sends no `conversationId` gets a new short code in `ready`; one that sends an
   id it was given opens or rejoins it. With `join: true`, an id that isn't open is refused with close
   code 4404.
 - No join tickets. Anyone who knows an id can join it.
-- No backlog: a client that joins late gets only the finals committed after it joined.
+- No backlog: a client that joins late gets only the finals committed after it joined. Only someone who
+  reconnects gets the lines they missed.
 - One `targetLang` per client.
 
 ## Layout
@@ -234,6 +254,7 @@ app/
   api/websocket.py          generic receive/send loop, close codes (4000 + HTTP status)
   api/v1/endpoints/         /api/v1/ws (conversation), /api/v1/healthz, /api/v1/metrics, room notes
   services/conversation/    joining, leaving, the transcription and per-language translation workers
+  services/conversation/seats.py  places kept for people whose connection dropped
   services/coach.py         too-quiet and clipping hints per phone
   services/copilot/         meeting notes kept in memory per room
   services/echo.py          finds our own speech in what a room's mics heard

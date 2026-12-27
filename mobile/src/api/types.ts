@@ -79,6 +79,10 @@ export type LiveOpenOptions = {
   conversationId: string | null;
   /** The code to open or join under, unless this session is saved; null for a demo. */
   room: Room | null;
+  /** The seat to take back after a lost connection. */
+  resume?: { token: string; received: number };
+  /** How long to wait for `ready`. */
+  timeoutMs?: number;
   /** Ask the server to save this phone's audio and messages for debugging; it may refuse. */
   recording: boolean;
   /** The topic and terms to start with; a field left out keeps what the server has. */
@@ -96,6 +100,10 @@ export type LiveSession = {
   participantId: string | null;
   /** The server offered to synthesize translations; answers arrive in `onSpeech`. */
   speech: boolean;
+  /** Takes this seat back after a lost connection; null when the server can't keep one. */
+  resumeToken: string | null;
+  /** The seat was taken back: same room, same speaker numbers. */
+  resumed: boolean;
   readonly isOpen: boolean;
   sendAudio(pcm: ArrayBuffer): void;
   configure(languages: SessionLanguages): void;

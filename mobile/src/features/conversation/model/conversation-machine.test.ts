@@ -31,8 +31,17 @@ describe('conversation machine', () => {
   });
 
   it('pauses on the background from any running phase', () => {
-    for (const phase of ['starting', 'resuming', 'recording'] as const) {
+    for (const phase of ['starting', 'resuming', 'recording', 'reconnecting'] as const) {
       expect(nextPhase(phase, 'background')).toBe('paused');
     }
+  });
+
+  it('reconnects only while recording, and Pause and End still work', () => {
+    expect(nextPhase('recording', 'reconnect')).toBe('reconnecting');
+    expect(nextPhase('paused', 'reconnect')).toBeNull();
+    expect(nextPhase('reconnecting', 'started')).toBe('recording');
+    expect(nextPhase('reconnecting', 'pause')).toBe('paused');
+    expect(nextPhase('reconnecting', 'interrupt')).toBe('paused');
+    expect(nextPhase('reconnecting', 'end')).toBe('ending');
   });
 });

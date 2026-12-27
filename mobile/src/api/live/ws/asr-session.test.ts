@@ -224,3 +224,95 @@ describe('context and microphone hints', () => {
     expect(on.onAudioHint.mock.calls.map(([message]) => message.hint)).toEqual(['move_closer', '']);
   });
 });
+
+describe('a network that goes silent', () => {
+  const pass = (ms: number) => jest.advanceTimersByTime(ms);
+
+  it('is lost within about 8 s of the last answer', async () => {
+    const { on, ws } = await openSession();
+    for (let second = 0; second < 30; second += 2) {
+      pass(2_000);
+      expect(ws.sentTypes().at(-1)).toBe('ping');
+      ws.receive({ type: 'pong' });
+    }
+    pass(6_000);
+    expect(on.onLost).not.toHaveBeenCalled();
+    pass(2_000);
+    expect(on.onLost).toHaveBeenCalledTimes(1);
+    expect(ws.close).toHaveBeenCalledWith(4_000, expect.anything());
+    ws.serverClose(1006);
+    pass(60_000);
+    expect(on.onLost).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts any message as life', async () => {
+    const { on, ws } = await openSession();
+    pass(2_000);
+    ws.receive({ type: 'pong' });
+    for (let turn = 0; turn < 10; turn += 1) {
+      pass(4_000);
+      ws.receive({ type: 'partial', text: 'hi' });
+    }
+    expect(on.onLost).not.toHaveBeenCalled();
+  });
+
+  it('is not assumed of an older server, which never answers pings', async () => {
+    const { on } = await openSession();
+    pass(10 * 60_000);
+    expect(on.onLost).not.toHaveBeenCalled();
+  });
+
+  it('is not assumed because the timer itself slept', async () => {
+    const { on, ws } = await openSession();
+    pass(2_000);
+    ws.receive({ type: 'pong' });
+    pass(2_000);
+    jest.setSystemTime(Date.now() + 10 * 60_000);
+    pass(2_000);
+    expect(on.onLost).not.toHaveBeenCalled();
+    pass(4_000);
+    expect(on.onLost).not.toHaveBeenCalled();
+    pass(2_000);
+    expect(on.onLost).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not cut off a closing session', async () => {
+    const { session, on, ws } = await openSession();
+    pass(2_000);
+    ws.receive({ type: 'pong' });
+    void session.close();
+    pass(60_000);
+    expect(on.onLost).not.toHaveBeenCalled();
+  });
+});
+
+describe('taking a seat back', () => {
+  it('sends the token and reads what the server did with it', async () => {
+    const session = new AsrSession('wss://asr.test/api/v1/ws', handlers());
+    const opened = session.open({
+      lang: 'ko',
+      targetLang: 'en',
+      resumable: true,
+      resumeToken: 'secret',
+      received: 3,
+    });
+    socket().accept();
+    expect(JSON.parse(socket().send.mock.calls.at(-1)![0] as string)).toMatchObject({
+      resumable: true,
+      resumeToken: 'secret',
+      received: 3,
+    });
+    socket().receive({ type: 'ready', resumeToken: 'secret', resumed: true });
+    await expect(opened).resolves.toMatchObject({ resumeToken: 'secret', resumed: true });
+    void session.close();
+  });
+
+  it('reads the ready of an older server as nothing to take back', async () => {
+    const session = new AsrSession('wss://asr.test/api/v1/ws', handlers());
+    const opened = session.open({ lang: 'ko', targetLang: 'en' });
+    socket().accept();
+    socket().receive({ type: 'ready' });
+    await expect(opened).resolves.toMatchObject({ resumeToken: null, resumed: false });
+    void session.close();
+  });
+});

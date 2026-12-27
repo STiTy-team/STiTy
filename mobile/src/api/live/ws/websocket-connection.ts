@@ -5,34 +5,55 @@ import {
   type ServerMessage,
 } from './protocol';
 
-const HEARTBEAT_INTERVAL_MS = 20_000;
+export type Heartbeat = {
+  intervalMs: number;
+  /** A ping unanswered for this long means the connection is lost. */
+  silenceMs?: number;
+};
 
-type Handlers = {
+const KEEP_ALIVE: Heartbeat = { intervalMs: 20_000 };
+
+/** The first of the close codes that applications may define. */
+const SILENT_CLOSE_CODE = 4_000;
+
+export type ConnectionHandlers = {
   onMessage: (message: ServerMessage) => void;
   onClose: (event: { code: number; reason: string }) => void;
 };
 
 /**
  * A WebSocket with typed messages and an application-level ping, which keeps proxies such as
- * ngrok and the RunPod gateway from dropping an idle connection.
+ * ngrok and the RunPod gateway from dropping an idle connection. With `silenceMs`, a server that
+ * has answered a ping before and then falls silent counts as closed; an older server never answers.
  */
 export class WebSocketConnection {
   private readonly socket: WebSocket;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private closed = false;
   private onSocketClosed: (() => void) | null = null;
+  private answersPings = false;
+  private lastBeatAt = 0;
+  /** When the first ping went out that nothing has followed yet. */
+  private unansweredSince: number | null = null;
 
-  constructor(url: string, handlers: Handlers) {
+  constructor(
+    url: string,
+    private readonly handlers: ConnectionHandlers,
+    private readonly rhythm: Heartbeat = KEEP_ALIVE,
+  ) {
     this.socket = new WebSocket(url);
     this.socket.binaryType = 'arraybuffer';
 
     this.socket.onopen = () => {
-      this.heartbeat = setInterval(() => this.send({ type: 'ping' }), HEARTBEAT_INTERVAL_MS);
+      this.lastBeatAt = Date.now();
+      this.heartbeat = setInterval(() => this.beat(), rhythm.intervalMs);
     };
     this.socket.onmessage = (event) => {
       if (this.closed) return;
+      this.unansweredSince = null;
       const message = parseServerMessage(event.data);
-      if (message) handlers.onMessage(message);
+      if (message?.type === 'pong') this.answersPings = true;
+      else if (message) handlers.onMessage(message);
     };
     this.socket.onerror = () => {
       this.socket.close();
@@ -40,9 +61,7 @@ export class WebSocketConnection {
     this.socket.onclose = (event) => {
       this.stopHeartbeat();
       this.onSocketClosed?.();
-      if (this.closed) return;
-      this.closed = true;
-      handlers.onClose({ code: event.code, reason: event.reason });
+      this.reportClosed(event.code, event.reason);
     };
   }
 
@@ -88,6 +107,28 @@ export class WebSocketConnection {
     if (this.socket.readyState === WebSocket.CONNECTING || this.isOpen) {
       this.socket.close(1000, reason);
     }
+  }
+
+  /** A timer that ran late, as in a sleeping tab, starts the wait over instead of ending it. */
+  private beat(): void {
+    const now = Date.now();
+    const late = now - this.lastBeatAt > this.rhythm.intervalMs * 2;
+    this.lastBeatAt = now;
+    if (late || this.unansweredSince === null) this.unansweredSince = now;
+    const { silenceMs } = this.rhythm;
+    if (this.answersPings && silenceMs && now - this.unansweredSince >= silenceMs) {
+      this.stopHeartbeat();
+      this.socket.close(SILENT_CLOSE_CODE, 'No answer');
+      this.reportClosed(SILENT_CLOSE_CODE, '');
+      return;
+    }
+    this.send({ type: 'ping' });
+  }
+
+  private reportClosed(code: number, reason: string): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.handlers.onClose({ code, reason });
   }
 
   private stopHeartbeat(): void {

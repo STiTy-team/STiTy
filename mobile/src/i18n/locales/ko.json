@@ -56,6 +56,7 @@
     "paused": "일시 정지됨",
     "demo": "데모",
     "connecting": "연결 중…",
+    "reconnecting": "다시 연결하고 있어요…",
     "emptyTitle": "말씀해 보세요",
     "emptyHint": "대화 언어 중 어느 언어로든 말하면 돼요.",
     "me": "나",

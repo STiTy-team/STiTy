@@ -56,6 +56,7 @@
     "paused": "Pausiert",
     "demo": "Demo",
     "connecting": "Verbinde…",
+    "reconnecting": "Verbindung wird wiederhergestellt…",
     "emptyTitle": "Sprich los",
     "emptyHint": "Sprich in einer der Gesprächssprachen.",
     "me": "Ich",

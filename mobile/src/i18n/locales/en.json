@@ -56,6 +56,7 @@
     "paused": "Paused",
     "demo": "Demo",
     "connecting": "Connecting…",
+    "reconnecting": "Reconnecting…",
     "emptyTitle": "Start speaking",
     "emptyHint": "Speak in any of the conversation languages.",
     "me": "Me",

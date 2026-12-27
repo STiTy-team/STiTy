@@ -4,6 +4,9 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol
 
+from core.utils import clock
+from core.utils.audio import SAMPLING_RATE
+
 from app.models.audio import ConversationAudio
 from app.models.conversation.events import (
     Closed,
@@ -15,6 +18,11 @@ from app.models.conversation.events import (
 )
 from app.models.conversation.feed import Feed, Inbox
 from app.models.conversation.participant import Participant
+
+
+LINE_END_SEC = 1.5
+RECENTLY_HEARD_SEC = 1.0
+LINE_END = bytes(int(LINE_END_SEC * SAMPLING_RATE) * 2)
 
 
 class ConversationState(StrEnum):
@@ -119,8 +127,12 @@ class Conversation:
         self._publish_room()
         return workers
 
+    @property
+    def room(self) -> RoomChanged:
+        return RoomChanged.of(self.host_id, self.participants.values())
+
     def _publish_room(self) -> None:
-        room = RoomChanged.of(self.host_id, self.participants.values())
+        room = self.room
         for participant in self.participants.values():
             participant.inbox.put(room)
 
@@ -154,7 +166,32 @@ class Conversation:
 
     def push_audio(self, participant: Participant, pcm: bytes) -> None:
         if participant.channel is not None and self.audio is not None:
+            participant.heard_at = clock.monotonic()
             self.audio.push(participant.channel, pcm)
+
+    def hold(self, participant: Participant) -> None:
+        """The transcription worker stays, so speakers keep their numbers."""
+        participant.away = True
+        self._end_line(participant)
+        if participant.channel is not None and self.audio is not None:
+            self.audio.close_channel(participant.channel)
+
+    def welcome_back(self, participant: Participant) -> None:
+        if not participant.away:
+            self._end_line(participant)
+            return
+        participant.away = False
+        if participant.channel is not None and self.audio is not None:
+            self.audio.open_channel(participant.channel)
+
+    def _end_line(self, participant: Participant) -> None:
+        """Silence finishes a line cut off halfway, unless someone else is being heard."""
+        recently = clock.monotonic() - RECENTLY_HEARD_SEC
+        others = (p for p in self.participants.values() if p is not participant)
+        if participant.channel is None or self.audio is None:
+            return
+        if not any(p.channel is not None and p.heard_at > recently for p in others):
+            self.audio.push(participant.channel, LINE_END)
 
     def close_channel(self, participant: Participant) -> Worker | None:
         if participant.channel is None:
