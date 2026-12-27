@@ -29,6 +29,7 @@ REPLAY_TAIL_SEC = 2.0
 SAID_WORDS_KEPT = 8
 MAX_MISHEARD_AT_END = 2
 MIN_NEWCOMER_WORDS = 2
+WORD_TIME_SLACK_SEC = 0.2
 WORKER_LOG = Path(tempfile.gettempdir()) / f"{WORKER_NAME}.log"
 STREAMING_LANGUAGES = frozenset(
     {"ar", "de", "el", "en", "es", "fr", "it", "ko", "nl", "pl", "pt", "vi"}
@@ -105,14 +106,15 @@ def mean_score(scores: list) -> tuple[float, int]:
     return (logprob / tokens, 1) if tokens else (0.0, 0)
 
 
-def split_clauses(words: list[str], scores: list) -> tuple[list[str], list]:
-    parts, part_scores = [], []
-    for word, score in zip(words, scores):
+def split_clauses(words: list[str], scores: list, spans: list) -> tuple[list[str], list, list]:
+    parts, part_scores, part_spans = [], [], []
+    for word, score, span in zip(words, scores, spans):
         for part in turns.clauses_in(word):
             share = len(part) / len(word)
             parts.append(part)
             part_scores.append(score if part == word else (score[0] * share, score[1] * share))
-    return parts, part_scores
+            part_spans.append(span)
+    return parts, part_scores, part_spans
 
 
 def seconds(n: float) -> int:
@@ -206,6 +208,7 @@ class CohereTranscriber(Transcriber):
         "speaker_lang_prior": ("speaker_lang_prior", float),
         "speaker_match_threshold": ("speaker_match_threshold", float),
         "overlap_detection": ("overlap_detection", bool),
+        "min_voiced_sec": ("min_voiced_sec", float),
     }
 
     reader = None
@@ -245,6 +248,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("speaker_lang_prior", 0.0)
         out.setdefault("speaker_match_threshold", 0.38)
         out.setdefault("overlap_detection", False)
+        out.setdefault("min_voiced_sec", 0.0)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
@@ -287,6 +291,10 @@ class CohereTranscriber(Transcriber):
         self.confirmed_languages: list[str] = []
         self.confirmed_speakers: list[str] = []
         self.confirmed_scores: list[tuple[float, int]] = []
+        self.confirmed_spans: list[tuple[float, float] | None] = []
+        self.stream_began = 0.0
+        self.line_ended_at = 0.0
+        self.lines_dropped = 0
         self.pending = ""
         self.ready_end = ""
         self.ready_end_eol = ""
@@ -345,6 +353,7 @@ class CohereTranscriber(Transcriber):
             self.confirmed_languages,
             self.confirmed_speakers,
             self.confirmed_scores,
+            self.confirmed_spans,
             self.heard_language,
             self.latin_language,
             self.current_speaker,
@@ -353,7 +362,7 @@ class CohereTranscriber(Transcriber):
         self.candidates = self.home_languages
         self._drop_confirmed(len(self.confirmed_languages))
         try:
-            await self._open_stream()
+            await self._open_stream(self.unsettled)
             self._take(await self._send(b"A", self.unsettled))
             self._take(await self._send(b"F", b""))
             self._drop_confirmed(count_already_said(self.said, self.confirmed.split()))
@@ -371,6 +380,7 @@ class CohereTranscriber(Transcriber):
                 self.confirmed_languages,
                 self.confirmed_speakers,
                 self.confirmed_scores,
+                self.confirmed_spans,
                 self.heard_language,
                 self.latin_language,
                 self.current_speaker,
@@ -383,7 +393,7 @@ class CohereTranscriber(Transcriber):
     async def _heard(self, op: bytes, payload: bytes) -> dict:
         try:
             if not self.streaming:
-                await self._open_stream()
+                await self._open_stream(payload)
             return await self._send(op, payload)
         except (ProcessError, OSError, TimeoutError) as e:
             log.warning("[ASR-RECOVER] %s: %s", type(e).__name__, e)
@@ -394,7 +404,7 @@ class CohereTranscriber(Transcriber):
         await self.close()
         await self._start_worker_unless_running()
         self.reader, self.writer, _ = await self._connect()
-        await self._open_stream()
+        await self._open_stream(self.unsettled)
         self._drop_confirmed(len(self.confirmed_languages))
         reply = await self._send(b"A", self.unsettled)
         self._take(reply)
@@ -448,7 +458,8 @@ class CohereTranscriber(Transcriber):
             )
         return reader, writer, hello
 
-    async def _open_stream(self) -> None:
+    async def _open_stream(self, audio: bytes) -> None:
+        self.stream_began = (self.fed_samples - len(audio) // 2) / audio_mod.SAMPLING_RATE
         policy = {key.removesuffix("_sec"): self.settings[key] for key in POLICY_DEFAULTS}
         policy["num_beams"] = self.settings["num_beams"]
         policy["escape_loops"] = self.settings["escape_loops"]
@@ -491,7 +502,9 @@ class CohereTranscriber(Transcriber):
         added = reply["final"].split()
         scores = reply.get("scores") or []
         scores = scores if len(scores) == len(added) else [mean_score(scores)] * len(added)
-        added, scores = split_clauses(added, scores)
+        spans = reply.get("spans") or []
+        spans = spans if len(spans) == len(added) else [None] * len(added)
+        added, scores, spans = split_clauses(added, scores, spans)
         self.confirmed = " ".join(self.confirmed.split() + added)
         self.latin_language = reply.get("latin") or self.latin_language
         if "speaker" in reply:
@@ -499,6 +512,7 @@ class CohereTranscriber(Transcriber):
         self.confirmed_languages += [self.word_language_heard()] * len(added)
         self.confirmed_speakers += [self.current_speaker] * len(added)
         self.confirmed_scores += scores
+        self.confirmed_spans += [span and (self.stream_began + span[0], self.stream_began + span[1]) for span in spans]
         self.pending = reply["pending"].strip()
         self.ready_end = (reply.get("ready_end") or "").strip()
         self.ready_end_eol = (reply.get("ready_end_eol") or "").strip()
@@ -545,6 +559,7 @@ class CohereTranscriber(Transcriber):
             self.confirmed_languages[:cut],
             self.confirmed_scores[:cut],
             speakers,
+            self.confirmed_spans[:cut],
         )
         self._drop_confirmed(cut)
         self.ready_end = ""
@@ -556,6 +571,7 @@ class CohereTranscriber(Transcriber):
         if hasattr(self, "confirmed_speakers"):
             self.confirmed_speakers = self.confirmed_speakers[cut:]
         self.confirmed_scores = self.confirmed_scores[cut:]
+        self.confirmed_spans = self.confirmed_spans[cut:]
 
     def _commit(
         self,
@@ -564,6 +580,7 @@ class CohereTranscriber(Transcriber):
         word_languages: list[str],
         scores: list = (),
         word_speakers: list[str] = (),
+        spans: list = (),
     ) -> None:
         words = text.split()
         self.said += words
@@ -575,6 +592,7 @@ class CohereTranscriber(Transcriber):
                 word_languages[start:end],
                 scores[start:end],
                 word_speakers[start:end],
+                spans[start:end],
             )
 
     def language_of(self, text: str, word_languages: list[str]) -> str:
@@ -595,9 +613,15 @@ class CohereTranscriber(Transcriber):
         word_languages: list[str],
         scores: list = (),
         word_speakers: list[str] = (),
+        spans: list = (),
     ) -> None:
         if not text:
             return
+        timed = [span for span in spans if span]
+        if timed and self._is_unvoiced(timed[0][0] - WORD_TIME_SLACK_SEC, timed[-1][1] + WORD_TIME_SLACK_SEC):
+            self._drop_line(text)
+            return
+        self.line_ended_at = timed[-1][1] if timed else self.fed_samples / audio_mod.SAMPLING_RATE
         speaker = ""
         if self.settings["speaker_diarization"]:
             counts = Counter(s for s in word_speakers if s)
@@ -613,6 +637,30 @@ class CohereTranscriber(Transcriber):
                 speaker=speaker,
             )
         )
+
+    def _is_unvoiced(self, start: float, end: float) -> bool:
+        limit = self.settings["min_voiced_sec"]
+        voiced = getattr(getattr(self, "_vad", None), "voiced_windows", None)
+        if limit <= 0 or voiced is None:
+            return False
+        return sum(max(0.0, min(end, to) - max(start, since)) for since, to in voiced) < limit
+
+    def is_open_line_unvoiced(self) -> bool:
+        return self._is_unvoiced(self.line_ended_at, self.fed_samples / audio_mod.SAMPLING_RATE)
+
+    def _drop_line(self, text: str) -> None:
+        self.lines_dropped += 1
+        log.info("[ASR-UNVOICED] dropped %r: hardly any voice was detected while it was said", logging.said(text))
+        self._offer_no_text()
+
+    def _offer_no_text(self) -> None:
+        nothing = ("", "", "")
+        if self._partial_key == nothing:
+            return
+        self._partial_key = nothing
+        self.partial_text = ""
+        self.partial_seq += 1
+        self.out.append(Partial(text="", language=self.heard_language, seq=self.partial_seq))
 
     def _vad_silence_sec(self) -> float:
         vad = getattr(self, "_vad", None)
@@ -634,6 +682,9 @@ class CohereTranscriber(Transcriber):
 
     def _offer_partial(self) -> None:
         text = turns.without_needless_spaces(f"{self.confirmed} {self.pending}".strip())
+        if text and self.is_open_line_unvoiced():
+            self._offer_no_text()
+            return
         sil = round(self._vad_silence_sec(), 2)
         key = (text, self.ready_end, self.ready_end_eol if sil >= 0.25 else "")
         if key == getattr(self, "_partial_key", ()):

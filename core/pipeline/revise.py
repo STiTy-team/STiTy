@@ -115,6 +115,7 @@ class RevisingCascadePipeline(Pipeline):
         self.memory.reset(languages=languages, target_lang=target_lang, own_lang=own_lang)
         self.said_so_far = self.memory.said_so_far
         self._reset_open()
+        self._lines_dropped = 0
         super().start(languages=languages, target_lang=target_lang)
         self.home_languages = self.memory.home_languages
         self.met_languages = self.memory.met_languages
@@ -176,6 +177,9 @@ class RevisingCascadePipeline(Pipeline):
             if early is not None:
                 out.append(early)
         produced = await stages.hear(self.parts, audio)
+        only_dropped = self._dropped_lines() and not any(isinstance(item, Transcribed) for item in produced)
+        if only_dropped:
+            self._forget_open_line()
         if any(isinstance(item, Transcribed) for item in produced):
             if self.settings["async_commit"]:
                 self._enqueue_commits(produced, out)
@@ -213,6 +217,18 @@ class RevisingCascadePipeline(Pipeline):
                 self._sent_task = asyncio.create_task(self._run_revise(sjob))
                 self._sent_src = sjob["open_src"]
         return out
+
+    def _dropped_lines(self) -> bool:
+        before, self._lines_dropped = self._lines_dropped, getattr(self.parts["transcription"], "lines_dropped", 0)
+        return self._lines_dropped != before
+
+    def _forget_open_line(self) -> None:
+        for task in (self._revise_task, self._sent_task):
+            if task is not None:
+                task.cancel()
+        self._revise_task = self._sent_task = None
+        self._ahead_of = ""
+        self._reset_open()
 
     async def finish(self) -> list:
         out = await self._harvest_commits(wait=True)
@@ -528,6 +544,9 @@ class RevisingCascadePipeline(Pipeline):
         ahead: bool,
         clause_cut: int = 0,
     ) -> dict | None:
+        is_unvoiced = getattr(tr, "is_open_line_unvoiced", None)
+        if is_unvoiced is not None and is_unvoiced():
+            return None
         if self.settings["min_confidence"] is not None and self._is_doubtful(
             open_src, tr.open_confidence(), self.said_so_far
         ):
