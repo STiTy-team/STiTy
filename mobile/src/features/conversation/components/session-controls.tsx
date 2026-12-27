@@ -4,15 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { features } from '@/config/features';
+import { hasOwnVoice } from '@/config/features';
 import { OUTPUT_MODES, type OutputMode } from '@/domain/output-modes';
 import { getConversationController } from '@/features/conversation/conversation-runtime';
+import { useSpeechAvailable } from '@/features/conversation/hooks/use-speech-available';
 import { isConnecting } from '@/features/conversation/model/conversation-machine';
 import { useConversationPreferences } from '@/features/conversation/model/conversation-preferences';
-import {
-  selectInRoom,
-  useConversationStore,
-} from '@/features/conversation/model/conversation-store';
+import { useConversationStore } from '@/features/conversation/model/conversation-store';
 import { haptics } from '@/services/haptics';
 import { makeStyles, spacing, typography, useColors, type ColorScheme } from '@/theme';
 
@@ -45,8 +43,9 @@ export const SessionControls = ({ holdToTalk = false, present, onInteract }: Pro
   const controller = getConversationController();
   const phase = useConversationStore((state) => state.phase);
   const talking = useConversationStore((state) => state.talking);
-  const inRoom = useConversationStore(selectInRoom);
-  const speaks = features.speech && !inRoom;
+  const speechAvailable = useSpeechAvailable();
+  const serverVoice = useConversationPreferences((state) => state.serverVoice);
+  const speaks = speechAvailable && (hasOwnVoice || serverVoice);
   const muted = useConversationPreferences((state) => state.muted);
   const outputMode = useConversationPreferences((state) => state.outputMode);
   const { setMuted, setOutputMode } = useConversationPreferences.getState();

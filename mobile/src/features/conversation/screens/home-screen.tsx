@@ -5,7 +5,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/button';
 import { Logo } from '@/components/logo';
-import { features } from '@/config/features';
 import { EndedBanner } from '@/features/conversation/components/ended-banner';
 import { JoinRoomSheet } from '@/features/conversation/components/join-room-sheet';
 import { LanguageList } from '@/features/conversation/components/language-list';
@@ -13,6 +12,7 @@ import { OutputModeControl } from '@/features/conversation/components/output-mod
 import { SaveToggle } from '@/features/conversation/components/save-toggle';
 import { ServerNotice } from '@/features/conversation/components/server-notice';
 import { ServerStatusButton } from '@/features/conversation/components/server-status-button';
+import { useSpeechAvailable } from '@/features/conversation/hooks/use-speech-available';
 import { openConversation } from '@/features/conversation/conversation-runtime';
 import { selectServerFull, useServerStore } from '@/stores/server-store';
 import { makeStyles, spacing } from '@/theme';
@@ -21,6 +21,7 @@ export const HomeScreen = () => {
   const { t } = useTranslation();
   const styles = useStyles();
   const full = useServerStore(selectServerFull);
+  const speechAvailable = useSpeechAvailable();
   const [joining, setJoining] = useState(false);
 
   return (
@@ -36,7 +37,7 @@ export const HomeScreen = () => {
         <EndedBanner />
         <ServerNotice />
         <LanguageList />
-        {features.speech && <OutputModeControl />}
+        {speechAvailable && <OutputModeControl />}
         <SaveToggle />
       </ScrollView>
 

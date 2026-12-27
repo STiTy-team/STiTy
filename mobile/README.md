@@ -21,7 +21,7 @@ Expo Go cannot run this app: microphone capture and audio routing live in a loca
 (`modules/stity-audio`), so the app always runs as a development build. Any change under
 `modules/` or `assets/fonts/` needs a rebuild; JavaScript changes reload instantly.
 
-`pnpm web` runs the same app in a browser, with microphone and speech from the browser (see
+`pnpm web` runs the same app in a browser, with the browser's microphone and the server's voice (see
 [modules/stity-audio](modules/stity-audio/README.md)). It needs no build or install, so it works on
 an iPhone, but it can't choose earphone or speaker. The microphone only works on `https` or
 `localhost`, so a phone has to open it through a tunnel such as `pnpm start --tunnel`.
@@ -63,12 +63,12 @@ features:
   speech:
     ios: true
     android: true
-    web: false
+    web: true
 ```
 
-| Feature  | Off means                                                                                                                                     |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `speech` | Translations aren't read aloud; the sound and output-mode controls are hidden. Off on web: Safari's `speechSynthesis` silences the microphone |
+| Feature  | Off means                                                                     |
+| -------- | ----------------------------------------------------------------------------- |
+| `speech` | Translations aren't read aloud; the sound and output-mode controls are hidden |
 
 `app.config.ts` reads the file at build time and puts it in `extra.features`. The schema and the
 per-platform choice live in `src/config/feature-switches.ts`; the app reads the result as
@@ -176,11 +176,16 @@ microphone or a socket open.
    uploads a transcript.
 4. The translation comes from the server and is spoken by `SpeechPlayer` on the route chosen by
    `planPlayback`. A `final` without a translation is shown as said and isn't spoken.
-   When the server's `ready` says `speech: true`, Conversation settings offers **Server voice** (off
-   by default). `ServerTtsEngine` then asks the server for the audio with `speak`, one sentence at a
+   When the server's `ready` says `speech: true`, Conversation settings offers **Server voice** (off by default on
+   phones). `ServerTtsEngine` then asks the server for the audio with `speak`, one sentence at a
    time and up to one line ahead of the one playing, and plays it through `stity-audio`. The phone's
    own voice takes over a line when the server fails, disconnects or sends no audio for 1500 ms, from
    the first clause not heard yet; each takeover is logged and sent as `server_speech_fallback`.
+   A browser has only the server's voice: without it the translation stays on screen and the sound
+   controls are hidden. The microphone stays open while the page speaks, and a loud person doesn't
+   stop the voice as on a phone, because the browser's echo canceller takes it out of the
+   microphone. **Server voice** is therefore on by default in desktop Chromium browsers and Firefox,
+   where that was measured, and off in Safari and on phones (`src/config/open-microphone.ts`).
 5. Going to the background pauses and releases the socket and microphone, and cancels a start
    or resume in flight; returning resumes and resends the same `conversationId`, so the
    conversation stays one record. A conversation already paused stays paused. Only `background`

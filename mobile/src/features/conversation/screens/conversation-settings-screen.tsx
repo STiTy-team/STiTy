@@ -9,7 +9,7 @@ import { IconButton } from '@/components/icon-button';
 import { ListRow, ListSection } from '@/components/list';
 import { ToggleSwitch } from '@/components/toggle-switch';
 import { appInfo } from '@/config/app-info';
-import { features } from '@/config/features';
+import { hasOwnVoice } from '@/config/features';
 import { ScreenHeader } from '@/components/screen-header';
 import { GlossarySection } from '@/features/conversation/components/glossary-section';
 import { LanguageList } from '@/features/conversation/components/language-list';
@@ -17,16 +17,14 @@ import { OutputModeControl } from '@/features/conversation/components/output-mod
 import { SessionStatusLine } from '@/features/conversation/components/session-status';
 import { RoomSection } from '@/features/conversation/components/room-section';
 import { useEndConversation } from '@/features/conversation/hooks/use-end-conversation';
+import { useSpeechAvailable } from '@/features/conversation/hooks/use-speech-available';
 import { isInConversation } from '@/features/conversation/model/conversation-machine';
 import {
   ADD_ONS,
   useConversationPreferences,
   type AddOns,
 } from '@/features/conversation/model/conversation-preferences';
-import {
-  selectInRoom,
-  useConversationStore,
-} from '@/features/conversation/model/conversation-store';
+import { useConversationStore } from '@/features/conversation/model/conversation-store';
 import { makeStyles, radius, spacing, typography } from '@/theme';
 
 /** Settings of the running conversation. Every change applies at once; nothing pauses. */
@@ -36,7 +34,7 @@ export const ConversationSettingsScreen = () => {
   const { bottom } = useSafeAreaInsets();
   const endConversation = useEndConversation();
   const phase = useConversationStore((state) => state.phase);
-  const inRoom = useConversationStore(selectInRoom);
+  const speechAvailable = useSpeechAvailable();
   const muted = useConversationPreferences((state) => state.muted);
   const serverVoice = useConversationPreferences((state) => state.serverVoice);
   const serverSpeech = useConversationStore((state) => state.serverSpeech);
@@ -77,7 +75,7 @@ export const ConversationSettingsScreen = () => {
         <RoomSection />
         <LanguageList />
         <GlossarySection />
-        {features.speech && !inRoom && (
+        {speechAvailable && (
           <>
             <OutputModeControl />
             <ListSection footer={t('conversationSettings.speakHint')}>
@@ -91,7 +89,11 @@ export const ConversationSettingsScreen = () => {
               {serverSpeech && !muted && (
                 <ListRow
                   title={t('conversationSettings.serverVoice')}
-                  subtitle={t('conversationSettings.serverVoiceHint')}
+                  subtitle={t(
+                    hasOwnVoice
+                      ? 'conversationSettings.serverVoiceHint'
+                      : 'conversationSettings.serverVoiceHintWeb',
+                  )}
                 >
                   {toggle(
                     serverVoice,

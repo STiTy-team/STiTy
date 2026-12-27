@@ -3,6 +3,8 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 import { appInfo } from '@/config/app-info';
+import { hasOwnVoice } from '@/config/features';
+import { speaksWithOpenMicrophone } from '@/config/open-microphone';
 import type { OutputMode } from '@/domain/output-modes';
 import { peerLanguageOf, type LanguageSettings } from '@/stores/preferences-store';
 import { persistedStorage, savedField } from '@/stores/persisted-storage';
@@ -53,7 +55,7 @@ const DEFAULTS: AddOns &
   ...DEFAULT_ADD_ONS,
   outputMode: 'speaker',
   muted: false,
-  serverVoice: false,
+  serverVoice: !hasOwnVoice && speaksWithOpenMicrophone(navigator.userAgent),
   saveRequested: true,
   serverRecording: false,
 };

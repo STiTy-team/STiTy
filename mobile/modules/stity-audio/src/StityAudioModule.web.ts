@@ -43,9 +43,6 @@ class StityCapture extends AudioWorkletProcessor {
 registerProcessor('stity-capture', StityCapture);
 `;
 
-const SPEECH_MS_PER_CHAR = 120;
-const SPEECH_GRACE_MS = 5000;
-
 const DENIED: PermissionResponse = { status: 'denied', granted: false, canAskAgain: false };
 
 const toBase64 = (buffer: ArrayBuffer): string => {
@@ -73,22 +70,12 @@ const permissionFrom = (state: PermissionState): PermissionResponse => ({
   canAskAgain: state !== 'denied',
 });
 
-const voiceFor = (languageTag: string): SpeechSynthesisVoice | undefined => {
-  const voices = speechSynthesis.getVoices();
-  const tag = languageTag.toLowerCase();
-  const language = tag.split('-')[0];
-  return (
-    voices.find((voice) => voice.lang.toLowerCase().replace('_', '-') === tag) ??
-    voices.find((voice) => voice.lang.toLowerCase().split(/[-_]/)[0] === language)
-  );
-};
-
-type Capture = { stream: MediaStream; context: AudioContext; node: AudioWorkletNode };
-
-type Speech = {
-  utterance: SpeechSynthesisUtterance;
-  started: boolean;
-  timer: ReturnType<typeof setTimeout>;
+type Capture = {
+  stream: MediaStream;
+  context: AudioContext;
+  node: AudioWorkletNode;
+  /** The browser takes what this page plays out of the microphone. */
+  cancelsEcho: boolean;
 };
 
 type Playback = {
@@ -97,44 +84,27 @@ type Playback = {
   sources: Set<AudioBufferSourceNode>;
   /** When the audio scheduled so far ends, on the context's clock. */
   endsAt: number;
-  playedMs: number;
+  scheduledMs: number;
   last: boolean;
 };
 
-const unlockSpeechOnFirstTap = () => {
-  if (typeof document === 'undefined' || typeof speechSynthesis === 'undefined') return;
-  const unlock = () => {
-    speechSynthesis.speak(new SpeechSynthesisUtterance(''));
-    document.removeEventListener('touchend', unlock, true);
-    document.removeEventListener('click', unlock, true);
-  };
-  document.addEventListener('touchend', unlock, true);
-  document.addEventListener('click', unlock, true);
+/** `remote-only` leaves our own playback in: it is Web Audio, not a call's remote track. */
+const cancelsEcho = (stream: MediaStream): boolean => {
+  const setting: unknown = stream.getAudioTracks()[0]?.getSettings().echoCancellation;
+  return setting === true || setting === 'all';
 };
 
 /**
- * The browser version: microphone through getUserMedia and an AudioWorklet, speech through
- * speechSynthesis. Browsers choose the output device themselves, so routing is a no-op, and the
- * microphone needs a secure origin (https or localhost). Browser echo cancellation doesn't cover
- * speechSynthesis, so capture sends silence while a translation is audibly playing (from `onstart`
- * on) instead of hearing it. An utterance that never settles is failed after a length-based
- * deadline, so a browser that loses speech events can't silence the microphone or stall the queue.
+ * The browser version: microphone through getUserMedia and an AudioWorklet, the server's speech
+ * through the same AudioContext. The browser's echo canceller hears what the page plays, so the
+ * microphone stays open during playback; without an active canceller, capture sends silence
+ * meanwhile. `speechSynthesis` plays outside the page, where nothing cancels it, so `speak` always
+ * fails and the translation stays on screen. Browsers choose the output device themselves, so
+ * routing is a no-op, and the microphone needs a secure origin (https or localhost).
  */
 class StityAudioModule extends NativeModule<StityAudioEvents> {
   private capture: Capture | null = null;
-  private utterances = new Map<string, Speech>();
   private playback: Playback | null = null;
-
-  constructor() {
-    super();
-    unlockSpeechOnFirstTap();
-  }
-
-  private get speaking(): boolean {
-    if (this.playback && this.playback.sources.size > 0) return true;
-    for (const speech of this.utterances.values()) if (speech.started) return true;
-    return false;
-  }
 
   async getMicrophonePermissionAsync(): Promise<PermissionResponse> {
     if (!navigator.mediaDevices?.getUserMedia) return DENIED;
@@ -164,6 +134,7 @@ class StityAudioModule extends NativeModule<StityAudioEvents> {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
     });
+    const cancels = cancelsEcho(stream);
     const context = new AudioContext();
     try {
       const url = URL.createObjectURL(
@@ -180,7 +151,7 @@ class StityAudioModule extends NativeModule<StityAudioEvents> {
         processorOptions: { targetRate: sampleRate, chunkSamples },
       });
       node.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
-        if (this.speaking) new Int16Array(data).fill(0);
+        if (this.playback?.sources.size && !cancels) new Int16Array(data).fill(0);
         this.emit('onAudioChunk', { data: toBase64(data) });
       };
       context.createMediaStreamSource(stream).connect(node);
@@ -195,7 +166,7 @@ class StityAudioModule extends NativeModule<StityAudioEvents> {
           void context.resume().catch(() => {});
       };
       await context.resume();
-      this.capture = { stream, context, node };
+      this.capture = { stream, context, node, cancelsEcho: cancels };
     } catch (error) {
       stream.getTracks().forEach((track) => track.stop());
       void context.close();
@@ -223,56 +194,15 @@ class StityAudioModule extends NativeModule<StityAudioEvents> {
 
   releaseAudioSession(): void {}
 
-  speak(utteranceId: string, text: string, languageTag: string, rate: number): void {
-    if (typeof speechSynthesis === 'undefined') {
-      this.emit('onSpeechFailed', { utteranceId, reason: 'error' });
-      return;
-    }
-    const voice = voiceFor(languageTag);
-    if (!voice && speechSynthesis.getVoices().length > 0) {
-      this.emit('onSpeechFailed', { utteranceId, reason: 'unsupported-language' });
-      return;
-    }
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = languageTag;
-    if (voice) utterance.voice = voice;
-    utterance.rate = rate;
-    const settle = (event: 'finished' | SpeechSynthesisErrorCode) => {
-      const speech = this.utterances.get(utteranceId);
-      if (speech?.utterance !== utterance) return;
-      clearTimeout(speech.timer);
-      this.utterances.delete(utteranceId);
-      if (event === 'finished') this.emit('onSpeechFinished', { utteranceId });
-      else {
-        const reason = event === 'canceled' || event === 'interrupted' ? 'cancelled' : 'error';
-        this.emit('onSpeechFailed', { utteranceId, reason });
-      }
-    };
-    utterance.onstart = () => {
-      const speech = this.utterances.get(utteranceId);
-      if (speech?.utterance === utterance) speech.started = true;
-    };
-    utterance.onend = () => settle('finished');
-    utterance.onerror = ({ error }) => settle(error);
-    const deadline = (text.length * SPEECH_MS_PER_CHAR) / rate + SPEECH_GRACE_MS;
-    const timer = setTimeout(() => {
-      speechSynthesis.cancel();
-      settle('synthesis-failed');
-    }, deadline);
-    // Kept referenced until it settles: some browsers drop events of a collected utterance.
-    this.utterances.set(utteranceId, { utterance, started: false, timer });
-    speechSynthesis.speak(utterance);
+  cancelsOwnPlayback(): boolean {
+    return this.capture?.cancelsEcho ?? false;
   }
 
-  stopSpeaking(): void {
-    const pending = [...this.utterances.keys()];
-    this.utterances.forEach(({ timer }) => clearTimeout(timer));
-    this.utterances.clear();
-    if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
-    pending.forEach((utteranceId) =>
-      this.emit('onSpeechFailed', { utteranceId, reason: 'cancelled' }),
-    );
+  speak(utteranceId: string, _text: string, _languageTag: string, _rate: number): void {
+    queueMicrotask(() => this.emit('onSpeechFailed', { utteranceId, reason: 'error' }));
   }
+
+  stopSpeaking(): void {}
 
   /** Plays through the capture context, which the tap that started the microphone unlocked. */
   playSpeechAudio(utteranceId: string, data: string, sampleRate: number, last: boolean): void {
@@ -289,7 +219,7 @@ class StityAudioModule extends NativeModule<StityAudioEvents> {
         context,
         sources: new Set(),
         endsAt: 0,
-        playedMs: 0,
+        scheduledMs: 0,
         last: false,
       };
     }
@@ -324,12 +254,12 @@ class StityAudioModule extends NativeModule<StityAudioEvents> {
     source.connect(context.destination);
     source.onended = () => {
       sources.delete(source);
-      playback.playedMs += buffer.duration * 1_000;
       this.finishPlaybackIfDone(playback);
     };
     sources.add(source);
     const startsAt = Math.max(context.currentTime, playback.endsAt);
     playback.endsAt = startsAt + buffer.duration;
+    playback.scheduledMs += buffer.duration * 1_000;
     source.start(startsAt);
   }
 
@@ -342,8 +272,10 @@ class StityAudioModule extends NativeModule<StityAudioEvents> {
   private failPlayback(message: string): void {
     const { playback } = this;
     if (!playback) return;
+    const unplayedMs = Math.max(0, playback.endsAt - playback.context.currentTime) * 1_000;
     this.stopSpeechAudio();
-    const { utteranceId, playedMs } = playback;
+    const { utteranceId, scheduledMs } = playback;
+    const playedMs = Math.max(0, scheduledMs - unplayedMs);
     this.emit('onPlaybackFailed', { utteranceId, playedMs, message });
   }
 }

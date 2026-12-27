@@ -11,6 +11,8 @@ export type ServerMonitorPort = Pick<LiveMonitor, 'start' | 'stop' | 'waitUntilR
 
 export type AudioOutputPort = {
   route(route: OutputRoute): void;
+  /** The microphone doesn't hear our own speech, so it stays open while the loudspeaker plays. */
+  cancelsOwnSpeech?(): boolean;
   /** Returns the phone to its normal audio mode. */
   release(): void;
 };

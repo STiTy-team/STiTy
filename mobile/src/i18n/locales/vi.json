@@ -110,7 +110,8 @@
     "speak": "Đọc to bản dịch",
     "speakHint": "Tắt để chỉ xem phụ đề.",
     "serverVoice": "Giọng đọc của máy chủ",
-    "serverVoiceHint": "Đọc bản dịch bằng giọng của máy chủ. Nếu chậm hoặc không dùng được, giọng của điện thoại này sẽ thay thế."
+    "serverVoiceHint": "Đọc bản dịch bằng giọng của máy chủ. Nếu chậm hoặc không dùng được, giọng của điện thoại này sẽ thay thế.",
+    "serverVoiceHintWeb": "Đọc bản dịch bằng giọng của máy chủ trong khi micrô vẫn nghe. Nếu không dùng được, bản dịch chỉ hiện trên màn hình."
   },
   "glossary": {
     "title": "Tên và thuật ngữ",

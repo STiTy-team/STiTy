@@ -509,7 +509,8 @@ export class ConversationController {
     // A presenter talks freely: nobody can hold a button on a phone mirrored to a big screen.
     const { presenting } = usePresentingStore.getState();
     if (this.deps.preferences().holdToTalk && !presenting && !talking) return;
-    const playingOnSpeaker = this.speech.activeRoute === 'speaker';
+    const playingOnSpeaker =
+      this.speech.activeRoute === 'speaker' && !this.deps.output.cancelsOwnSpeech?.();
     const decision = this.echoGuard.process(pcm, playingOnSpeaker);
     if (decision.action === 'barge_in') {
       if (playingOnSpeaker) this.speech.stop();

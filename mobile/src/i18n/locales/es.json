@@ -110,7 +110,8 @@
     "speak": "Leer traducciones en voz alta",
     "speakHint": "Desactívalo para ver solo subtítulos.",
     "serverVoice": "Voz del servidor",
-    "serverVoiceHint": "Lee las traducciones con la voz del servidor. Si tarda o no está disponible, se usa la voz de este teléfono."
+    "serverVoiceHint": "Lee las traducciones con la voz del servidor. Si tarda o no está disponible, se usa la voz de este teléfono.",
+    "serverVoiceHintWeb": "Lee las traducciones con la voz del servidor mientras el micrófono sigue escuchando. Si no está disponible, la traducción solo se muestra en pantalla."
   },
   "glossary": {
     "title": "Nombres y términos",

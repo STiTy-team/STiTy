@@ -11,14 +11,19 @@ package or `patch-package` patch is needed.
 | Playback | `AudioTrack` with the same voice-communication attributes                                                   | `AVAudioPlayerNode` on the capture engine, so voice processing cancels it |
 
 The web version (`src/StityAudioModule.web.ts`) captures with `getUserMedia` and an AudioWorklet
-that averages the browser's rate down to the requested one, and speaks with `speechSynthesis`.
-Browsers pick the output device themselves, so `setOutputRoute` does nothing and
-`isHeadsetConnected` is always false. The microphone needs a secure origin (`https` or
-`localhost`). Browser echo cancellation doesn't cover `speechSynthesis`, so capture sends silence
-while a translation is audibly playing (from the utterance's `onstart`). iOS Safari drops `speak()`
-calls not made from a tap without firing any event, so the first tap on the page speaks an empty
-utterance to unlock it, and an utterance that never settles is failed after a deadline based on its
-length. An `AudioContext` that iOS interrupts is resumed.
+that averages the browser's rate down to the requested one. Browsers pick the output device
+themselves, so `setOutputRoute` does nothing and `isHeadsetConnected` is always false. The
+microphone needs a secure origin (`https` or `localhost`). An `AudioContext` that iOS interrupts is
+resumed.
+
+`playSpeechAudio` plays through the capture `AudioContext`, which starts with the tap that starts the
+microphone. The microphone stays open meanwhile: the browser's echo canceller takes out what the page
+plays, as in a call. `cancelsOwnPlayback` says whether it does, read from the microphone track's
+`getSettings().echoCancellation` (`true` or `all`; `remote-only` covers only WebRTC calls). When it
+doesn't, capture sends silence during playback so our own voice isn't translated again. `speak`
+always fails: `speechSynthesis` plays outside the page, so no canceller is sure to remove it, and
+Safari's silences the microphone. [Open microphone in browsers](#open-microphone-in-browsers) has the
+measurements.
 
 Audio is delivered as `onAudioChunk` events carrying base64 PCM (s16le, mono) at the sample rate
 passed to `startCaptureAsync`. Speech is fire-and-forget: `speak` returns at once and
@@ -28,8 +33,34 @@ passed to `startCaptureAsync`. Speech is fire-and-forget: `speak` returns at onc
 `utteranceId` until a call with `last`. `onPlaybackFinished` fires once the last sample has been
 heard, `onPlaybackFailed` tells how many milliseconds were, and `stopSpeechAudio` silences it at once
 without an event. On iOS it needs capture to be running: the first call restarts the capture engine
-with an output, which costs a moment of microphone audio. On the web it plays through the capture
-`AudioContext`, and capture sends silence meanwhile, as with `speechSynthesis`.
+with an output, which costs a moment of microphone audio.
 
 The session stays in communication mode across pause and resume; call `releaseAudioSession` only
 when the conversation ends. Native code changes need a rebuild (`npx expo run:android|ios`).
+
+## Open microphone in browsers
+
+Measured in Chrome 159 and Firefox 151 on Linux with their own echo cancellers. The browser's output
+went through a simulated loudspeaker and room (45 ms delay) and, mixed with recorded people, into a
+virtual microphone. The recognizer then counted the people's words lost while the page spoke without
+a pause; it loses 9% of them when nothing plays. No real loudspeaker was used.
+
+| Our voice at the microphone | Words lost, Chrome | Words lost, Firefox | Our words recognized, of 146 |
+| --------------------------- | ------------------ | ------------------- | ---------------------------- |
+| 23 dB below the people      | 9%                 | 11%                 | 0 and 0                      |
+| 8 dB below                  | 18%                | 17%                 | 0 and 0                      |
+| As loud                     | 38%                | 39%                 | 3 and 0                      |
+| 2 dB above                  | 46%                | 53%                 | 4 and 1                      |
+| 6 to 8 dB above             | 82%                | 87%                 | 3 and 0                      |
+| As 8 dB below, muted        | 100%               | 99%                 | 0 and 0                      |
+| As 8 dB below, no canceller | 24%                | 25%                 | 141 and 141                  |
+
+- The canceller keeps us from translating ourselves; it doesn't make people audible under a loud
+  voice. Turning the volume down does, and an earphone removes the problem.
+- Playing through a local WebRTC connection, as a call's remote voice, lost about as many words
+  (Chrome 16%, 44% and 83%, Firefox 18%, 47% and 82% at 8 dB below, 2 dB above and 6 to 8 dB above)
+  and added about 60 ms, so playback is plain Web Audio.
+- Turning off noise suppression or gain control changed the loss by at most 4 points when as loud,
+  so both stay on.
+- Safari, iOS and Android browsers were not measured. WebKit bug 326286 reports crackling playback on
+  iOS 27 while an echo-cancelled microphone is open.

@@ -10,6 +10,8 @@ declare class StityAudioModule extends NativeModule<StityAudioEvents> {
   setOutputRoute(route: OutputRoute): void;
   isHeadsetConnected(): boolean;
   releaseAudioSession(): void;
+  /** Web only: the running capture doesn't hear `playSpeechAudio`. */
+  cancelsOwnPlayback?(): boolean;
   speak(utteranceId: string, text: string, languageTag: string, rate: number): void;
   stopSpeaking(): void;
   playSpeechAudio(utteranceId: string, data: string, sampleRate: number, last: boolean): void;

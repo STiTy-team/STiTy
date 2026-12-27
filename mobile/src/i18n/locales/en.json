@@ -110,7 +110,8 @@
     "speak": "Read translations aloud",
     "speakHint": "Turn off to see subtitles only.",
     "serverVoice": "Server voice",
-    "serverVoiceHint": "Reads translations in the server's voice. If it's slow or unavailable, this phone's voice takes over."
+    "serverVoiceHint": "Reads translations in the server's voice. If it's slow or unavailable, this phone's voice takes over.",
+    "serverVoiceHintWeb": "Reads translations in the server's voice while the microphone keeps listening. If it's unavailable, the translation stays on screen only."
   },
   "glossary": {
     "title": "Names and terms",

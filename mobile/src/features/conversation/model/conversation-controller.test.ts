@@ -1078,6 +1078,19 @@ describe('ConversationController', () => {
       expect(session().sendAudio.mock.calls[5][0]).toBe(bargeInChunk);
     });
 
+    it('keeps the microphone open and the translation playing when our own speech is cancelled', async () => {
+      const { controller, speech, output, sendChunk, session } = setup();
+      Object.assign(output, { cancelsOwnSpeech: () => true });
+      Object.assign(speech, { activeRoute: 'speaker' });
+      await controller.start();
+      for (const amplitude of [0.1, 0.9]) {
+        const chunk = new Int16Array(320).fill(amplitude * 32767).buffer;
+        sendChunk(chunk);
+        expect(session().sendAudio.mock.lastCall?.[0]).toBe(chunk);
+      }
+      expect(speech.stop).not.toHaveBeenCalled();
+    });
+
     it('preserves single-mic online speaker labels on committed entries', async () => {
       const { controller, handlers } = setup();
       await controller.start();

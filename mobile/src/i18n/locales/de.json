@@ -110,7 +110,8 @@
     "speak": "Übersetzungen vorlesen",
     "speakHint": "Ausschalten, um nur Untertitel zu sehen.",
     "serverVoice": "Serverstimme",
-    "serverVoiceHint": "Liest Übersetzungen mit der Stimme des Servers vor. Ist sie langsam oder nicht verfügbar, übernimmt die Stimme dieses Telefons."
+    "serverVoiceHint": "Liest Übersetzungen mit der Stimme des Servers vor. Ist sie langsam oder nicht verfügbar, übernimmt die Stimme dieses Telefons.",
+    "serverVoiceHintWeb": "Liest Übersetzungen mit der Stimme des Servers vor, während das Mikrofon weiter zuhört. Ist sie nicht verfügbar, bleibt die Übersetzung nur auf dem Bildschirm."
   },
   "glossary": {
     "title": "Namen und Begriffe",
