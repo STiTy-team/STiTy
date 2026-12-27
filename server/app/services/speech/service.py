@@ -269,7 +269,7 @@ class SpeechService:
         self._known_voices.add(voice)
         reply = await self._call(self._engine.observe_speaker, voice, pcm)
         if not reply.get("ok"):
-            log.warning("Could not learn a speaker's voice: %s", reply.get("error"))
+            log.warning("Could not learn a speaker's voice: %s", logging.said(reply.get("error")))
             METRICS.inc("stity_speech_voice_failed_total")
 
     def _next_listener(self) -> Listener | None:
@@ -308,7 +308,7 @@ class SpeechService:
         if utterance.dropped:
             return
         if not reply.get("ok") or not reply.get("pcm16_b64"):
-            log.warning("TTS refused a clause: %s", reply.get("error") or "empty audio")
+            log.warning("TTS refused a clause: %s", logging.said(reply.get("error") or "empty audio"))
             self._give_up(listener, utterance, "synthesis_failed", "failed")
             return
         if self._is_late(utterance):

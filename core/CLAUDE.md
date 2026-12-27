@@ -98,7 +98,8 @@ class MyTranslator(Translator):
 되돌려 다시 디코딩하고, 반복 환각 컷은 `state.text` 를 줄이기까지 한다. 커밋한 지점을
 넘어 고쳐지면 `[REVISED]`(다시 씀) 또는 `[RETRACTED]`(거둬들임)이 로그에 남는다 —
 무수정 제약상 되돌릴 수 없으니, 조용히 어긋나는 대신 기록에 남긴다. `qwen3` 는 그
-기록만 남기고 지나간다.
+기록만 남기고 지나간다. 사람이 한 말은 로그에 글자 수로만 남고(`logging.said`), 내용은
+bench 이거나 `STITY_LOG_SPEECH=1` 일 때만 보인다.
 
 **전사 백엔드는 둘이다.** `qwen3` 는 커밋 트리거(SEG·마침표·매 청크)만 그대로 옮긴
 최소 구현이고, `qwen-seg` 는 실제 서비스용 커밋 경로다 — 커서 추적, 재방출 가드(`cross-dedup`·`cross-dedup-fuzzy`·

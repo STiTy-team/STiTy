@@ -15,6 +15,7 @@ from app.models.conversation.events import (
     JoinedConversation,
     RoomChanged,
     SegmentTimeline,
+    ShowWaitingLines,
 )
 from app.models.conversation.feed import Feed, Inbox
 from app.models.conversation.participant import Participant
@@ -36,6 +37,10 @@ class Worker(Protocol):
 
 class SettlingWorker(Worker, Protocol):
     async def settle(self) -> None: ...
+
+
+SETTLE_SEC = 1.5
+"""Under the 2 s the app waits after `stop`, so lines without a translation still reach it."""
 
 
 @dataclass
@@ -102,8 +107,11 @@ class Conversation:
 
     def remove(self, participant: Participant) -> list[Worker | None]:
         del self.participants[participant.id]
+        if self.audio is not None and not self.participants:
+            self.audio.discard()
         worker = self.close_channel(participant)
         self.unsubscribe(participant.inbox)
+        participant.inbox.put(ShowWaitingLines())
         participant.inbox.end()
         self._publish_room()
         return [worker, *self.detach_unused_translation_workers()]
@@ -230,8 +238,12 @@ class Conversation:
         return [self.translation_workers.pop(lang) for lang in unused]
 
     async def settle_translations(self) -> None:
-        for worker in list(self.translation_workers.values()):
-            await worker.settle()
+        """Waits for the translations of what was said, but not for a translator that hangs."""
+        settling = [asyncio.create_task(w.settle()) for w in self.translation_workers.values()]
+        if settling:
+            _, unsettled = await asyncio.wait(settling, timeout=SETTLE_SEC)
+            for task in unsettled:
+                task.cancel()
 
     def start_closing(self) -> list[Worker | None]:
         self.state = ConversationState.CLOSING
@@ -243,6 +255,7 @@ class Conversation:
         return workers
 
     def dismiss(self, participant: Participant, error: Exception) -> None:
+        participant.inbox.put(ShowWaitingLines())
         participant.inbox.put(Closed(error))
 
     def dismiss_participants(self, error: Exception | None) -> None:

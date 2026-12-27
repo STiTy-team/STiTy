@@ -157,6 +157,7 @@ describe('opening a session', () => {
 
     const start = JSON.parse(socket().send.mock.calls.at(-1)![0] as string);
     expect(start.device).toEqual({ platform: 'android' });
+    expect(start.lateTranslations).toBe(true);
     void session.close();
   });
 

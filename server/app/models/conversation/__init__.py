@@ -12,6 +12,7 @@ from app.models.conversation.events import (
     RoomChanged,
     SpeechChunk,
     SpeechFailed,
+    TranslationLate,
     is_partial,
 )
 from app.models.conversation.feed import Inbox, Overflow
@@ -34,6 +35,7 @@ __all__ = [
     "RoomChanged",
     "SpeechChunk",
     "SpeechFailed",
+    "TranslationLate",
     "Worker",
     "is_partial",
 ]

@@ -95,6 +95,7 @@ class StartMessage(LanguageMessage):
     target_lang: str = ""
     lang_map: dict | None = None
     recording: bool = False
+    late_translations: bool = False
     topic: str | None = None
     glossary: list[str] | None = None
     speaker_names: dict[str, str] | None = None
@@ -357,6 +358,7 @@ class FinalMessage(Message):
     target_lang: str
     commit_reason: str
     unclear: bool = False
+    pending: bool | None = None
     speaker: str | None = None
     sources: list[SourceMessage] = []
 
@@ -375,6 +377,7 @@ class FinalMessage(Message):
             target_lang=transcript.target_lang,
             commit_reason=transcript.commit_reason,
             unclear=transcript.unclear,
+            pending=transcript.pending or None,
             speaker=transcript.speaker or None,
             sources=[
                 SourceMessage(participant_id=s.participant_id, share=s.share)

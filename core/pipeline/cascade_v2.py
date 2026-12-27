@@ -40,7 +40,7 @@ async def detect_language(parts: dict, item: Transcribed) -> Transcribed:
         return item
     if detected is None or detected == item.language:
         return item
-    log.debug("[LANG-FIX] %r -> %r: %r", item.language, detected, item.original)
+    log.debug("[LANG-FIX] %r -> %r: %r", item.language, detected, logging.said(item.original))
     return dataclasses.replace(item, language=detected)
 
 

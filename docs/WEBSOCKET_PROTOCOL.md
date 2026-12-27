@@ -11,7 +11,7 @@ The contract between the conversation server (`server/`, message models in
 
 | `type` | Key fields | Purpose |
 |---|---|---|
-| `start` | `lang`, `targetLang`, `displayMode`, `langMap`?, `topic`?, `glossary`?, `speakerNames`?, `resumable`?, `resumeToken`?, `received`? | Begin streaming (`lang` = code or `"auto"`) |
+| `start` | `lang`, `targetLang`, `displayMode`, `langMap`?, `topic`?, `glossary`?, `speakerNames`?, `lateTranslations`?, `resumable`?, `resumeToken`?, `received`? | Begin streaming (`lang` = code or `"auto"`) |
 | `config` | `langMap`?, `lang`?, `targetLang`?, `topic`?, `glossary`?, `speakerNames`? | Change translation direction or translation context mid-stream (no restart); a field left out stays as it was |
 | `stop` / `finish` | — | End and close / flush final segment but stay open |
 | `speak` | `utteranceId`, `text`, `language`, `rate`?, `speaker`? | Ask the server to say `text` (at most 400 characters). `rate` is held between 0.7 and 1.5 |
@@ -30,7 +30,7 @@ The contract between the conversation server (`server/`, message models in
 | `speech_failed` | `utteranceId`, `reason` | That utterance will get no more audio |
 | `config_ok` | `lang`, `targetLang`, `langMap` | Echo of the applied `config` |
 | `partial` | `text`, `language`, `seq` | Uncommitted text so far; the next `partial` or `final` replaces it. An empty one with no `final` before it means the line was dropped |
-| `final` | `segmentId`, `start`, `end`, `original`, `translation`, `language`, `targetLang`, `commitReason` | Committed segment, one per requested target |
+| `final` | `segmentId`, `start`, `end`, `original`, `translation`, `language`, `targetLang`, `commitReason`, `pending`? | Committed segment, one per requested target |
 | `fold` | `segmentId`, `targetLang`, `original`, `replacement` | A brig pipeline retracts a duplicate: the `final` with that `segmentId` shrinks to `replacement`, or disappears when `replacement` is empty |
 | `audio_hint` | `hint` | This phone's microphone: `move_closer`, `audio_clipping`, or `""` when it is fine again. Sent only on change, and only if the server has hints on |
 
@@ -57,7 +57,8 @@ connection and send the usual `start` with the same `conversationId`, plus:
 `ready` then says `resumed: true`: same `participantId`, number, host role, microphone permission, speaker
 names and room, and the `speaker` labels go on counting. Missed lines follow. If the old connection
 still looks alive to the server, it is closed with 4409 `session_replaced`; the last one to use a token
-has the seat.
+has the seat. A line that was `pending` when the connection dropped still gets its translation, under the same
+`segmentId`, so keep looking for it.
 
 `resumed: false` means the token was unknown or too old and `start` did what it does without one: joined
 the room as a new person, or opened a new room. The `speaker` labels may then mean other people. Two
@@ -70,7 +71,8 @@ lost. A line cut off by the drop is finished as if the person had fallen silent,
 to everyone; those who are away get it when they return.
 
 The token belongs in `start` only. Don't show it, log it or put it in an address: whoever has it can take the
-seat. The server keeps only its SHA-256 digest, and leaves the token out of logs and recordings.
+seat. The server leaves it out of logs and recordings, and
+stores a kept seat under its SHA-256 digest.
 
 To notice a network that went silent without closing, send `ping` every few seconds and give up when
 nothing at all has arrived for a while. A server that has never answered with `pong` is an older one,
@@ -115,6 +117,15 @@ ordered **within each target**: a segment's `ja` final never waits for its `en` 
 two targets may interleave but each reads in commit order. `config_ok` echoes `langMap` with list
 values (`{"ko":["en"]}`) even when the client sent plain strings. A `final` that was never
 translated (nowhere to translate to) has an empty `translation` and `targetLang`.
+
+**Late translations.** A line normally arrives once, together with its translation. A client that sends
+`lateTranslations: true` in `start` gets a line that has waited 2.5 s for its translation at once, with an
+empty `translation` and `pending: true`. Its translation follows as a second `final` with the same
+`segmentId` and `targetLang`, possibly after later lines, so find the line by those two. An empty
+`translation` there means none is coming. Lines keep their order. Without `lateTranslations` the line is held until its
+translation is there. When translation fails, or more than 32 lines wait for it, a line arrives with an
+empty `translation` and without `pending`: nothing follows. The same goes for lines still waiting when
+the client leaves.
 
 The `brig` pipeline (one ASR for the transcription pane, one direct-translation adapter for every
 target) sends its translation streams as self-contained `final`s — no transcribed/translated pairing —

@@ -4,6 +4,7 @@ import json
 import logging
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
@@ -12,7 +13,7 @@ from core import config as core_config
 from app.api.v1.schema.conversation import client_message
 from app.config import CopilotSettings, RecordingSettings, ResumeSettings, ServerConfig, ServerSettings
 from app.models.conversation import Conversation
-from app.services.conversation import ConversationService
+from app.services.conversation import ConversationService, workers
 from app.services.conversation.seats import Seats
 
 HAS_INJECTOR = importlib.util.find_spec("dependency_injector") is not None
@@ -245,6 +246,60 @@ class ReconnectTests(ReconnectBase):
         back = await self.come_back(host)
         await until(lambda: back.lines)
         self.assertTrue(back.lines[0].startswith("word1 word2"))
+
+    async def test_speech_still_waiting_when_the_only_person_drops_is_kept(self):
+        host = await self.connect()
+        host.socket.push_audio()
+        await until(lambda: self.room(host).transcription_worker is not None)
+        processor, gate = self.room(host).transcription_worker._processor, asyncio.Event()
+        process = processor.process
+
+        async def stuck(chunk):
+            await gate.wait()
+            return await process(chunk)
+
+        with patch.object(processor, "process", stuck):
+            host.socket.push_audio(12)
+            await until(lambda: self.room(host).audio.waiting_seconds > 1)
+            await self.dropped(host)
+            self.assertGreater(self.room(host).audio.waiting_seconds, 2)
+            gate.set()
+            back = await self.come_back(host)
+            await until(lambda: len(back.lines) >= 2)
+
+    async def test_a_late_translation_fills_its_line_after_a_reconnect(self):
+        gate = asyncio.Event()
+        translate = workers.TranslationWorker._translate
+
+        async def slow(worker, event):
+            await gate.wait()
+            await translate(worker, event)
+
+        with (
+            patch.object(workers.TranslationWorker, "_translate", slow),
+            patch.object(workers, "TRANSLATION_LATE_SEC", 0.02),
+        ):
+            host = await self.connect(lateTranslations=True)
+            host.socket.push_audio(6)
+            await until(lambda: host.of("final"))
+            waiting = host.of("final")[0]
+            self.assertTrue(waiting["pending"])
+            await self.dropped(host)
+            back = await self.come_back(host, lateTranslations=True)
+            participant = self.room(back).participants[back.ready["participantId"]]
+            self.assertTrue(participant.takes_late_translations)
+            gate.set()
+
+            def filled():
+                return [
+                    m
+                    for m in back.of("final")
+                    if m["segmentId"] == waiting["segmentId"] and m["translation"]
+                ]
+
+            await until(filled)
+            self.assertEqual(len(filled()), 1)
+            self.assertNotIn("pending", {k for k, v in filled()[0].items() if v})
 
     async def test_silence_is_not_added_while_someone_else_talks(self):
         host = await self.connect()

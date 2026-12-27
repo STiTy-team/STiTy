@@ -40,7 +40,7 @@ export type AsrSessionHandlers = {
 
 export type SessionLanguages = { lang: string; targetLang: string };
 
-export type StartOptions = Omit<StartMessage, 'type' | 'translate'>;
+export type StartOptions = Omit<StartMessage, 'type' | 'translate' | 'lateTranslations'>;
 
 type SessionReady = {
   conversationId: string | null;
@@ -93,7 +93,12 @@ export class AsrSession {
         onMessage: (message) => {
           switch (message.type) {
             case 'hello':
-              connection.send({ type: 'start', ...start, translate: !!start.targetLang });
+              connection.send({
+                type: 'start',
+                ...start,
+                translate: !!start.targetLang,
+                lateTranslations: true,
+              });
               return;
             case 'ready':
               settle({

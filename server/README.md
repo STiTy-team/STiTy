@@ -62,7 +62,7 @@ make server PIPELINE=asr.qwen-seg-en+mt.qwen3.5-4b HOST=0.0.0.0  # English speak
 - **Startup time.** The first start on this machine's HDD took 13 min (780 s). The weights, the
   torch.compile cache and the two uv environments are all read cold. Later starts take a few
   minutes. The server is ready when the log prints `Application startup complete` and
-  `GET /api/v1/healthz` answers `{"status": "ok", ...}`.
+  `GET /api/v1/healthz` answers `{"status": "ok", ...}` (see [Health](#health)).
 - **Environment.** `.env` at the repository root is loaded if it exists. These pipelines need no
   API keys. The models come from the HuggingFace cache (`Doo12/...`, `Qwen/Qwen3.5-4B`).
 - The server's uv environment has the same ASR stack as `bench/`: `qwen-asr[vllm]` with vLLM
@@ -128,8 +128,8 @@ and is the same person: same number, host role, settings and speaker names
   a room with nobody in it uses no CPU or GPU, and everything is freed when the time is up.
 - Apps that didn't ask leave at once.
 
-Tokens are 32 random bytes. The server stores only their digest (`services/conversation/seats.py`), in
-memory, and never writes them to a log or a recording.
+Tokens are 32 random bytes. A kept place is stored under the token's SHA-256 digest, in memory only
+(`services/conversation/seats.py`), and tokens never go into a log or a recording.
 
 ## Microphone hints
 
@@ -174,6 +174,31 @@ finished wait for its end whenever our speech is found in it. If the check fails
 all its lines and the check stays off there until all mics go off and on again. Pipelines that translate
 in the room stage (`zero`, `brig`) are not covered, nor is the voice of the phone itself.
 
+## When something breaks
+
+| Trouble | What people get |
+|---|---|
+| Translation is slow or down | The original after 2.5 s, the translation when it comes (apps that send `lateTranslations`; others wait for it). Past 32 waiting lines the oldest are given up and shown untranslated |
+| Translation fails on a line | That line untranslated, and the translator starts afresh. After 5 failures in a row it rests for 30 s |
+| End or leaving while translation hangs | At most 2 s of waiting. Shutdown takes about 10 s |
+| The recognizer stops answering | End waits 3 s for it. If its process died, all rooms wait for one restart |
+| A connection drops | Their place is kept for 45 s, see [Reconnecting](#reconnecting) |
+| A client is more than 30 s of audio behind | Its oldest audio is dropped |
+| The usage file cannot be written | Translation goes on and the log keeps each call's cost (`[USAGE-CALL]`); the file gets the missing lines once it can be written. Paid calls stop only while neither takes them |
+
+## Health
+
+`GET /api/v1/healthz` always answers 200. `status` is `ok` or `degraded`; `runtime` counts rooms and
+workers; `workers` says what is wrong: `recognizer` (`ok`, `behind`, `stalled`), `translation` (`ok`,
+`behind`, `paused`), how many seconds each is behind, lines waiting for a translation, and usage lines
+not on disk yet (`usage_unsaved`). It describes open rooms, so `ok` with no rooms open says nothing
+about the models.
+
+## What the log says
+
+What people say is not logged, only its length (`text=<12 chars>`). `STITY_LOG_SPEECH=1` shows the words, for
+debugging on your own speech. `python -m bench` turns it on.
+
 ## Metrics
 
 `GET /api/v1/metrics` answers in Prometheus text format. `asr_chunk` is the time the transcription
@@ -190,7 +215,11 @@ wait behind earlier utterances),
 lines, `stity_echo_kept_other_words_total` and `stity_echo_kept_someone_else_speaks_total` lines kept
 although our speech was in them, `stity_echo_early_held_total` early pieces that had to wait,
 `stity_echo_check_failed_total` rooms where the check broke, and `echo_check` is the time per check. `stity_outdated_drafts_skipped_total` counts drafts
-not translated because newer text of the same line was already waiting. `stity_speech_ready` and `stity_speech_queue` show the
+not translated because newer text of the same line was already waiting.
+`stity_translations_late_total` counts lines that waited over 2.5 s for their translation,
+`stity_translations_shed_total` lines given up because too many waited, `stity_translation_failures_total` lines
+the translator broke on, and `stity_audio_dropped_ms_total` audio dropped past the cap. The numbers in
+`workers` of [Health](#health) are gauges here. `stity_speech_ready` and `stity_speech_queue` show the
 current state.
 
 ## Connect a client

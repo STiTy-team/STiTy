@@ -170,7 +170,7 @@ class RemoteStreamTranscriber(Transcriber):
                     if "lines" in msg:
                         confirmed = _lines_text(msg.get("lines"))
                         if not confirmed.startswith(self.confirmed):
-                            log.info("[REVISED] confirmed was=%r now=%r", self.confirmed, confirmed)
+                            log.info("[REVISED] confirmed was=%r now=%r", logging.said(self.confirmed), logging.said(confirmed))
                         self.confirmed = confirmed
                         self.tail = (msg.get("buffer_transcription") or "").strip()
                 self._offer_partial()

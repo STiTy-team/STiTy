@@ -1,5 +1,5 @@
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Self
 
 from core.components.registry import Folded, Partial, Transcribed, Translated
@@ -19,11 +19,23 @@ class SegmentId:
 @dataclass(frozen=True)
 class ConversationEvent:
     segment: SegmentId
-    record: Partial | Transcribed | Translated | Folded
+    record: "Partial | Transcribed | Translated | Folded | TranslationLate"
     started_at: float
     ended_at: float
     sources: tuple[SegmentSource, ...] = ()
     dropped: bool = False
+
+
+@dataclass(frozen=True)
+class TranslationLate:
+    """The event's line has waited too long: show it as said, its translation is still coming."""
+
+    target_lang: str
+
+
+@dataclass(frozen=True)
+class ShowWaitingLines:
+    """No more translations will reach this participant: show what still waits as said."""
 
 
 class SegmentTimeline:
@@ -121,6 +133,12 @@ class FinalOutput:
     sources: tuple[SegmentSource, ...] = ()
     unclear: bool = False
     speaker: str = ""
+    pending: bool = False
+    """The translation is still coming, as another final of this segment and target."""
+
+    @classmethod
+    def untranslated(cls, event: ConversationEvent, target_lang: str, *, pending: bool) -> Self:
+        return replace(cls.of(event), target_lang=target_lang, pending=pending)
 
     @classmethod
     def of(cls, event: ConversationEvent) -> Self:

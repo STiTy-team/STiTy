@@ -30,12 +30,15 @@ from app.services.conversation.workers import (
     TranscriptionWorker,
     TranslationWorker,
     close_workers,
+    finish_within,
+    worker_health,
 )
 
 log = logging.getLogger(__name__)
 
 ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 ROOM_CODE_LENGTH = 6
+SHUTDOWN_SEC = 5.0
 
 
 class ConversationService:
@@ -104,6 +107,9 @@ class ConversationService:
             "fallback_calls": sum(int(getattr(w, "fallback_calls", 0) or 0) for w in workers),
             **self.speech.stats(),
         }
+
+    def worker_health(self) -> dict:
+        return worker_health(c for c in self.conversations.values() if c.is_open)
 
     async def join(
         self,
@@ -254,8 +260,10 @@ class ConversationService:
 
     async def close_all(self) -> None:
         log.info("Closing %d open conversation(s)", len(self.conversations))
-        for conversation in list(self.conversations.values()):
-            await self.close(conversation, ServerShutdown("server is shutting down"))
+        error = ServerShutdown("server is shutting down")
+        await finish_within(
+            SHUTDOWN_SEC, [self.close(c, error) for c in list(self.conversations.values())]
+        )
         log.info("Closed conversation service")
 
     async def open_channel(self, conversation: Conversation, participant: Participant) -> None:

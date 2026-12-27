@@ -195,6 +195,7 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
             await self.session.resume(message.resume_token, message.conversation_id)
         if isinstance(message, StartMessage):
             self.session.set_device(message.device)
+            self.session.participant.takes_late_translations = message.late_translations
         if isinstance(message, StartMessage | ConfigMessage):
             self.session.set_speaker_names(message.speaker_names)
         if isinstance(message, StartMessage | ConfigMessage) and message.recording is not None:

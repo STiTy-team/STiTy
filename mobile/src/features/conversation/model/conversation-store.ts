@@ -187,6 +187,20 @@ export const conversationActions = {
   removeEntry: (id: string): void =>
     set(({ entries }) => ({ entries: entries.filter((entry) => entry.id !== id) })),
 
+  /** The translation a line was shown without; it continues what was said of it before. */
+  fillTranslation: (id: string, translation: string, unclear: boolean): void =>
+    set(({ entries }) => ({
+      entries: entries.map((entry) =>
+        entry.id !== id
+          ? entry
+          : {
+              ...entry,
+              translation: [entry.translation, translation].filter(Boolean).join(' '),
+              ...(unclear ? { unclear: true } : {}),
+            },
+      ),
+    })),
+
   /** A later final for the same segment (another target language) joins its bubble. */
   appendTranslation: (id: string, translation: string): void =>
     set(({ entries }) => ({
