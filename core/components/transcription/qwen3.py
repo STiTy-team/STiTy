@@ -9,6 +9,7 @@ from core.utils import logging
 from core.utils import timing
 from core.utils.paths import get_project_root
 
+from .. import needs
 from . import transcribers
 from ..registry import Partial, Speech, Transcribed
 from .base import Transcriber
@@ -71,6 +72,15 @@ class Qwen3Transcription(Transcriber):
         out.setdefault("model_path", DEFAULT_MODEL)
         out.setdefault("restrict_languages", True)
         return out
+
+    @classmethod
+    def needs(cls, settings: dict) -> list[needs.Missing]:
+        name = "The recognizer"
+        return (
+            needs.package("qwen_asr", name)
+            + needs.hub_model(settings["model_path"], name)
+            + needs.gpu(name)
+        )
 
     async def load(self) -> None:
         self.model = await cache.load(self._cache_key(), self._build_model)

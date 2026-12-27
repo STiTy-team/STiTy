@@ -15,6 +15,16 @@ from .voice_profile import (
 )
 
 DEFAULT_SUPERTONIC_DIR = Path.home() / ".cache/stity_models/tts/supertonic-3"
+SUPERTONIC_REPO = "Supertone/supertonic-3"
+SUPERTONIC_FILES = (
+    "onnx/tts.json",
+    "onnx/unicode_indexer.json",
+    "onnx/duration_predictor.onnx",
+    "onnx/text_encoder.onnx",
+    "onnx/vector_estimator.onnx",
+    "onnx/vocoder.onnx",
+    "voice_styles/F1.json",
+)
 AVAILABLE_LANGS = {
     "en", "ko", "ja", "ar", "bg", "cs", "da", "de", "el", "es", "et", "fi",
     "fr", "hi", "hr", "hu", "id", "it", "lt", "lv", "nl", "pl", "pt", "ro",

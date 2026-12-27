@@ -11,6 +11,10 @@ log = logging.getLogger(__name__)
 
 SR = 16000
 DEFAULT_SPEAKER_MODEL = Path.home() / ".cache/stity_models/campplus_voxceleb_16k.onnx"
+SPEAKER_MODEL_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/"
+    "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
+)
 MIN_VOICED_SEC = 0.5
 MAX_EMBED_SEC = 3.0
 

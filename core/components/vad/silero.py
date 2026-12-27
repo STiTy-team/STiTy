@@ -5,6 +5,7 @@ from core.utils import audio as audio_mod
 from core.utils import cache
 from core.utils import logging
 
+from .. import needs
 from . import detectors
 from .base import Detector, Speech
 
@@ -35,6 +36,10 @@ class SileroVad(Detector):
         "speech_pad_ms": ("speech_pad_ms", int),
     }
     model_bytes = None
+
+    @classmethod
+    def needs(cls, settings: dict) -> list[needs.Missing]:
+        return needs.package("silero_vad", "The silence detector")
 
     async def load(self) -> None:
         self.model_bytes = await cache.load("silero-vad", self._build_weights)

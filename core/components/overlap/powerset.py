@@ -9,6 +9,10 @@ DEFAULT_OVERLAP_MODEL = (
     Path.home()
     / ".cache/stity_models/overlap/sherpa-onnx-pyannote-segmentation-3-0/model.int8.onnx"
 )
+OVERLAP_MODEL_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/"
+    "sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"
+)
 SR = 16000
 MIN_SAMPLES = 3200
 MAX_WINDOW_SAMPLES = 160000

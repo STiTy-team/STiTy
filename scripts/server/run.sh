@@ -26,6 +26,10 @@ if [[ -n $pipeline ]]; then export STITY_STITY__PIPELINE=$pipeline; fi
 if [[ -n $host ]]; then export STITY_SERVER__HOST=$host; fi
 if [[ -n $port ]]; then export STITY_SERVER__PORT=$port; fi
 
+if [[ ${1:-} == --check ]]; then
+  PYTHONPATH=server exec uv run --project server python -m app --check
+fi
+
 if [[ $stage == dev ]]; then
   trap 'kill 0' EXIT
   bash scripts/server/tunnel.sh "${port:-8765}" &

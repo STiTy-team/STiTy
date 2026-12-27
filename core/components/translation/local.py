@@ -3,12 +3,14 @@ import inspect
 from core.utils import cache
 from core.utils import logging
 
+from .. import needs
 from . import translators
 from .base import Translator
 
 log = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "google/madlad400-3b-mt"
+DOWNLOAD_GB = {"tencent/Hy-MT2-1.8B": 4.1}
 
 
 def _context_turns(value) -> int:
@@ -69,6 +71,17 @@ class LocalTranslation(Translator):
             self._room_topic = topic.strip()
         if glossary is not None:
             self._room_glossary = [str(t).strip() for t in glossary if str(t).strip()]
+
+    @classmethod
+    def needs(cls, settings: dict) -> list[needs.Missing]:
+        name = "The local translator"
+        model = settings.get("model", DEFAULT_MODEL)
+        missing = needs.package("transformers", name) + needs.hub_model(model, name, DOWNLOAD_GB.get(model))
+        if settings.get("quant") in ("4bit", "8bit"):
+            missing += needs.package("bitsandbytes", name)
+        if (settings.get("device") or "").startswith("cuda"):
+            missing += needs.gpu(name)
+        return missing
 
     async def load(self) -> None:
         self.model = self.settings.get("model", DEFAULT_MODEL)

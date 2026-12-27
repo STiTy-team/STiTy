@@ -29,6 +29,14 @@ class BrigTranscription(Transcriber):
             }
         return out
 
+    @classmethod
+    def needs(cls, settings: dict) -> list:
+        return [
+            missing
+            for spec in (settings["asr"], settings["adapter"])
+            for missing in transcribers.get(spec["name"]).needs(spec["kwargs"])
+        ]
+
     def _child(self, key: str):
         spec = self.settings[key]
         return transcribers.get(spec["name"])(spec["kwargs"], cfg=self.cfg)

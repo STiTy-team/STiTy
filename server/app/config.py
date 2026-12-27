@@ -100,7 +100,8 @@ class AppSettings(BaseSettings):
                 raise ValueError(f"Invalid STITY_PROFILE={profile!r}")
             profile_file = (CONFIG_DIR / f"production.{profile}.yml").resolve()
             if profile_file.parent != CONFIG_DIR.resolve() or not profile_file.is_file():
-                raise ValueError(f"Unknown STITY_PROFILE={profile!r}: missing {profile_file}")
+                known = sorted(f.name.split(".")[1] for f in CONFIG_DIR.glob("production.*.yml"))
+                raise ValueError(f"Unknown STITY_PROFILE={profile!r} (available: {known})")
             candidates.append(profile_file)
         candidates.append(CONFIG_DIR / "application.local.yml")
         files = [f for f in candidates if f.is_file()]

@@ -4,14 +4,16 @@ import pkgutil
 from dataclasses import dataclass
 from typing import Callable
 
+from core.components.needs import Missing
 from core.errors import ConfigError
 from core.utils import timing
 
 
 def discover(package: str) -> None:
     found = importlib.import_module(package)
+    worker_only = getattr(found, "WORKER_ONLY", ())
     for module in pkgutil.iter_modules(found.__path__):
-        if module.name.startswith("_"):
+        if module.name.startswith("_") or module.name in worker_only:
             continue
         name = f"{package}.{module.name}"
         if module.ispkg:
@@ -108,6 +110,10 @@ class Component:
             if options.get(key) is not None
         }
 
+    @classmethod
+    def needs(cls, settings: dict) -> list[Missing]:
+        return []
+
     async def load(self) -> None:
         pass
 
@@ -118,7 +124,7 @@ class Component:
         pass
 
 
-LIFECYCLE = frozenset({"load", "close", "start", "validate"})
+LIFECYCLE = frozenset({"load", "close", "start", "validate", "needs"})
 PER_CHUNK = frozenset({"detect", "hear", "transcribe"})
 
 

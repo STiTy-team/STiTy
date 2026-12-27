@@ -8,6 +8,7 @@ from pathlib import Path
 from core.errors import ConfigError
 from core.utils import logging
 
+from .. import needs
 from . import translators, usage
 from .base import Translator
 from .local_qwen_3_5_4b.translator import (SYSTEM_PROMPT, ends_a_sentence,
@@ -154,6 +155,21 @@ class ApiTranslation(Translator):
         "glossary_gate": ("glossary_gate", bool),
         "stream_drafts": ("stream_drafts", bool),
     }
+
+    @classmethod
+    def needs(cls, settings: dict) -> list[needs.Missing]:
+        missing = needs.env_key(
+            settings.get("key_env", DEFAULT_KEY_ENV),
+            f"The translator ({settings.get('model')} at {settings.get('url', DEFAULT_URL)})",
+        )
+        if settings.get("local_fallback"):
+            from .local import LocalTranslation
+
+            missing += needs.only_warn(
+                LocalTranslation.needs(settings["local_fallback"]),
+                "Lines would stay untranslated whenever the paid translator is slow or down.",
+            )
+        return missing
 
     async def load(self) -> None:
         import httpx

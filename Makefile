@@ -3,10 +3,22 @@
 export CUDA_HOME ?= /usr/local/cuda
 export PATH := $(CUDA_HOME)/bin:$(PATH)
 
-.PHONY: server bench bench-batch bench-manager bench-worker configs-pull configs-push configs-list fmt env
+.PHONY: server server-check test-core test-server test-mobile bench bench-batch bench-manager bench-worker configs-pull configs-push configs-list fmt env
 
 server:
 	bash scripts/server/run.sh
+
+server-check:
+	bash scripts/server/run.sh --check
+
+test-core:
+	bash scripts/test/core.sh
+
+test-server:
+	bash scripts/test/server.sh
+
+test-mobile:
+	bash scripts/test/mobile.sh
 
 bench:
 	bash scripts/bench/run.sh $(CONFIG) $(DATASET)

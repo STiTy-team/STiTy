@@ -5,6 +5,8 @@ import numpy as np
 from .base import resample_audio
 
 DEFAULT_OPENVOICE_DIR = Path.home() / ".cache/stity_models/tts/openvoice-v2"
+OPENVOICE_REPO = "Hinotsuba/OpenVoice-ONNX-v2"
+OPENVOICE_FILES = ("tone_extract.onnx", "tone_color.onnx")
 OPENVOICE_SR = 22050
 N_FFT = 1024
 HOP_LENGTH = 256

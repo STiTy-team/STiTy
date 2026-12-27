@@ -1,15 +1,39 @@
+import argparse
+import sys
+
 import uvicorn
 
-from app import config
+from core.errors import ConfigError
+
+from app import config, startup
 from app.main import load_env
 
 
 CLOSE_CONNECTIONS_SEC = 6
+CANNOT_START = 2
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(prog="python -m app")
+    parser.add_argument(
+        "--check", action="store_true", help="say what is missing to start, then exit"
+    )
+    only_check = parser.parse_args().check
+
     load_env()
-    server_config = config.load_config()
+    try:
+        server_config = config.load_config()
+    except (ConfigError, ValueError) as e:
+        sys.exit(_cannot_start(f"The configuration is not usable: {e}"))
+
+    found = startup.missing(server_config)
+    if found:
+        startup.report(server_config.pipeline_name, found)
+    if stops := startup.stops(found):
+        sys.exit(_cannot_start(f"Not started: {stops} problem(s) marked STOP above."))
+    if only_check:
+        print(f"{server_config.pipeline_name} can start.")
+        return
 
     uvicorn.run(
         "app.main:create_app",
@@ -19,6 +43,11 @@ def main() -> None:
         log_config=None,
         timeout_graceful_shutdown=CLOSE_CONNECTIONS_SEC,
     )
+
+
+def _cannot_start(why: str) -> int:
+    print(why, file=sys.stderr)
+    return CANNOT_START
 
 
 if __name__ == "__main__":
