@@ -193,7 +193,7 @@ The code of M1–M14 runs and its tests pass. These claims in section 11 need co
 - **M9 "guarantee held" is wrong.** The threshold bounds the share of all errors that get accepted. On v3 that is 6.95%, above the promised 5%. 3.42% is a different quantity, the error rate among accepted lines. The overlap (.85) and acoustic (.60) weights are hand-set, not fitted.
 - **Small or favourable tests.** M5: the echo clips are the enrolled voice clips themselves with simulated echo, and the matching text is handed in; 24 echo and 8 human clips, no real loudspeaker. M8: 16 hand-written pairs. M6: 10 aligned clips, AUROC .75. M7: six hand-picked terms. M14 soak: 15 s on a synthetic tone, CPU modules only.
 
-## 13. Work after the audit (2026-12-27, ledger 163-180)
+## 13. Work after the audit (2026-12-27, ledger 163-181)
 
 | Module | State | Result |
 |---|---|---|
@@ -211,6 +211,7 @@ The code of M1–M14 runs and its tests pass. These claims in section 11 need co
 | M32 web app listens while it speaks | connected; on by default in desktop Chromium and Firefox when the server voice is on | The browser's own echo canceller removes our voice, so no new protocol was needed. Our translations were not recognized again. People talking over the voice are still partly lost: with the voice as loud as they are, 31% of words in the full app (47% when muted, 9% with no voice), and about as many whole lines as before. Lower volume or an earphone helps most. Short invented lines ("Thank you") go up. Safari, phones and real loudspeakers are untested. |
 | M34 the voice skips old lines | connected, server and phone voice | A line that waited over 6 s is not spoken; it stays on screen, and the newest line is always spoken. Replay of the 20-minute run through the app code: a Korean listener waits a median 3.2 s (max 8.3) instead of 17.0 (max 37.1), with 39 of 299 lines skipped; an English listener loses none. |
 | M35 speaker names in records | app and meeting notes connected; no real record store | **The server has no accounts, saved records or database**: only the contract in `mobile/README.md` and the app's sample store. Whoever builds it must store `speakerNames` and return `speakers[].name`. **Open: speaker numbers restart after a reconnect**, so a name can move to someone else. |
+| M36 audit + M38 outages and overload | fixed and connected | A line whose translation takes over 2.5 s is shown as said and filled in later; a failing translator restarts itself; End and shutdown have time limits; one shared recognizer restart; a full disk no longer blanks translations; `/healthz` and `/metrics` show stuck workers; logs show only the length of speech (`STITY_LOG_SPEECH=1` for the words). Fake models only. **Open from the audit:** no limit on rooms and no access key, `make server` opens a public tunnel unless `STAGE` is set, the privacy page names the wrong services, server tests don't run in CI, production profiles start with the voice off. |
 | M26 overlap freeze | loads now; off in the v2 configs | No clear effect on speaker labels. |
 
 Not verified by anyone: how the server voice sounds (30 clips to listen to in `agent/logs/m31_voice_samples/`), a real phone, and the iPhone code, which has never been compiled.
