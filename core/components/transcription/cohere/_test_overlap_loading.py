@@ -4,6 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from core.components.overlap.powerset import DEFAULT_OVERLAP_MODEL
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 LOAD_LIKE_THE_WORKER = (
@@ -20,6 +22,7 @@ class OverlapLoadingTest(unittest.TestCase):
                 capture_output=True, text=True, timeout=120,
             )
 
+    @unittest.skipUnless(DEFAULT_OVERLAP_MODEL.is_file(), "overlap model not installed")
     def test_the_worker_finds_the_detector_without_the_repo_on_its_path(self):
         done = self.run_as_worker(LOAD_LIKE_THE_WORKER)
         self.assertEqual(done.stdout.strip(), "PowersetOverlapDetector", done.stderr[-800:])
