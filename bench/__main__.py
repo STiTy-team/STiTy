@@ -256,7 +256,7 @@ if __name__ == "__main__":
         description="STiTy 벤치마크",
     )
     env.load()
-    logging.configure()
+    logging.configure(show_speech=True)
 
     try:
         main(args)

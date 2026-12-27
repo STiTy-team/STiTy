@@ -1,6 +1,7 @@
 import {
   SessionRefusedError,
   type AsrSessionHandlers,
+  type FinalMessage,
   type LiveOpenOptions,
   type LiveSession,
 } from '@/api';
@@ -9,7 +10,11 @@ import { MicrophonePermissionError } from '@/services/audio/microphone';
 import type { ServerSpeechPort } from '@/services/speech/server-tts-engine';
 
 import { AUDIO_HINT_MIN_MS } from './audio-hint';
-import { CONTEXT_DEBOUNCE_MS, ConversationController } from './conversation-controller';
+import {
+  CONTEXT_DEBOUNCE_MS,
+  ConversationController,
+  LATE_SPEECH_LIMIT_MS,
+} from './conversation-controller';
 import {
   conversationActions,
   selectCanInvite,
@@ -935,6 +940,93 @@ describe('ConversationController', () => {
       expect(
         track.mock.calls.filter(([event]) => event.name === 'first_translation_shown'),
       ).toHaveLength(1);
+    });
+  });
+
+  describe('a translation that comes after its line', () => {
+    const line = (segmentId: string, translation = '', extra = {}): FinalMessage => ({
+      type: 'final',
+      segmentId,
+      original: `말 ${segmentId}`,
+      translation,
+      language: 'ko',
+      targetLang: 'en',
+      start: `0:00:0${segmentId}`,
+      end: `0:00:0${segmentId}`,
+      ...extra,
+    });
+    const shown = () =>
+      useConversationStore.getState().entries.map(({ text, translation }) => [text, translation]);
+
+    it('fills each line in place, in any order, and speaks it once', async () => {
+      const { controller, handlers, speech } = setup();
+      await controller.start();
+
+      handlers().onFinal(line('1', '', { pending: true }));
+      handlers().onFinal(line('2', '', { pending: true }));
+      expect(shown()).toEqual([
+        ['말 1', ''],
+        ['말 2', ''],
+      ]);
+      expect(speech.enqueue).not.toHaveBeenCalled();
+
+      handlers().onFinal(line('1', 'one'));
+      handlers().onFinal(line('3', 'three'));
+      handlers().onFinal(line('2', 'two'));
+
+      expect(shown()).toEqual([
+        ['말 1', 'one'],
+        ['말 2', 'two'],
+        ['말 3', 'three'],
+      ]);
+      expect(speech.enqueue.mock.calls.map(([spoken]) => spoken.text)).toEqual([
+        'one',
+        'three',
+        'two',
+      ]);
+    });
+
+    it('continues the part that was already spoken, and leaves the live line alone', async () => {
+      const { controller, handlers } = setup();
+      await controller.start();
+      handlers().onFinal(line('0', 'I went,', { original: '', commitReason: 'lcp' }));
+      handlers().onFinal(line('1', '', { pending: true }));
+      handlers().onPartial({ type: 'partial', text: '다음', language: 'ko' });
+
+      handlers().onFinal(line('1', 'and it was full.'));
+
+      expect(shown()).toEqual([['말 1', 'I went, and it was full.']]);
+      expect(useConversationStore.getState().partial?.text).toBe('다음');
+    });
+
+    it('shows but does not speak one that is very late or unclear', async () => {
+      const { controller, handlers, speech } = setup();
+      await controller.start();
+      const now = jest.spyOn(Date, 'now');
+      const start = 1_000_000;
+      now.mockReturnValue(start);
+      handlers().onFinal(line('1', '', { pending: true }));
+      handlers().onFinal(line('2', '', { pending: true }));
+      handlers().onFinal(line('2', 'two', { unclear: true }));
+      now.mockReturnValue(start + LATE_SPEECH_LIMIT_MS + 1);
+      handlers().onFinal(line('1', 'one'));
+      now.mockRestore();
+
+      expect(shown()).toEqual([
+        ['말 1', 'one'],
+        ['말 2', 'two'],
+      ]);
+      expect(useConversationStore.getState().entries[1]?.unclear).toBe(true);
+      expect(speech.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('keeps a line as said when its translation never comes', async () => {
+      const { controller, handlers } = setup();
+      await controller.start();
+      handlers().onFinal(line('1', '', { pending: true }));
+      handlers().onFinal(line('1'));
+
+      expect(shown()).toEqual([['말 1', '']]);
     });
   });
 

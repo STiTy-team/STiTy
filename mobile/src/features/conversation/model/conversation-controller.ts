@@ -62,6 +62,8 @@ import type {
 const SERVER_READY_TIMEOUT_MS = 30_000;
 export const CONTEXT_DEBOUNCE_MS = 600;
 const SPEAKER_ECHO_TAIL_CHUNKS = 3;
+/** A translation that comes later than this after its line is shown but not spoken. */
+export const LATE_SPEECH_LIMIT_MS = 6_000;
 
 const log = createLogger('conversation');
 
@@ -149,6 +151,8 @@ export class ConversationController {
   private lastFinal: { segment: string; entryId: string } | null = null;
   /** Server segment id -> transcript entry, so a brig `fold` can edit the line it retracts. */
   private segmentEntries = new Map<string, string>();
+  /** Lines shown before their translation, by segment and target, and when. */
+  private pendingLines = new Map<string, { entryId: string; shownAt: number }>();
   private readonly audioHint = new AudioHintDisplay(actions.setAudioHint);
   /** The topic and terms the server last got from this conversation. */
   private sentContext: ConversationContext = EMPTY_CONTEXT;
@@ -401,6 +405,7 @@ export class ConversationController {
       const { myLanguage, peerLanguage, saveRequested, serverRecording } = this.deps.preferences();
       const { conversationId, room } = useConversationStore.getState();
       const generation = ++this.generation;
+      this.pendingLines.clear();
       const canSetContext = selectCanSetContext(useConversationStore.getState());
       const context = conversationContext(useConversationStore.getState());
       const current = () => generation === this.generation;
@@ -478,6 +483,7 @@ export class ConversationController {
     this.firstTranslationTracked = false;
     this.lastFinal = null;
     this.segmentEntries.clear();
+    this.pendingLines.clear();
     if (!this.isDemo) this.deps.track({ name: 'session_started' });
   }
 
@@ -594,11 +600,23 @@ export class ConversationController {
       return;
     }
 
+    const pendingKey = `${message.segmentId}|${message.targetLang ?? ''}`;
+    const pending = this.pendingLines.get(pendingKey);
+    if (pending) {
+      this.pendingLines.delete(pendingKey);
+      if (!translation) return;
+      actions.fillTranslation(pending.entryId, translation, unclear);
+      if (unclear || Date.now() - pending.shownAt > LATE_SPEECH_LIMIT_MS) return;
+      this.announceTranslation(language, translation, message.speaker);
+      return;
+    }
+
     const prevCommitted = useConversationStore.getState().partial?.committedTranslation ?? '';
     const fullTranslation = [prevCommitted, translation].filter(Boolean).join(' ');
     const segment = `${message.start ?? ''}|${message.end ?? ''}|${language}|${text}`;
     if (this.lastFinal && this.lastFinal.segment === segment) {
       if (translation) actions.appendTranslation(this.lastFinal.entryId, translation);
+      if (message.pending) this.awaitTranslation(pendingKey, this.lastFinal.entryId);
       return;
     }
     this.lastFinal = {
@@ -612,12 +630,17 @@ export class ConversationController {
       ),
     };
     if (message.segmentId) this.segmentEntries.set(message.segmentId, this.lastFinal.entryId);
+    if (message.pending) this.awaitTranslation(pendingKey, this.lastFinal.entryId);
     if (this.segmentEntries.size > 200) {
       const oldest = this.segmentEntries.keys().next().value;
       if (oldest !== undefined) this.segmentEntries.delete(oldest);
     }
     if (!translation || unclear) return;
     this.announceTranslation(language, translation, message.speaker);
+  }
+
+  private awaitTranslation(key: string, entryId: string): void {
+    this.pendingLines.set(key, { entryId, shownAt: Date.now() });
   }
 
   private announceTranslation(language: string, translation: string, speaker?: string): void {

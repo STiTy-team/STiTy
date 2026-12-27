@@ -1,14 +1,24 @@
 import asyncio
 import time
-from collections.abc import Callable, Iterable
+from collections import deque
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import replace
+from enum import StrEnum
 
 from core.components.registry import Partial, Transcribed, Translated
-from core.pipeline import Processor
-from core.utils import logging, stream
+from core.components.translation import usage
+from core.pipeline import Processor, stages
+from core.utils import clock, logging, stream
 from core.utils.audio import MultiChannelAudio
 
-from app.models.conversation import Conversation, ConversationEvent, Inbox, Worker, is_partial
+from app.models.conversation import (
+    Conversation,
+    ConversationEvent,
+    Inbox,
+    TranslationLate,
+    Worker,
+    is_partial,
+)
 from app.models.sources import SourceLevels
 from app.services.copilot import CopilotCollector
 from app.services.echo import RoomEcho
@@ -17,6 +27,29 @@ from app.services.recording import RoomRecorder
 from app.services.speech import RoomVoices
 
 log = logging.getLogger(__name__)
+
+RECOGNIZER_STALL_SEC = 3.0
+RECOGNIZER_BEHIND_SEC = 2.0
+TRANSLATION_LATE_SEC = 2.5
+TRANSLATION_CLOSE_SEC = 2.0
+LAST_CHANCE_SEC = 0.2
+MAX_WAITING_LINES = 32
+MAX_FAILURES_IN_A_ROW = 5
+PAUSE_AFTER_FAILURES_SEC = 30.0
+
+_still_closing: set[asyncio.Task] = set()
+
+
+class WorkerState(StrEnum):
+    OK = "ok"
+    BEHIND = "behind"
+    STALLED = "stalled"
+    PAUSED = "paused"
+
+
+def _close_later(task: asyncio.Task) -> None:
+    _still_closing.add(task)
+    task.add_done_callback(_still_closing.discard)
 
 
 class TranscriptionWorker:
@@ -38,37 +71,75 @@ class TranscriptionWorker:
         self._echo = echo
         self._partial_seq = 0
         self._levels: SourceLevels | None = SourceLevels()
+        self._chunks_heard = 0
+        self._hearing_since: float | None = None
+        self._audio.on_drop = self._count_dropped
+        self._dropped_sec = 0.0
         self._task = asyncio.create_task(self._run(), name=f"transcription:{conversation.id}")
 
+    @property
+    def seconds_behind(self) -> float:
+        return self._audio.waiting_seconds + self._hearing_for()
+
+    @property
+    def state(self) -> WorkerState:
+        if self._hearing_for() > RECOGNIZER_STALL_SEC:
+            return WorkerState.STALLED
+        behind = self.seconds_behind > RECOGNIZER_BEHIND_SEC
+        return WorkerState.BEHIND if behind else WorkerState.OK
+
     async def close(self) -> None:
+        """Hears what is waiting to its end, unless the recognizer stopped answering."""
         self._audio.end()
-        await self._task
+        heard = -1
+        while not self._task.done() and heard != self._chunks_heard:
+            heard = self._chunks_heard
+            await asyncio.wait({self._task}, timeout=RECOGNIZER_STALL_SEC)
+        if not self._task.done():
+            log.warning("Gave up on the recognizer of conversation %s", self._conversation.id)
+            self._task.cancel()
+            _close_later(self._task)
+
+    def _hearing_for(self) -> float:
+        since = self._hearing_since
+        return 0.0 if since is None else clock.elapsed_since(since)
+
+    def _count_dropped(self, seconds: float) -> None:
+        METRICS.inc("stity_audio_dropped_ms_total", round(seconds * 1000))
+        if not self._dropped_sec:
+            log.warning("Dropping audio of conversation %s: too much waits", self._conversation.id)
+        self._dropped_sec += seconds
 
     async def _run(self) -> None:
         conversation_id = self._conversation.id
         stream.bind(conversation=conversation_id, worker="transcription")
         stream.start_clock()
         languages = self._conversation.speaks
-        self._processor.start(languages=languages)
-        log.info(
-            "Started transcription worker for conversation %s (languages: %s)",
-            conversation_id,
-            languages or "any",
-        )
         try:
+            self._processor.start(languages=languages)
+            log.info(
+                "Started transcription worker for conversation %s (languages: %s)",
+                conversation_id,
+                languages or "any",
+            )
             async for chunk in self._audio.chunks():
                 stream.audio_position(chunk.start)
                 self._observe(chunk)
                 started = time.perf_counter()
+                self._hearing_since = clock.monotonic()
                 records = await self._processor.process(chunk)
+                self._hearing_since = None
+                self._chunks_heard += 1
                 METRICS.observe_ms("asr_chunk", (time.perf_counter() - started) * 1000.0)
                 await self._publish(records, chunk.start)
+            self._hearing_since = clock.monotonic()
             await self._publish(await self._processor.finish(), self._audio.seconds)
         except Exception:
             log.exception("Transcription worker failed for conversation %s", conversation_id)
             self._audio.end()
             self._on_fail()
         finally:
+            self._hearing_since = None
             if self._room_recorder is not None:
                 self._room_recorder.close()
             await self._processor.close()
@@ -121,7 +192,69 @@ class TranscriptionWorker:
             self._voices.learn(published)
 
 
+class LineInbox(Inbox[ConversationEvent]):
+    """What a translator still has to do. Past `MAX_WAITING_LINES` it sheds its oldest line."""
+
+    def __init__(
+        self,
+        on_put: Callable[[ConversationEvent], None],
+        on_shed: Callable[[ConversationEvent], None],
+    ):
+        super().__init__(droppable=is_partial)
+        self._on_put = on_put
+        self._on_shed = on_shed
+        self.idle = asyncio.Event()
+
+    def put(self, item: ConversationEvent) -> None:
+        if self._ended:
+            return
+        self.idle.clear()
+        if not is_partial(item):
+            lines = [old for old in self._items if not is_partial(old)]
+            if len(lines) >= MAX_WAITING_LINES:
+                oldest = lines[0].segment.number
+                self._items = deque(i for i in self._items if i.segment.number > oldest)
+                self._on_shed(lines[0])
+        super().put(item)
+        self._on_put(item)
+
+
+class WaitingLines:
+    """The lines a translator owes, and since when; `on_late` hears of each that takes long."""
+
+    def __init__(self, on_late: Callable[[ConversationEvent], None]):
+        self._on_late = on_late
+        self._lines: dict[int, tuple[float, asyncio.TimerHandle]] = {}
+
+    def __len__(self) -> int:
+        return len(self._lines)
+
+    @property
+    def seconds(self) -> float:
+        return max((clock.elapsed_since(since) for since, _ in self._lines.values()), default=0.0)
+
+    def add(self, event: ConversationEvent) -> None:
+        timer = asyncio.get_running_loop().call_later(TRANSLATION_LATE_SEC, self._on_late, event)
+        self._lines[event.segment.number] = (clock.monotonic(), timer)
+
+    def remove(self, event: ConversationEvent) -> None:
+        _, timer = self._lines.pop(event.segment.number, (0.0, None))
+        if timer is not None:
+            timer.cancel()
+
+    def clear(self) -> None:
+        for _, timer in self._lines.values():
+            timer.cancel()
+        self._lines.clear()
+
+
 class TranslationWorker:
+    """Translates a room into one language, and never leaves a line without an answer.
+
+    A line that cannot be translated is published untranslated: when too many wait, when the
+    processor fails on it, or while it rests after failing several times in a row.
+    """
+
     def __init__(
         self,
         conversation: Conversation,
@@ -133,8 +266,14 @@ class TranslationWorker:
         self._copilot = copilot
         self._lang = lang
         self._processor = processor
-        self._inbox = conversation.subscribe(Inbox(droppable=is_partial))
-        self._idle = asyncio.Event()
+        self._inbox = LineInbox(on_put=self._expect, on_shed=self._shed)
+        self._waiting = WaitingLines(on_late=self._announce_late)
+        self._unseen: deque[ConversationEvent] = deque(maxlen=MAX_WAITING_LINES)
+        self._started = False
+        self._failures = 0
+        self._paused_until: float | None = None
+        self._drained = False
+        conversation.subscribe(self._inbox)
         self._held: list[tuple[ConversationEvent, Translated]] = []
         self._task = asyncio.create_task(self._run(), name=f"translation:{conversation.id}:{lang}")
 
@@ -154,39 +293,131 @@ class TranslationWorker:
         if setter is not None:
             setter(topic=topic, glossary=glossary)
 
+    @property
+    def lines_waiting(self) -> int:
+        return len(self._waiting)
+
+    @property
+    def seconds_behind(self) -> float:
+        return self._waiting.seconds
+
+    @property
+    def state(self) -> WorkerState:
+        if self._paused_until is not None:
+            return WorkerState.PAUSED
+        behind = self.seconds_behind > TRANSLATION_LATE_SEC
+        return WorkerState.BEHIND if behind else WorkerState.OK
+
     async def settle(self) -> None:
-        while len(self._inbox) and not self._task.done():
-            await asyncio.sleep(0)
-        await self._idle.wait()
+        await self._inbox.idle.wait()
 
     async def close(self) -> None:
+        """Every line gets `TRANSLATION_CLOSE_SEC` from when it was said, not from now."""
         self._conversation.unsubscribe(self._inbox)
         self._inbox.end()
-        await self._task
+        left = max(LAST_CHANCE_SEC, TRANSLATION_CLOSE_SEC - self.seconds_behind)
+        await asyncio.wait({self._task}, timeout=left)
+        if not self._task.done():
+            if not self._drained:
+                self._task.cancel()
+            _close_later(self._task)
 
     async def _run(self) -> None:
         conversation_id, lang = self._conversation.id, self._lang
         stream.bind(conversation=conversation_id, worker="translation", lang=lang)
         stream.start_clock()
-        self._processor.start(languages=self._conversation.speaks, target_lang=lang)
-        self.update_context(topic=self._conversation.topic, glossary=self._conversation.glossary)
         log.info("Started %s translation worker for conversation %s", lang, conversation_id)
         try:
             while (event := await self._next()) is not None:
-                await self._translate(event)
-        except Exception:
-            log.exception("%s translation worker failed for conversation %s", lang, conversation_id)
+                await self._answer(event)
         finally:
-            self._idle.set()
+            self._drained = True
+            self._inbox.idle.set()
+            self._waiting.clear()
             await self._processor.close()
             log.info("Stopped %s translation worker for conversation %s", lang, conversation_id)
 
     async def _next(self) -> ConversationEvent | None:
         if not len(self._inbox):
-            self._idle.set()
-        event = await self._inbox.get()
-        self._idle.clear()
-        return event
+            self._inbox.idle.set()
+        return await self._inbox.get()
+
+    async def _answer(self, event: ConversationEvent) -> None:
+        if self._is_paused():
+            self._publish_untranslated(event)
+            return
+        try:
+            self._start_processor()
+            self._catch_up()
+            await self._translate(event)
+            if isinstance(event.record, Transcribed):
+                self._failures = 0
+        except Exception:
+            self._fail()
+            self._publish_untranslated(event)
+        finally:
+            if isinstance(event.record, Transcribed):
+                self._waiting.remove(event)
+
+    def _start_processor(self) -> None:
+        if self._started:
+            return
+        self._processor.start(languages=self._conversation.speaks, target_lang=self._lang)
+        self.update_context(topic=self._conversation.topic, glossary=self._conversation.glossary)
+        self._started = True
+
+    def _fail(self) -> None:
+        METRICS.inc("stity_translation_failures_total")
+        self._started = False
+        self._held.clear()
+        self._failures += 1
+        log.exception("%s translation failed in conversation %s", self._lang, self._conversation.id)
+        if self._failures >= MAX_FAILURES_IN_A_ROW:
+            self._paused_until = clock.monotonic() + PAUSE_AFTER_FAILURES_SEC
+            log.error("Paused %s translation for %.0fs", self._lang, PAUSE_AFTER_FAILURES_SEC)
+
+    def _is_paused(self) -> bool:
+        if self._paused_until is not None and clock.monotonic() >= self._paused_until:
+            self._paused_until = None
+        return self._paused_until is not None
+
+    def _shed(self, event: ConversationEvent) -> None:
+        self._unseen.append(event)
+        if isinstance(event.record, Transcribed):
+            METRICS.inc("stity_translations_shed_total")
+            self._publish_untranslated(event)
+            self._waiting.remove(event)
+
+    def _catch_up(self) -> None:
+        while self._unseen:
+            event = self._unseen.popleft()
+            if event.dropped:
+                self._forget_line()
+                continue
+            self._held.clear()
+            if self._processor.accepts(event.record):
+                self._processor.skip(event.record)
+
+    def _expect(self, event: ConversationEvent) -> None:
+        if isinstance(event.record, Transcribed) and self._is_wanted(event):
+            self._waiting.add(event)
+
+    def _is_wanted(self, event: ConversationEvent) -> bool:
+        return self._conversation.wants_translation(event.record.language, into=self._lang)
+
+    def _announce_late(self, event: ConversationEvent) -> None:
+        METRICS.inc("stity_translations_late_total")
+        self._conversation.publish(replace(event, record=TranslationLate(self._lang)), self._lang)
+
+    def _publish_untranslated(self, event: ConversationEvent) -> None:
+        if not isinstance(event.record, Transcribed) or self._is_dropped(event):
+            return
+        if not self._is_wanted(event):
+            self._note(event)
+            return
+        published = replace(event, record=stages.untranslated(event.record, self._lang))
+        self._conversation.publish(published, self._lang)
+        self._note(published)
 
     async def _translate(self, event: ConversationEvent) -> None:
         record = event.record
@@ -204,7 +435,7 @@ class TranslationWorker:
         if self._is_outdated(event):
             METRICS.inc("stity_outdated_drafts_skipped_total")
             return
-        if not self._conversation.wants_translation(record.language, into=self._lang):
+        if not self._is_wanted(event):
             self._processor.skip(record)
             self._note(event)
             return
@@ -298,6 +529,54 @@ class TranslationWorker:
 
 
 async def close_workers(workers: Iterable[Worker | None]) -> None:
-    for worker in workers:
-        if worker is not None:
+    """Transcription first: its last lines still get translated."""
+    open_workers = [worker for worker in workers if worker is not None]
+    for worker in open_workers:
+        if isinstance(worker, TranscriptionWorker):
             await worker.close()
+    await asyncio.gather(
+        *(w.close() for w in open_workers if not isinstance(w, TranscriptionWorker))
+    )
+
+
+async def finish_within(seconds: float, closings: Iterable[Awaitable[None]]) -> None:
+    """Runs `closings` and waits for every worker still closing, then leaves the rest behind."""
+    ends_at = clock.monotonic() + seconds
+    tasks = {asyncio.ensure_future(closing) for closing in closings} | _still_closing
+    while tasks and (left := ends_at - clock.monotonic()) > 0:
+        _, tasks = await asyncio.wait(tasks, timeout=left)
+        tasks = tasks | _still_closing
+    for task in tasks:
+        task.cancel()
+    if tasks:
+        log.warning("Left %d closing task(s) behind", len(tasks))
+
+
+def worker_health(conversations: Iterable[Conversation]) -> dict:
+    rooms = list(conversations)
+    hearing = [
+        worker
+        for c in rooms
+        if isinstance(worker := c.transcription_worker, TranscriptionWorker)
+    ]
+    translating = [
+        worker
+        for c in rooms
+        for worker in c.translation_workers.values()
+        if isinstance(worker, TranslationWorker)
+    ]
+
+    def worst(workers: list, *states: WorkerState) -> str:
+        found = {worker.state for worker in workers}
+        return next((state for state in states if state in found), WorkerState.OK)
+
+    return {
+        "recognizer": worst(hearing, WorkerState.STALLED, WorkerState.BEHIND),
+        "recognizers_stalled": sum(w.state == WorkerState.STALLED for w in hearing),
+        "audio_behind_sec": round(max((w.seconds_behind for w in hearing), default=0.0), 1),
+        "translation": worst(translating, WorkerState.PAUSED, WorkerState.BEHIND),
+        "translators_paused": sum(w.state == WorkerState.PAUSED for w in translating),
+        "translation_behind_sec": round(max((w.seconds_behind for w in translating), default=0.0), 1),
+        "lines_waiting": sum(w.lines_waiting for w in translating),
+        **usage.status(),
+    }

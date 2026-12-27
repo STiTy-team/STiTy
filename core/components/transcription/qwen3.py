@@ -272,11 +272,11 @@ class Qwen3Transcription(Transcriber):
         if decoded.startswith(already):
             new = decoded[len(already) :].strip()
         elif already.startswith(decoded):
-            log.info("[RETRACTED] was=%r", already[len(decoded) :])
+            log.info("[RETRACTED] was=%r", logging.said(already[len(decoded) :]))
             new = ""
         else:
             resume_at = _last_word_boundary(decoded, already)
-            log.info("[REVISED] was=%r now=%r", already[resume_at:], decoded[resume_at:])
+            log.info("[REVISED] was=%r now=%r", logging.said(already[resume_at:]), logging.said(decoded[resume_at:]))
             new = decoded[resume_at:].strip()
         if not new:
             return

@@ -1,10 +1,18 @@
 import asyncio
 import json
+import socket
 import unittest
 from types import SimpleNamespace
 
 from core.components.transcription.cohere.transcriber import HEADER, CohereTranscriber, count_already_said
 from core.errors import ProcessError
+
+
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
 
 SECOND = b"\x00" * 32000
 
@@ -80,6 +88,65 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(count_already_said("we met at noon.".split(), "met at noon Then we".split()), 3)
         self.assertEqual(count_already_said("we met at noon.".split(), "we met at moon. Then".split()), 4)
         self.assertEqual(count_already_said(["Yes."], "Then we left".split()), 0)
+
+
+class SharedStartTest(unittest.TestCase):
+    def test_rooms_that_lost_the_worker_together_start_one(self):
+        async def run():
+            starts, up = [], asyncio.Event()
+
+            async def start():
+                starts.append(1)
+                await up.wait()
+
+            rooms = [CohereTranscriber(CohereTranscriber.validate({"port": 1}), cfg=None) for _ in range(4)]
+            for room in rooms:
+                room._start_worker_unless_running = start
+            waiting = [asyncio.create_task(room._start_shared_worker()) for room in rooms]
+            await asyncio.sleep(0)
+            waiting[0].cancel()
+            up.set()
+            results = await asyncio.gather(*waiting, return_exceptions=True)
+            first = len(starts)
+            await rooms[0]._start_shared_worker()
+            return [type(r).__name__ for r in results], first, len(starts)
+
+        self.assertEqual(asyncio.run(run()), (["CancelledError"] + ["NoneType"] * 3, 1, 2))
+
+    def test_a_failed_start_reaches_every_room_and_can_be_tried_again(self):
+        async def run():
+            async def start():
+                raise ProcessError("no memory")
+
+            rooms = [CohereTranscriber(CohereTranscriber.validate({"port": 2}), cfg=None) for _ in range(2)]
+            for room in rooms:
+                room._start_worker_unless_running = start
+            failed = await asyncio.gather(*(r._start_shared_worker() for r in rooms), return_exceptions=True)
+            rooms[0]._start_worker_unless_running = lambda: asyncio.sleep(0)
+            await rooms[0]._start_shared_worker()
+            return [str(e) for e in failed]
+
+        self.assertEqual(asyncio.run(run()), ["no memory"] * 2)
+
+    def test_a_new_room_brings_a_dead_worker_back(self):
+        async def run():
+            port = free_port()
+            settings = CohereTranscriber.validate({"model": "m", "port": port})
+            servers = []
+
+            async def start():
+                worker = FakeWorker([], [])
+                servers.append(await asyncio.start_server(worker.session, "127.0.0.1", port))
+
+            for expected in (1, 2):
+                room = CohereTranscriber(settings, cfg=None)
+                room._start_worker_unless_running = start
+                await room.load()
+                self.assertEqual(len(servers), expected)
+                await room.close()
+                servers[-1].close()
+
+        asyncio.run(run())
 
 
 class RehearTest(unittest.TestCase):

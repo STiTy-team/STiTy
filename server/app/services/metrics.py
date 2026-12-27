@@ -10,6 +10,14 @@ ROOM_GAUGES = (
     "fallback_calls",
     "speech_ready",
     "speech_queue",
+    "recognizers_stalled",
+    "audio_behind_sec",
+    "translators_paused",
+    "translation_behind_sec",
+    "lines_waiting",
+    "usage_unsaved",
+    "usage_write_failures",
+    "paid_calls_blocked",
 )
 
 
@@ -59,7 +67,7 @@ class WaterfallMetrics:
         for key in ROOM_GAUGES:
             if room_stats and key in room_stats:
                 lines.append(f"# TYPE stity_{key} gauge")
-                lines.append(f"stity_{key} {int(room_stats[key] or 0)}")
+                lines.append(f"stity_{key} {float(room_stats[key] or 0):.10g}")
         return "\n".join(lines) + "\n"
 
 

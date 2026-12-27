@@ -1,6 +1,6 @@
 import asyncio
 from collections import deque
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
 import numpy as np
 
@@ -9,6 +9,7 @@ from core.utils.audio import SAMPLING_RATE, MultiChannelAudio, from_pcm_bytes
 
 CHUNK_MS = 200
 MAX_WAIT_MS = 200
+MAX_WAITING_SEC = 30
 
 
 class ChannelBuffer:
@@ -23,6 +24,15 @@ class ChannelBuffer:
     def push(self, samples: np.ndarray) -> None:
         self._pieces.append((clock.monotonic(), samples))
         self._size += len(samples)
+
+    def drop_oldest(self, n: int) -> None:
+        left = n
+        while left > 0:
+            arrived, samples = self._pieces.popleft()
+            if len(samples) > left:
+                self._pieces.appendleft((arrived, samples[left:]))
+            left -= min(left, len(samples))
+        self._size -= n
 
     def arrived_at(self, n: int) -> float | None:
         if self._size < n:
@@ -49,7 +59,15 @@ class ChannelBuffer:
 
 
 class ConversationAudio:
-    def __init__(self) -> None:
+    """What each client said and the recognizer has not heard yet.
+
+    A client may have `MAX_WAITING_SEC` waiting. Past that its oldest audio is dropped, so the
+    room stays with what is being said now; `on_drop` is told how many seconds went.
+    """
+
+    def __init__(self, on_drop: Callable[[float], None] = lambda _: None) -> None:
+        self.on_drop = on_drop
+        self._most_waiting = SAMPLING_RATE * MAX_WAITING_SEC
         self._chunk = SAMPLING_RATE * CHUNK_MS // 1000
         self._max_wait = MAX_WAIT_MS / 1000
         self._buffers: dict[str, ChannelBuffer] = {}
@@ -61,6 +79,10 @@ class ConversationAudio:
     @property
     def seconds(self) -> float:
         return self._position / SAMPLING_RATE
+
+    @property
+    def waiting_seconds(self) -> float:
+        return max((b.size for b in self._buffers.values()), default=0) / SAMPLING_RATE
 
     def open_channel(self, channel_id: str) -> None:
         self._closed.discard(channel_id)
@@ -76,8 +98,19 @@ class ConversationAudio:
         buffer = self._buffers.get(channel_id)
         if buffer is None or channel_id in self._closed or self._ending or not pcm:
             return
-        buffer.push(from_pcm_bytes(pcm[: len(pcm) - len(pcm) % 2]))
+        samples = len(pcm) // 2
+        kept = min(samples, self._most_waiting)
+        buffer.push(from_pcm_bytes(pcm[(samples - kept) * 2 : samples * 2]))
+        too_many = max(0, buffer.size - self._most_waiting)
+        buffer.drop_oldest(too_many)
+        if dropped := samples - kept + too_many:
+            self.on_drop(dropped / SAMPLING_RATE)
         self._pushed.set()
+
+    def discard(self) -> None:
+        for buffer in self._buffers.values():
+            buffer.drop_oldest(buffer.size)
+        self._forget_drained()
 
     def end(self) -> None:
         self._ending = True

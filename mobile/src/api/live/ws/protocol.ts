@@ -53,6 +53,8 @@ const finalSchema = z.object({
   /** Present once the server separates speakers. */
   speaker: z.string().optional(),
   unclear: z.boolean().optional(),
+  /** The translation is late: it follows in another final of the same segment and target. */
+  pending: z.boolean().optional(),
 });
 
 const foldSchema = z.object({
@@ -174,6 +176,8 @@ export type StartMessage = {
   device?: DeviceInfo;
   /** Development builds: ask the server to save this phone's audio and messages for debugging. */
   recording?: boolean;
+  /** This app fills in a translation that comes after its line; without it the server holds the line. */
+  lateTranslations?: boolean;
 } & Partial<ConversationContext>;
 
 export type SpeakRequest = {
