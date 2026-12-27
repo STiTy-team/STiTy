@@ -65,6 +65,10 @@ class ResumeSettings(BaseModel):
     hold_sec: float = Field(default=45.0, ge=0)
 
 
+class RoomSettings(BaseModel):
+    max_open: int | None = Field(default=None, ge=1)
+
+
 class StitySettings(BaseModel):
     pipeline: str
 
@@ -78,6 +82,7 @@ class AppSettings(BaseSettings):
     audio_hints: AudioHintSettings = AudioHintSettings()
     tts: TtsSettings = TtsSettings()
     resume: ResumeSettings = ResumeSettings()
+    rooms: RoomSettings = RoomSettings()
     stity: StitySettings
 
     @classmethod
@@ -116,6 +121,7 @@ class ServerConfig(ConfigBody):
     audio_hints: AudioHintSettings = AudioHintSettings()
     tts: TtsSettings = TtsSettings()
     resume: ResumeSettings = ResumeSettings()
+    rooms: RoomSettings = RoomSettings()
     pipeline_name: str
     stity: PipelineConfig
 
@@ -130,6 +136,7 @@ def load_config() -> ServerConfig:
             "audio_hints": settings.audio_hints.model_dump(),
             "tts": settings.tts.model_dump(),
             "resume": settings.resume.model_dump(),
+            "rooms": settings.rooms.model_dump(),
             "pipeline_name": settings.stity.pipeline,
             "stity": core_config.load_pipeline(settings.stity.pipeline),
         },

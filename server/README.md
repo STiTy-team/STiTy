@@ -131,6 +131,13 @@ and is the same person: same number, host role, settings and speaker names
 Tokens are 32 random bytes. A kept place is stored under the token's SHA-256 digest, in memory only
 (`services/conversation/seats.py`), and tokens never go into a log or a recording.
 
+## Limiting open rooms
+
+No limit by default. `STITY_ROOMS__MAX_OPEN=<n>` refuses to open more than `n` rooms at once: the app then
+disables Start, says the server is full, and enables it again when a room closes. People can still join a
+room that is open and come back to their own, and a room whose people are all away counts until their
+seats run out. There is no limit on people per room or on connections.
+
 ## Microphone hints
 
 Off by default; `STITY_AUDIO_HINTS__ENABLED=true` turns them on. The server then tells a phone whose

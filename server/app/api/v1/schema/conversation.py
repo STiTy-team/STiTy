@@ -243,6 +243,12 @@ class ReadyMessage(Message):
     resumed: bool = False
 
 
+class CapacityMessage(Message):
+    type: Literal["capacity"] = "capacity"
+    active: int
+    max: int
+
+
 class PongMessage(Message):
     type: Literal["pong"] = "pong"
 

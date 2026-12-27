@@ -76,6 +76,7 @@ class ConversationSession:
         resumable: bool = False,
         received: int = 0,
     ) -> None:
+        self._service.stop_waiting(self)
         if self._inbox is not self.participant.inbox:
             if not self.participant.understands(lang, target_lang, lang_map):
                 await self.configure(lang=lang, target_lang=target_lang, lang_map=lang_map)
@@ -197,6 +198,7 @@ class ConversationSession:
 
     async def disconnect(self) -> bool:
         """The connection ended. True when the seat stays, here or with a newer connection."""
+        self._service.stop_waiting(self)
         if self.replaced:
             return True
         if self.seat is not None and not self._shut_out:

@@ -149,6 +149,7 @@
     "title": "エラー",
     "sameLanguage": "自分と相手の言語が異なる必要があります。",
     "serverUnreachable": "接続失敗",
+    "serverFull": "サーバーが満員です。しばらくしてからもう一度お試しください。",
     "connectionLost": "サーバーとの接続が切れました。",
     "microphoneDenied": "リアルタイム翻訳にはマイクへのアクセスが必要です。設定で許可してください。",
     "microphoneUnavailable": "マイクを使用できません。ビデオ通話など他のアプリが使用中の可能性があります。",

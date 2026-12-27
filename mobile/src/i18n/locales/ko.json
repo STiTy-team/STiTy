@@ -149,6 +149,7 @@
     "title": "오류",
     "sameLanguage": "내 언어와 상대방 언어가 달라야 합니다.",
     "serverUnreachable": "연결 실패",
+    "serverFull": "서버가 가득 찼어요. 잠시 후 다시 시도해 주세요.",
     "connectionLost": "서버와의 연결이 끊어졌습니다.",
     "microphoneDenied": "실시간 번역에는 마이크 권한이 필요합니다. 설정에서 허용해 주세요.",
     "microphoneUnavailable": "마이크를 사용할 수 없습니다. 화상 통화 등 다른 앱이 사용 중일 수 있습니다.",

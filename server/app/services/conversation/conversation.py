@@ -8,7 +8,7 @@ from core.utils import clock, logging
 
 from app.config import ServerConfig
 from app.models.audio import ConversationAudio
-from app.models.conversation import Conversation, Inbox, Participant, Worker, is_partial
+from app.models.conversation import Capacity, Conversation, Inbox, Participant, Worker, is_partial
 from app.services.coach import MicCoach
 from app.services.conversation.errors import (
     AudioFailed,
@@ -18,6 +18,7 @@ from app.services.conversation.errors import (
     NotRoomHost,
     RemovedFromRoom,
     RoomEnded,
+    ServerFull,
     ServerShutdown,
 )
 from app.services.conversation.seats import Seat, Seats
@@ -59,6 +60,8 @@ class ConversationService:
         self.conversations: dict[str, Conversation] = {}
         self._tasks: set[asyncio.Task] = set()
         self._seats = Seats()
+        self._waiting: set[ConversationSession] = set()
+        self._was_full = False
 
     async def load_models(self) -> None:
         log.info("Loading models for pipeline [%s]", self.config.stity.pipeline.name)
@@ -75,7 +78,30 @@ class ConversationService:
             expects_translations=self._translation_stage is not None,
         )
         coach = MicCoach() if self.config.audio_hints.enabled else None
-        return ConversationSession(self, participant, coach)
+        session = ConversationSession(self, participant, coach)
+        self._waiting.add(session)
+        if self.capacity is not None:
+            participant.inbox.put(self.capacity)
+        return session
+
+    def stop_waiting(self, session: ConversationSession) -> None:
+        self._waiting.discard(session)
+
+    @property
+    def capacity(self) -> Capacity | None:
+        """None without a limit. A room whose members are all away still counts."""
+        limit = self.config.rooms.max_open
+        if limit is None:
+            return None
+        return Capacity(sum(c.is_open for c in self.conversations.values()), limit)
+
+    def _announce_capacity(self) -> None:
+        capacity = self.capacity
+        if capacity is None or capacity.full == self._was_full:
+            return
+        self._was_full = capacity.full
+        for session in self._waiting:
+            session.participant.inbox.put(capacity)
 
     def ensure_open(self, conversation_id: str | None) -> None:
         if self._find_open(conversation_id) is None:
@@ -255,6 +281,7 @@ class ConversationService:
         self._forget_voices(conversation)
         conversation.dismiss_participants(error)
         self._free_code(conversation)
+        self._announce_capacity()
         reason = error.code if error is not None else "empty"
         log.info("Closed conversation %s (reason: %s)", conversation.id, reason)
 
@@ -313,12 +340,16 @@ class ConversationService:
         existing = self._find_open(conversation_id)
         if existing is not None:
             return existing
+        if self.capacity is not None and self.capacity.full:
+            log.warning("Refused a new room: all %d are in use", self.capacity.max)
+            raise ServerFull("the server is full")
         conversation = Conversation(
             id=conversation_id or self._new_room_code(),
             copilot=CopilotCollector() if self.config.copilot.enabled else None,
         )
         self.conversations[conversation.id] = conversation
         log.info("Opened conversation %s", conversation.id)
+        self._announce_capacity()
         return conversation
 
     def _free_code(self, conversation: Conversation) -> None:

@@ -101,6 +101,8 @@ describe('ServerMonitor', () => {
     latest().onmessage?.({ data: JSON.stringify({ type: 'capacity', active: 20, max: 20 }) });
 
     expect(monitor.current.capacity).toEqual({ active: 20, max: 20 });
+    latest().drop();
+    expect(monitor.current.capacity).toBeNull();
     monitor.stop();
   });
 });

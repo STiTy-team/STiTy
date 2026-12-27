@@ -242,6 +242,18 @@ describe('rooms', () => {
     expect(speech.enqueue).not.toHaveBeenCalled();
   });
 
+  it('says the server is full, and can start once a spot opens', async () => {
+    const { controller, openSession } = setup();
+    openSession.mockRejectedValueOnce(new SessionRefusedError('server_full', 'server_full'));
+    await controller.start();
+
+    expect(useConversationStore.getState()).toMatchObject({ phase: 'failed', error: 'serverFull' });
+
+    await controller.start();
+
+    expect(useConversationStore.getState()).toMatchObject({ phase: 'recording', error: null });
+  });
+
   it('reports a code the server refuses, and retries in the same room', async () => {
     const { controller, openSession } = setup();
     openSession.mockRejectedValueOnce(

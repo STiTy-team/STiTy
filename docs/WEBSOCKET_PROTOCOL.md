@@ -26,6 +26,7 @@ The contract between the conversation server (`server/`, message models in
 | `hello` | `message`, `serverConfig` | Connected |
 | `ready` | `message`, `conversationId`, `participantId`, `speech`, `resumeToken`, `resumed` | Streaming initialized. `speech` is true when the server can answer `speak`; for the last two see [Reconnecting](#reconnecting) |
 | `pong` | — | Answer to `ping` |
+| `capacity` | `active`, `max` | Rooms open now and the most this server opens (`STITY_ROOMS__MAX_OPEN`). Sent only with a limit, and only to a connection that has not sent `start`: once after `hello`, then whenever the server becomes full or stops being full. On a full server a `start` that would open a room is refused with 4429 `server_full`; joining an open room and taking a seat back still work |
 | `speech` | `utteranceId`, `seq`, `last`, `text`, `sampleRate`, `audio` | One spoken clause: base64 mono s16le at `sampleRate` (24000). Sent only to the client that asked |
 | `speech_failed` | `utteranceId`, `reason` | That utterance will get no more audio |
 | `config_ok` | `lang`, `targetLang`, `langMap` | Echo of the applied `config` |

@@ -1,6 +1,7 @@
 from app.models.conversation.conversation import Conversation, Worker
 from app.models.conversation.events import (
     AudioHint,
+    Capacity,
     Closed,
     ConversationEvent,
     ConversationSettingsChanged,
@@ -20,6 +21,7 @@ from app.models.conversation.participant import Participant
 
 __all__ = [
     "AudioHint",
+    "Capacity",
     "Closed",
     "Conversation",
     "ConversationEvent",

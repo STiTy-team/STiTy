@@ -149,6 +149,7 @@
     "title": "Error",
     "sameLanguage": "Mi idioma y el del otro deben ser distintos.",
     "serverUnreachable": "Conexión fallida",
+    "serverFull": "El servidor está lleno. Inténtalo de nuevo en un momento.",
     "connectionLost": "Se perdió la conexión con el servidor.",
     "microphoneDenied": "La traducción en vivo necesita acceso al micrófono. Actívalo en Ajustes.",
     "microphoneUnavailable": "El micrófono no está disponible. Puede que otra app, como una videollamada, lo esté usando.",

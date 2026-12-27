@@ -98,6 +98,7 @@ export class ServerMonitor {
       onClose: ({ code }) => {
         log.debug('standby closed', code);
         this.connection = null;
+        this.update({ capacity: null });
         this.scheduleRetry();
       },
     });

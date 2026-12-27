@@ -40,6 +40,11 @@ class AudioFailed(ConversationError):
     status_code = 500
 
 
+class ServerFull(ConversationError):
+    code = "server_full"
+    status_code = 429
+
+
 class SessionReplaced(ConversationError):
     code = "session_replaced"
     status_code = 409

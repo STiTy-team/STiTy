@@ -887,6 +887,7 @@ export class ConversationController {
 }
 
 const ROOM_NOT_FOUND = 'conversation_not_found';
+const SERVER_FULL = 'server_full';
 
 /** The server's reasons for ending a room for this phone. */
 const CLOSED_ROOM_ERRORS: Record<string, ConversationErrorCode> = {
@@ -910,6 +911,7 @@ const errorCode = (error: unknown): ConversationErrorCode => {
   if (error instanceof MicrophonePermissionError) return 'microphoneDenied';
   if (error instanceof SessionRefusedError && error.code) {
     if (error.code === ROOM_NOT_FOUND) return 'roomNotFound';
+    if (error.code === SERVER_FULL) return 'serverFull';
     const closedRoom = CLOSED_ROOM_ERRORS[error.code];
     if (closedRoom) return closedRoom;
   }

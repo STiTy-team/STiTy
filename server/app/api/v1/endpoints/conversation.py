@@ -9,6 +9,7 @@ from core.utils import langs, logging
 
 from app.api.v1.schema.conversation import (
     AudioHintMessage,
+    CapacityMessage,
     ClientMessage,
     ConfigMessage,
     ConversationConfigMessage,
@@ -38,6 +39,7 @@ from app.api.websocket import WebSocketConnectionHandler
 from app.containers import Container
 from app.models.conversation import (
     AudioHint,
+    Capacity,
     ConversationSettingsChanged,
     FinalOutput,
     FoldOutput,
@@ -181,6 +183,8 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
                     yield SpeechMessage.of(event)
                 case SpeechFailed():
                     yield SpeechFailedMessage.of(event)
+                case Capacity():
+                    yield CapacityMessage(active=event.active, max=event.max)
                 case Pong():
                     yield PongMessage()
 

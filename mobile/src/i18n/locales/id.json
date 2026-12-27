@@ -149,6 +149,7 @@
     "title": "Kesalahan",
     "sameLanguage": "Bahasa saya dan bahasa mitra harus berbeda.",
     "serverUnreachable": "Koneksi gagal",
+    "serverFull": "Server penuh. Coba lagi sebentar lagi.",
     "connectionLost": "Koneksi ke server terputus.",
     "microphoneDenied": "Terjemahan langsung memerlukan akses mikrofon. Izinkan di Pengaturan.",
     "microphoneUnavailable": "Mikrofon tidak tersedia. Aplikasi lain, seperti panggilan video, mungkin sedang menggunakannya.",

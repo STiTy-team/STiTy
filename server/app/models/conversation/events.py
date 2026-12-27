@@ -212,6 +212,16 @@ class AudioHint:
 
 
 @dataclass(frozen=True)
+class Capacity:
+    active: int
+    max: int
+
+    @property
+    def full(self) -> bool:
+        return self.active >= self.max
+
+
+@dataclass(frozen=True)
 class Pong:
     pass
 

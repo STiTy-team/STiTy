@@ -11,7 +11,14 @@ from starlette.websockets import WebSocketDisconnect, WebSocketState
 from core import config as core_config
 
 from app.api.v1.schema.conversation import client_message
-from app.config import CopilotSettings, RecordingSettings, ResumeSettings, ServerConfig, ServerSettings
+from app.config import (
+    CopilotSettings,
+    RecordingSettings,
+    ResumeSettings,
+    RoomSettings,
+    ServerConfig,
+    ServerSettings,
+)
 from app.models.conversation import Conversation
 from app.services.conversation import ConversationService, workers
 from app.services.conversation.seats import Seats
@@ -95,6 +102,7 @@ async def until(condition, sec=3.0):
 @unittest.skipUnless(HAS_INJECTOR, "needs dependency_injector (in the server environment)")
 class ReconnectBase(unittest.IsolatedAsyncioTestCase):
     hold_sec = 30.0
+    max_open: int | None = None
 
     async def asyncSetUp(self):
         logging.disable(logging.ERROR)
@@ -104,6 +112,7 @@ class ReconnectBase(unittest.IsolatedAsyncioTestCase):
             recording=RecordingSettings(),
             copilot=CopilotSettings(enabled=True),
             resume=ResumeSettings(hold_sec=self.hold_sec),
+            rooms=RoomSettings(max_open=self.max_open),
             pipeline_name="mock",
             stity=core_config.load_pipeline("mock"),
         )

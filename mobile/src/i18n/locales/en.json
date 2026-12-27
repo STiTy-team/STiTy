@@ -149,6 +149,7 @@
     "title": "Error",
     "sameLanguage": "My language and peer language must be different.",
     "serverUnreachable": "Connection failed",
+    "serverFull": "The server is full. Try again in a moment.",
     "connectionLost": "The connection to the server was lost.",
     "microphoneDenied": "Microphone access is needed for live translation. Allow it in Settings.",
     "microphoneUnavailable": "The microphone is unavailable. Another app, such as a video call, may be using it.",
