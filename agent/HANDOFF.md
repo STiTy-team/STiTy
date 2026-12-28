@@ -193,7 +193,7 @@ The code of M1–M14 runs and its tests pass. These claims in section 11 need co
 - **M9 "guarantee held" is wrong.** The threshold bounds the share of all errors that get accepted. On v3 that is 6.95%, above the promised 5%. 3.42% is a different quantity, the error rate among accepted lines. The overlap (.85) and acoustic (.60) weights are hand-set, not fitted.
 - **Small or favourable tests.** M5: the echo clips are the enrolled voice clips themselves with simulated echo, and the matching text is handed in; 24 echo and 8 human clips, no real loudspeaker. M8: 16 hand-written pairs. M6: 10 aligned clips, AUROC .75. M7: six hand-picked terms. M14 soak: 15 s on a synthetic tone, CPU modules only.
 
-## 13. Work after the audit (2026-12-27, ledger 163-187)
+## 13. Work after the audit (2026-12-27, ledger 163-189)
 
 | Module | State | Result |
 |---|---|---|
@@ -218,6 +218,7 @@ The code of M1–M14 runs and its tests pass. These claims in section 11 need co
 | M43 shared-table layouts | connected, Standard is the default | Conversation settings > Screen layout: Shared table shows both languages at the same size, Face to face turns the far half around. Speakers are numbered by first appearance on screen. Seen in headless Chrome only. **Open: should Shared table be the default (user's decision)?** |
 | M33 lines made up over our own voice | connected, on in the v2 configs (`min_voiced_sec: 0.25`) | Short, very quiet lines with hardly any detected voice are dropped, only while our voice plays. Echo replays: lines with nobody talking 42 -> 16, words lost unchanged. **Most wrong lines remain: people half erased by the echo canceller.** |
 | M42 titles | connected | "Mr.", "Mrs.", "Ms.", "Dr." and "Prof." no longer end a line. 7 of 7 cuts joined on real audio, no other line changed. |
+| M45 whole-line retranslation | **not merged**, branch `agent/x/m45-rejoin` | Redoes a line shown in pieces once it is finished. Missed its pass mark on new recordings (6:3 and 11:4 better:worse, needed 3:1 with both judges): Korean without a subject can switch person. English to Korean looked good (2:0, 7:1) but needs fresh recordings. Evidence in `agent/logs/m45/`. |
 | M26 overlap freeze | loads now; off in the v2 configs | No clear effect on speaker labels. |
 
 Not verified by anyone: how the server voice sounds (30 clips to listen to in `agent/logs/m31_voice_samples/`), a real phone, and the iPhone code, which has never been compiled.
