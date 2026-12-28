@@ -100,6 +100,7 @@
     "nameSpeakerTitle": "Ai đang nói?",
     "nameSpeakerMessage": "Tên này hiện ở mọi câu của người nói này. Nếu một người bị tách thành hai người nói, hãy đặt cùng một tên cho cả hai. Để trống để xóa tên.",
     "unclear": "Có thể nghe nhầm",
+    "noTranslation": "Không có bản dịch",
     "audioHints": {
       "move_closer": "Giọng bạn hơi nhỏ. Hãy lại gần điện thoại hơn một chút.",
       "audio_clipping": "Âm thanh quá lớn. Hãy lùi xa điện thoại một chút."
@@ -129,6 +130,15 @@
     "addAction": "Thêm",
     "remove": "Xóa {{term}}",
     "full": "Bạn có thể thêm tối đa {{max}} thuật ngữ. Hãy xóa bớt một mục trong cài đặt hội thoại trước."
+  },
+  "screenLayout": {
+    "title": "Bố cục màn hình",
+    "reader": "Tiêu chuẩn",
+    "readerHint": "Ưu tiên ngôn ngữ của bạn. Bản dịch lời bạn nói hiển thị nhỏ.",
+    "table": "Xem chung",
+    "tableHint": "Hai ngôn ngữ cùng cỡ chữ, luôn ở cùng một vị trí. Dành cho nhiều người cùng xem một màn hình.",
+    "faceToFace": "Đối diện",
+    "faceToFaceHint": "Chia đôi màn hình và xoay ngược nửa phía đối diện. Đặt thiết bị nằm phẳng ở giữa."
   },
   "addOns": {
     "title": "Tiện ích bổ sung",

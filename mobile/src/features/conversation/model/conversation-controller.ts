@@ -480,6 +480,7 @@ export class ConversationController {
       this.saveSpeakerNames();
       if (!session.resumed) {
         this.pendingLines.clear();
+        actions.stopAwaitingTranslation();
         this.restartSpeakers();
       }
       this.sendContext();
@@ -757,7 +758,10 @@ export class ConversationController {
     const pending = this.pendingLines.get(pendingKey);
     if (pending) {
       this.pendingLines.delete(pendingKey);
-      if (!translation) return;
+      if (!translation) {
+        actions.stopAwaitingTranslation(pending.entryId);
+        return;
+      }
       actions.fillTranslation(pending.entryId, translation, unclear);
       if (unclear || Date.now() - pending.shownAt > LATE_SPEECH_LIMIT_MS) return;
       this.announceTranslation(language, translation, message.speaker);
@@ -780,6 +784,12 @@ export class ConversationController {
         fullTranslation,
         unclear,
         message.speaker?.trim() || undefined,
+        {
+          ...(message.targetLang && {
+            translationLanguage: normalizeLanguageCode(message.targetLang),
+          }),
+          ...(message.pending && { pending: true }),
+        },
       ),
     };
     if (message.segmentId) this.segmentEntries.set(message.segmentId, this.lastFinal.entryId);

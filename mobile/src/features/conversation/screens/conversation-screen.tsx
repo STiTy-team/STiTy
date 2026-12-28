@@ -10,6 +10,7 @@ import { IconButton } from '@/components/icon-button';
 import { ScreenHeader } from '@/components/screen-header';
 import { AudioHintNotice } from '@/features/conversation/components/audio-hint-notice';
 import { ErrorBanner } from '@/features/conversation/components/error-banner';
+import { FaceToFaceFeed } from '@/features/conversation/components/face-to-face-feed';
 import { InviteSheet } from '@/features/conversation/components/invite-sheet';
 import { MicOffNotice } from '@/features/conversation/components/mic-off-notice';
 import { LargeFeed } from '@/features/conversation/components/large-feed';
@@ -49,6 +50,7 @@ export const ConversationScreen = () => {
   const demo = useConversationStore((state) => state.demo);
   const languages = usePreferencesStore((state) => state.languages);
   const largeText = useConversationPreferences((state) => state.largeText);
+  const screenLayout = useConversationPreferences((state) => state.screenLayout);
   const holdToTalk = useConversationPreferences((state) => state.holdToTalk);
   const canInvite = useConversationStore(selectCanInvite);
   const micOff = useConversationStore(selectMicOff);
@@ -81,6 +83,8 @@ export const ConversationScreen = () => {
 
   // The demo is the app's introduction, so it always plays in the plain layout.
   const large = !demo && largeText;
+  const layout = demo ? 'reader' : screenLayout;
+  const table = layout === 'table';
   const hold = !demo && holdToTalk;
   const title = languages.map((code) => languageName(t, code)).join(', ');
 
@@ -117,7 +121,13 @@ export const ConversationScreen = () => {
         }
       />
       <View style={styles.feed}>
-        {large ? <LargeFeed /> : <TranscriptFeed />}
+        {layout === 'faceToFace' ? (
+          <FaceToFaceFeed large={large} />
+        ) : large ? (
+          <LargeFeed table={table} />
+        ) : (
+          <TranscriptFeed table={table} />
+        )}
         <AudioHintNotice />
       </View>
       {micOff && <MicOffNotice />}

@@ -100,6 +100,7 @@
     "nameSpeakerTitle": "Wer spricht hier?",
     "nameSpeakerMessage": "Der Name steht bei allen Sätzen dieser Stimme. Wurde eine Person in zwei Stimmen aufgeteilt, gib beiden denselben Namen. Leer lassen, um den Namen zu entfernen.",
     "unclear": "Vielleicht falsch verstanden",
+    "noTranslation": "Keine Übersetzung",
     "audioHints": {
       "move_closer": "Deine Stimme ist leise. Geh etwas näher ans Telefon.",
       "audio_clipping": "Der Ton ist zu laut. Geh etwas weiter vom Telefon weg."
@@ -129,6 +130,15 @@
     "addAction": "Hinzufügen",
     "remove": "{{term}} entfernen",
     "full": "Du kannst bis zu {{max}} Begriffe hinzufügen. Entferne zuerst einen in den Gesprächseinstellungen."
+  },
+  "screenLayout": {
+    "title": "Bildschirmaufteilung",
+    "reader": "Standard",
+    "readerHint": "Deine Sprache steht im Vordergrund. Übersetzungen deiner Worte sind klein.",
+    "table": "Gemeinsam",
+    "tableHint": "Beide Sprachen gleich groß und immer an derselben Stelle. Für mehrere Personen vor einem Bildschirm.",
+    "faceToFace": "Gegenüber",
+    "faceToFaceHint": "Teilt den Bildschirm und dreht die Hälfte für die Person gegenüber um. Leg das Gerät flach zwischen euch."
   },
   "addOns": {
     "title": "Zusatzfunktionen",

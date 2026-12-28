@@ -14,12 +14,12 @@ export const useNameSpeaker = () => {
   const { t } = useTranslation();
   return useCallback(
     async (speaker: string) => {
-      const { speakerNames } = useConversationStore.getState();
+      const { speakerNames, speakerNumbers } = useConversationStore.getState();
       const name = await showPrompt({
         title: t('conversation.nameSpeakerTitle'),
         message: t('conversation.nameSpeakerMessage'),
         value: speakerNames[speaker] ?? '',
-        placeholder: speakerLabel(t, speaker, {}),
+        placeholder: speakerLabel(t, speaker, { number: speakerNumbers[speaker] }),
         confirmLabel: t('common.save'),
         cancelLabel: t('common.cancel'),
         maxLength: MAX_GLOSSARY_TERM_LENGTH,

@@ -14,6 +14,7 @@ import { ScreenHeader } from '@/components/screen-header';
 import { GlossarySection } from '@/features/conversation/components/glossary-section';
 import { LanguageList } from '@/features/conversation/components/language-list';
 import { OutputModeControl } from '@/features/conversation/components/output-mode-control';
+import { ScreenLayoutControl } from '@/features/conversation/components/screen-layout-control';
 import { SessionStatusLine } from '@/features/conversation/components/session-status';
 import { RoomSection } from '@/features/conversation/components/room-section';
 import { useEndConversation } from '@/features/conversation/hooks/use-end-conversation';
@@ -73,6 +74,7 @@ export const ConversationSettingsScreen = () => {
         showsVerticalScrollIndicator={false}
       >
         <RoomSection />
+        <ScreenLayoutControl />
         <LanguageList />
         <GlossarySection />
         {speechAvailable && (

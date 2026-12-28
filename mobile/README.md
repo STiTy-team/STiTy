@@ -216,6 +216,21 @@ uses the token.
 - The token lives in the controller's memory only, never in the store, storage, logs or usage events.
 - A server without `resumeToken` in `ready` gets no automatic tries: the conversation pauses with the error.
 
+**Screen layout** (Conversation settings, kept in `conversation-preferences.ts` as `screenLayout`) decides
+who the transcript is laid out for:
+
+- **Standard** (`reader`, the default): for the phone's owner. Someone else's line leads with its
+  translation; the owner's own line leads with what was said, with a small translation.
+- **Shared table** (`table`): both languages at the same size on every line, in the order the languages were
+  added: one above the other with a language tag, or in two columns from 600 px. The tag of the language
+  that was spoken is colored.
+- **Face to face** (`faceToFace`): the far half shows the other language, turned around, with its labels in
+  that language. "Mine" is the near half, so changing my language swaps the sides.
+
+`model/table-line.ts` decides what goes in each language's place. A late translation shows "…", a line without
+one says so, and words in a third language get a tagged row of their own in the shared table. With large text each
+language shows one sentence at a time. Present shows two columns for either shared layout. The demo always plays in Standard.
+
 **Add-ons** (hold to talk, large text, vibrate on translation) are switches in Conversation
 settings, kept in `conversation-preferences.ts`; the controller reads them per chunk and per
 translation. **Present mode** (`/present`) shows the same conversation in landscape for a
@@ -267,6 +282,11 @@ vendor is plugged in with `setTelemetrySink`.
 
 ## Speaker names, terms and microphone hints
 
+Speakers are numbered by first appearance on this screen, because the server's first visible label can be
+"Speaker 3". The number is only for display: `speakerNumber` on the line is given once and never changes, and
+names, `speakerNames` and records stay keyed by the server's label. A saved record is numbered the same way,
+from its first paragraph, also in its shared text and action items (`speakerNumbersOf`). The server's meeting notes use its own labels.
+
 When a `final` carries a `speaker` label, tapping it names that speaker on all of their lines. Two
 labels given the same name read as one person. Long-pressing a line pins a word from it, with an
 optional translation (`source=translation`), and conversation settings lists the pinned terms and the
@@ -274,8 +294,8 @@ topic. Names, terms and topic last until the conversation ends.
 
 The server counts speakers from 1 again in a new room, so after a reconnect without `resumed: true` (also
 after a phone comes back from the background) "Speaker 1" may be someone else. The app then drops the
-names: lines so far keep the name they showed and can't be renamed, and later lines show the server's label until
-the user names it. A server that appends such a session to the same record must give the new speakers
+names: lines so far keep the name and number they showed and can't be renamed, and later speakers get the next
+numbers until the user names them. A server that appends such a session to the same record must give the new speakers
 labels the record doesn't have yet, because the names sent afterwards replace the whole list.
 
 A saved record keeps the names. The app sends the whole list with
@@ -283,7 +303,7 @@ A saved record keeps the names. The app sends the whole list with
 after every change, so a name given before the record existed is saved too, and renaming or clearing
 replaces the old one. The server puts each name in `speakers[].name` of the record, next to `label`; the
 speaker's `id` is the label from `final`. The transcript, its shared text and the owners of action
-items show the name; a record without names opens with the labels it had. `RecordNames`
+items show the name; a speaker without one shows as a number. `RecordNames`
 (`model/record-names.ts`) sends one request at a time and tries again after 2, 10 and 30 seconds when
 offline, also after End, but not once the app is closed. The server must accept names only from the record's owner, and
 a shared room has no record, so nobody can change another person's names. Names are personal data: they

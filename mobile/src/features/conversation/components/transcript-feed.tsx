@@ -3,6 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { FlatList, Text, View, type ListRenderItem } from 'react-native';
 
 import { useNameSpeaker } from '@/features/conversation/hooks/use-name-speaker';
+import {
+  useLanguageSettings,
+  useReaderTranslation,
+  useTableColumns,
+} from '@/features/conversation/hooks/use-table-settings';
 import { useTypewriter } from '@/features/conversation/hooks/use-typewriter';
 import {
   selectCanSetContext,
@@ -10,15 +15,18 @@ import {
   useConversationStore,
 } from '@/features/conversation/model/conversation-store';
 import { buildFeed, type FeedItem } from '@/features/conversation/model/feed';
+import { languageName } from '@/features/conversation/language-name';
+import { tableLanguages } from '@/features/conversation/model/table-line';
 import { speakerNameOf } from '@/features/conversation/model/transcript';
-import { usePreferencesStore } from '@/stores/preferences-store';
 import { makeStyles, spacing, typography } from '@/theme';
 
 import { AddTermSheet } from './add-term-sheet';
 import { FeedEventRow } from './feed-event';
+import { LiveTableItem, TableItem } from './table-item';
 import { TranscriptItem } from './transcript-item';
 
-export const TranscriptFeed = () => {
+/** Every line so far. `table` gives both languages the same size and a fixed place. */
+export const TranscriptFeed = ({ table = false }: { table?: boolean }) => {
   const { t } = useTranslation();
   const styles = useStyles();
   const listRef = useRef<FlatList<FeedItem>>(null);
@@ -26,7 +34,9 @@ export const TranscriptFeed = () => {
   const events = useConversationStore((state) => state.events);
   const partial = useConversationStore((state) => state.partial);
   const speechPending = useConversationStore((state) => state.speechPending);
-  const myLanguage = usePreferencesStore((state) => state.myLanguage);
+  const settings = useLanguageSettings();
+  const { myLanguage } = settings;
+  const columns = useTableColumns();
   const inRoom = useConversationStore(selectInRoom);
   const speakerNames = useConversationStore((state) => state.speakerNames);
   const canPin = useConversationStore(selectCanSetContext);
@@ -40,6 +50,14 @@ export const TranscriptFeed = () => {
   const renderItem: ListRenderItem<FeedItem> = ({ item }) =>
     item.kind === 'event' ? (
       <FeedEventRow event={item.event} />
+    ) : table ? (
+      <TableItem
+        entry={item.entry}
+        speakerName={speakerNameOf(item.entry, speakerNames)}
+        entrance={item.entry.fromPartial ? 'firm' : 'appear'}
+        onNameSpeaker={item.entry.formerSpeaker ? undefined : nameSpeaker}
+        onPinTerm={canPin ? pinTerm : undefined}
+      />
     ) : (
       <TranscriptItem
         language={item.entry.language}
@@ -47,6 +65,7 @@ export const TranscriptFeed = () => {
         translation={item.entry.translation}
         unclear={item.entry.unclear}
         speaker={item.entry.speaker}
+        speakerNumber={item.entry.speakerNumber}
         speakerName={speakerNameOf(item.entry, speakerNames)}
         mine={item.entry.language === myLanguage}
         speakerKnown={!inRoom}
@@ -56,24 +75,34 @@ export const TranscriptFeed = () => {
       />
     );
 
-  const live = partial ? (
-    <TranscriptItem
-      language={partial.language}
-      text={shown}
-      translation={partial.translation ?? ''}
-      committedTranslation={partial.committedTranslation}
-      mine={partial.language === myLanguage}
-      speakerKnown={!inRoom}
-      entrance="partial"
-    />
-  ) : speechPending ? (
-    <View style={styles.pending} accessibilityLabel={t('conversation.transcribing')}>
-      <Text style={styles.pendingText}>…</Text>
-    </View>
-  ) : null;
+  const live =
+    partial && table ? (
+      <LiveTableItem partial={{ ...partial, text: shown }} />
+    ) : partial ? (
+      <TranscriptItem
+        language={partial.language}
+        text={shown}
+        translation={partial.translation ?? ''}
+        committedTranslation={partial.committedTranslation}
+        mine={partial.language === myLanguage}
+        speakerKnown={!inRoom}
+        entrance="partial"
+      />
+    ) : speechPending ? (
+      <View style={styles.pending} accessibilityLabel={t('conversation.transcribing')}>
+        <Text style={styles.pendingText}>…</Text>
+      </View>
+    ) : null;
 
   return (
     <>
+      {table && columns && (
+        <View style={styles.headings}>
+          {tableLanguages(settings).map((language) => (
+            <ColumnHeading key={language} language={language} />
+          ))}
+        </View>
+      )}
       <FlatList
         ref={listRef}
         data={items}
@@ -81,7 +110,9 @@ export const TranscriptFeed = () => {
         renderItem={renderItem}
         style={styles.list}
         contentContainerStyle={styles.content}
-        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+        onContentSizeChange={(_, height) =>
+          listRef.current?.scrollToOffset({ offset: height, animated: true })
+        }
         ListEmptyComponent={
           live ? undefined : (
             <View style={styles.empty}>
@@ -101,7 +132,26 @@ export const TranscriptFeed = () => {
   );
 };
 
+const ColumnHeading = ({ language }: { language: string }) => {
+  const styles = useStyles();
+  const t = useReaderTranslation(language);
+  return (
+    <Text style={styles.heading} accessibilityRole="header">
+      {languageName(t, language)}
+    </Text>
+  );
+};
+
 const useStyles = makeStyles((colors) => ({
+  headings: {
+    flexDirection: 'row',
+    gap: spacing.xxl,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  heading: { ...typography.label, flex: 1, color: colors.textSecondary },
   list: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: spacing.lg },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xxxl },

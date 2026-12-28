@@ -2,30 +2,54 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, Text, View } from 'react-native';
 
 import { languageName } from '@/features/conversation/language-name';
+import {
+  useLanguageSettings,
+  useTableColumns,
+} from '@/features/conversation/hooks/use-table-settings';
 import { useConversationPreferences } from '@/features/conversation/model/conversation-preferences';
 import {
   selectInRoom,
   useConversationStore,
 } from '@/features/conversation/model/conversation-store';
+import { entryTableLine, partialTableLine } from '@/features/conversation/model/table-line';
 import { speakerNameOf } from '@/features/conversation/model/transcript';
 import { speakerLabel } from '@/features/conversation/speaker-label';
-import { usePreferencesStore } from '@/stores/preferences-store';
 import { makeStyles, spacing, typography } from '@/theme';
+
+import { TableCells } from './table-cells';
 
 /**
  * One sentence at a time, as large as the screen allows, for when the phone is held up between
- * two people in a loud place. The live partial takes over while someone is speaking.
+ * two people in a loud place. The live partial takes over while someone is speaking. `table` shows
+ * both languages at that size.
  */
-export const LargeFeed = () => {
+export const LargeFeed = ({ table = false }: { table?: boolean }) => {
   const { t } = useTranslation();
   const styles = useStyles();
   const last = useConversationStore((state) => state.entries[state.entries.length - 1]);
   const partial = useConversationStore((state) => state.partial);
   const talking = useConversationStore((state) => state.talking);
-  const myLanguage = usePreferencesStore((state) => state.myLanguage);
+  const settings = useLanguageSettings();
+  const { myLanguage } = settings;
+  const columns = useTableColumns();
   const speakerNames = useConversationStore((state) => state.speakerNames);
   const inRoom = useConversationStore(selectInRoom);
   const holdToTalk = useConversationPreferences((state) => state.holdToTalk);
+
+  if (partial && table) {
+    return (
+      <ScrollView contentContainerStyle={styles.stage} accessibilityLiveRegion="polite">
+        <Text style={styles.who}>{t('conversation.transcribing')}</Text>
+        <TableCells
+          line={partialTableLine(partial, settings)}
+          columns={columns}
+          tagged
+          live
+          size={typography.display}
+        />
+      </ScrollView>
+    );
+  }
 
   if (partial) {
     const partialMine = partial.language === myLanguage;
@@ -80,8 +104,8 @@ export const LargeFeed = () => {
   const secondary = mine ? last.translation : last.translation ? last.text : '';
 
   const who = last.speaker
-    ? `${speakerNameOf(last, speakerNames) ?? speakerLabel(t, last.speaker, {})} · ${languageName(t, last.language)}`
-    : mine && !inRoom
+    ? `${speakerLabel(t, last.speaker, { name: speakerNameOf(last, speakerNames), number: last.speakerNumber })} · ${languageName(t, last.language)}`
+    : mine && !inRoom && !table
       ? t('conversation.me')
       : languageName(t, last.language);
 
@@ -91,8 +115,20 @@ export const LargeFeed = () => {
         {who}
         {last.unclear && <Text style={styles.unclear}> · {t('conversation.unclear')}</Text>}
       </Text>
-      <Text style={[styles.headline, last.unclear && styles.live]}>{headline}</Text>
-      {!!secondary && <Text style={styles.secondary}>{secondary}</Text>}
+      {table ? (
+        <TableCells
+          line={entryTableLine(last, settings)}
+          columns={columns}
+          tagged
+          unclear={last.unclear}
+          size={typography.display}
+        />
+      ) : (
+        <>
+          <Text style={[styles.headline, last.unclear && styles.live]}>{headline}</Text>
+          {!!secondary && <Text style={styles.secondary}>{secondary}</Text>}
+        </>
+      )}
     </ScrollView>
   );
 };

@@ -100,6 +100,7 @@
     "nameSpeakerTitle": "Qui parle ?",
     "nameSpeakerMessage": "Le nom s’affiche sur toutes les phrases de cet intervenant. Si une même personne apparaît comme deux intervenants, donnez-leur le même nom. Laissez vide pour retirer le nom.",
     "unclear": "Peut-être mal entendu",
+    "noTranslation": "Pas de traduction",
     "audioHints": {
       "move_closer": "Votre voix est faible. Rapprochez-vous un peu du téléphone.",
       "audio_clipping": "Le son est trop fort. Éloignez-vous un peu du téléphone."
@@ -129,6 +130,15 @@
     "addAction": "Ajouter",
     "remove": "Retirer {{term}}",
     "full": "Vous pouvez ajouter jusqu’à {{max}} termes. Retirez-en d’abord un dans les réglages de la conversation."
+  },
+  "screenLayout": {
+    "title": "Disposition de l’écran",
+    "reader": "Standard",
+    "readerHint": "Votre langue est mise en avant. Les traductions de vos paroles sont en petit.",
+    "table": "Partagé",
+    "tableHint": "Les deux langues à la même taille, toujours à la même place. Pour plusieurs personnes devant un même écran.",
+    "faceToFace": "Face à face",
+    "faceToFaceHint": "Divise l’écran en deux et retourne la moitié d’en face. Posez l’appareil à plat entre vous."
   },
   "addOns": {
     "title": "Options",

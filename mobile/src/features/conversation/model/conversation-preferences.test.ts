@@ -35,6 +35,16 @@ describe('conversation preferences', () => {
     });
   });
 
+  it('starts with the standard layout and remembers another one', () => {
+    const { partialize, merge } = store.persist.getOptions();
+    expect(store.getState().screenLayout).toBe('reader');
+    store.getState().setScreenLayout('table');
+    const saved = partialize!(store.getState());
+    store.getState().reset();
+    expect(merge?.(saved, store.getState()).screenLayout).toBe('table');
+    expect(merge?.({ screenLayout: 'sideways' }, store.getState()).screenLayout).toBe('reader');
+  });
+
   it('does not save the output mode or mute', () => {
     const saved = store.persist.getOptions().partialize!(store.getState());
     expect(saved).not.toHaveProperty('outputMode');

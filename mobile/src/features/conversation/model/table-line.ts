@@ -1,0 +1,102 @@
+import { peerLanguageOf, type LanguageSettings } from '@/stores/preferences-store';
+
+import type { LivePartial, TranscriptEntry } from './transcript';
+
+/**
+ * One language's place in a line.
+ * - said, translated: there is text.
+ * - waiting: the translation is still coming.
+ * - missing: nothing is coming.
+ * - folded: the words are already on another line.
+ */
+export type TableCell = {
+  language: string;
+  state: 'said' | 'translated' | 'waiting' | 'missing' | 'folded';
+  text: string;
+  /** The end of a live line, which may still change. */
+  draft?: string;
+};
+
+export type TableLine = {
+  /** One cell per conversation language, in the order asked for. */
+  cells: TableCell[];
+  /** What was said, or translated, in a language that has no place of its own. */
+  others: { language: string; text: string; draft?: string }[];
+};
+
+/** The two languages on screen in the order they were added, so changing "mine" moves nothing. */
+export const tableLanguages = (settings: LanguageSettings): string[] => {
+  const peer = peerLanguageOf(settings);
+  return settings.languages.filter((code) => code === settings.myLanguage || code === peer);
+};
+
+/** The server's rule for a pair: mine goes to the peer, and anything else comes to me. */
+const translationLanguageOf = (language: string, settings: LanguageSettings): string =>
+  language === settings.myLanguage ? peerLanguageOf(settings) : settings.myLanguage;
+
+type Part = { language: string; state: 'said' | 'translated'; text: string; draft?: string };
+
+const arrange = (
+  parts: Part[],
+  empty: (language: string) => TableCell['state'],
+  settings: LanguageSettings,
+): TableLine => {
+  const languages = tableLanguages(settings);
+  const filled = parts.filter(({ text, draft }) => text || draft);
+  return {
+    cells: languages.map(
+      (language) =>
+        filled.find((part) => part.language === language) ?? {
+          language,
+          state: empty(language),
+          text: '',
+        },
+    ),
+    others: filled
+      .filter(({ language }) => !languages.includes(language))
+      .map(({ language, text, draft }) => ({ language, text, ...(draft && { draft }) })),
+  };
+};
+
+export const entryTableLine = (
+  {
+    language,
+    text,
+    translation,
+    translationLanguage,
+    pending,
+    folded,
+  }: Pick<
+    TranscriptEntry,
+    'language' | 'text' | 'translation' | 'translationLanguage' | 'pending' | 'folded'
+  >,
+  settings: LanguageSettings,
+): TableLine => {
+  const target = translationLanguage || translationLanguageOf(language, settings);
+  return arrange(
+    [
+      ...(folded ? [] : [{ language, state: 'said' as const, text }]),
+      { language: target, state: 'translated', text: translation },
+    ],
+    (code) => (folded ? 'folded' : pending && code === target ? 'waiting' : 'missing'),
+    settings,
+  );
+};
+
+export const partialTableLine = (
+  { language, text, translation = '', committedTranslation = '' }: LivePartial,
+  settings: LanguageSettings,
+): TableLine =>
+  arrange(
+    [
+      { language, state: 'said', text: '', draft: text },
+      {
+        language: translationLanguageOf(language, settings),
+        state: 'translated',
+        text: committedTranslation,
+        draft: translation,
+      },
+    ],
+    () => 'waiting',
+    settings,
+  );

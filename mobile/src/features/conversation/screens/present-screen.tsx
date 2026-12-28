@@ -8,11 +8,19 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { goBack } from '@/components/go-back';
 import { Logo } from '@/components/logo';
+import { TableCells } from '@/features/conversation/components/table-cells';
 import { SessionControls } from '@/features/conversation/components/session-controls';
+import { useLanguageSettings } from '@/features/conversation/hooks/use-table-settings';
+import { useConversationPreferences } from '@/features/conversation/model/conversation-preferences';
 import {
   setPresenting,
   useConversationStore,
 } from '@/features/conversation/model/conversation-store';
+import {
+  entryTableLine,
+  partialTableLine,
+  type TableLine,
+} from '@/features/conversation/model/table-line';
 import type { TranscriptEntry } from '@/features/conversation/model/transcript';
 import { screenOrientation } from '@/services/screen-orientation';
 import { fonts, spacing } from '@/theme';
@@ -37,7 +45,8 @@ const headlineSize = (width: number, height: number) =>
 /**
  * The conversation for a room: landscape, made to be mirrored to a big screen. Sentences fill from
  * the top, then the newest holds the bottom while older ones fade out under the logo, translation
- * large and original under it; a tap shows or hides the controls.
+ * large and original under it, or both languages side by side at one size unless the screen layout
+ * is the reader's; a tap shows or hides the controls.
  */
 export const PresentScreen = () => {
   const { t } = useTranslation();
@@ -45,6 +54,8 @@ export const PresentScreen = () => {
   const insets = useSafeAreaInsets();
   const entries = useConversationStore((state) => state.entries);
   const partial = useConversationStore((state) => state.partial);
+  const settings = useLanguageSettings();
+  const table = useConversationPreferences((state) => state.screenLayout !== 'reader');
   const phase = useConversationStore((state) => state.phase);
   const error = useConversationStore((state) => state.error);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -133,11 +144,21 @@ export const PresentScreen = () => {
             <Sentence
               key={entry.id}
               entry={entry}
+              table={table ? entryTableLine(entry, settings) : undefined}
               size={size}
               faded={index < shown.length - 1 || partial !== null}
             />
           ))}
-          {partial && (
+          {partial && table && (
+            <TableCells
+              line={partialTableLine(partial, settings)}
+              columns
+              live
+              size={tableText(size)}
+              scheme="dark"
+            />
+          )}
+          {partial && !table && (
             <Text
               style={[styles.original, { fontSize: size * 0.55, lineHeight: size * 0.75 }]}
               numberOfLines={2}
@@ -164,6 +185,9 @@ export const PresentScreen = () => {
   );
 };
 
+/** Half the width per language, so the text is smaller than a headline and larger than an original. */
+const tableText = (size: number) => ({ fontSize: size * 0.7, lineHeight: size * 0.95 });
+
 const TopFade = () => (
   <Svg width="100%" height={FADE_HEIGHT} style={styles.fade} pointerEvents="none">
     <Defs>
@@ -178,10 +202,12 @@ const TopFade = () => (
 
 const Sentence = ({
   entry,
+  table,
   size,
   faded,
 }: {
   entry: TranscriptEntry;
+  table?: TableLine;
   size: number;
   faded: boolean;
 }) => {
@@ -189,8 +215,20 @@ const Sentence = ({
   const headline = entry.translation || entry.text;
   return (
     <View style={[styles.sentence, faded && styles.faded]}>
-      <Text style={[styles.headline, { fontSize: size, lineHeight: size * 1.22 }]}>{headline}</Text>
-      {!!entry.translation && (
+      {table ? (
+        <TableCells
+          line={table}
+          columns
+          unclear={entry.unclear && !faded}
+          size={tableText(size)}
+          scheme="dark"
+        />
+      ) : (
+        <Text style={[styles.headline, { fontSize: size, lineHeight: size * 1.22 }]}>
+          {headline}
+        </Text>
+      )}
+      {!table && !!entry.translation && (
         <Text style={[styles.original, { fontSize: size * 0.5, lineHeight: size * 0.7 }]}>
           {entry.text}
         </Text>
