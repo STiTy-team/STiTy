@@ -1,14 +1,22 @@
-from collections.abc import Iterable
+from collections.abc import Sequence
+from typing import NamedTuple
 
 from ..registry import Component, Speech
 
-__all__ = ["Detector", "Speech"]
+__all__ = ["Detector", "Heard", "Speech"]
+
+
+class Heard(NamedTuple):
+    start: float
+    end: float
+    voiced: bool
+    level_db: float
 
 
 class Detector(Component):
     spans: list
     voiced_until: float | None = None
-    voiced_windows: Iterable[tuple[float, float]] | None = None
+    heard: Sequence[Heard] | None = None
 
     def start(self, **_) -> None:
         self.spans = []

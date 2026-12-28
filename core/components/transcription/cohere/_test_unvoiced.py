@@ -6,13 +6,23 @@ import numpy as np
 
 from core.components.transcription.cohere.transcriber import CohereTranscriber
 from core.components.transcription.cohere.worker import SR, LocalAgreementStream
+from core.components.vad.base import Heard
 
 SECOND = b"\x00" * 32000
 
 
-class Voice:
-    def __init__(self, *windows):
-        self.voiced_windows = windows or None
+def room(said, seconds=8, quiet=(), deaf=()):
+    windows = []
+    for i in range(seconds * 10):
+        at = i / 10 + 0.05
+        within = lambda spans: any(start <= at < end for start, end in spans)
+        level = -45.0 if within(quiet) else -20.0 if within(said) else -60.0
+        windows.append(Heard(i / 10, (i + 1) / 10, within(said) and not within(deaf), level))
+    return SimpleNamespace(heard=windows)
+
+
+def words(text, start, sec=0.2):
+    return text, "", [[start + sec * i, start + sec * (i + 1)] for i in range(len(text.split()))]
 
 
 def hear(replies, vad, limit=0.25):
@@ -45,37 +55,53 @@ def shown(out):
     return [x.text for x in out if x.type == "partial"]
 
 
+TALK = [words("We won.", 0.1), words("They lost.", 1.1), words("What luck.", 2.1)]
+TALKED = [(0.1, 0.5), (1.1, 1.5), (2.1, 2.5)]
+SAID = ["We won.", "They lost.", "What luck."]
+
+
 class UnvoicedLineTest(unittest.TestCase):
-    thanks = [("Thank you.", "", [[0.2, 0.4], [0.4, 0.6]])]
+    thanks = [*TALK, words("Thank you.", 3.2)]
 
-    def test_a_line_said_over_no_voice_is_dropped(self):
-        t, out = hear(self.thanks, Voice((5.0, 5.1)))
-        self.assertEqual((lines(out), t.lines_dropped), ([], 1))
+    def test_a_quiet_line_over_no_voice_is_dropped(self):
+        t, out = hear(self.thanks, room(TALKED, quiet=[(3.2, 3.6)]))
+        self.assertEqual((lines(out), t.lines_dropped), (SAID, 1))
 
-    def test_the_same_words_are_kept_when_somebody_says_them(self):
-        t, out = hear(self.thanks, Voice((0.25, 0.55)))
-        self.assertEqual((lines(out), t.lines_dropped), (["Thank you."], 0))
+    def test_the_same_words_are_kept_when_somebody_says_them_however_quietly(self):
+        said = [*TALKED, (3.2, 3.6)]
+        self.assertEqual(lines(hear(self.thanks, room(said))[1]), [*SAID, "Thank you."])
+        self.assertEqual(lines(hear(self.thanks, room(said, quiet=[(3.2, 3.6)]))[1]), [*SAID, "Thank you."])
+
+    def test_a_line_as_loud_as_the_others_is_kept_when_the_detector_misses_it(self):
+        t, out = hear(self.thanks, room([*TALKED, (3.2, 3.6)], deaf=[(3.0, 4.0)]))
+        self.assertEqual((lines(out), t.lines_dropped), ([*SAID, "Thank you."], 0))
+
+    def test_a_long_line_is_kept(self):
+        long = words("This took me more than two seconds to say.", 3.0, sec=0.3)
+        vad = room(TALKED, quiet=[(3.0, 6.0)])
+        self.assertEqual(lines(hear([*TALK, long], vad)[1]), [*SAID, long[0]])
+
+    def test_the_first_lines_are_kept_because_there_is_nothing_to_compare_with(self):
+        self.assertEqual(lines(hear([words("Thank you.", 0.2)], room([]))[1]), ["Thank you."])
 
     def test_it_is_off_by_default_and_without_a_detector_or_word_times(self):
         self.assertEqual(CohereTranscriber.validate({})["min_voiced_sec"], 0.0)
-        self.assertEqual(lines(hear(self.thanks, Voice((5.0, 5.1)), limit=0.0)[1]), ["Thank you."])
-        self.assertEqual(lines(hear(self.thanks, Voice())[1]), ["Thank you."])
-        self.assertEqual(lines(hear(self.thanks, None)[1]), ["Thank you."])
-        self.assertEqual(lines(hear([("Thank you.", "", [])], Voice((5.0, 5.1)))[1]), ["Thank you."])
+        vad, every = room(TALKED), [*SAID, "Thank you."]
+        self.assertEqual(lines(hear(self.thanks, vad, limit=0.0)[1]), every)
+        self.assertEqual(lines(hear(self.thanks, SimpleNamespace(heard=None))[1]), every)
+        self.assertEqual(lines(hear(self.thanks, None)[1]), every)
+        self.assertEqual(lines(hear([*TALK, ("Thank you.", "", [])], vad)[1]), every)
 
     def test_word_times_count_from_where_the_worker_stream_began(self):
-        replies = [("", "", []), ("Thank you.", "", [[1.2, 1.4], [1.4, 1.6]])]
-        self.assertEqual(lines(hear(replies, Voice((1.2, 1.6)))[1]), ["Thank you."])
+        t, _ = hear(TALK, room(TALKED))
+        t.fed_samples = 5 * SR
+        asyncio.run(t._open_stream(SECOND))
+        self.assertEqual(t.stream_began, 4.0)
 
     def test_words_over_no_voice_are_not_shown_before_the_line_ends(self):
-        replies = [("", "Thank", []), ("Thank you.", "", [[0.2, 0.4], [0.4, 0.6]])]
-        self.assertEqual([text for text in shown(hear(replies, Voice((5.0, 5.1)))[1]) if text], [])
-        self.assertIn("Thank", shown(hear(replies, Voice((0.0, 0.5)))[1]))
-
-    def test_a_real_line_before_it_stays(self):
-        spans = [[0.1, 0.3], [0.3, 0.6]]
-        replies = [("We won.", "", spans), ("Thank you.", "", [[1.2, 1.4], [1.4, 1.6]])]
-        self.assertEqual(lines(hear(replies, Voice((0.1, 0.6)))[1]), ["We won."])
+        replies = [*TALK, ("", "Thank", []), words("Thank you.", 3.2)]
+        self.assertNotIn("Thank", shown(hear(replies, room(TALKED))[1]))
+        self.assertIn("Thank", shown(hear(replies, room([*TALKED, (3.2, 3.6)]))[1]))
 
 
 class WordTimesTest(unittest.TestCase):

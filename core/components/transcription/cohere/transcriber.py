@@ -3,9 +3,10 @@ import json
 import re
 import struct
 import tempfile
-from collections import Counter
+from collections import Counter, deque
 from difflib import SequenceMatcher
 from pathlib import Path
+from statistics import median
 
 from core.errors import ConfigError, ProcessError
 from core.utils import audio as audio_mod
@@ -30,6 +31,11 @@ SAID_WORDS_KEPT = 8
 MAX_MISHEARD_AT_END = 2
 MIN_NEWCOMER_WORDS = 2
 WORD_TIME_SLACK_SEC = 0.2
+MAX_UNVOICED_LINE_SEC = 1.5
+UNVOICED_QUIETER_DB = 9.0
+LINE_LEVELS_KEPT = 8
+MIN_LINE_LEVELS = 3
+LOUD_SHARE = 0.2
 WORKER_LOG = Path(tempfile.gettempdir()) / f"{WORKER_NAME}.log"
 STREAMING_LANGUAGES = frozenset(
     {"ar", "de", "el", "en", "es", "fr", "it", "ko", "nl", "pl", "pt", "vi"}
@@ -130,6 +136,11 @@ def count_already_said(said: list[str], heard: list[str]) -> int:
     blocks = SequenceMatcher(None, bare(said), bare(heard), autojunk=False).get_matching_blocks()
     ends = [(b.b + b.size, len(said) - b.a - b.size) for b in blocks if b.size]
     return max((min(end + left, len(heard)) for end, left in ends if left <= MAX_MISHEARD_AT_END), default=0)
+
+
+def loud_level(windows: list) -> float:
+    levels = sorted((w.level_db for w in windows), reverse=True)
+    return levels[int(len(levels) * LOUD_SHARE)]
 
 
 def confidence(scores: list) -> float | None:
@@ -299,6 +310,7 @@ class CohereTranscriber(Transcriber):
         self.confirmed_spans: list[tuple[float, float] | None] = []
         self.stream_began = 0.0
         self.line_ended_at = 0.0
+        self.line_levels: deque[float] = deque(maxlen=LINE_LEVELS_KEPT)
         self.lines_dropped = 0
         self.pending = ""
         self.ready_end = ""
@@ -631,7 +643,7 @@ class CohereTranscriber(Transcriber):
         if not text:
             return
         timed = [span for span in spans if span]
-        if timed and self._is_unvoiced(timed[0][0] - WORD_TIME_SLACK_SEC, timed[-1][1] + WORD_TIME_SLACK_SEC):
+        if timed and self._is_line_unvoiced(timed[0][0], timed[-1][1]):
             self._drop_line(text)
             return
         self.line_ended_at = timed[-1][1] if timed else self.fed_samples / audio_mod.SAMPLING_RATE
@@ -651,19 +663,44 @@ class CohereTranscriber(Transcriber):
             )
         )
 
-    def _is_unvoiced(self, start: float, end: float) -> bool:
-        limit = self.settings["min_voiced_sec"]
-        voiced = getattr(getattr(self, "_vad", None), "voiced_windows", None)
-        if limit <= 0 or voiced is None:
+    def _heard_between(self, start: float, end: float) -> list:
+        found = []
+        for window in reversed(getattr(getattr(self, "_vad", None), "heard", None) or ()):
+            if window.end <= start:
+                break
+            if window.start < end:
+                found.append(window)
+        return found
+
+    def _is_quiet_without_voice(self, windows: list, level_db: float) -> bool:
+        return (
+            len(self.line_levels) >= MIN_LINE_LEVELS
+            and sum(w.end - w.start for w in windows if w.voiced) < self.settings["min_voiced_sec"]
+            and level_db <= median(self.line_levels) - UNVOICED_QUIETER_DB
+        )
+
+    def _is_line_unvoiced(self, start: float, end: float) -> bool:
+        if self.settings["min_voiced_sec"] <= 0:
             return False
-        return sum(max(0.0, min(end, to) - max(start, since)) for since, to in voiced) < limit
+        windows = self._heard_between(start - WORD_TIME_SLACK_SEC, end + WORD_TIME_SLACK_SEC)
+        if not windows:
+            return False
+        level_db = loud_level(windows)
+        unvoiced = end - start < MAX_UNVOICED_LINE_SEC and self._is_quiet_without_voice(windows, level_db)
+        self.line_levels.append(level_db)
+        return unvoiced
 
     def is_open_line_unvoiced(self) -> bool:
-        return self._is_unvoiced(self.line_ended_at, self.fed_samples / audio_mod.SAMPLING_RATE)
+        if self.settings["min_voiced_sec"] <= 0:
+            return False
+        now = self.fed_samples / audio_mod.SAMPLING_RATE
+        windows = self._heard_between(self.line_ended_at, now)
+        latest = [w for w in windows if w.end > now - MAX_UNVOICED_LINE_SEC]
+        return bool(latest) and self._is_quiet_without_voice(windows, loud_level(latest))
 
     def _drop_line(self, text: str) -> None:
         self.lines_dropped += 1
-        log.info("[ASR-UNVOICED] dropped %r: hardly any voice was detected while it was said", logging.said(text))
+        log.info("[ASR-UNVOICED] dropped %r: quiet, and hardly any voice was detected while it was said", logging.said(text))
         self._offer_no_text()
 
     def _offer_no_text(self) -> None:
