@@ -193,7 +193,7 @@ The code of M1–M14 runs and its tests pass. These claims in section 11 need co
 - **M9 "guarantee held" is wrong.** The threshold bounds the share of all errors that get accepted. On v3 that is 6.95%, above the promised 5%. 3.42% is a different quantity, the error rate among accepted lines. The overlap (.85) and acoustic (.60) weights are hand-set, not fitted.
 - **Small or favourable tests.** M5: the echo clips are the enrolled voice clips themselves with simulated echo, and the matching text is handed in; 24 echo and 8 human clips, no real loudspeaker. M8: 16 hand-written pairs. M6: 10 aligned clips, AUROC .75. M7: six hand-picked terms. M14 soak: 15 s on a synthetic tone, CPU modules only.
 
-## 13. Work after the audit (2026-12-27, ledger 163-183)
+## 13. Work after the audit (2026-12-27, ledger 163-184)
 
 | Module | State | Result |
 |---|---|---|
@@ -214,6 +214,7 @@ The code of M1–M14 runs and its tests pass. These claims in section 11 need co
 | M36 audit + M38 outages and overload | fixed and connected | A line whose translation takes over 2.5 s is shown as said and filled in later; a failing translator restarts itself; End and shutdown have time limits; one shared recognizer restart; a full disk no longer blanks translations; `/healthz` and `/metrics` show stuck workers; logs show only the length of speech (`STITY_LOG_SPEECH=1` for the words). Fake models only. **Open from the audit:** no limit on rooms and no access key, `make server` opens a public tunnel unless `STAGE` is set, the privacy page names the wrong services, server tests don't run in CI, production profiles start with the voice off. |
 | M37 reconnects and hidden tabs | connected (`STITY_RESUME__HOLD_SEC`, 45 s) | A dropped connection takes its place back with a private token; the room, host role, speaker numbers and missed lines stay. Desktop tabs listen while hidden. The app notices a silent network in about 8 s and reconnects by itself. Speech during the gap is lost. Tested with fake models and headless Chrome only. |
 | M39 limit on open rooms | connected, no limit by default (`STITY_ROOMS__MAX_OPEN`) | A full server refuses new rooms with `server_full` and the app says so and disables Start until a room closes; joining and reconnecting still work. **Open: how many rooms each production profile can carry through the server is unmeasured**, so no profile sets a number. |
+| M40 startup check | connected | `make server-check STITY_PROFILE=hybrid` lists what is missing, with the fix, before any model loads; every start runs it too. `ci-test.yml` runs the tests that need no GPU (never run on GitHub yet). **Open: a real start of the three profiles after this change.** |
 | M26 overlap freeze | loads now; off in the v2 configs | No clear effect on speaker labels. |
 
 Not verified by anyone: how the server voice sounds (30 clips to listen to in `agent/logs/m31_voice_samples/`), a real phone, and the iPhone code, which has never been compiled.
