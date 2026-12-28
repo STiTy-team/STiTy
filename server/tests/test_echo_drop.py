@@ -299,6 +299,18 @@ class EchoDropTests(unittest.IsolatedAsyncioTestCase):
         phone.inbox.end()
         self.assertEqual([e async for e in events], [])
         self.assertEqual([chunk for chunk, _ in room.echo._sent], [kept])
+        room.audio.open_channel("p")
+        room.audio.push("p", bytes(int(SAMPLING_RATE * 0.2) * 2))
+        room.audio.end()
+        self.assertTrue((await anext(room.audio.chunks())).over_own_voice)
+
+    async def test_our_voice_reaches_a_listener_before_anyone_opened_a_microphone(self):
+        phone = Participant(id="p", inbox=Inbox())
+        session = ConversationSession(SimpleNamespace(), phone)
+        session.conversation = Conversation("ROOM")
+        chunk = speech_chunk(voice(1), "one")
+        phone.inbox.put_background(chunk)
+        self.assertIs(await anext(session.events()), chunk)
 
 
 class EchoSettingTests(unittest.IsolatedAsyncioTestCase):

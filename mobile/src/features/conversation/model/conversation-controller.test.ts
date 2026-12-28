@@ -1053,6 +1053,32 @@ describe('ConversationController', () => {
     });
   });
 
+  it('knows which lines still wait for a translation, and what it will be in', async () => {
+    const { controller, handlers } = setup();
+    await controller.start();
+    const line = (segmentId: string, translation: string, pending = false) =>
+      handlers().onFinal({
+        type: 'final',
+        segmentId,
+        original: `말 ${segmentId}`,
+        translation,
+        language: 'ko',
+        targetLang: 'en',
+        start: segmentId,
+        pending,
+      });
+    const waiting = () =>
+      useConversationStore.getState().entries.map(({ pending }) => pending === true);
+    line('1', '', true);
+    line('2', '', true);
+    line('3', 'three');
+    expect(waiting()).toEqual([true, true, false]);
+    line('1', 'one');
+    line('2', '');
+    expect(waiting()).toEqual([false, false, false]);
+    expect(useConversationStore.getState().entries[0]?.translationLanguage).toBe('en');
+  });
+
   describe('simultaneous streaming and unclear lines', () => {
     it('merges live provisional translation on partial without dropping source text', async () => {
       const { controller, handlers } = setup();

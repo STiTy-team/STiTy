@@ -185,6 +185,32 @@ class RevisingPipelineEndToEndTest(unittest.TestCase):
         self.assertIsNone(job("Because if you're adding another QA cycle, QA 한 사이클 더 돌리면 되니까"))
         self.assertEqual(job("QA 한 사이클 더 돌리면 되니까")["src_lang"], "ko")
 
+    def test_words_nobody_said_are_not_drafted_and_leave_nothing_behind(self):
+        def pipe_with(unvoiced):
+            pipe = RevisingCascadePipeline.__new__(RevisingCascadePipeline)
+            pipe.settings = RevisingCascadePipeline.validate({})
+            pipe.own_lang, pipe.target_lang, pipe.said_so_far = "", "ko", []
+            pipe._cancel_revise()
+            pipe._reset_open()
+            pipe._lines_dropped = 0
+            tr = SimpleNamespace(
+                settings={}, confirmed="Thank you for watching this", confirmed_languages=["en"] * 5,
+                lines_dropped=0, is_open_line_unvoiced=lambda: unvoiced,
+            )
+            pipe.parts = {"translation": object(), "transcription": tr}
+            return pipe
+
+        self.assertIsNone(pipe_with(True)._prepare_revise())
+        pipe = pipe_with(False)
+        self.assertIsNotNone(pipe._prepare_revise())
+        self.assertFalse(pipe._dropped_lines())
+        pipe.last_src, pipe.spoken_tokens = "Thank you", ["감사합니다."]
+        pipe.parts["transcription"].lines_dropped = 1
+        self.assertTrue(pipe._dropped_lines())
+        self.assertFalse(pipe._dropped_lines())
+        pipe._forget_open_line()
+        self.assertEqual((pipe.last_src, pipe.spoken_tokens), ("", []))
+
     def test_a_loop_does_not_silence_the_sentence_after_it(self):
         pipe = RevisingCascadePipeline.__new__(RevisingCascadePipeline)
         pipe.settings = RevisingCascadePipeline.validate({"min_confidence": -0.5})

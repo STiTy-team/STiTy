@@ -53,6 +53,7 @@ pipeline:
     open_languages: true
     escape_loops: true
     recover_gap_sec: 1.5
+    min_voiced_sec: 0.25
     rehear_confidence: -0.25
     sure_end_margin: 1.5
     sure_mid_margin: 2.0

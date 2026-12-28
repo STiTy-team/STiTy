@@ -235,6 +235,10 @@ class SpeechChunk:
     sample_rate: int
     audio: str
 
+    @property
+    def seconds(self) -> float:
+        return len(self.audio) * 3 / 4 / 2 / self.sample_rate
+
 
 @dataclass(frozen=True)
 class SpeechFailed:

@@ -100,6 +100,7 @@
     "nameSpeakerTitle": "누가 말하고 있나요?",
     "nameSpeakerMessage": "이 화자가 한 말에 모두 이 이름이 보여요. 한 사람이 두 화자로 나뉘었다면 같은 이름을 넣어 주세요. 비워 두면 이름이 지워져요.",
     "unclear": "잘못 들었을 수 있어요",
+    "noTranslation": "번역 없음",
     "audioHints": {
       "move_closer": "목소리가 작게 들려요. 휴대폰에 조금 더 가까이 와 주세요.",
       "audio_clipping": "소리가 너무 커요. 휴대폰에서 조금 떨어져 주세요."
@@ -129,6 +130,15 @@
     "addAction": "추가",
     "remove": "{{term}} 삭제",
     "full": "용어는 {{max}}개까지 추가할 수 있어요. 대화 설정에서 하나를 먼저 삭제해 주세요."
+  },
+  "screenLayout": {
+    "title": "화면 배치",
+    "reader": "기본",
+    "readerHint": "내 언어를 크게 보여 줘요. 내가 한 말의 번역은 작게 보여요.",
+    "table": "함께 보기",
+    "tableHint": "두 언어를 같은 크기로, 늘 같은 자리에 보여 줘요. 여럿이 한 화면을 볼 때 좋아요.",
+    "faceToFace": "마주 보기",
+    "faceToFaceHint": "화면을 둘로 나누고, 맞은편 사람이 바로 읽을 수 있게 위쪽 절반을 돌려 보여 줘요. 기기를 가운데에 눕혀 놓고 쓰세요."
   },
   "addOns": {
     "title": "추가 기능",

@@ -100,6 +100,7 @@
     "nameSpeakerTitle": "Siapa yang berbicara?",
     "nameSpeakerMessage": "Nama ini muncul di semua kalimat pembicara ini. Jika satu orang terbagi menjadi dua pembicara, beri keduanya nama yang sama. Kosongkan untuk menghapus nama.",
     "unclear": "Mungkin salah dengar",
+    "noTranslation": "Tidak ada terjemahan",
     "audioHints": {
       "move_closer": "Suara Anda pelan. Dekatkan diri sedikit ke ponsel.",
       "audio_clipping": "Suaranya terlalu keras. Menjauhlah sedikit dari ponsel."
@@ -129,6 +130,15 @@
     "addAction": "Tambah",
     "remove": "Hapus {{term}}",
     "full": "Anda bisa menambahkan hingga {{max}} istilah. Hapus satu dulu di pengaturan percakapan."
+  },
+  "screenLayout": {
+    "title": "Tata letak layar",
+    "reader": "Standar",
+    "readerHint": "Bahasa Anda diutamakan. Terjemahan ucapan Anda ditampilkan kecil.",
+    "table": "Bersama",
+    "tableHint": "Kedua bahasa berukuran sama dan selalu di tempat yang sama. Untuk beberapa orang yang melihat satu layar.",
+    "faceToFace": "Berhadapan",
+    "faceToFaceHint": "Membagi layar menjadi dua dan memutar bagian untuk orang di seberang. Letakkan perangkat mendatar di tengah."
   },
   "addOns": {
     "title": "Fitur tambahan",

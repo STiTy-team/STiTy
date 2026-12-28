@@ -35,7 +35,7 @@ import {
   type TranscriptView,
 } from '@/features/records/model/reading-preferences';
 import { findMatches, transcriptText } from '@/features/records/model/records-model';
-import { speakerTitle } from '@/features/records/speaker-title';
+import { speakerNumbersOf, speakerTitle } from '@/features/records/speaker-title';
 import { track } from '@/services/telemetry';
 import { makeStyles, radius, spacing, typography } from '@/theme';
 
@@ -112,6 +112,7 @@ export const TranscriptScreen = () => {
   const doc = load.status === 'ready' ? load.doc : null;
   const paragraphs = useMemo(() => doc?.paragraphs ?? [], [doc]);
   const speakers = useMemo(() => new Map(doc?.speakers.map((s) => [s.id, s])), [doc]);
+  const numbers = useMemo(() => (doc ? speakerNumbersOf(doc) : {}), [doc]);
   const matches = useMemo(() => findMatches(paragraphs, query), [paragraphs, query]);
   const activeMatch = matches[Math.min(matchIndex, matches.length - 1)];
   const scale = READING_SCALES[scaleIndex] ?? 1;
@@ -119,10 +120,10 @@ export const TranscriptScreen = () => {
   const labelOf = useCallback(
     (paragraph: TranscriptParagraph) => {
       const speaker = speakers.get(paragraph.speakerId);
-      const who = speaker ? speakerTitle(t, speaker) : paragraph.language.toUpperCase();
+      const who = speaker ? speakerTitle(t, speaker, numbers) : paragraph.language.toUpperCase();
       return `${who} · ${formatOffset(paragraph.startMs)}`;
     },
-    [speakers, t],
+    [speakers, numbers, t],
   );
 
   const scrollToParagraph = useCallback(
@@ -287,7 +288,9 @@ export const TranscriptScreen = () => {
       <Text style={styles.meta}>
         {document.languages.map((code) => code.toUpperCase()).join(' ↔ ')}
       </Text>
-      {showSummary && <SummaryCard summary={document.summary} speakers={document.speakers} />}
+      {showSummary && (
+        <SummaryCard summary={document.summary} speakers={document.speakers} numbers={numbers} />
+      )}
       {!!document.chapters?.length && (
         <View style={styles.chapters}>
           <Text style={styles.sectionTitle} accessibilityRole="header">

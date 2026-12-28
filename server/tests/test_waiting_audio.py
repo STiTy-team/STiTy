@@ -6,7 +6,7 @@ import numpy as np
 
 from core.components.registry import Transcribed
 
-from app.models.audio import MAX_WAITING_SEC, ConversationAudio
+from app.models.audio import MAX_WAITING_SEC, VOICE_TAIL_SEC, ConversationAudio
 from app.models.conversation import Conversation, Inbox, Participant
 from app.services.conversation import workers
 from app.services.metrics import WaterfallMetrics
@@ -50,6 +50,29 @@ class AudioTests(unittest.IsolatedAsyncioTestCase):
         self.audio.push("a", tone(60, 1000) + tone(1, 2000))
         self.assertEqual((self.audio.waiting_seconds, sum(self.dropped)), (MAX_WAITING_SEC, 31))
         self.assertGreater((await hear(self.audio))[-1], 0.05)
+
+    async def over_voice(self):
+        self.audio.end()
+        return [chunk.start async for chunk in self.audio.chunks() if chunk.over_own_voice]
+
+    async def test_audio_is_marked_while_our_voice_is_heard_and_shortly_after(self):
+        self.audio.push("a", tone(2, 1))
+        self.audio.note_voice("p", 1.0)
+        self.audio.note_voice("p", 0.5)
+        self.audio.push("a", tone(6, 1))
+        marked = await self.over_voice()
+        self.assertEqual(marked[0], 0)
+        self.assertAlmostEqual(marked[-1], 2 + 1.5 + VOICE_TAIL_SEC, delta=0.21)
+
+    async def test_two_listeners_hear_their_voices_at_the_same_time(self):
+        self.audio.note_voice("p", 1.0)
+        self.audio.note_voice("q", 1.0)
+        self.audio.push("a", tone(6, 1))
+        self.assertAlmostEqual((await self.over_voice())[-1], 1 + VOICE_TAIL_SEC, delta=0.21)
+
+    async def test_without_our_voice_nothing_is_marked(self):
+        self.audio.push("a", tone(3, 1))
+        self.assertEqual(await self.over_voice(), [])
 
     async def test_each_person_has_their_own_cap(self):
         self.audio.open_channel("b")

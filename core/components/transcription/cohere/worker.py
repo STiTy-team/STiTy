@@ -617,6 +617,7 @@ class LocalAgreementStream:
         self.cut = 0
         self.final: list = []
         self.final_scores: list[tuple[float, int]] = []
+        self.final_spans: list[tuple[float, float] | None] = []
         self.reported = 0
         self.latin_language = ""
         self.in_window: list = []
@@ -720,11 +721,10 @@ class LocalAgreementStream:
         if not ends:
             before = self.final[-1][0] if self.final else ""
             n = sure_of_script([text for text, _ in words[:n]], scores, before)
-        confirmed, scores = words[:n], scores[:n]
+        confirmed, scores, spans = words[:n], scores[:n], [None] * n
         if self.recover_gap > 0 and n and alignment is not None:
-            confirmed, scores = self._fill_gaps(window, words, n, scores, alignment, cached_spans)
-        self.final += confirmed
-        self.final_scores += scores
+            confirmed, scores, spans = self._fill_gaps(window, words, n, scores, alignment, cached_spans)
+        self._add_final(confirmed, scores, spans)
         self.in_window += confirmed
         if self.overlap_detection and self.overlap_detector is not None and confirmed:
             ov = self.overlap_detector.detect(window)
@@ -793,14 +793,14 @@ class LocalAgreementStream:
 
     def _fill_gaps(
         self, window: np.ndarray, words: list, n: int, scores: list, alignment, spans=None
-    ) -> tuple[list, list]:
+    ) -> tuple[list, list, list]:
         known = len(self.in_window)
         if spans is None:
             spans = self._spans(alignment, self.in_window + words)
         if spans is None:
-            return words[:n], scores
+            return words[:n], scores, [None] * n
         gaps = {k - known: (start, end) for k, start, end in find_gaps(spans[: known + n], known, self.recover_gap)}
-        latin, filled, filled_scores = self.latin_language, [], []
+        latin, filled, filled_scores, filled_spans = self.latin_language, [], [], []
         for k, word in enumerate(words[:n]):
             if k in gaps:
                 start, end = gaps[k]
@@ -809,10 +809,18 @@ class LocalAgreementStream:
                 kept = echo_free([text for text, _ in found], before[0][0] if before else "", word[0])
                 filled += found[kept]
                 filled_scores += found_scores[kept]
+                filled_spans += [gaps[k]] * len(found[kept])
             filled.append(word)
             filled_scores.append(scores[k])
+            filled_spans.append(spans[known + k])
         self.latin_language = latin
-        return filled, filled_scores
+        return filled, filled_scores, filled_spans
+
+    def _add_final(self, words: list, scores: list, spans: list | None = None) -> None:
+        began = self.cut / SR
+        self.final += words
+        self.final_scores += scores
+        self.final_spans += [span and (began + span[0], began + span[1]) for span in spans or [None] * len(words)]
 
     def _decode_gap(self, audio: np.ndarray) -> tuple[list, list]:
         words, _, lang = self.model.hypothesis_in(audio, self.languages, [], False, 0.0, self.num_beams)
@@ -830,17 +838,20 @@ class LocalAgreementStream:
     def _scores(self, words: list) -> list[tuple[float, int]]:
         return self.model.word_scores if self.languages and words else [(0.0, 0)] * len(words)
 
-    def new_scores(self) -> list[tuple[float, int]]:
+    def new_words(self) -> dict[str, list]:
         new = range(self.reported, len(self.final))
         self.reported = len(self.final)
         scores: list[tuple[float, int]] = []
+        spans: list[tuple[float, float] | None] = []
         for i in new:
-            logprob, tokens = self.final_scores[i]
+            (logprob, tokens), span = self.final_scores[i], self.final_spans[i]
             if scores and self._continues(self.final[i][1]):
-                logprob, tokens = logprob + scores[-1][0], tokens + scores[-1][1]
-                scores.pop()
+                before, began = scores.pop(), spans.pop()
+                logprob, tokens = logprob + before[0], tokens + before[1]
+                span = (began[0], span[1]) if began and span else began or span
             scores.append((logprob, tokens))
-        return scores
+            spans.append(span and (round(span[0], 2), round(span[1], 2)))
+        return {"scores": scores, "spans": spans}
 
     def _at_endpoint(self, window: np.ndarray) -> bool:
         return self.endpoint_silence > 0 and trailing_silence(window) >= self.endpoint_silence
@@ -966,8 +977,7 @@ class LocalAgreementStream:
         if self.in_window:
             head, restart = self._window(t), t
         words, _ = self._hypothesis(head, [i for _, ids in self.in_window for i in ids], False)
-        self.final += words
-        self.final_scores += self._scores(words)
+        self._add_final(words, self._scores(words))
         self.in_window, self.history, self.partial = [], [], []
         self.cut = restart
 
@@ -975,8 +985,7 @@ class LocalAgreementStream:
         restart = t - int(self.keep * SR)
         if self.partial and self.languages:
             words, scores = self._decode_gap(self.audio[self.cut - self.offset : restart - self.offset])
-            self.final += words
-            self.final_scores += scores
+            self._add_final(words, scores)
         self.history, self.partial = [], []
         self.cut = restart
 
@@ -1080,7 +1089,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         pending=stream.partial_text(),
                         language=stream.lang,
                         latin=stream.latin_language,
-                        scores=stream.new_scores(),
+                        **stream.new_words(),
                         ready_end=stream.ready_end_text,
                         ready_end_eol=stream.ready_end_eol_text,
                         step=stream.step_count,
@@ -1095,7 +1104,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         pending="",
                         language=stream.lang,
                         latin=stream.latin_language,
-                        scores=stream.new_scores(),
+                        **stream.new_words(),
                         speaker=stream.speaker,
                     )
                     stream = None

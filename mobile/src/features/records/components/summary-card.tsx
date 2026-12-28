@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Text, View } from 'react-native';
 
 import type { TranscriptSpeaker, TranscriptSummary } from '@/domain/records';
+import type { SpeakerNumbers } from '@/domain/speakers';
 import { ownerTitle } from '@/features/records/speaker-title';
 import { makeStyles, radius, spacing, typography, useColors } from '@/theme';
 
@@ -30,9 +31,11 @@ const List = ({ title, items }: { title: string; items?: string[] }) => {
 export const SummaryCard = ({
   summary,
   speakers,
+  numbers,
 }: {
   summary: TranscriptSummary;
   speakers: readonly TranscriptSpeaker[];
+  numbers: SpeakerNumbers;
 }) => {
   const { t } = useTranslation();
   const styles = useStyles();
@@ -52,7 +55,7 @@ export const SummaryCard = ({
   }
 
   const actionItems = summary.actionItems?.map((item) =>
-    item.owner ? `${item.text} — ${ownerTitle(item.owner, speakers)}` : item.text,
+    item.owner ? `${item.text} — ${ownerTitle(t, item.owner, speakers, numbers)}` : item.text,
   );
 
   return (

@@ -227,6 +227,8 @@ class ConversationSession:
                     self._shut_out = True
                     raise item.error
                 if isinstance(item, SpeechChunk) and self.conversation is not None:
+                    if self.conversation.audio is not None:
+                        self.conversation.audio.note_voice(self.participant.id, item.seconds)
                     if self.conversation.echo is not None:
                         self.conversation.echo.note_sent(item)
                 events = self.participant.delivery.accept(item)

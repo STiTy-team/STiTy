@@ -4,6 +4,8 @@ __all__ = ["Transcriber", "Partial", "Speech", "Transcribed"]
 
 
 class Transcriber(Component):
+    over_own_voice = False
+
     def start(self, languages: list[str] | None = None, **_) -> None:
         pass
 

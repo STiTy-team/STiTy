@@ -1,3 +1,5 @@
+from collections import deque
+
 import numpy as np
 
 from core.errors import ConfigError
@@ -7,11 +9,13 @@ from core.utils import logging
 
 from .. import needs
 from . import detectors
-from .base import Detector, Speech
+from .base import Detector, Heard, Speech
 
 log = logging.getLogger(__name__)
 
 SILERO_WINDOW_SAMPLES_AT_16K = 512
+WINDOWS_KEPT = 4096
+QUIETEST = 1e-10
 
 
 class _ProbTap:
@@ -87,6 +91,7 @@ class SileroVad(Detector):
         self.consumed = 0
         self.speech_started = 0.0
         self.voiced_until = 0.0
+        self.heard = deque(maxlen=WINDOWS_KEPT)
 
     def detect(self, audio: bytes) -> Speech | None:
         if self.disabled:
@@ -116,8 +121,13 @@ class SileroVad(Detector):
                         )
                         if self.spans and self.spans[-1][1] is None:
                             self.spans[-1][1] = mark["end"] / audio_mod.SAMPLING_RATE
-                if self.iterator.model.prob >= self.iterator.threshold:
+                voiced = self.iterator.model.prob >= self.iterator.threshold
+                if voiced:
                     self.voiced_until = at
+                level_db = 10 * float(np.log10(np.mean(window**2) + QUIETEST))
+                self.heard.append(
+                    Heard(at - SILERO_WINDOW_SAMPLES_AT_16K / audio_mod.SAMPLING_RATE, at, voiced, level_db)
+                )
                 offset += SILERO_WINDOW_SAMPLES_AT_16K
             self.consumed += offset
             self.buffer = self.buffer[offset:]
@@ -126,4 +136,5 @@ class SileroVad(Detector):
             self.disabled = True
             self.spans = []
             self.voiced_until = None
+            self.heard = None
         return ended

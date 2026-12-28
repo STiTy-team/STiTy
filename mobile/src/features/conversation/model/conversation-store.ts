@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 import type { AudioHint } from '@/api';
 import type { Room, Roster } from '@/domain/rooms';
-import type { SpeakerNames } from '@/domain/speakers';
+import { numberSpeaker, type SpeakerNames, type SpeakerNumbers } from '@/domain/speakers';
 
 import type { ConversationErrorCode } from './conversation-error';
 import type { ConversationPhase } from './conversation-machine';
@@ -42,6 +42,10 @@ type ConversationState = {
   talking: boolean;
   /** Names the user gave the server's speaker labels; the same name twice is one person. */
   speakerNames: SpeakerNames;
+  /** The number shown for each of the server's labels, by first appearance on this screen. */
+  speakerNumbers: SpeakerNumbers;
+  /** The highest number given so far, also to speakers from before the labels started over. */
+  speakerCount: number;
   /** Terms the user pinned, newest first, each "term" or "source=translation". */
   glossaryTerms: string[];
   topic: string;
@@ -66,6 +70,8 @@ const INITIAL_STATE: ConversationState = {
   serverSpeech: false,
   talking: false,
   speakerNames: {},
+  speakerNumbers: {},
+  speakerCount: 0,
   glossaryTerms: [],
   topic: '',
   audioHint: '',
@@ -125,11 +131,12 @@ export const conversationActions = {
     set(({ speakerNames }) => ({ speakerNames: renameSpeaker(speakerNames, speaker, name) })),
   /**
    * The server counts speakers from 1 again, so "Speaker 1" may now be someone else. Lines so far
-   * keep the names they show, and no name carries over.
+   * keep the names and numbers they show, no name carries over, and numbering goes on.
    */
   restartSpeakers: () =>
     set(({ entries, speakerNames }) => ({
       speakerNames: {},
+      speakerNumbers: {},
       entries: entries.map((entry) =>
         entry.speaker && !entry.formerSpeaker
           ? { ...entry, formerSpeaker: { name: speakerNameOf(entry, speakerNames) } }
@@ -153,34 +160,47 @@ export const conversationActions = {
     translation: string,
     unclear = false,
     speaker?: string,
+    translated: Pick<TranscriptEntry, 'translationLanguage' | 'pending'> = {},
   ): string => {
     nextEntryId += 1;
     const id = String(nextEntryId);
     const fromPartial = get().partial !== null;
-    set(({ entries }) => ({
-      entries: [
-        ...entries,
-        {
-          id,
-          language,
-          text,
-          translation,
-          fromPartial,
-          time: Date.now(),
-          ...(unclear ? { unclear: true } : {}),
-          ...(speaker ? { speaker } : {}),
-        },
-      ],
-      partial: null,
-      speechPending: false,
-    }));
+    set(({ entries, speakerNumbers, speakerCount }) => {
+      const numbers = speaker
+        ? numberSpeaker(speakerNumbers, speaker, speakerCount)
+        : speakerNumbers;
+      const speakerNumber = speaker && numbers[speaker];
+      return {
+        speakerNumbers: numbers,
+        speakerCount: Math.max(speakerCount, speakerNumber || 0),
+        entries: [
+          ...entries,
+          {
+            id,
+            language,
+            text,
+            translation,
+            fromPartial,
+            time: Date.now(),
+            ...(unclear ? { unclear: true } : {}),
+            ...(speaker ? { speaker } : {}),
+            ...(speakerNumber ? { speakerNumber } : {}),
+            ...translated,
+          },
+        ],
+        partial: null,
+        speechPending: false,
+      };
+    });
     return id;
   },
 
   /** A brig fold shrinks a committed bubble to what the transcript does not already carry. */
   rewriteEntry: (id: string, text: string, translation: string): void =>
     set(({ entries }) => ({
-      entries: entries.map((entry) => (entry.id === id ? { ...entry, text, translation } : entry)),
+      entries: entries.map((entry) =>
+        entry.id === id ? { ...entry, text, translation, folded: true } : entry,
+      ),
     })),
 
   /** A brig fold with nothing left removes the bubble; the transcription pane still shows it. */
@@ -195,9 +215,20 @@ export const conversationActions = {
           ? entry
           : {
               ...entry,
+              pending: undefined,
               translation: [entry.translation, translation].filter(Boolean).join(' '),
               ...(unclear ? { unclear: true } : {}),
             },
+      ),
+    })),
+
+  /** No translation is coming for this line, or for any line when no id is given. */
+  stopAwaitingTranslation: (id?: string): void =>
+    set(({ entries }) => ({
+      entries: entries.map((entry) =>
+        entry.pending && (id === undefined || entry.id === id)
+          ? { ...entry, pending: undefined }
+          : entry,
       ),
     })),
 
