@@ -7,7 +7,7 @@ export const ROOM_CODE_LENGTH = 6;
  * Every conversation can be shared by the code the server gives it; `code` is null until then, and
  * stays null for a saved conversation, whose id belongs to its record. `joining` makes the server refuse a code that
  * isn't open, so a mistyped code fails instead of opening an empty room. It clears once connected,
- * so a resume reopens the room even if everyone else has left. `shared` is set by inviting or
+ * so the host's resume reopens the room even if everyone else has left. `shared` is set by inviting or
  * joining, and from then on the phone behaves as one of several listening in a room.
  */
 export type Room = { code: string | null; joining: boolean; shared: boolean };

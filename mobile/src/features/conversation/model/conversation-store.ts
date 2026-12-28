@@ -7,7 +7,13 @@ import type { SpeakerNames } from '@/domain/speakers';
 import type { ConversationErrorCode } from './conversation-error';
 import type { ConversationPhase } from './conversation-machine';
 import { pinGlossaryTerm, renameSpeaker, sanitizeTopic } from './speaker-glossary';
-import type { FeedEvent, LivePartial, SettingChange, TranscriptEntry } from './transcript';
+import {
+  speakerNameOf,
+  type FeedEvent,
+  type LivePartial,
+  type SettingChange,
+  type TranscriptEntry,
+} from './transcript';
 
 type ConversationState = {
   /** Changed only by the controller's transition(); see conversation-machine.ts. */
@@ -117,12 +123,26 @@ export const conversationActions = {
   setAudioHint: (audioHint: AudioHint) => set({ audioHint }),
   nameSpeaker: (speaker: string, name: string) =>
     set(({ speakerNames }) => ({ speakerNames: renameSpeaker(speakerNames, speaker, name) })),
+  /**
+   * The server counts speakers from 1 again, so "Speaker 1" may now be someone else. Lines so far
+   * keep the names they show, and no name carries over.
+   */
+  restartSpeakers: () =>
+    set(({ entries, speakerNames }) => ({
+      speakerNames: {},
+      entries: entries.map((entry) =>
+        entry.speaker && !entry.formerSpeaker
+          ? { ...entry, formerSpeaker: { name: speakerNameOf(entry, speakerNames) } }
+          : entry,
+      ),
+    })),
   pinTerm: (term: string) =>
     set(({ glossaryTerms }) => ({ glossaryTerms: pinGlossaryTerm(glossaryTerms, term) })),
   unpinTerm: (term: string) =>
     set(({ glossaryTerms }) => ({ glossaryTerms: glossaryTerms.filter((item) => item !== term) })),
   setTopic: (topic: string) => set({ topic: sanitizeTopic(topic) }),
   markSpeechPending: () => set({ speechPending: true }),
+  stopWaitingForSpeech: () => set({ speechPending: false }),
   clearLive: () => set({ partial: null, speechPending: false }),
   setPartial: (partial: LivePartial | null) => set({ partial, speechPending: false }),
 

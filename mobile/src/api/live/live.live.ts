@@ -3,7 +3,7 @@ import type { HttpClient } from '@/api/http';
 import type { AuthApi, LiveApi, LiveSession } from '@/api/types';
 import { appInfo } from '@/config/app-info';
 
-import { AsrSession } from './ws/asr-session';
+import { AsrSession, type StartOptions } from './ws/asr-session';
 import { CONVERSATION_PATH } from './ws/protocol';
 import { ServerMonitor } from './ws/server-monitor';
 
@@ -27,24 +27,29 @@ export const createLiveSession = (
         throw error;
       }
     },
-    async open({ languages, save, conversationId, room, recording, context, device, handlers }) {
+    async open({ languages, save, conversationId, room, resume, timeoutMs, handlers, ...options }) {
       const token = save ? await auth.accessToken() : null;
       const session = new AsrSession(url, handlers);
-      const ready = await session.open({
+      const start: StartOptions = {
         ...languages,
-        ...context,
+        ...options.context,
         clientVersion: appInfo.version,
-        recording,
-        device,
+        recording: options.recording,
+        device: options.device,
+        resumable: true,
+        ...(resume && { resumeToken: resume.token, received: resume.received }),
         ...(token
           ? { token, save: true, conversationId: conversationId ?? undefined }
           : { save: false, ...(room?.code && { conversationId: room.code, join: room.joining }) }),
-      });
+      };
+      const ready = await session.open(start, timeoutMs);
       const live: LiveSession = {
         conversationId: token ? ready.conversationId : null,
         roomCode: token ? null : ready.conversationId,
         participantId: ready.participantId,
         speech: ready.speech,
+        resumeToken: ready.resumeToken,
+        resumed: ready.resumed,
         get isOpen() {
           return session.isOpen;
         },

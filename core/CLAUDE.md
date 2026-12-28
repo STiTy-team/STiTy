@@ -45,6 +45,10 @@ class MyTranslator(Translator):
 | `correction` | `correctors` | `correct(text, language)` → 고친 텍스트. **`mock` 외에 등록된 백엔드가 아직 없다** |
 | `pipeline` | `pipelines` | `start` / `listen(audio)` / `finish`. `REQUIRED`·`OPTIONAL` 로 자기 부품을 선언한다 |
 
+실행에 파일·키·GPU 가 필요한 부품은 `needs(settings)` 로 **지금 없는 것**만 돌려준다
+(`components/needs.py`). 서버가 모델을 올리기 전에 모아서 고치는 법과 함께 보여준다.
+네트워크를 쓰거나 모델을 올리면 안 된다.
+
 **백엔드를 등록하는 자리는 파일 그 자체다.** 종류 패키지의 `__init__.py` 는 레지스트리를
 만들고 `discover(__name__)` 를 부를 뿐이고, 그 디렉토리의 모듈을 전부 import 한다 — 새
 백엔드는 파일 하나를 떨구면 끝이고 지우면 사라진다. 목록을 손으로 적던 시절에는 그 import

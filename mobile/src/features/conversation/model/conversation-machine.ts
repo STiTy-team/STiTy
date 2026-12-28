@@ -1,12 +1,14 @@
 /**
  * The conversation's one state. `failed` is idle with an error from the last start; `resuming`
- * is a start from `paused`, which falls back to `paused` instead of `failed`.
+ * is a start from `paused`, which falls back to `paused` instead of `failed`. `reconnecting` is
+ * `recording` without its server: the microphone stays on, but nothing is sent or kept.
  *
  *   idle/failed → starting → recording ⇄ paused → resuming → recording
+ *   recording → reconnecting → recording/paused
  *   any → ending → idle
  */
 export type ConversationPhase =
-  'idle' | 'starting' | 'recording' | 'paused' | 'resuming' | 'ending' | 'failed';
+  'idle' | 'starting' | 'recording' | 'reconnecting' | 'paused' | 'resuming' | 'ending' | 'failed';
 
 export type ConversationEvent =
   | 'start'
@@ -15,6 +17,8 @@ export type ConversationEvent =
   | 'pause'
   | 'resume'
   | 'resumeFailed'
+  /** The connection dropped and the server may still keep this phone's place. */
+  | 'reconnect'
   /** The connection or microphone stopped on its own, or a scripted session finished. */
   | 'interrupt'
   /** The app left the screen; a start or resume in flight is cancelled. */
@@ -27,17 +31,24 @@ const TRANSITIONS: Record<
   Partial<Record<ConversationPhase, ConversationPhase>>
 > = {
   start: { idle: 'starting', failed: 'starting' },
-  started: { starting: 'recording', resuming: 'recording' },
+  started: { starting: 'recording', resuming: 'recording', reconnecting: 'recording' },
   startFailed: { starting: 'failed' },
-  pause: { recording: 'paused' },
+  pause: { recording: 'paused', reconnecting: 'paused' },
   resume: { paused: 'resuming' },
   resumeFailed: { resuming: 'paused' },
-  interrupt: { recording: 'paused' },
-  background: { starting: 'paused', resuming: 'paused', recording: 'paused' },
+  reconnect: { recording: 'reconnecting' },
+  interrupt: { recording: 'paused', reconnecting: 'paused' },
+  background: {
+    starting: 'paused',
+    resuming: 'paused',
+    recording: 'paused',
+    reconnecting: 'paused',
+  },
   end: {
     idle: 'ending',
     starting: 'ending',
     recording: 'ending',
+    reconnecting: 'ending',
     paused: 'ending',
     resuming: 'ending',
     failed: 'ending',
@@ -51,9 +62,9 @@ export const nextPhase = (
   event: ConversationEvent,
 ): ConversationPhase | null => TRANSITIONS[event][phase] ?? null;
 
-/** A start or resume is in flight. */
+/** A start, resume or reconnect is in flight. */
 export const isConnecting = (phase: ConversationPhase): boolean =>
-  phase === 'starting' || phase === 'resuming';
+  phase === 'starting' || phase === 'resuming' || phase === 'reconnecting';
 
 /** A conversation is open: connecting, recording or paused. */
 export const isInConversation = (phase: ConversationPhase): boolean =>

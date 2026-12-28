@@ -1,6 +1,7 @@
 export type ConversationErrorCode =
   | 'sameLanguage'
   | 'serverUnreachable'
+  | 'serverFull'
   | 'connectionLost'
   | 'roomNotFound'
   | 'removedFromRoom'

@@ -156,6 +156,7 @@ controller's `transition()` along the table in `model/conversation-machine.ts`:
 
 ```
 idle/failed → starting → recording ⇄ paused → resuming → recording
+recording → reconnecting → recording/paused
 any → ending → idle
 ```
 
@@ -189,12 +190,31 @@ microphone or a socket open.
 5. Going to the background pauses and releases the socket and microphone, and cancels a start
    or resume in flight; returning resumes and resends the same `conversationId`, so the
    conversation stays one record. A conversation already paused stays paused. Only `background`
-   counts: iOS `inactive` (Control Center, a call banner) leaves the session running.
+   counts: iOS `inactive` (Control Center, a call banner) leaves the session running. A hidden tab in a
+   desktop browser doesn't count either while a conversation is open: it keeps listening
+   (`src/config/background-listening.ts`). Phone browsers and iPads pause. Closing or reloading the
+   page is End.
 6. Closing a session sends `stop` and keeps the socket for up to 2 s, until the server closes it,
    so the sentence the server flushes last still reaches the record (and, after a background
    pause, the transcript).
 7. On End, home shows "Saved · Open" linking to the record, or a sign-in prompt for a guest. The
    Save switch is a saved preference, so it stays as the user left it.
+
+### When the connection drops
+
+The app pings every 2 s and counts a connection as lost when nothing has arrived for 6 to 8 s, but only if
+that server has answered a ping before. It then shows "Reconnecting…" and tries at once and
+after 1, 2, 4, 8 and 8 s more, for 40 s at most, with the `resumeToken` from `ready`
+([protocol](../docs/WEBSOCKET_PROTOCOL.md#reconnecting)). The server gives back the same seat and sends the
+lines that were missed. If no try works, the conversation pauses with the error, and Resume still
+uses the token.
+
+- What is said during the gap is not translated: the microphone stays on, but its audio is dropped.
+- Pause turns the microphone off and the tries go on, so a host's room survives; a conversation already paused
+  reconnects the same way, without the microphone. End stops the tries and makes one last connection to
+  tell the server, so the room closes at once if the network allows and after 45 s otherwise.
+- The token lives in the controller's memory only, never in the store, storage, logs or usage events.
+- A server without `resumeToken` in `ready` gets no automatic tries: the conversation pauses with the error.
 
 **Add-ons** (hold to talk, large text, vibrate on translation) are switches in Conversation
 settings, kept in `conversation-preferences.ts`; the controller reads them per chunk and per
@@ -252,6 +272,12 @@ labels given the same name read as one person. Long-pressing a line pins a word 
 optional translation (`source=translation`), and conversation settings lists the pinned terms and the
 topic. Names, terms and topic last until the conversation ends.
 
+The server counts speakers from 1 again in a new room, so after a reconnect without `resumed: true` (also
+after a phone comes back from the background) "Speaker 1" may be someone else. The app then drops the
+names: lines so far keep the name they showed and can't be renamed, and later lines show the server's label until
+the user names it. A server that appends such a session to the same record must give the new speakers
+labels the record doesn't have yet, because the names sent afterwards replace the whole list.
+
 A saved record keeps the names. The app sends the whole list with
 `PATCH /conversations/{id}` `{"speakerNames": {"Speaker 1": "Minji"}}` as soon as the record exists and
 after every change, so a name given before the record existed is saved too, and renaming or clearing
@@ -281,7 +307,8 @@ on the conversation server first, and stays open with an error unless the room i
 never reaches the conversation screen. That request goes to the WebSocket's host over `http(s)`, not
 `EXPO_PUBLIC_API_URL`. The code is then sent as `conversationId` in `start` with `join: true`, so a
 room that closed in between is still refused (close code 4404, shown as `errors.roomNotFound`). The
-code lives in `room` in the conversation store and is used again on resume.
+code lives in `room` in the conversation store and is used again on resume. A guest resumes with
+`join: true`, so a room that ended meanwhile says so instead of reopening empty with the guest as host.
 
 Inviting or joining makes the conversation shared until it ends. The server mixes every phone's
 microphone into one stream, so a shared conversation has no speaker labels: lines show the language
@@ -291,8 +318,9 @@ the last phone leaves.
 The first phone is the host (방장). Everyone sees who is in the room in conversation settings
 (`room-section.tsx`), and the host can turn each mic on or off, turn all mics on or off, and remove
 someone. The server enforces this; the phone only reflects it, showing a notice and "Mic off" in
-place of Listening. There is one host and no handover: when the host's connection ends, including
-when the app goes to the background, the room closes for everyone.
+place of Listening. There is one host and no handover: when the host ends the conversation, or
+their phone app goes to the background, the room closes for everyone. When only their connection drops,
+the room waits 45 s for them.
 
 A saved conversation has no code to share, because its `conversationId` is the id of its record, so
 Invite is hidden while saving.

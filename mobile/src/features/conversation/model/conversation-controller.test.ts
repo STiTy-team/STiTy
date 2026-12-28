@@ -5,7 +5,7 @@ import {
   type LiveOpenOptions,
   type LiveSession,
 } from '@/api';
-import { joinRoom } from '@/domain/rooms';
+import { joinRoom, newRoom } from '@/domain/rooms';
 import { MicrophonePermissionError } from '@/services/audio/microphone';
 import type { ServerSpeechPort } from '@/services/speech/server-tts-engine';
 
@@ -13,6 +13,8 @@ import { AUDIO_HINT_MIN_MS } from './audio-hint';
 import {
   CONTEXT_DEBOUNCE_MS,
   ConversationController,
+  RECONNECT_PAUSES_MS,
+  STABLE_CONNECTION_MS,
   LATE_SPEECH_LIMIT_MS,
 } from './conversation-controller';
 import {
@@ -23,6 +25,7 @@ import {
   setPresenting,
   useConversationStore,
 } from './conversation-store';
+import { speakerNameOf } from './transcript';
 import type {
   AudioOutputPort,
   MicrophonePort,
@@ -64,6 +67,8 @@ const fakeSession = (conversationId: string | null, roomCode: string | null): Fa
     roomCode: conversationId ? null : roomCode,
     participantId: 'me',
     speech: false,
+    resumeToken: null,
+    resumed: false,
     speak: jest.fn(),
     stopSpeaking: jest.fn(),
     setMic: jest.fn(),
@@ -88,6 +93,8 @@ type Overrides = {
   /** What the server answers in `ready`. */
   conversationId?: string | null;
   speech?: boolean;
+  /** The server keeps seats, as a new one does. */
+  seats?: boolean;
 };
 
 const setup = (overrides: Overrides = {}) => {
@@ -103,6 +110,10 @@ const setup = (overrides: Overrides = {}) => {
       options.room?.code ?? SERVER_CODE,
     );
     session.speech = overrides.speech ?? false;
+    if (overrides.seats) {
+      session.resumeToken = options.resume?.token ?? `token-${sessions.length + 1}`;
+      session.resumed = options.resume !== undefined;
+    }
     sessions.push(session);
     return session;
   };
@@ -229,6 +240,18 @@ describe('rooms', () => {
 
     expect(useConversationStore.getState().entries).toHaveLength(1);
     expect(speech.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('says the server is full, and can start once a spot opens', async () => {
+    const { controller, openSession } = setup();
+    openSession.mockRejectedValueOnce(new SessionRefusedError('server_full', 'server_full'));
+    await controller.start();
+
+    expect(useConversationStore.getState()).toMatchObject({ phase: 'failed', error: 'serverFull' });
+
+    await controller.start();
+
+    expect(useConversationStore.getState()).toMatchObject({ phase: 'recording', error: null });
   });
 
   it('reports a code the server refuses, and retries in the same room', async () => {
@@ -1412,5 +1435,345 @@ describe('microphone hints', () => {
     await controller.start();
     jest.advanceTimersByTime(AUDIO_HINT_MIN_MS);
     expect(hint()).toBe('');
+  });
+});
+
+describe('a lost connection to a server that keeps seats', () => {
+  beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate'] }));
+  afterEach(() => jest.useRealTimers());
+
+  const begin = async (overrides: Overrides = {}, room = joinRoom('ABC234')) => {
+    const app = setup({ seats: true, ...overrides });
+    await app.controller.start({ room });
+    const lose = (reason?: string) => {
+      app.session().isOpen = false;
+      app.handlers().onLost(reason);
+    };
+    const after = async (ms: number) => {
+      await jest.advanceTimersByTimeAsync(ms);
+      await flush();
+    };
+    return { ...app, lose, after };
+  };
+  const roster = (hostId: string) => ({
+    type: 'room' as const,
+    hostId,
+    participants: ['me', 'p1'].map((id, index) => ({ id, number: index + 1, canSpeak: true })),
+  });
+  const final = (original: string) => ({
+    type: 'final' as const,
+    original,
+    translation: '',
+    language: 'en',
+    speaker: 'Speaker 1',
+  });
+  const refuse = (code: string) => new SessionRefusedError(code, code);
+  const offline = () => new SessionRefusedError('');
+
+  it('takes the seat back and says how much it received, with the microphone still on', async () => {
+    const { handlers, lose, after, openSession, microphone, sendChunk, session } = await begin();
+    handlers().onFinal(final('one'));
+    handlers().onFold!({
+      type: 'fold',
+      segmentId: '1',
+      targetLang: '',
+      original: '',
+      replacement: '',
+    });
+    lose();
+    expect(useConversationStore.getState()).toMatchObject({ phase: 'reconnecting', error: null });
+    sendChunk(new ArrayBuffer(8));
+    await after(0);
+
+    expect(phase()).toBe('recording');
+    expect(openSession.mock.calls[1]![0]).toMatchObject({
+      resume: { token: 'token-1', received: 2 },
+    });
+    expect(session().sendAudio).not.toHaveBeenCalled();
+    expect(microphone.stop).not.toHaveBeenCalled();
+    handlers().onFinal(final('two'));
+    lose();
+    await after(1_000);
+    expect(openSession.mock.calls[2]![0].resume).toEqual({ token: 'token-1', received: 3 });
+  });
+
+  it.each([
+    ['quickly', 0, 1],
+    ['too late to be spoken', LATE_SPEECH_LIMIT_MS + 1, 0],
+  ])('fills in a translation that comes %s after a reconnect', async (_, late, spoken) => {
+    const { handlers, lose, after, speech } = await begin({}, newRoom());
+    const line = { ...final('안녕'), language: 'ko', targetLang: 'en', segmentId: 'ABC234:1' };
+    handlers().onFinal({ ...line, pending: true });
+    lose();
+    await after(0);
+    await after(late);
+    handlers().onFinal({ ...line, translation: 'Hello' });
+    const { entries } = useConversationStore.getState();
+    expect(entries.map(({ text, translation }) => [text, translation])).toEqual([
+      ['안녕', 'Hello'],
+    ]);
+    expect(speech.enqueue).toHaveBeenCalledTimes(spoken);
+  });
+
+  it('keeps names and room while the seat is kept', async () => {
+    const { handlers, lose, after } = await begin();
+    handlers().onFinal(final('one'));
+    conversationActions.nameSpeaker('Speaker 1', 'Minji');
+    lose();
+    await after(0);
+    expect(useConversationStore.getState()).toMatchObject({
+      speakerNames: { 'Speaker 1': 'Minji' },
+      room: { code: 'ABC234' },
+    });
+  });
+
+  it('does not give an old name to a new speaker when the seat was gone', async () => {
+    const { handlers, lose, after, openSession, session } = await begin();
+    handlers().onRoom(roster('me'));
+    handlers().onFinal(final('one'));
+    conversationActions.nameSpeaker('Speaker 1', 'Minji');
+    openSession.mockImplementationOnce(async (options) => {
+      const fresh = fakeSession(null, options.room!.code);
+      fresh.resumeToken = 'token-new';
+      return fresh;
+    });
+    lose();
+    await after(0);
+    expect(phase()).toBe('recording');
+    openSession.mock.calls[1]![0].handlers.onFinal(final('two'));
+
+    const { entries, speakerNames } = useConversationStore.getState();
+    expect(speakerNames).toEqual({});
+    expect(entries.map((entry) => speakerNameOf(entry, speakerNames))).toEqual([
+      'Minji',
+      undefined,
+    ]);
+    conversationActions.nameSpeaker('Speaker 1', 'Jisu');
+    const later = useConversationStore.getState();
+    expect(later.entries.map((entry) => speakerNameOf(entry, later.speakerNames))).toEqual([
+      'Minji',
+      'Jisu',
+    ]);
+    expect(session().close).toHaveBeenCalled();
+  });
+
+  it('tries with growing pauses, then pauses with today’s error', async () => {
+    const { lose, after, openSession, microphone } = await begin();
+    openSession.mockRejectedValue(offline());
+    lose();
+    for (const pause of RECONNECT_PAUSES_MS) {
+      expect(phase()).toBe('reconnecting');
+      await after(pause);
+    }
+    expect(openSession).toHaveBeenCalledTimes(1 + RECONNECT_PAUSES_MS.length);
+    expect(useConversationStore.getState()).toMatchObject({
+      phase: 'paused',
+      error: 'connectionLost',
+      room: { code: 'ABC234' },
+    });
+    expect(microphone.stop).toHaveBeenCalled();
+    await after(60_000);
+    expect(openSession).toHaveBeenCalledTimes(1 + RECONNECT_PAUSES_MS.length);
+  });
+
+  it('gives up when each try is lost again at once, as with two phones on one seat', async () => {
+    const { lose, after, openSession } = await begin();
+    for (const pause of RECONNECT_PAUSES_MS) {
+      lose('session_replaced');
+      await after(pause);
+      expect(phase()).toBe('recording');
+    }
+    lose('session_replaced');
+    await after(0);
+    expect(useConversationStore.getState()).toMatchObject({
+      phase: 'paused',
+      error: 'connectionLost',
+    });
+    expect(openSession).toHaveBeenCalledTimes(1 + RECONNECT_PAUSES_MS.length);
+  });
+
+  it('starts counting tries again after a connection that lasted', async () => {
+    const { lose, after, openSession } = await begin();
+    for (let drops = 0; drops <= RECONNECT_PAUSES_MS.length; drops += 1) {
+      await after(STABLE_CONNECTION_MS);
+      lose();
+      await after(0);
+      expect(phase()).toBe('recording');
+    }
+    expect(openSession).toHaveBeenCalledTimes(2 + RECONNECT_PAUSES_MS.length);
+  });
+
+  it('End while reconnecting leaves the microphone off and tells the server once', async () => {
+    const { controller, lose, after, openSession, microphone, sessions } = await begin();
+    openSession.mockRejectedValueOnce(offline());
+    lose();
+    await after(0);
+    microphone.start.mockClear();
+    controller.end();
+    expect(microphone.stop).toHaveBeenCalled();
+    await after(60_000);
+
+    expect(phase()).toBe('idle');
+    expect(microphone.start).not.toHaveBeenCalled();
+    expect(openSession).toHaveBeenCalledTimes(3);
+    expect(openSession.mock.calls[2]![0]).toMatchObject({
+      room: { joining: true },
+      resume: { token: 'token-1' },
+    });
+    expect(sessions.at(-1)!.close).toHaveBeenCalledTimes(1);
+    expect(useConversationStore.getState()).toMatchObject({ room: null, participantId: null });
+  });
+
+  it('End while a try is opening closes what it opened', async () => {
+    const { controller, lose, after, openSession, microphone } = await begin();
+    const opening = deferred<LiveSession>();
+    openSession.mockImplementationOnce(() => opening.promise);
+    lose();
+    await after(0);
+    controller.end();
+    microphone.start.mockClear();
+    const late = fakeSession(null, 'ABC234');
+    opening.resolve(late);
+    await after(0);
+    expect(late.close).toHaveBeenCalled();
+    expect(microphone.start).not.toHaveBeenCalled();
+    expect(phase()).toBe('idle');
+  });
+
+  it('Pause while reconnecting turns the microphone off and still keeps the seat', async () => {
+    const { controller, lose, after, openSession, microphone } = await begin();
+    openSession.mockRejectedValueOnce(offline());
+    lose();
+    await after(0);
+    controller.pause();
+    expect(microphone.stop).toHaveBeenCalled();
+    microphone.start.mockClear();
+    await after(1_000);
+    expect(phase()).toBe('paused');
+    expect(openSession).toHaveBeenCalledTimes(3);
+    expect(microphone.start).not.toHaveBeenCalled();
+
+    await controller.resume();
+    expect(phase()).toBe('recording');
+    expect(openSession).toHaveBeenCalledTimes(3);
+  });
+
+  it('reconnects a paused conversation without the microphone', async () => {
+    const { controller, lose, after, openSession, microphone } = await begin();
+    controller.pause();
+    microphone.start.mockClear();
+    lose();
+    await after(0);
+    expect(useConversationStore.getState()).toMatchObject({ phase: 'paused', error: null });
+    expect(openSession).toHaveBeenCalledTimes(2);
+    expect(microphone.start).not.toHaveBeenCalled();
+  });
+
+  it('Resume during a quiet reconnect waits for it instead of opening a second one', async () => {
+    const { controller, lose, after, openSession, microphone } = await begin();
+    openSession.mockRejectedValueOnce(offline());
+    controller.pause();
+    lose();
+    await after(0);
+    microphone.start.mockClear();
+    await controller.resume();
+    expect(phase()).toBe('resuming');
+    expect(microphone.start).toHaveBeenCalledTimes(1);
+    await after(1_000);
+    expect(phase()).toBe('recording');
+    expect(openSession).toHaveBeenCalledTimes(3);
+  });
+
+  it('a quiet reconnect that fails after Resume pauses with the error', async () => {
+    const { controller, lose, after, openSession } = await begin();
+    openSession.mockRejectedValue(offline());
+    controller.pause();
+    lose();
+    await after(0);
+    await controller.resume();
+    await after(60_000);
+    expect(useConversationStore.getState()).toMatchObject({
+      phase: 'paused',
+      error: 'connectionLost',
+    });
+  });
+
+  it('the background during a reconnect stops it, and the foreground resumes the seat', async () => {
+    const { controller, lose, after, openSession, microphone } = await begin();
+    openSession.mockRejectedValueOnce(offline());
+    lose();
+    await after(0);
+    controller.enterBackground();
+    expect(microphone.stop).toHaveBeenCalled();
+    await after(60_000);
+    expect(openSession).toHaveBeenCalledTimes(2);
+    controller.enterForeground();
+    await after(0);
+    expect(phase()).toBe('recording');
+    expect(openSession.mock.calls[2]![0].resume).toMatchObject({ token: 'token-1' });
+  });
+
+  it('resumes at once from the background, without waiting out the pause between tries', async () => {
+    const { controller, lose, after, openSession } = await begin();
+    openSession.mockRejectedValueOnce(offline()).mockRejectedValueOnce(offline());
+    lose();
+    await after(1_000);
+    controller.enterBackground();
+    controller.enterForeground();
+    await after(0);
+    expect(phase()).toBe('recording');
+    await after(60_000);
+    expect(openSession).toHaveBeenCalledTimes(4);
+  });
+
+  it('a conversation started after End is not touched by the old tries', async () => {
+    const { controller, lose, after, openSession } = await begin();
+    openSession.mockRejectedValueOnce(offline()).mockRejectedValueOnce(offline());
+    lose();
+    await after(0);
+    controller.end();
+    await controller.start();
+    await after(60_000);
+    expect(phase()).toBe('recording');
+    expect(openSession).toHaveBeenCalledTimes(4);
+    expect(openSession.mock.calls[3]![0].resume).toBeUndefined();
+  });
+
+  it.each([
+    ['conversation_not_found', 'roomEnded'],
+    ['room_ended', 'roomEnded'],
+    ['removed_from_room', 'removedFromRoom'],
+  ])('a guest refused with %s stops trying and forgets the room', async (reason, error) => {
+    const { handlers, lose, after, openSession } = await begin();
+    handlers().onRoom(roster('p1'));
+    openSession.mockRejectedValueOnce(refuse(reason));
+    lose();
+    await after(0);
+    expect(openSession.mock.calls[1]![0].room).toMatchObject({ code: 'ABC234', joining: true });
+    expect(useConversationStore.getState()).toMatchObject({
+      phase: 'paused',
+      error,
+      room: null,
+      roster: null,
+    });
+    await after(60_000);
+    expect(openSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not reconnect to a room the host closed', async () => {
+    const { lose, after, openSession } = await begin();
+    lose('room_ended');
+    await after(60_000);
+    expect(openSession).toHaveBeenCalledTimes(1);
+    expect(useConversationStore.getState().error).toBe('roomEnded');
+  });
+
+  it('never puts the token on screen state or in usage events', async () => {
+    const { controller, lose, after, track } = await begin();
+    lose();
+    await after(0);
+    controller.end();
+    expect(JSON.stringify(useConversationStore.getState())).not.toContain('token-1');
+    expect(JSON.stringify(track.mock.calls)).not.toContain('token-1');
   });
 });

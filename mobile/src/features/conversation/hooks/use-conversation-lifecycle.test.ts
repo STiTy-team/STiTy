@@ -23,4 +23,19 @@ describe('followAppState', () => {
     expect(controller.enterBackground).toHaveBeenCalledTimes(1);
     expect(controller.enterForeground).toHaveBeenCalledTimes(1);
   });
+
+  it('goes on in a hidden desktop tab, and pauses once nothing is running there', () => {
+    const { controller } = setup();
+    let running = true;
+    const follow = followAppState(controller, () => running);
+    follow('background');
+    follow('active');
+    expect(controller.enterBackground).not.toHaveBeenCalled();
+    expect(controller.enterForeground).not.toHaveBeenCalled();
+    running = false;
+    follow('background');
+    follow('active');
+    expect(controller.enterBackground).toHaveBeenCalledTimes(1);
+    expect(controller.enterForeground).toHaveBeenCalledTimes(1);
+  });
 });

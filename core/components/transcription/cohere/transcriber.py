@@ -14,14 +14,20 @@ from core.utils import cache, langs, logging, timing, turns
 from core.utils.process import ManagedProcess, uv_command
 
 from .. import transcribers
+from ... import needs
+from ...overlap.powerset import DEFAULT_OVERLAP_MODEL, OVERLAP_MODEL_URL
 from ...registry import Partial, Speech, Transcribed
 from ..base import Transcriber
+from .speaker import DEFAULT_SPEAKER_MODEL, SPEAKER_MODEL_URL
 
 log = logging.getLogger(__name__)
 
 WORKER_PROJECT = Path(__file__).parent
 DEFAULT_MODEL = "CohereLabs/cohere-transcribe-2.0-nano"
 DEFAULT_PORT = 8767
+DOWNLOAD_GB = {"CohereLabs/cohere-transcribe-2.0": 4.3}
+ENVIRONMENT_SIZE = "5.6 GB on disk"
+GPU_ONLY_QUANTS = ("fast_bf16", "fast_fp8", "4bit", "8bit")
 HOST = "127.0.0.1"
 WORKER_NAME = "cohere-worker"
 REPLY_TIMEOUT_SEC = 30.0
@@ -264,6 +270,31 @@ class CohereTranscriber(Transcriber):
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
         return out
+
+    @classmethod
+    def needs(cls, settings: dict) -> list[needs.Missing]:
+        name = "The recognizer"
+        model, device = settings["model"], settings.get("device") or ""
+        missing = needs.uv(name) + needs.environment(WORKER_PROJECT, name, ENVIRONMENT_SIZE)
+        missing += needs.hub_model(model, name, DOWNLOAD_GB.get(model))
+        if device.startswith("cuda") or (not device and settings.get("quant") in GPU_ONLY_QUANTS):
+            missing += needs.gpu(name)
+        if settings["speaker_diarization"] or settings["speaker_lang_prior"] > 0:
+            missing += needs.file(
+                DEFAULT_SPEAKER_MODEL,
+                "Lines would have no speaker labels, and the recognizer could not use who is "
+                "speaking to tell the language.",
+                f"curl -L --create-dirs -o {DEFAULT_SPEAKER_MODEL} {SPEAKER_MODEL_URL}",
+            )
+        if settings["overlap_detection"]:
+            folder = DEFAULT_OVERLAP_MODEL.parent.parent
+            missing += needs.file(
+                DEFAULT_OVERLAP_MODEL,
+                "The recognizer fails on every line without it, because overlap_detection is on.",
+                f"mkdir -p {folder} && curl -L {OVERLAP_MODEL_URL} | tar xj -C {folder}",
+                needs.Level.STOP,
+            )
+        return missing
 
     async def load(self) -> None:
         kw = self.settings

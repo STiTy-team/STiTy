@@ -10,11 +10,63 @@ import time
 from collections import deque
 from pathlib import Path
 
+from core.components import needs as checks
+
+from .openvoice import DEFAULT_OPENVOICE_DIR, OPENVOICE_FILES, OPENVOICE_REPO
+from .supertonic import DEFAULT_SUPERTONIC_DIR, SUPERTONIC_FILES, SUPERTONIC_REPO
+
 DEFAULT_TTS_PYTHON = (
     Path(__file__).resolve().parent.parent / "transcription" / "cohere" / ".venv" / "bin" / "python"
 )
 STDERR_LINES = 20
 CLOSE_TIMEOUT_SEC = 3.0
+
+
+def choose_python(python_bin: str | Path | None) -> Path:
+    if python_bin:
+        return Path(python_bin)
+    return DEFAULT_TTS_PYTHON if DEFAULT_TTS_PYTHON.is_file() else Path(sys.executable)
+
+
+def needs(*, mode: str, python_bin: str | Path | None = None) -> list[checks.Missing]:
+    off = "Speech would be off."
+    models = [(DEFAULT_SUPERTONIC_DIR, SUPERTONIC_FILES, SUPERTONIC_REPO, off)]
+    if mode == "openvoice":
+        lost = "Lines spoken in a speaker's own voice would fail."
+        models.append((DEFAULT_OPENVOICE_DIR, OPENVOICE_FILES, OPENVOICE_REPO, lost))
+    missing = []
+    for folder, files, repo, lost in models:
+        absent = [name for name in files if checks.file(folder / name, lost, "")]
+        if absent:
+            missing.append(
+                checks.Missing(
+                    checks.Level.WARN,
+                    f"The voice model in {folder} lacks {', '.join(absent)}. {lost}",
+                    f"uvx hf download {repo} --local-dir {folder}",
+                )
+            )
+    python = choose_python(python_bin)
+    lacks = "onnxruntime and numpy"
+    try:
+        found = subprocess.run(
+            [str(python), "-c", "import importlib.util as u, sys; "
+             "sys.exit(not (u.find_spec('onnxruntime') and u.find_spec('numpy')))"],
+            capture_output=True,
+            timeout=10,
+        ).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        found, lacks = False, "a Python that runs"
+    if not found:
+        missing.append(
+            checks.Missing(
+                checks.Level.WARN,
+                f"The voice process needs {lacks}, and {python} does not provide it. {off}",
+                "set STITY_TTS__PYTHON_BIN to a Python that has onnxruntime and numpy"
+                if python_bin
+                else f"uv sync --inexact --project {DEFAULT_TTS_PYTHON.parents[2]}",
+            )
+        )
+    return missing
 
 
 class TtsProcessError(RuntimeError):
@@ -41,9 +93,7 @@ class SubprocessTtsClient:
         self.steps = int(steps)
         self.tau = float(tau)
         self.pin_ecores = (mode == "supertonic") if pin_ecores is None else bool(pin_ecores)
-        self.python_bin = Path(python_bin) if python_bin else (
-            DEFAULT_TTS_PYTHON if DEFAULT_TTS_PYTHON.is_file() else Path(sys.executable)
-        )
+        self.python_bin = choose_python(python_bin)
         self.timeout_sec = float(timeout_sec)
         self.start_timeout_sec = float(start_timeout_sec)
         self.auto_start = bool(auto_start)

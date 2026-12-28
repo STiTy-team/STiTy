@@ -10,7 +10,7 @@ import {
 import { makeStyles, typography } from '@/theme';
 
 /**
- * "● Listening 04:12 · Saving", "Paused 04:40" or "Connecting…", with the red dot only while
+ * "● Listening 04:12 · Saving", "Paused 04:40", "Connecting…" or "Reconnecting…", with the red dot only while
  * recording and "Saving" while the server writes a record.
  */
 export const SessionStatusLine = ({ prefix }: { prefix?: string }) => {
@@ -23,6 +23,13 @@ export const SessionStatusLine = ({ prefix }: { prefix?: string }) => {
   const people = useConversationStore((state) => state.roster?.participants.length ?? 0);
   const seconds = useElapsedSeconds();
 
+  if (phase === 'reconnecting') {
+    return (
+      <Text style={styles.text} accessibilityLiveRegion="polite">
+        {t('conversation.reconnecting')}
+      </Text>
+    );
+  }
   if (isConnecting(phase)) return <Text style={styles.text}>{t('conversation.connecting')}</Text>;
   if (phase !== 'recording' && phase !== 'paused') return null;
 

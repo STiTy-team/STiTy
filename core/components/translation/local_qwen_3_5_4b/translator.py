@@ -8,6 +8,7 @@ from core.utils import logging
 from core.utils.langs import CODE_TO_NAME
 from core.utils.process import ManagedProcess, uv_command
 
+from ... import needs
 from .. import translators
 from ..base import Translator
 
@@ -52,6 +53,18 @@ class Qwen35Translation(Translator):
         "max_tokens": ("max_tokens", int),
         "timeout_sec": ("timeout_sec", float),
     }
+
+    @classmethod
+    def needs(cls, settings: dict) -> list[needs.Missing]:
+        if urlparse(settings.get("url", DEFAULT_URL)).hostname not in ("127.0.0.1", "localhost"):
+            return []
+        name = "The Qwen translator"
+        return (
+            needs.uv(name)
+            + needs.environment(VLLM_PROJECT, name)
+            + needs.hub_model(settings.get("model", DEFAULT_MODEL), name)
+            + needs.gpu(name)
+        )
 
     async def load(self) -> None:
         import httpx

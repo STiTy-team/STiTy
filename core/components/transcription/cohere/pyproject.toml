@@ -13,6 +13,7 @@ dependencies = [
     "transformers>=5.27,<6",
     "bitsandbytes",
     "accelerate",
+    "onnxruntime",
 ]
 
 [tool.uv]

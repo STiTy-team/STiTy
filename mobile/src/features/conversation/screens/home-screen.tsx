@@ -55,7 +55,6 @@ export const HomeScreen = () => {
             label={t('home.joinRoom')}
             icon="enter-outline"
             variant="secondary"
-            disabled={full}
             onPress={() => setJoining(true)}
           />
         </View>

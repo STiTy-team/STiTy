@@ -33,6 +33,7 @@ MAX_GLOSSARY_TERMS = 32
 MAX_GLOSSARY_TERM_LENGTH = 48
 MAX_SPEAKER_NAMES = 32
 MAX_SPEAKER_NAME_LENGTH = 48
+MAX_RESUME_TOKEN_LENGTH = 128
 
 
 def _clean_topic(value: object) -> str | None:
@@ -98,6 +99,19 @@ class StartMessage(LanguageMessage):
     topic: str | None = None
     glossary: list[str] | None = None
     speaker_names: dict[str, str] | None = None
+    resumable: bool = False
+    resume_token: str | None = Field(default=None, repr=False)
+    received: int = 0
+
+    @field_validator("resume_token", mode="before")
+    @classmethod
+    def _ignore_malformed_token(cls, value: object) -> str | None:
+        return value if isinstance(value, str) and 0 < len(value) <= MAX_RESUME_TOKEN_LENGTH else None
+
+    @field_validator("received", mode="before")
+    @classmethod
+    def _ignore_malformed_count(cls, value: object) -> int:
+        return value if type(value) is int and value > 0 else 0
 
     @field_validator("topic", mode="before")
     @classmethod
@@ -225,6 +239,18 @@ class ReadyMessage(Message):
     participant_id: str
     recording: bool
     speech: bool = False
+    resume_token: str | None = Field(default=None, repr=False)
+    resumed: bool = False
+
+
+class CapacityMessage(Message):
+    type: Literal["capacity"] = "capacity"
+    active: int
+    max: int
+
+
+class PongMessage(Message):
+    type: Literal["pong"] = "pong"
 
 
 class SpeechMessage(Message):

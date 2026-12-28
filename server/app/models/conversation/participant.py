@@ -15,6 +15,9 @@ from app.models.conversation.events import (
 from app.models.conversation.feed import Inbox
 
 
+RESENT_LINES = 64
+
+
 @dataclass
 class Participant:
     id: str
@@ -30,7 +33,13 @@ class Participant:
     takes_late_translations: bool = False
     device: dict | None = None
     speaker_names: dict[str, str] = field(default_factory=dict, repr=False)
+    away: bool = False
+    heard_at: float = float("-inf")
     delivery: "Delivery" = field(init=False)
+    _lines: deque[object] = field(
+        default_factory=lambda: deque(maxlen=RESENT_LINES), init=False, repr=False
+    )
+    _lines_sent: int = field(default=0, init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.delivery = Delivery(self)
@@ -47,6 +56,23 @@ class Participant:
             self.target_lang = langs.norm_code(target_lang)
         if lang_map is not None:
             self.lang_map = langs.parse_map(lang_map)
+
+    def understands(self, lang: str, target_lang: str, lang_map: object | None) -> bool:
+        return (
+            (not lang or langs.norm_code(lang) == self.lang)
+            and (not target_lang or langs.norm_code(target_lang) == self.target_lang)
+            and (lang_map is None or langs.parse_map(lang_map) == self.lang_map)
+        )
+
+    def remember(self, events: list) -> None:
+        for event in events:
+            if isinstance(event, FinalOutput | FoldOutput):
+                self._lines.append(event)
+                self._lines_sent += 1
+
+    def lines_after(self, received: int) -> list:
+        missing = max(self._lines_sent - received, 0)
+        return list(self._lines)[-missing:] if missing else []
 
     @property
     def speaks(self) -> list[str]:

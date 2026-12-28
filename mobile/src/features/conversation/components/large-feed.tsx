@@ -7,6 +7,7 @@ import {
   selectInRoom,
   useConversationStore,
 } from '@/features/conversation/model/conversation-store';
+import { speakerNameOf } from '@/features/conversation/model/transcript';
 import { speakerLabel } from '@/features/conversation/speaker-label';
 import { usePreferencesStore } from '@/stores/preferences-store';
 import { makeStyles, spacing, typography } from '@/theme';
@@ -79,7 +80,7 @@ export const LargeFeed = () => {
   const secondary = mine ? last.translation : last.translation ? last.text : '';
 
   const who = last.speaker
-    ? `${speakerLabel(t, last.speaker, speakerNames)} · ${languageName(t, last.language)}`
+    ? `${speakerNameOf(last, speakerNames) ?? speakerLabel(t, last.speaker, {})} · ${languageName(t, last.language)}`
     : mine && !inRoom
       ? t('conversation.me')
       : languageName(t, last.language);

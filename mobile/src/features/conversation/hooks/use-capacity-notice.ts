@@ -12,13 +12,16 @@ export const useCapacityNotice = () => {
   const wasFull = useRef(full);
 
   useEffect(() => {
-    const freed = wasFull.current && !full;
+    const freed = wasFull.current && !full && capacity !== null;
     wasFull.current = full;
-    if (!freed) return;
-    setJustFreed(true);
+    if (freed) setJustFreed(true);
+  }, [full, capacity]);
+
+  useEffect(() => {
+    if (!justFreed) return;
     const timer = setTimeout(() => setJustFreed(false), FREED_NOTICE_MS);
     return () => clearTimeout(timer);
-  }, [full]);
+  }, [justFreed]);
 
   return { capacity, full, justFreed };
 };

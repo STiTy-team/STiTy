@@ -11,11 +11,12 @@ The contract between the conversation server (`server/`, message models in
 
 | `type` | Key fields | Purpose |
 |---|---|---|
-| `start` | `lang`, `targetLang`, `displayMode`, `langMap`?, `topic`?, `glossary`?, `speakerNames`?, `lateTranslations`? | Begin streaming (`lang` = code or `"auto"`) |
+| `start` | `lang`, `targetLang`, `displayMode`, `langMap`?, `topic`?, `glossary`?, `speakerNames`?, `lateTranslations`?, `resumable`?, `resumeToken`?, `received`? | Begin streaming (`lang` = code or `"auto"`) |
 | `config` | `langMap`?, `lang`?, `targetLang`?, `topic`?, `glossary`?, `speakerNames`? | Change translation direction or translation context mid-stream (no restart); a field left out stays as it was |
 | `stop` / `finish` | — | End and close / flush final segment but stay open |
 | `speak` | `utteranceId`, `text`, `language`, `rate`?, `speaker`? | Ask the server to say `text` (at most 400 characters). `rate` is held between 0.7 and 1.5 |
 | `stop_speaking` | — | Drop everything this client asked to hear, waiting or in progress |
+| `ping` | — | Answered at once with `pong`, even while an earlier message is still being handled |
 | `log` / `tts_log` | — | Client-side telemetry appended to server logs |
 
 ## Server → Client
@@ -23,7 +24,9 @@ The contract between the conversation server (`server/`, message models in
 | `type` | Key fields | Purpose |
 |---|---|---|
 | `hello` | `message`, `serverConfig` | Connected |
-| `ready` | `message`, `speech` | Streaming initialized. `speech` is true when the server can answer `speak` |
+| `ready` | `message`, `conversationId`, `participantId`, `speech`, `resumeToken`, `resumed` | Streaming initialized. `speech` is true when the server can answer `speak`; for the last two see [Reconnecting](#reconnecting) |
+| `pong` | — | Answer to `ping` |
+| `capacity` | `active`, `max` | Rooms open now and the most this server opens (`STITY_ROOMS__MAX_OPEN`). Sent only with a limit, and only to a connection that has not sent `start`: once after `hello`, then whenever the server becomes full or stops being full. On a full server a `start` that would open a room is refused with 4429 `server_full`; joining an open room and taking a seat back still work |
 | `speech` | `utteranceId`, `seq`, `last`, `text`, `sampleRate`, `audio` | One spoken clause: base64 mono s16le at `sampleRate` (24000). Sent only to the client that asked |
 | `speech_failed` | `utteranceId`, `reason` | That utterance will get no more audio |
 | `config_ok` | `lang`, `targetLang`, `langMap` | Echo of the applied `config` |
@@ -40,7 +43,45 @@ by the `speaker` label of `final`: `{"Speaker 1": "Minji"}`. It is always the wh
 It belongs to the person who sent it: it names speakers in the meeting notes they ask for, and nobody
 else in the room receives it. `final` keeps the server's label.
 
-**Speech.** An utterance arrives as one `speech` message per clause, `seq` counting from 0, with
+## Reconnecting
+
+A client that sends `resumable: true` in `start` gets a private `resumeToken` in `ready`. If its
+connection then ends **without `stop`**, the server keeps its seat for 45 s
+(`STITY_RESUME__HOLD_SEC`; 0 turns this off and `resumeToken` is `null`). To take the seat back, open a new
+connection and send the usual `start` with the same `conversationId`, plus:
+
+| Field | What |
+|---|---|
+| `resumeToken` | The token from `ready`. It stays the same after each reconnect |
+| `received` | How many `final` and `fold` messages arrived on this seat so far, over all its connections. The server sends the later ones again, up to the last 64 |
+
+`ready` then says `resumed: true`: same `participantId`, number, host role, microphone permission, speaker
+names and room, and the `speaker` labels go on counting. Missed lines follow. If the old connection
+still looks alive to the server, it is closed with 4409 `session_replaced`; the last one to use a token
+has the seat. A line that was `pending` when the connection dropped still gets its translation, under the same
+`segmentId`, so keep looking for it.
+
+`resumed: false` means the token was unknown or too old and `start` did what it does without one: joined
+the room as a new person, or opened a new room. The `speaker` labels may then mean other people. Two
+cases are refused instead, for as long as the seat would have been kept: the host ended the room
+(4410 `room_ended`) or removed this person (4403 `removed_from_room`).
+
+`stop` always gives the seat up at once, so a room ends the moment its host sends it. A host who is only
+away keeps the room open for the others until the time is up. Audio recorded while disconnected is
+lost. A line cut off by the drop is finished as if the person had fallen silent, translated, and sent
+to everyone; those who are away get it when they return.
+
+The token belongs in `start` only. Don't show it, log it or put it in an address: whoever has it can take the
+seat. The server leaves it out of logs and recordings, and
+stores a kept seat under its SHA-256 digest.
+
+To notice a network that went silent without closing, send `ping` every few seconds and give up when
+nothing at all has arrived for a while. A server that has never answered with `pong` is an older one,
+so its silence means nothing.
+
+## Speech
+
+An utterance arrives as one `speech` message per clause, `seq` counting from 0, with
 `last: true` on the final one. `text` is the exact piece of the request this chunk speaks, spaces
 included: joining the `text` of every chunk gives back the request, so a client whose utterance fails
 halfway knows where to continue. A client's utterances are spoken in the order it asked. Text messages
@@ -58,6 +99,8 @@ come after some chunks were already delivered. Its `reason` is one of:
 
 `speaker` is the label from `final`. It picks a voice like that speaker's when the server has speaker
 matching on and has heard them; otherwise the default voice is used.
+
+## Languages and segments
 
 `langMap` maps a **detected** language code to its translation target or target**s**
 (`{"ko":"en","ja":"ko"}`, or `{"ko":["en","ja"],"en":["ko"]}` to fan one source out to several).

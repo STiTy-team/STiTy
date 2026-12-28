@@ -21,7 +21,13 @@ const readySchema = z.object({
   participantId: z.string().nullable().default(null),
   /** The server can synthesize translations on `speak`. */
   speech: z.boolean().default(false),
+  /** Takes this seat back on a new connection. Private: it goes nowhere but into `start`. */
+  resumeToken: z.string().nullable().default(null),
+  /** This connection took the seat back, so the room and its speaker numbers went on. */
+  resumed: z.boolean().default(false),
 });
+
+const pongSchema = z.object({ type: z.literal('pong') });
 
 const roomSchema = z.object({
   type: z.literal('room'),
@@ -107,6 +113,7 @@ const errorSchema = z.object({
 const serverMessageSchema = z.discriminatedUnion('type', [
   helloSchema,
   readySchema,
+  pongSchema,
   partialSchema,
   finalSchema,
   foldSchema,
@@ -176,6 +183,11 @@ export type StartMessage = {
   device?: DeviceInfo;
   /** Development builds: ask the server to save this phone's audio and messages for debugging. */
   recording?: boolean;
+  /** Asks for a `resumeToken`; the server then keeps the seat for a while after a dropped connection. */
+  resumable?: boolean;
+  resumeToken?: string;
+  /** How many `final` and `fold` messages this seat has received; the server sends the rest again. */
+  received?: number;
   /** This app fills in a translation that comes after its line; without it the server holds the line. */
   lateTranslations?: boolean;
 } & Partial<ConversationContext>;

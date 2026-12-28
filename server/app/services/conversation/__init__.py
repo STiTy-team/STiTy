@@ -12,7 +12,9 @@ from app.services.conversation.errors import (
     ParticipantTooSlow,
     RemovedFromRoom,
     RoomEnded,
+    ServerFull,
     ServerShutdown,
+    SessionReplaced,
 )
 from app.services.conversation.session import ConversationSession
 from app.services.recording import RecordingService
@@ -30,7 +32,9 @@ __all__ = [
     "ParticipantTooSlow",
     "RemovedFromRoom",
     "RoomEnded",
+    "ServerFull",
     "ServerShutdown",
+    "SessionReplaced",
     "init_conversation_service",
 ]
 

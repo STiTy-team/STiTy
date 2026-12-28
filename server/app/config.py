@@ -61,6 +61,14 @@ class TtsSettings(BaseModel):
     python_bin: Path | None = None
 
 
+class ResumeSettings(BaseModel):
+    hold_sec: float = Field(default=45.0, ge=0)
+
+
+class RoomSettings(BaseModel):
+    max_open: int | None = Field(default=None, ge=1)
+
+
 class StitySettings(BaseModel):
     pipeline: str
 
@@ -73,6 +81,8 @@ class AppSettings(BaseSettings):
     copilot: CopilotSettings = CopilotSettings()
     audio_hints: AudioHintSettings = AudioHintSettings()
     tts: TtsSettings = TtsSettings()
+    resume: ResumeSettings = ResumeSettings()
+    rooms: RoomSettings = RoomSettings()
     stity: StitySettings
 
     @classmethod
@@ -90,7 +100,8 @@ class AppSettings(BaseSettings):
                 raise ValueError(f"Invalid STITY_PROFILE={profile!r}")
             profile_file = (CONFIG_DIR / f"production.{profile}.yml").resolve()
             if profile_file.parent != CONFIG_DIR.resolve() or not profile_file.is_file():
-                raise ValueError(f"Unknown STITY_PROFILE={profile!r}: missing {profile_file}")
+                known = sorted(f.name.split(".")[1] for f in CONFIG_DIR.glob("production.*.yml"))
+                raise ValueError(f"Unknown STITY_PROFILE={profile!r} (available: {known})")
             candidates.append(profile_file)
         candidates.append(CONFIG_DIR / "application.local.yml")
         files = [f for f in candidates if f.is_file()]
@@ -110,6 +121,8 @@ class ServerConfig(ConfigBody):
     copilot: CopilotSettings = CopilotSettings()
     audio_hints: AudioHintSettings = AudioHintSettings()
     tts: TtsSettings = TtsSettings()
+    resume: ResumeSettings = ResumeSettings()
+    rooms: RoomSettings = RoomSettings()
     pipeline_name: str
     stity: PipelineConfig
 
@@ -123,6 +136,8 @@ def load_config() -> ServerConfig:
             "copilot": settings.copilot.model_dump(),
             "audio_hints": settings.audio_hints.model_dump(),
             "tts": settings.tts.model_dump(),
+            "resume": settings.resume.model_dump(),
+            "rooms": settings.rooms.model_dump(),
             "pipeline_name": settings.stity.pipeline,
             "stity": core_config.load_pipeline(settings.stity.pipeline),
         },

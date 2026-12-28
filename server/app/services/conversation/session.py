@@ -1,16 +1,20 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import TYPE_CHECKING
 
 from app.models.conversation import (
     AudioHint,
     Closed,
     Conversation,
+    JoinedConversation,
     Overflow,
     Participant,
+    Pong,
     SpeechChunk,
+    is_partial,
 )
 from app.services.coach import MicCoach
 from app.services.conversation.errors import ConversationNotStarted, ParticipantTooSlow
+from app.services.conversation.seats import Seat
 from app.services.conversation.workers import close_workers
 
 if TYPE_CHECKING:
@@ -28,6 +32,38 @@ class ConversationSession:
         self.participant = participant
         self.conversation: Conversation | None = None
         self._coach = coach
+        self.seat: Seat | None = None
+        self.resume_token: str | None = None
+        self.resumed = False
+        self.on_replaced: Callable[[], None] = lambda: None
+        self._inbox = participant.inbox
+        self._greeting: list[object] = []
+        self._missed = 0
+        self._shut_out = False
+
+    @property
+    def replaced(self) -> bool:
+        return self.seat is not None and self.seat.session is not self
+
+    def take_seat(self, seat: Seat, token: str) -> None:
+        self.seat, self.resume_token = seat, token
+
+    def replace(self) -> None:
+        self.on_replaced()
+
+    def answer_ping(self) -> None:
+        self._inbox.put(Pong())
+
+    async def resume(self, token: str, conversation_id: str | None) -> None:
+        """Takes back the seat `token` stands for; without one, `start` joins as usual."""
+        if self.conversation is not None:
+            return
+        seat = await self._service.resume(self, token, conversation_id)
+        if seat is None:
+            return
+        self.take_seat(seat, token)
+        self.participant, self.conversation = seat.participant, seat.conversation
+        self.resumed = True
 
     async def start(
         self,
@@ -37,14 +73,35 @@ class ConversationSession:
         lang: str,
         target_lang: str,
         lang_map: object | None,
+        resumable: bool = False,
+        received: int = 0,
     ) -> None:
+        self._service.stop_waiting(self)
+        if self._inbox is not self.participant.inbox:
+            if not self.participant.understands(lang, target_lang, lang_map):
+                await self.configure(lang=lang, target_lang=target_lang, lang_map=lang_map)
+            self._greet(received)
+            return
         if self.conversation is not None:
             await self.configure(lang=lang, target_lang=target_lang, lang_map=lang_map)
             return
         self.participant.set_languages(lang, target_lang, lang_map)
         self.conversation = await self._service.join(
-            self.participant, conversation_id, must_exist=must_exist
+            self.participant,
+            conversation_id,
+            must_exist=must_exist,
+            resumable_by=self if resumable else None,
         )
+
+    def _greet(self, received: int) -> None:
+        """Ends the inbox this connection started with; `events` then moves on to the seat's."""
+        self._greeting = [
+            JoinedConversation(self.conversation.id),
+            self.conversation.room,
+            *self.participant.lines_after(received),
+        ]
+        self._missed = len(self.participant.inbox)
+        self._inbox.end()
 
     async def configure(
         self,
@@ -61,7 +118,7 @@ class ConversationSession:
 
     async def audio(self, pcm: bytes) -> None:
         conversation = self._started()
-        if not self.participant.can_speak:
+        if self.replaced or not self.participant.can_speak:
             return
         if self.participant.channel is None:
             await self._service.open_channel(conversation, self.participant)
@@ -124,6 +181,10 @@ class ConversationSession:
         await conversation.settle_translations()
 
     async def stop(self) -> None:
+        if self.replaced:
+            return
+        if self.seat is not None:
+            self.seat.leaving = True
         if self.conversation is not None:
             await self.finish()
         await self.leave()
@@ -135,17 +196,46 @@ class ConversationSession:
             return
         await self._service.leave(self.conversation, self.participant)
 
+    async def disconnect(self) -> bool:
+        """The connection ended. True when the seat stays, here or with a newer connection."""
+        self._service.stop_waiting(self)
+        if self.replaced:
+            return True
+        if self.seat is not None and not self._shut_out:
+            self.stop_speaking()
+            if await self._service.hold(self.seat, self):
+                return True
+        await self.leave()
+        return False
+
     async def events(self) -> AsyncIterator[object]:
         try:
-            while (item := await self.participant.inbox.get()) is not None:
+            while True:
+                item = await self._inbox.get()
+                if item is None:
+                    if self._inbox is self.participant.inbox:
+                        return
+                    self._inbox = self.participant.inbox
+                    for event in self._greeting:
+                        yield event
+                    continue
+                if self._missed:
+                    self._missed -= 1
+                    if is_partial(item):
+                        continue
                 if isinstance(item, Closed):
+                    self._shut_out = True
                     raise item.error
                 if isinstance(item, SpeechChunk) and self.conversation is not None:
                     if self.conversation.echo is not None:
                         self.conversation.echo.note_sent(item)
-                for event in self.participant.delivery.accept(item):
+                events = self.participant.delivery.accept(item)
+                if self.seat is not None:
+                    self.participant.remember(events)
+                for event in events:
                     yield event
         except Overflow as e:
+            self._shut_out = True
             raise ParticipantTooSlow(f"participant {self.participant.id} is too slow") from e
 
     def _started(self) -> Conversation:

@@ -21,7 +21,57 @@ Clients speak the mobile app's WebSocket protocol on `/api/v1/ws`
 One server holds one model, as in production. The English and Korean finetunes are two pipelines,
 and a client picks its language by picking the server.
 
+## Start a production profile
+
+A profile is a finished setup in `server/configs/production.<name>.yml`. All three recognize speech on
+your GPU. They differ in where translation happens.
+
+| `STITY_PROFILE` | Translation | Needs | Measured GPU memory (peak) | Cost |
+|---|---|---|---|---|
+| `cloud` | DeepSeek through OpenRouter | OpenRouter key | 5,346 MiB | Paid per call |
+| `hybrid` | The same, and a local model when that is slow or down | OpenRouter key | 5,426 MiB; 5,584 MiB in a 20-minute server run with speech on | Paid per call. Two 20-minute test runs cost $0.04 together |
+| `local` | A local model | Nothing else | 5,446 MiB | No API cost |
+
+Measured on an RTX 1000 Ada laptop GPU with 6,141 MiB (`agent/ledger.jsonl`, 163, 169 and 171). Use an
+RTX 40-series or newer card: `hybrid` and `local` use 8-bit math that older ones lack. Nothing else may
+use the GPU at the same time.
+
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and an NVIDIA driver.
+2. `cp .env.example .env`. For `cloud` and `hybrid`, uncomment
+   `OPENROUTER_API_TOKEN` in it and put your OpenRouter key there.
+3. See what is missing. This loads no model and opens no tunnel:
+
+   ```bash
+   make server-check STITY_PROFILE=hybrid
+   ```
+
+   It lists everything at once, each with its fix. `STOP` keeps the server from starting (exit code 2),
+   `WARN` means a feature would be off, `NOTE` means the first start takes longer because something is
+   downloaded.
+4. Start it. The same check runs first.
+
+   ```bash
+   make server STITY_PROFILE=hybrid STAGE=prod
+   ```
+
+The very first command installs the server's Python packages, which takes a while. The first start then
+installs the recognizer's own environment (5.6 GB on disk) and downloads its model (4.3 GB), plus the local
+translator (4.1 GB) for `hybrid` and `local`.
+
+- **`STAGE=prod` matters.** Without it `STAGE` is `dev`, and `make server` opens a public address through
+  Cloudflare. There is no password: anyone who has the address can use the server, and with `cloud` or
+  `hybrid` they spend your OpenRouter credit. Write it after `make server`, or change it in `.env`: with
+  `STAGE=dev` in `.env`, `STAGE=prod make server` still runs as `dev`.
+- The profiles listen on every network interface (`0.0.0.0`), port 8765. `HOST` and `PORT` change that.
+- `PIPELINE` and `server/configs/application.local.yml` win over the profile's pipeline, so leave
+  `PIPELINE` out.
+- `STITY_PROFILE` can also be set in `.env`. What you write after `make server` wins.
+- Reading translations aloud is off in all three. See [Speech](#speech).
+- `[USAGE-CALL]` lines in the log and `translation_usage.jsonl` hold what each paid call cost.
+
 ## Launch
+
+This section covers the pipelines with the Qwen finetunes and the mock one.
 
 The card needs about 22 GB free (RTX 4090, 24 GB). The ASR engine takes
 `gpu_memory_utilization: 0.30` of the card and the Qwen3.5-4B translator takes `0.52`. Both
@@ -84,7 +134,7 @@ Each time recording turns on it writes a new folder,
 | File | What |
 |---|---|
 | `audio.wav` | Every PCM frame the client sent while recording, 16 kHz mono s16le |
-| `events.jsonl` | Every JSON message in both directions except `ping` (`speech` without its audio, but with its length as `audioSeconds`; `start` and `config` without the names given to speakers): `{"t", "audioSeconds", "direction": "in"\|"out", "message"}`. `t` is seconds since the connection opened, `audioSeconds` how much audio had arrived by then |
+| `events.jsonl` | Every JSON message in both directions except `ping` and `pong` (`speech` without its audio, but with its length as `audioSeconds`; `start` and `config` without the names given to speakers; `start` and `ready` without `resumeToken`): `{"t", "audioSeconds", "direction": "in"\|"out", "message"}`. `t` is seconds since the connection opened, `audioSeconds` how much audio had arrived by then |
 | `meta.json` | Participant id, the `device` from `start`, pipeline file name, the `serverConfig` the client got in `hello`, start time; end time and audio length are added when recording stops |
 
 While any client records, the transcription worker also writes the whole room to a sibling
@@ -109,8 +159,34 @@ Closing the room deletes them.
 Speakers appear under the names in the reader's own `speakerNames` (from `start` or `config`), also on
 lines noted before the name was given, and otherwise as `S1`, `S2`. Each person in a room gets only the
 names they gave, so nobody sees or replaces another person's. Names are kept in memory until that
-person disconnects. They are not logged, and a recording leaves out `speakerNames` and the same names in
+person leaves. They are not logged, and a recording leaves out `speakerNames` and the same names in
 `glossary`.
+
+## Reconnecting
+
+When the connection of an app that asked for it (`resumable` in `start`) drops, its place in the room is
+kept for `STITY_RESUME__HOLD_SEC` seconds (45; 0 turns it off). The app comes back with a private token
+and is the same person: same number, host role, settings and speaker names
+([protocol](../docs/WEBSOCKET_PROTOCOL.md#reconnecting)). While someone is away:
+
+- The room stays open, also when it is the host. If they don't return in time they leave, and a missing
+  host ends the room for everyone. `stop` (End in the app) never waits.
+- A line they were in the middle of is finished with 1.5 s of silence, unless someone else is talking, and
+  translated. Lines are kept for them until they return (the usual 256-message inbox; live drafts are
+  not sent again).
+- The transcription worker stays, which is what keeps speaker numbers stable. It waits for audio, so
+  a room with nobody in it uses no CPU or GPU, and everything is freed when the time is up.
+- Apps that didn't ask leave at once.
+
+Tokens are 32 random bytes. A kept place is stored under the token's SHA-256 digest, in memory only
+(`services/conversation/seats.py`), and tokens never go into a log or a recording.
+
+## Limiting open rooms
+
+No limit by default. `STITY_ROOMS__MAX_OPEN=<n>` refuses to open more than `n` rooms at once: the app then
+disables Start, says the server is full, and enables it again when a room closes. People can still join a
+room that is open and come back to their own, and a room whose people are all away counts until their
+seats run out. There is no limit on people per room or on connections.
 
 ## Microphone hints
 
@@ -139,7 +215,8 @@ everything else works. If it dies later, it is restarted after 1 s, then 2 s, 4 
 | `START_TIMEOUT_SEC` | 60 | How long the process may take to load |
 | `PYTHON_BIN` | the Cohere worker's environment | A Python with `onnxruntime` and `numpy` |
 
-The models are read from `~/.cache/stity_models/tts/`. Text is split into clauses, and clients take
+The models are read from `~/.cache/stity_models/tts/`. They are not downloaded by themselves:
+`make server-check` prints the command for each one that is missing. Text is split into clauses, and clients take
 turns clause by clause, so one long text does not block another phone. The voice process runs at low
 CPU priority: on a machine whose CPU is fully busy, speech is the first thing to fall behind.
 
@@ -163,6 +240,7 @@ in the room stage (`zero`, `brig`) are not covered, nor is the voice of the phon
 | Translation fails on a line | That line untranslated, and the translator starts afresh. After 5 failures in a row it rests for 30 s |
 | End or leaving while translation hangs | At most 2 s of waiting. Shutdown takes about 10 s |
 | The recognizer stops answering | End waits 3 s for it. If its process died, all rooms wait for one restart |
+| A connection drops | Their place is kept for 45 s, see [Reconnecting](#reconnecting) |
 | A client is more than 30 s of audio behind | Its oldest audio is dropped |
 | The usage file cannot be written | Translation goes on and the log keeps each call's cost (`[USAGE-CALL]`); the file gets the missing lines once it can be written. Paid calls stop only while neither takes them |
 
@@ -246,11 +324,12 @@ server they were built with — see [mobile/README.md](../mobile/README.md#confi
 
 - No HTTP API to create or list conversations. `GET /api/v1/rooms/{code}` only answers whether one
   is open: 204, or 404 `conversation_not_found`. A conversation exists while at least one client is
-  in it. A client that sends no `conversationId` gets a new short code in `ready`; one that sends an
+  in it or has its place kept. A client that sends no `conversationId` gets a new short code in `ready`; one that sends an
   id it was given opens or rejoins it. With `join: true`, an id that isn't open is refused with close
   code 4404.
 - No join tickets. Anyone who knows an id can join it.
-- No backlog: a client that joins late gets only the finals committed after it joined.
+- No backlog: a client that joins late gets only the finals committed after it joined. Only someone who
+  reconnects gets the lines they missed.
 - One `targetLang` per client.
 
 ## Layout
@@ -258,10 +337,12 @@ server they were built with — see [mobile/README.md](../mobile/README.md#confi
 ```
 app/
   main.py, __main__.py      FastAPI app and uvicorn entry (python -m app)
-  config.py                 application.yml (+ application.local.yml) + STITY_* env → ServerConfig
+  config.py                 application.yml (+ production.<STITY_PROFILE>.yml, application.local.yml) + STITY_* env → ServerConfig
+  startup.py                what is missing before the models load; each component lists its own in `needs`
   api/websocket.py          generic receive/send loop, close codes (4000 + HTTP status)
   api/v1/endpoints/         /api/v1/ws (conversation), /api/v1/healthz, /api/v1/metrics, room notes
   services/conversation/    joining, leaving, the transcription and per-language translation workers
+  services/conversation/seats.py  places kept for people whose connection dropped
   services/coach.py         too-quiet and clipping hints per phone
   services/copilot/         meeting notes kept in memory per room
   services/echo.py          finds our own speech in what a room's mics heard

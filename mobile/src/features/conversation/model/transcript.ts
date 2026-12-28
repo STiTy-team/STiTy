@@ -1,4 +1,5 @@
 import type { OutputMode } from '@/domain/output-modes';
+import type { SpeakerNames } from '@/domain/speakers';
 
 export type TranscriptEntry = {
   id: string;
@@ -13,6 +14,8 @@ export type TranscriptEntry = {
   unclear?: boolean;
   /** Online single-mic speaker label (e.g. "Speaker 1") when diarization is enabled. */
   speaker?: string;
+  /** Said before the server's speaker numbers started over; the name, if any, is final. */
+  formerSpeaker?: { name?: string };
 };
 
 export type LivePartial = {
@@ -39,3 +42,9 @@ export type FeedEvent = {
   time: number;
   change: SettingChange;
 };
+
+/** What the user calls the speaker of a line; undefined when they gave no name. */
+export const speakerNameOf = (
+  { speaker, formerSpeaker }: Pick<TranscriptEntry, 'speaker' | 'formerSpeaker'>,
+  names: SpeakerNames,
+): string | undefined => (formerSpeaker ? formerSpeaker.name : speaker && names[speaker]);

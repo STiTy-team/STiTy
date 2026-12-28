@@ -10,6 +10,7 @@ import {
   useConversationStore,
 } from '@/features/conversation/model/conversation-store';
 import { buildFeed, type FeedItem } from '@/features/conversation/model/feed';
+import { speakerNameOf } from '@/features/conversation/model/transcript';
 import { usePreferencesStore } from '@/stores/preferences-store';
 import { makeStyles, spacing, typography } from '@/theme';
 
@@ -46,11 +47,11 @@ export const TranscriptFeed = () => {
         translation={item.entry.translation}
         unclear={item.entry.unclear}
         speaker={item.entry.speaker}
-        speakerName={item.entry.speaker && speakerNames[item.entry.speaker]}
+        speakerName={speakerNameOf(item.entry, speakerNames)}
         mine={item.entry.language === myLanguage}
         speakerKnown={!inRoom}
         entrance={item.entry.fromPartial ? 'firm' : 'appear'}
-        onNameSpeaker={nameSpeaker}
+        onNameSpeaker={item.entry.formerSpeaker ? undefined : nameSpeaker}
         onPinTerm={canPin ? pinTerm : undefined}
       />
     );

@@ -8,7 +8,7 @@ from core.utils import clock, logging
 
 from app.config import ServerConfig
 from app.models.audio import ConversationAudio
-from app.models.conversation import Conversation, Inbox, Participant, Worker, is_partial
+from app.models.conversation import Capacity, Conversation, Inbox, Participant, Worker, is_partial
 from app.services.coach import MicCoach
 from app.services.conversation.errors import (
     AudioFailed,
@@ -18,8 +18,10 @@ from app.services.conversation.errors import (
     NotRoomHost,
     RemovedFromRoom,
     RoomEnded,
+    ServerFull,
     ServerShutdown,
 )
+from app.services.conversation.seats import Seat, Seats
 from app.services.conversation.session import ConversationSession
 from app.services.copilot import CopilotCollector, MeetingCopilotSidecar
 from app.services.echo import RoomEcho
@@ -57,6 +59,9 @@ class ConversationService:
         )
         self.conversations: dict[str, Conversation] = {}
         self._tasks: set[asyncio.Task] = set()
+        self._seats = Seats()
+        self._waiting: set[ConversationSession] = set()
+        self._was_full = False
 
     async def load_models(self) -> None:
         log.info("Loading models for pipeline [%s]", self.config.stity.pipeline.name)
@@ -73,7 +78,30 @@ class ConversationService:
             expects_translations=self._translation_stage is not None,
         )
         coach = MicCoach() if self.config.audio_hints.enabled else None
-        return ConversationSession(self, participant, coach)
+        session = ConversationSession(self, participant, coach)
+        self._waiting.add(session)
+        if self.capacity is not None:
+            participant.inbox.put(self.capacity)
+        return session
+
+    def stop_waiting(self, session: ConversationSession) -> None:
+        self._waiting.discard(session)
+
+    @property
+    def capacity(self) -> Capacity | None:
+        """None without a limit. A room whose members are all away still counts."""
+        limit = self.config.rooms.max_open
+        if limit is None:
+            return None
+        return Capacity(sum(c.is_open for c in self.conversations.values()), limit)
+
+    def _announce_capacity(self) -> None:
+        capacity = self.capacity
+        if capacity is None or capacity.full == self._was_full:
+            return
+        self._was_full = capacity.full
+        for session in self._waiting:
+            session.participant.inbox.put(capacity)
 
     def ensure_open(self, conversation_id: str | None) -> None:
         if self._find_open(conversation_id) is None:
@@ -115,12 +143,17 @@ class ConversationService:
         conversation_id: str | None,
         *,
         must_exist: bool = False,
+        resumable_by: ConversationSession | None = None,
     ) -> Conversation:
         conversation = self._get_conversation(conversation_id, must_exist=must_exist)
         try:
             async with conversation.lock:
                 if not conversation.is_open:
                     raise ConversationClosed(f"{conversation.id} is closed")
+                if resumable_by is not None and self.config.resume.hold_sec > 0:
+                    resumable_by.take_seat(
+                        *self._seats.issue(conversation, participant, resumable_by)
+                    )
                 conversation.add(participant)
                 unused = await self.sync_translation_workers(conversation)
         except Exception:
@@ -138,7 +171,56 @@ class ConversationService:
         )
         return conversation
 
+    async def resume(
+        self, session: ConversationSession, token: str, conversation_id: str | None
+    ) -> Seat | None:
+        """Gives the seat to `session`, taking it from a connection that still holds it."""
+        seat = self._seats.find(token)
+        if seat is None or conversation_id not in (None, seat.conversation.id):
+            return None
+        conversation, participant = seat.conversation, seat.participant
+        if seat.leaving:
+            if conversation.is_host(participant):
+                self._free_code(conversation)
+            return None
+        async with conversation.lock:
+            if not (self._seats.has(seat) and conversation.is_open) or seat.leaving:
+                return None
+            self._seats.keep(seat.key)
+            previous, seat.session = seat.session, session
+            if previous is not None:
+                previous.replace()
+            self.speech.stop_speaking(participant.id)
+            conversation.welcome_back(participant)
+        log.info("Participant %s came back to conversation %s", participant.id, conversation.id)
+        return seat
+
+    async def hold(self, seat: Seat, session: ConversationSession) -> bool:
+        """Keeps the seat of a connection that ended without `stop`; False if it can't be kept."""
+        conversation, participant = seat.conversation, seat.participant
+        async with conversation.lock:
+            if seat.session is not session:
+                return True
+            if not (self._seats.has(seat) and conversation.is_open) or seat.leaving:
+                return False
+            seat.session = None
+            conversation.hold(participant)
+            hold_sec = self.config.resume.hold_sec
+            self._seats.after(hold_sec, seat.key, lambda: self._give_up(seat))
+        log.info(
+            "Participant %s lost the connection to conversation %s; keeping the seat for %gs",
+            participant.id,
+            conversation.id,
+            hold_sec,
+        )
+        return True
+
+    def _give_up(self, seat: Seat) -> None:
+        self._seats.drop(seat.participant)
+        self._spawn(self.leave(seat.conversation, seat.participant))
+
     async def leave(self, conversation: Conversation, participant: Participant) -> None:
+        self._seats.drop(participant)
         async with conversation.lock:
             if participant.id not in conversation.participants:
                 return
@@ -179,6 +261,9 @@ class ConversationService:
             if participant is None or participant is host:
                 return
             conversation.dismiss(participant, RemovedFromRoom("removed by the host"))
+            self._seats.refuse(participant, RemovedFromRoom, self.config.resume.hold_sec)
+        if participant.away:
+            await self.leave(conversation, participant)
 
     async def close(
         self, conversation: Conversation, error: ConversationError | None = None
@@ -187,11 +272,16 @@ class ConversationService:
             if not conversation.is_open:
                 return
             workers = conversation.start_closing()
+            for participant in conversation.participants.values():
+                if isinstance(error, RoomEnded):
+                    self._seats.refuse(participant, RoomEnded, self.config.resume.hold_sec)
+                else:
+                    self._seats.drop(participant)
         await close_workers(workers)
         self._forget_voices(conversation)
         conversation.dismiss_participants(error)
-        if self.conversations.get(conversation.id) is conversation:
-            del self.conversations[conversation.id]
+        self._free_code(conversation)
+        self._announce_capacity()
         reason = error.code if error is not None else "empty"
         log.info("Closed conversation %s (reason: %s)", conversation.id, reason)
 
@@ -250,13 +340,21 @@ class ConversationService:
         existing = self._find_open(conversation_id)
         if existing is not None:
             return existing
+        if self.capacity is not None and self.capacity.full:
+            log.warning("Refused a new room: all %d are in use", self.capacity.max)
+            raise ServerFull("the server is full")
         conversation = Conversation(
             id=conversation_id or self._new_room_code(),
             copilot=CopilotCollector() if self.config.copilot.enabled else None,
         )
         self.conversations[conversation.id] = conversation
         log.info("Opened conversation %s", conversation.id)
+        self._announce_capacity()
         return conversation
+
+    def _free_code(self, conversation: Conversation) -> None:
+        if self.conversations.get(conversation.id) is conversation:
+            del self.conversations[conversation.id]
 
     def _find_open(self, conversation_id: str | None) -> Conversation | None:
         conversation = self.conversations.get(conversation_id) if conversation_id else None

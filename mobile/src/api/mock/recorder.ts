@@ -99,6 +99,8 @@ export const withMockRecording = (live: LiveApi): LiveApi => ({
       roomCode: session.roomCode,
       participantId: session.participantId,
       speech: session.speech,
+      resumeToken: session.resumeToken,
+      resumed: session.resumed,
       get isOpen() {
         return session.isOpen;
       },

@@ -1,3 +1,4 @@
+from core.components.needs import Missing
 from core.components.registry import Registry, discover
 from core.errors import ConfigError
 from core.utils.config import as_component
@@ -15,6 +16,7 @@ __all__ = [
     "Stage",
     "pipelines",
     "validate",
+    "needs",
     "build",
     "build_part",
     "build_processor",
@@ -57,6 +59,16 @@ def validate(cfg_stity) -> dict:
 
     leftover = options
     return {"pipeline": pipelines.get(spec.name).validate(leftover), "parts": parts}
+
+
+def needs(cfg_stity) -> list[Missing]:
+    by_kind = {registry.kind: registry for registry, _ in _registries(cfg_stity.pipeline.name)}
+    found = [
+        missing
+        for kind, part in cfg_stity.resolved["parts"].items()
+        for missing in by_kind[kind].get(part["name"]).needs(part["kwargs"])
+    ]
+    return list(dict.fromkeys(found))
 
 
 def build(cfg) -> Pipeline:
