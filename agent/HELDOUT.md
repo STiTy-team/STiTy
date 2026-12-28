@@ -17,3 +17,6 @@ No system output on test videos has been read.
 
 2026-12-23: while checking the v3 manifest format, `head` printed the reference transcript and translation of the first three
 items of 2VYaFU_jUQk (0000-0002, test). No system output was seen; no change is designed from them.
+
+2026-12-28: while checking the v3 manifest format again, a sub-agent printed the first three lines and part of a fourth
+of 2VYaFU_jUQk (test). No system output was seen; no change is designed from them.

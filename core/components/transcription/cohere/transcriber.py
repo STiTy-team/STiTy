@@ -51,7 +51,7 @@ POLICY_DEFAULTS = {
 CONNECT_TIMEOUT_SEC = 5.0
 HEADER = struct.Struct(">cI")
 _starting: dict[int, asyncio.Task] = {}
-SENTENCE_END = re.compile(r"[.?!。？！]$")
+SENTENCE_END = re.compile(rf"(?:{turns.FULL_STOP}|[?!。？！])$")
 CLAUSE_PUNCT = re.compile(r"[,;:]$")
 KO_CLAUSE_END = re.compile(
     r"(?:는데|거든요|잖아요|니까|해서|지만|면서|다가|거든|잖아|래서|라서|거나|고서)[,;:]*$"

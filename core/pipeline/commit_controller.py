@@ -5,7 +5,7 @@ from .quality_gate import norm_token
 from core.utils import turns
 
 CLAUSE_END = re.compile(r"[,;:.?!…。？！]$")
-SENTENCE_END = re.compile(r"[.?!。？！]$")
+SENTENCE_END = re.compile(rf"(?:{turns.FULL_STOP}|[?!。？！])$")
 HANGUL_CHAR = re.compile(r"[\uac00-\ud7a3]")
 ASCII_LETTER = re.compile(r"[A-Za-z]")
 KO_SAFE_CLAUSE_END = re.compile(

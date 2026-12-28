@@ -10,7 +10,8 @@ LETTERS = {
 }
 LATIN = re.compile(r"[A-Za-z\u00c0-\u024f\u1e00-\u1eff]")
 LATIN_LANGUAGES = frozenset({"de", "en", "es", "fr", "it", "nl", "pl", "pt", "vi"})
-SENTENCE_END = re.compile(r"[.?!…。？！]$")
+FULL_STOP = r"(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bDr)(?<!\bProf)\."
+SENTENCE_END = re.compile(rf"(?:{FULL_STOP}|[?!…。？！])$")
 CLAUSE_END = re.compile(r"[,;:、，]$")
 UNSPACED = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]")
 UNSPACED_CLAUSE = re.compile(r"(?<=[。？！，、])(?![。？！，、」』”’])|(?<=[.?!,])(?=[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff])")
