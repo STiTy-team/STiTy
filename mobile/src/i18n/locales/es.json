@@ -100,6 +100,7 @@
     "nameSpeakerTitle": "¿Quién habla?",
     "nameSpeakerMessage": "El nombre aparece en todas las frases de este hablante. Si una persona quedó dividida en dos hablantes, pon el mismo nombre a ambos. Déjalo vacío para quitar el nombre.",
     "unclear": "Puede haberse oído mal",
+    "noTranslation": "Sin traducción",
     "audioHints": {
       "move_closer": "Tu voz se oye baja. Acércate un poco al teléfono.",
       "audio_clipping": "El sonido es demasiado fuerte. Aléjate un poco del teléfono."
@@ -129,6 +130,15 @@
     "addAction": "Añadir",
     "remove": "Quitar {{term}}",
     "full": "Puedes añadir hasta {{max}} términos. Quita uno antes en los ajustes de la conversación."
+  },
+  "screenLayout": {
+    "title": "Diseño de pantalla",
+    "reader": "Estándar",
+    "readerHint": "Tu idioma va primero. Las traducciones de lo que dices se ven pequeñas.",
+    "table": "Compartida",
+    "tableHint": "Los dos idiomas del mismo tamaño y siempre en el mismo lugar. Para varias personas ante una misma pantalla.",
+    "faceToFace": "Cara a cara",
+    "faceToFaceHint": "Divide la pantalla en dos y gira la mitad de enfrente. Deja el dispositivo plano entre ambos."
   },
   "addOns": {
     "title": "Complementos",

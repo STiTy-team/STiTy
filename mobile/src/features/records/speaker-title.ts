@@ -1,16 +1,41 @@
 import type { TFunction } from 'i18next';
 
-import type { TranscriptSpeaker } from '@/domain/records';
-import { speakerNumber } from '@/domain/speakers';
+import type { TranscriptDocument, TranscriptSpeaker } from '@/domain/records';
+import { numberSpeaker, speakerNumber, type SpeakerNumbers } from '@/domain/speakers';
 
-/** The name the user gave, then "Me", then the server's label in the app's language. */
-export const speakerTitle = (t: TFunction, speaker: TranscriptSpeaker): string => {
+/** By first appearance in the transcript, as the live screen counted them. */
+export const speakerNumbersOf = ({
+  speakers,
+  paragraphs,
+}: Pick<TranscriptDocument, 'speakers' | 'paragraphs'>): SpeakerNumbers => {
+  const labels = new Map(speakers.map(({ id, label }) => [id, label]));
+  return paragraphs.reduce<SpeakerNumbers>(
+    (numbers, { speakerId }) => numberSpeaker(numbers, labels.get(speakerId) ?? ''),
+    {},
+  );
+};
+
+/** The name the user gave, then "Me", then the speaker's number, then the server's label. */
+export const speakerTitle = (
+  t: TFunction,
+  speaker: TranscriptSpeaker,
+  numbers: SpeakerNumbers,
+): string => {
   if (speaker.name) return speaker.name;
   if (speaker.isMe) return t('viewer.me');
-  const number = speakerNumber(speaker.label);
+  const number = numbers[speaker.label];
   return number ? t('conversation.speaker', { number }) : speaker.label;
 };
 
-/** The summary names an action item's owner by label; a speaker with a name goes by it here too. */
-export const ownerTitle = (owner: string, speakers: readonly TranscriptSpeaker[]): string =>
-  speakers.find(({ id, label }) => id === owner || label === owner)?.name ?? owner;
+/** The summary names an action item's owner by label; the owner goes by what the transcript shows. */
+export const ownerTitle = (
+  t: TFunction,
+  owner: string,
+  speakers: readonly TranscriptSpeaker[],
+  numbers: SpeakerNumbers,
+): string => {
+  const speaker = speakers.find(({ id, label }) => id === owner || label === owner);
+  if (!speaker) return owner;
+  const renumbered = numbers[speaker.label] !== Number(speakerNumber(speaker.label));
+  return speaker.name || renumbered ? speakerTitle(t, speaker, numbers) : owner;
+};

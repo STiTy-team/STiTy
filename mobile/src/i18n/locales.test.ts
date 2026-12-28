@@ -9,8 +9,19 @@ import th from './locales/th.json';
 import vi from './locales/vi.json';
 import zh from './locales/zh.json';
 
-const shape = ({ conversation, glossary }: Pick<typeof en, 'conversation' | 'glossary'>) =>
-  Object.entries({ ...conversation, ...conversation.audioHints, ...glossary })
+const shape = ({
+  conversation,
+  glossary,
+  screenLayout,
+}: Pick<typeof en, 'conversation' | 'glossary' | 'screenLayout'>) =>
+  Object.entries({
+    ...conversation,
+    ...conversation.audioHints,
+    ...glossary,
+    ...Object.fromEntries(
+      Object.entries(screenLayout).map(([key, value]) => [`screenLayout.${key}`, value]),
+    ),
+  })
     .map(([key, value]) => [
       key,
       String(value)
@@ -20,7 +31,7 @@ const shape = ({ conversation, glossary }: Pick<typeof en, 'conversation' | 'glo
     .sort();
 
 it.each(Object.entries({ de, es, fr, id, ja, ko, th, vi, zh }))(
-  '%s has every conversation and glossary string, with the same variables',
+  '%s has every conversation, glossary and screen layout string, with the same variables',
   (_, locale) => {
     expect(shape(locale)).toEqual(shape(en));
   },

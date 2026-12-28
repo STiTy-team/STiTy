@@ -8,12 +8,20 @@ export type TranscriptEntry = {
   translation: string;
   /** The sentence was already on screen as a dimmed partial, so it must not animate in again. */
   fromPartial: boolean;
+  /** What `translation` is in, when the server said so. */
+  translationLanguage?: string;
+  /** The translation is late and still coming. */
+  pending?: boolean;
+  /** Shrunk by a fold: `text` and `translation` are both the rest of the translation. */
+  folded?: boolean;
   /** When it was committed, in epoch ms. */
   time: number;
   /** Low-confidence / doubtful line: rendered muted and not spoken aloud. */
   unclear?: boolean;
   /** Online single-mic speaker label (e.g. "Speaker 1") when diarization is enabled. */
   speaker?: string;
+  /** Counted by first appearance on this screen; never changes once given. */
+  speakerNumber?: number;
   /** Said before the server's speaker numbers started over; the name, if any, is final. */
   formerSpeaker?: { name?: string };
 };

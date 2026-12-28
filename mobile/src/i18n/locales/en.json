@@ -100,6 +100,7 @@
     "nameSpeakerTitle": "Who is this?",
     "nameSpeakerMessage": "The name shows on all of this speaker's lines. If one person was split into two speakers, give both the same name. Leave it empty to remove the name.",
     "unclear": "May be misheard",
+    "noTranslation": "No translation",
     "audioHints": {
       "move_closer": "Your voice is quiet. Move a little closer to the phone.",
       "audio_clipping": "The sound is too loud. Move a little away from the phone."
@@ -129,6 +130,15 @@
     "addAction": "Add",
     "remove": "Remove {{term}}",
     "full": "You can add up to {{max}} terms. Remove one in conversation settings first."
+  },
+  "screenLayout": {
+    "title": "Screen layout",
+    "reader": "Standard",
+    "readerHint": "Your language leads. Translations of what you say are small.",
+    "table": "Shared table",
+    "tableHint": "Both languages at the same size, each always in the same place. For several people looking at one screen.",
+    "faceToFace": "Face to face",
+    "faceToFaceHint": "Splits the screen in two and turns the far half around. Lay the device flat between you."
   },
   "addOns": {
     "title": "Add-ons",

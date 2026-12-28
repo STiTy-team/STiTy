@@ -21,6 +21,15 @@ export type AddOns = {
   vibrate: boolean;
 };
 
+/**
+ * How the live screen is laid out.
+ * - reader: for this phone's owner, whose language leads.
+ * - table: both languages alike, each always in the same place.
+ * - faceToFace: one half per language, the far half turned around.
+ */
+export const SCREEN_LAYOUTS = ['reader', 'table', 'faceToFace'] as const;
+export type ScreenLayout = (typeof SCREEN_LAYOUTS)[number];
+
 export const ADD_ONS = [
   'holdToTalk',
   'largeText',
@@ -30,6 +39,7 @@ export const ADD_ONS = [
 const DEFAULT_ADD_ONS: AddOns = { holdToTalk: false, largeText: false, vibrate: false };
 
 type ConversationPreferencesState = AddOns & {
+  screenLayout: ScreenLayout;
   outputMode: OutputMode;
   muted: boolean;
   /** Translations are read by the server's voice when it has one. */
@@ -39,6 +49,7 @@ type ConversationPreferencesState = AddOns & {
   /** Development builds: the server saves this phone's audio and messages for debugging. */
   serverRecording: boolean;
   setAddOn: (addOn: keyof AddOns, on: boolean) => void;
+  setScreenLayout: (screenLayout: ScreenLayout) => void;
   setOutputMode: (mode: OutputMode) => void;
   setMuted: (muted: boolean) => void;
   setServerVoice: (serverVoice: boolean) => void;
@@ -50,9 +61,10 @@ type ConversationPreferencesState = AddOns & {
 const DEFAULTS: AddOns &
   Pick<
     ConversationPreferencesState,
-    'outputMode' | 'muted' | 'serverVoice' | 'saveRequested' | 'serverRecording'
+    'screenLayout' | 'outputMode' | 'muted' | 'serverVoice' | 'saveRequested' | 'serverRecording'
   > = {
   ...DEFAULT_ADD_ONS,
+  screenLayout: 'reader',
   outputMode: 'speaker',
   muted: false,
   serverVoice: !hasOwnVoice && speaksWithOpenMicrophone(navigator.userAgent),
@@ -65,6 +77,7 @@ const savedSchema = z
     holdToTalk: savedField(z.boolean()),
     largeText: savedField(z.boolean()),
     vibrate: savedField(z.boolean()),
+    screenLayout: savedField(z.enum(SCREEN_LAYOUTS)),
     serverVoice: savedField(z.boolean()),
     saveRequested: savedField(z.boolean()),
     serverRecording: savedField(z.boolean()),
@@ -77,6 +90,7 @@ export const useConversationPreferences = create<ConversationPreferencesState>()
     (set) => ({
       ...DEFAULTS,
       setAddOn: (addOn, on) => set({ [addOn]: on }),
+      setScreenLayout: (screenLayout) => set({ screenLayout }),
       setOutputMode: (outputMode) => set({ outputMode }),
       setMuted: (muted) => set({ muted }),
       setServerVoice: (serverVoice) => set({ serverVoice }),
@@ -95,6 +109,7 @@ export const useConversationPreferences = create<ConversationPreferencesState>()
           holdToTalk: restored.holdToTalk ?? current.holdToTalk,
           largeText: restored.largeText ?? current.largeText,
           vibrate: restored.vibrate ?? current.vibrate,
+          screenLayout: restored.screenLayout ?? current.screenLayout,
           serverVoice: restored.serverVoice ?? current.serverVoice,
           saveRequested: restored.saveRequested ?? current.saveRequested,
           serverRecording: restored.serverRecording ?? current.serverRecording,
@@ -106,6 +121,7 @@ export const useConversationPreferences = create<ConversationPreferencesState>()
         holdToTalk,
         largeText,
         vibrate,
+        screenLayout,
         serverVoice,
         saveRequested,
         serverRecording,
@@ -113,6 +129,7 @@ export const useConversationPreferences = create<ConversationPreferencesState>()
         holdToTalk,
         largeText,
         vibrate,
+        screenLayout,
         serverVoice,
         saveRequested,
         serverRecording,
