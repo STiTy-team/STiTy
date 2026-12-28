@@ -38,8 +38,7 @@ class RoomEcho:
         if self._broken:
             return
         now = self._audio.seconds
-        seconds = len(chunk.audio) * 3 / 4 / 2 / chunk.sample_rate
-        self._audible_until = max(now, self._audible_until) + seconds
+        self._audible_until = max(now, self._audible_until) + chunk.seconds
         self._sent.append((chunk, now))
 
     def hear(self, chunk: MultiChannelAudio) -> None:

@@ -40,6 +40,7 @@ WORD_TIME_SLACK_SEC = 0.2
 MAX_UNVOICED_LINE_SEC = 1.5
 UNVOICED_QUIETER_DB = 9.0
 LINE_LEVELS_KEPT = 8
+OWN_VOICE_CHUNKS_KEPT = 1024
 MIN_LINE_LEVELS = 3
 LOUD_SHARE = 0.2
 WORKER_LOG = Path(tempfile.gettempdir()) / f"{WORKER_NAME}.log"
@@ -342,6 +343,7 @@ class CohereTranscriber(Transcriber):
         self.stream_began = 0.0
         self.line_ended_at = 0.0
         self.line_levels: deque[float] = deque(maxlen=LINE_LEVELS_KEPT)
+        self.own_voice: deque[tuple[float, float]] = deque(maxlen=OWN_VOICE_CHUNKS_KEPT)
         self.lines_dropped = 0
         self.pending = ""
         self.ready_end = ""
@@ -356,7 +358,10 @@ class CohereTranscriber(Transcriber):
         self.out: list = []
 
     async def transcribe(self, audio: bytes) -> list:
+        began = self.fed_samples / audio_mod.SAMPLING_RATE
         self.fed_samples += len(audio) // 2
+        if self.over_own_voice:
+            self.own_voice.append((began, self.fed_samples / audio_mod.SAMPLING_RATE))
         self.unsettled = (self.unsettled + audio)[-seconds(REPLAY_MAX_SEC) :]
         self._take(await self._heard(b"A", audio))
         if self.cfg.stity.commit.enable_dot_commit:
@@ -703,9 +708,14 @@ class CohereTranscriber(Transcriber):
                 found.append(window)
         return found
 
+    def _is_over_own_voice(self, windows: list) -> bool:
+        start, end = windows[-1].start, windows[0].end
+        return any(since < end and to > start for since, to in self.own_voice)
+
     def _is_quiet_without_voice(self, windows: list, level_db: float) -> bool:
         return (
             len(self.line_levels) >= MIN_LINE_LEVELS
+            and self._is_over_own_voice(windows)
             and sum(w.end - w.start for w in windows if w.voiced) < self.settings["min_voiced_sec"]
             and level_db <= median(self.line_levels) - UNVOICED_QUIETER_DB
         )

@@ -10,6 +10,7 @@ from core.utils.audio import SAMPLING_RATE, MultiChannelAudio, from_pcm_bytes
 CHUNK_MS = 200
 MAX_WAIT_MS = 200
 MAX_WAITING_SEC = 30
+VOICE_TAIL_SEC = 1.5
 
 
 class ChannelBuffer:
@@ -73,6 +74,7 @@ class ConversationAudio:
         self._buffers: dict[str, ChannelBuffer] = {}
         self._closed: set[str] = set()
         self._position = 0
+        self._voice_until: dict[str, float] = {}
         self._ending = False
         self._pushed = asyncio.Event()
 
@@ -83,6 +85,14 @@ class ConversationAudio:
     @property
     def waiting_seconds(self) -> float:
         return max((b.size for b in self._buffers.values()), default=0) / SAMPLING_RATE
+
+    def note_voice(self, listener_id: str, seconds: float) -> None:
+        """Our own voice was sent to a listener, who hears it after what was sent before."""
+        now = self.seconds + self.waiting_seconds
+        self._voice_until[listener_id] = max(now, self._voice_until.get(listener_id, now)) + seconds
+
+    def _is_over_voice(self, start: float) -> bool:
+        return any(start < until + VOICE_TAIL_SEC for until in self._voice_until.values())
 
     def open_channel(self, channel_id: str) -> None:
         self._closed.discard(channel_id)
@@ -149,7 +159,7 @@ class ConversationAudio:
         self._forget_drained()
         start = self.seconds
         self._position += self._chunk
-        return MultiChannelAudio(channels=channels, samples=rows, start=start)
+        return MultiChannelAudio(channels, rows, start, over_own_voice=self._is_over_voice(start))
 
     def _forget_drained(self) -> None:
         for channel_id in [c for c in self._closed if self._buffers[c].size == 0]:

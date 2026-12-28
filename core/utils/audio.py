@@ -88,6 +88,7 @@ class MultiChannelAudio:
     channels: tuple[str, ...]
     samples: np.ndarray
     start: float
+    over_own_voice: bool = False
 
     @classmethod
     def mono(cls, data: bytes, start: float = 0.0) -> "MultiChannelAudio":

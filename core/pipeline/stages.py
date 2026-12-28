@@ -22,6 +22,7 @@ async def close(parts: dict[str, Component]) -> None:
 
 
 async def listen(parts: dict[str, Component], audio: MultiChannelAudio) -> list:
+    parts["transcription"].over_own_voice = audio.over_own_voice
     return await hear(parts, parts["mixer"].mix(audio))
 
 
