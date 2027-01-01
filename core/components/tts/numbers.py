@@ -20,6 +20,7 @@ KO_SCALES = "천만억조"
 KO_PIECE = "조각"
 SUFFIXES = {"k": (10**3, "thousand"), "m": (10**6, "million"), "b": (10**9, "billion"), "bn": (10**9, "billion")}
 
+EN_SCALES_RE = re.compile(r"^\s+(?:thousand|million|billion|trillion)\b", re.IGNORECASE)
 _INTEGER = r"(?:\d{1,3}(?:,\d{3})+|\d+)"
 _RANGE_RE = re.compile(r"(?<=\d)\s*[~〜～]\s*(?=\d)")
 _CURRENCY_RE = re.compile(
@@ -103,8 +104,9 @@ def spell_numbers(text: str, lang: str) -> str:
         following = text_now[match.end() : match.end() + 1]
         counts_pieces = text_now.startswith(KO_PIECE, match.end())
         has_scale = bool(following) and following in KO_SCALES and not counts_pieces
-        scaled = lang == "ko" and bool(percent or (has_scale and number > 1))
-        is_year = lang == "en" and "," not in integer and not decimals and number in YEARS
+        en_scaled = lang == "en" and (bool(percent) or (number >= 100 and not decimals and bool(EN_SCALES_RE.match(text_now[match.end() :]))))
+        scaled = (lang == "ko" and bool(percent or (has_scale and number > 1))) or en_scaled
+        is_year = lang == "en" and "," not in integer and not decimals and not percent and number in YEARS
         has_leading_zero = integer.startswith("0") and integer != "0"
         is_large = SPELLED_FROM <= number < LARGEST
         if has_leading_zero or is_year or not (is_large or scaled):
@@ -113,7 +115,9 @@ def spell_numbers(text: str, lang: str) -> str:
         if decimals:
             words += _digit_words(decimals[1:], lang)
         if lang != "ko":
-            return words + (percent or "")
+            if percent:
+                return f"{words} percent"
+            return words
         if percent:
             return f"{words} 퍼센트"
         return f"{words} " if following.isalpha() and following not in KO_SCALES else words

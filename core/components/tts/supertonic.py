@@ -286,9 +286,10 @@ class SupertonicTts(TtsBackend):
             src_emb = self._src_tone_cache.get(base_key)
             if src_emb is None:
                 src_emb = self.converter.extract_embedding(wav, self.sample_rate)
-                if len(self._src_tone_cache) >= 16:
-                    self._src_tone_cache.pop(next(iter(self._src_tone_cache)))
-                self._src_tone_cache[base_key] = src_emb
+                if wav.size >= int(self.sample_rate * 2.0):
+                    if len(self._src_tone_cache) >= 16:
+                        self._src_tone_cache.pop(next(iter(self._src_tone_cache)))
+                    self._src_tone_cache[base_key] = src_emb
             wav, out_sr = self.converter.convert(
                 wav,
                 self.sample_rate,

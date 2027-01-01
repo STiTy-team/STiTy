@@ -24,37 +24,51 @@ class SpeakerAcousticProfile:
 
 def _estimate_frame_f0(frame: np.ndarray, sr: int) -> float | None:
     n = frame.size
-    if n < 128:
+    max_lag = min(n // 2, int(sr / MIN_F0_HZ))
+    min_lag = max(2, int(sr / MAX_F0_HZ))
+    if n < 128 or max_lag <= min_lag:
         return None
-    centered = frame - np.mean(frame)
-    energy = float(np.dot(centered, centered))
-    if energy <= 1e-7:
+    x = frame.astype(np.float64) - float(np.mean(frame))
+    if float(np.dot(x, x)) <= 1e-7:
         return None
-    min_lag = max(1, int(sr / MAX_F0_HZ))
-    max_lag = min(n - 2, int(sr / MIN_F0_HZ))
-    if max_lag <= min_lag:
+    w_len = n - max_lag
+    if w_len < 64:
         return None
-    spec = np.fft.rfft(centered, n=1 << (n * 2 - 1).bit_length())
-    acf = np.fft.irfft(spec * np.conj(spec))[: max_lag + 2]
-    acf0 = float(acf[0])
-    if acf0 <= 1e-9:
-        return None
-    seg = acf[min_lag : max_lag + 1] / acf0
-    peak_idx = int(np.argmax(seg))
-    peak_val = float(seg[peak_idx])
-    if peak_val < 0.35:
-        return None
-    lag = min_lag + peak_idx
-    if 0 < peak_idx < seg.size - 1:
-        y0, y1, y2 = float(seg[peak_idx - 1]), float(seg[peak_idx]), float(seg[peak_idx + 1])
+    x1 = x[:w_len]
+    fft_n = 1 << (n + w_len - 1).bit_length()
+    corr = np.fft.irfft(np.fft.rfft(x, fft_n) * np.conj(np.fft.rfft(x1, fft_n)), fft_n)[: max_lag + 1]
+    e1 = float(np.dot(x1, x1))
+    cs = np.concatenate(([0.0], np.cumsum(x * x)))
+    e2 = cs[w_len : w_len + max_lag + 1] - cs[: max_lag + 1]
+    diff = np.maximum(0.0, e1 + e2 - 2.0 * corr)
+    cmndf = np.ones_like(diff)
+    running = 0.0
+    for tau in range(1, max_lag + 1):
+        running += diff[tau]
+        cmndf[tau] = diff[tau] * tau / running if running > 1e-12 else 1.0
+    tau = min_lag
+    found: float | None = None
+    while tau < max_lag:
+        if cmndf[tau] < 0.15:
+            while tau + 1 < max_lag and cmndf[tau + 1] < cmndf[tau]:
+                tau += 1
+            found = float(tau)
+            break
+        tau += 1
+    if found is None:
+        sub = cmndf[min_lag : max_lag + 1]
+        best = int(np.argmin(sub))
+        if sub[best] > 0.30:
+            return None
+        found = float(min_lag + best)
+    idx = int(found)
+    if 1 <= idx < max_lag:
+        y0, y1, y2 = float(cmndf[idx - 1]), float(cmndf[idx]), float(cmndf[idx + 1])
         denom = y0 - 2.0 * y1 + y2
-        if abs(denom) > 1e-7:
-            delta = max(-0.5, min(0.5, 0.5 * (y0 - y2) / denom))
-            lag = lag + delta
-    f0 = sr / lag
-    if MIN_F0_HZ <= f0 <= MAX_F0_HZ:
-        return float(f0)
-    return None
+        if abs(denom) > 1e-9:
+            found = found + max(-0.5, min(0.5, 0.5 * (y0 - y2) / denom))
+    f0 = sr / found
+    return float(f0) if MIN_F0_HZ <= f0 <= MAX_F0_HZ else None
 
 
 def _estimate_speech_rate(audio: np.ndarray, sr: int) -> float:
@@ -83,7 +97,7 @@ def extract_voice_profile(audio: np.ndarray, sample_rate: int = DEFAULT_SR) -> S
     if x.size == 0 or sample_rate <= 0:
         return SpeakerAcousticProfile(165.0, 25.0, 1400.0, 2800.0, 3.8, 0.0, 0.0, 0.5, 0.5)
     x = np.where(np.isfinite(x), x, 0.0)
-    win = max(256, int(sample_rate * 0.04))
+    win = max(256, int(sample_rate * 0.05))
     hop = max(128, int(sample_rate * 0.02))
     if x.size < win:
         return SpeakerAcousticProfile(165.0, 25.0, 1400.0, 2800.0, 3.8, 0.0, 0.0, 0.5, 0.5)
@@ -132,9 +146,9 @@ def extract_voice_profile(audio: np.ndarray, sample_rate: int = DEFAULT_SR) -> S
     rolloff = float(np.median(rolloffs)) if rolloffs else 2800.0
     rate = _estimate_speech_rate(np.concatenate([fr[:hop] for fr in voiced]), sample_rate)
 
-    f0_norm = (f0_med - 165.0) / 55.0
+    f0_norm = (f0_med - 165.0) / 45.0
     cent_norm = (centroid - 1450.0) / 600.0
-    gender_score = math.tanh(0.85 * f0_norm + 0.30 * cent_norm)
+    gender_score = math.tanh(0.95 * f0_norm + 0.20 * cent_norm)
     brightness = max(0.0, min(1.0, (centroid - 800.0) / 2000.0))
     spread_norm = max(0.0, min(1.0, f0_spread / 70.0))
     age_proxy = max(0.0, min(1.0, 1.0 - (0.6 * brightness + 0.4 * spread_norm)))

@@ -51,6 +51,7 @@ class TtsSettings(BaseModel):
     enabled: bool = False
     mode: Literal["supertonic", "openvoice"] = "supertonic"
     match_speaker: bool = False
+    steps: int = Field(default=3, ge=2, le=10)
     threads: int | None = Field(default=None, ge=1)
     slow_cores_only: bool = False
     drop_echo: bool = False

@@ -79,7 +79,7 @@ class SubprocessTtsClient:
         *,
         mode: str = "supertonic",
         threads: int | None = None,
-        steps: int = 5,
+        steps: int = 3,
         tau: float = 0.3,
         pin_ecores: bool | None = None,
         python_bin: str | Path | None = None,

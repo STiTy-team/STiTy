@@ -18,9 +18,12 @@ class NumberTests(unittest.TestCase):
                 "₩5,000, please": "five thousand won, please",
                 "$3.5 million": "3.5 million dollars",
                 "$50": "50 dollars",
-                "10~15%": "10 to 15%",
+                "10~15%": "10 to fifteen percent",
                 "25000": "twenty-five thousand",
-                "3.2%": "3.2%",
+                "3.2%": "three point two percent",
+                "The budget's 230 million anyway, so it's about a 10% increase.": (
+                    "The budget's two hundred thirty million anyway, so it's about a ten percent increase."
+                ),
             },
         )
 
