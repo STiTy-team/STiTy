@@ -67,6 +67,19 @@ class LiveGuardTests(unittest.TestCase):
         self.assertEqual(_settings(resolved), {"agree_k": 2, "min_commit_words": 4})
 
 
+    def test_a_translated_line_with_foreign_words_keeps_its_language(self):
+        processor = RevisingTranslationProcessor({"translation": _Unsure()}, settings={"translate_mixed": True})
+        processor.start(languages=["ko", "en"], target_lang="en")
+        for reason in ("dot", "overlap"):
+            said = asyncio.run(processor.process(Transcribed("영어로는 인풋 is king.", "en", reason, 1.0, 1.0)))
+            self.assertEqual([(x.translation, x.language) for x in said], [("And there is one in Busan.", "en")])
+
+
+class _Unsure(_Translator):
+    async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+        return (await super().translate(text, target_lang, source_lang))[0], source_lang or ""
+
+
 class MixedLineTests(unittest.TestCase):
     def _mixes(self, confirmed, languages, pending="", **settings):
         transcriber = CohereTranscriber(CohereTranscriber.validate(settings, kind="transcription"), cfg=None)

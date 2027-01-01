@@ -92,7 +92,8 @@ class RevisingTranslationProcessor(Processor):
         if isinstance(item, Partial):
             return await self._process_partial(item)
         if isinstance(item, Transcribed):
-            return [await self._process_transcribed(item)]
+            translated = await self._process_transcribed(item)
+            return [dataclasses.replace(translated, language=item.language or translated.language)]
         return []
 
     def skip(self, item) -> None:
