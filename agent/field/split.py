@@ -1,6 +1,6 @@
 """Draw the sealed part by channel, from titles and settings only, before any transcript exists.
 
-usage: split.py DATA_DIR
+usage: split.py WORK_DIR
 """
 import json
 import random

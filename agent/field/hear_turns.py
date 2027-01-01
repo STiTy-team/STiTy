@@ -1,6 +1,6 @@
 """Write down every turn with one recognizer (HEAR_DEVICE, default cpu); resumable, one output file per recording.
 
-usage: hear_turns.py whisper|qwen DATA_DIR MODEL_DIR [video ids]
+usage: hear_turns.py whisper|qwen WORK_DIR MODEL_DIR [video ids]
 """
 import asyncio
 import json

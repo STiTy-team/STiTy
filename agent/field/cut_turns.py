@@ -1,6 +1,6 @@
 """Cut each downloaded recording to its excerpt and split the excerpt into speech turns with Silero.
 
-usage: cut_turns.py DATA_DIR [video ids]
+usage: cut_turns.py WORK_DIR [video ids]
 """
 import json
 import subprocess

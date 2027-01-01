@@ -1,6 +1,6 @@
 """Put both machine hearings and any uploader subtitles of a recording side by side for a reviewer.
 
-usage: make_review.py DATA_DIR
+usage: make_review.py WORK_DIR
 """
 import json
 import re
@@ -67,4 +67,5 @@ def main():
     print(made, "recordings ready for review")
 
 
-main()
+if __name__ == "__main__":
+    main()

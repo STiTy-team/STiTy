@@ -1,6 +1,6 @@
-"""Measure overlap, level and background of every excerpt (CPU); writes DATA_DIR/measured.json.
+"""Measure overlap, level and background of every excerpt (CPU); writes WORK_DIR/measured.json.
 
-usage: measure.py DATA_DIR REPO_ROOT
+usage: measure.py WORK_DIR REPO_ROOT
 """
 import json
 import sys
