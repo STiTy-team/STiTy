@@ -15,6 +15,7 @@ COMPARE_EVERY_CHUNKS = 5
 SAME_ROOM_MATCH = 0.55
 OTHER_ROOM_MATCH = 0.3
 TIMES_IN_A_ROW = 2
+MOST_MISSING_SHARE = 0.5
 SILENT_DB = -100.0
 LOWEST_BACKGROUND_DB = -75.0
 LOW_SHARE = 10
@@ -34,12 +35,19 @@ def level_db(samples: np.ndarray) -> float:
 
 
 def best_match(a: np.ndarray, b: np.ndarray) -> float:
-    """Highest correlation of two loudness curves over the lags two phones can have."""
+    """Highest correlation of two loudness curves over the lags two phones can have.
+
+    Moments in which a phone sent nothing are NaN and are left out.
+    """
     n = min(len(a), len(b))
     a, b = a[-n:], b[-n:]
     best = 0.0
     for lag in range(-MOST_LAG_FRAMES, MOST_LAG_FRAMES + 1):
         x, y = a[max(0, lag) : n + min(0, lag)], b[max(0, -lag) : n - max(0, lag)]
+        both = np.isfinite(x) & np.isfinite(y)
+        if both.sum() < n * (1 - MOST_MISSING_SHARE):
+            continue
+        x, y = x[both], y[both]
         x, y = x - x.mean(), y - y.mean()
         scale = float(np.sqrt(np.dot(x, x) * np.dot(y, y)))
         if scale > 0:
@@ -60,17 +68,21 @@ class Phone:
     def hear(self, samples: np.ndarray) -> None:
         level = level_db(samples)
         frames = samples[: len(samples) // FRAME * FRAME].reshape(-1, FRAME)
-        levels = [level_db(frame) for frame in frames]
+        was_cut = np.mean(frames == 0, axis=1) > MOST_MISSING_SHARE
+        levels = [np.nan if cut else level_db(frame) for cut, frame in zip(was_cut, frames)]
         self.curve.extend(levels)
-        if level > SILENT_DB:
+        if level > SILENT_DB and (self.background is None or not was_cut.any()):
             seconds = len(samples) / SAMPLING_RATE
-            lowest = max(float(np.percentile(levels, LOW_SHARE)) if levels else level, LOWEST_BACKGROUND_DB)
+            lowest = max(float(np.nanpercentile(levels, LOW_SHARE)) if not was_cut.all() else level, LOWEST_BACKGROUND_DB)
             risen = lowest if self.background is None else self.background + BACKGROUND_RISE_DB_PER_SEC * seconds
             self.background = min(lowest, risen)
         heard = self.background is not None and level > SILENT_DB
         self.over_now = level - self.background if heard else 0.0
         self.over_background += SMOOTHING * (self.over_now - self.over_background)
         self.quiet_chunks = 0 if self.over_now >= SPEECH_OVER_BACKGROUND_DB else self.quiet_chunks + 1
+
+    def miss(self, samples: int) -> None:
+        self.curve.extend([np.nan] * (samples // FRAME))
 
     @property
     def speaks(self) -> bool:
@@ -99,6 +111,8 @@ class Clearest(Mixer):
             return b""
         for channel, samples in zip(audio.channels, audio.samples):
             self._phones.setdefault(channel, Phone()).hear(samples)
+        for channel in self._phones.keys() - set(audio.channels):
+            self._phones[channel].miss(audio.samples.shape[1])
         if len(audio.channels) == 1:
             self._gains = {audio.channels[0]: 1.0}
             return to_pcm_bytes(audio.samples[0])

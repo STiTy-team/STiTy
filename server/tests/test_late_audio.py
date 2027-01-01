@@ -16,7 +16,7 @@ class LateAudioTests(unittest.TestCase):
     def play(self, stall, *, heard_elsewhere=False, quiet=lambda second: False, seconds=12):
         now = 0.0
         room = ConversationAudio()
-        room.is_heard_elsewhere = lambda _: heard_elsewhere
+        room.is_heard_elsewhere = lambda _, others: heard_elsewhere and bool(others)
         chunks, late = [], []
         with patch.object(module.clock, "monotonic", lambda: now):
             room.open_channel("a")
@@ -69,6 +69,30 @@ class LateAudioTests(unittest.TestCase):
         spoken = [t for t in b if t is not None and t > -0.5]
         self.assertEqual(spoken, [round(i / 10, 2) for i in range(80)])
         self.assertAlmostEqual(room.seconds, 14, delta=0.5)
+
+    def test_phones_that_stall_together_do_not_cancel_each_other(self):
+        now, heard, late = 0.0, {"a": [], "b": [], "c": []}, []
+        room = ConversationAudio()
+        room.is_heard_elsewhere = lambda _, others: bool(others & {"a", "b"})
+        with patch.object(module.clock, "monotonic", lambda: now):
+            for channel in heard:
+                room.open_channel(channel)
+            for step in range(100):
+                now = step / 10
+                sound = self.sound(1000 + step * 100)
+                room.push("c", sound)
+                late.append(sound)
+                if not 4 <= now < 6:
+                    for pcm in late:
+                        room.push("a", pcm)
+                        room.push("b", pcm)
+                    late = []
+                while room._seconds_until_due() == 0:
+                    chunk = room._next_chunk()
+                    for channel, row in zip(chunk.channels, chunk.samples):
+                        heard[channel] += [round((x * 32768 - 1000) / 1000, 2) for x in row[::PIECE]]
+        for channel in "ab":
+            self.assertEqual([t for t in heard[channel] if 3.9 < t < 7], [round(4 + i / 10, 2) for i in range(30)])
 
     def test_the_silence_that_ends_a_line_is_heard_in_full(self):
         now = 0.0

@@ -113,9 +113,8 @@ class TranscriptionWorker:
         since = self._hearing_since
         return 0.0 if since is None else clock.elapsed_since(since)
 
-    def _is_heard_elsewhere(self, channel: str) -> bool:
+    def _is_heard_elsewhere(self, channel: str, others: set[str]) -> bool:
         mixer = self._processor.parts.get("mixer")
-        others = set(self._conversation.channels) - {channel}
         return mixer is not None and mixer.hears_same_room(channel, others)
 
     def _count_dropped(self, seconds: float) -> None:

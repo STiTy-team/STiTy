@@ -76,6 +76,25 @@ class ClearestTest(unittest.TestCase):
         self.assertGreater(best_match(curve[10:], curve[:-10]), 0.99)
         self.assertLess(best_match(curve, RNG.normal(size=300)), 0.4)
 
+    def test_a_phone_cut_off_for_a_moment_does_not_take_over(self):
+        said = voice(30, 1)
+        near, far = said + noise(30, seed=2), 0.1 * said + noise(30, 0.004, seed=3)
+        far[int(15.1 * SAMPLING_RATE) : int(15.2 * SAMPLING_RATE)] = 0
+        mix(self.mixer, near=near, far=far)
+        self.assertGreater(self.mixer._phones["far"].background, -60)
+        self.assertEqual(self.mixer._gains, {"near": 1.0, "far": 0.0})
+
+    def test_a_gap_in_one_phone_does_not_split_the_room(self):
+        said = voice(30, 1)
+        near, far = said + noise(30, seed=2), 0.3 * said + noise(30, seed=3)
+        for i in range(0, len(said) - CHUNK + 1, CHUNK):
+            away = 15 <= i / SAMPLING_RATE < 17
+            names = ("near",) if away else ("near", "far")
+            rows = np.stack([phone[i : i + CHUNK] for phone in ((near,) if away else (near, far))])
+            self.mixer.mix(MultiChannelAudio(names, rows, i / SAMPLING_RATE))
+            if i / SAMPLING_RATE > 10:
+                self.assertTrue(self.mixer.hears_same_room("near", {"far"}), i / SAMPLING_RATE)
+
 
 if __name__ == "__main__":
     unittest.main()

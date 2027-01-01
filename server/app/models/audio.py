@@ -74,15 +74,16 @@ class ConversationAudio:
     room stays with what is being said now; `on_drop` is told how many seconds went.
 
     Sound that comes late, after the room went on without it, catches up: it is skipped if
-    `is_heard_elsewhere`, because another phone carried the same words, and otherwise only its
-    quiet parts are.
+    `is_heard_elsewhere`, because a phone that was there at that moment carried the same words,
+    and otherwise only its quiet parts are.
     """
 
     def __init__(self, on_drop: Callable[[float], None] = lambda _: None) -> None:
         self.on_drop = on_drop
-        self.is_heard_elsewhere: Callable[[str], bool] = lambda _: False
+        self.is_heard_elsewhere: Callable[[str, set[str]], bool] = lambda _channel, _others: False
         self._most_waiting = SAMPLING_RATE * MAX_WAITING_SEC
         self._chunk = SAMPLING_RATE * CHUNK_MS // 1000
+        self._on_time: deque[frozenset[str]] = deque(maxlen=self._most_waiting // self._chunk + 1)
         self._max_wait = MAX_WAIT_MS / 1000
         self._buffers: dict[str, ChannelBuffer] = {}
         self._closed: set[str] = set()
@@ -177,6 +178,11 @@ class ConversationAudio:
     def _next_chunk(self) -> MultiChannelAudio:
         self._catch_up()
         channels = tuple(c for c, buffer in self._buffers.items() if buffer.size)
+        self._on_time.append(
+            frozenset(
+                c for c in channels if self._buffers[c].size >= self._chunk > self._buffers[c].missed
+            )
+        )
         for buffer in self._buffers.values():
             buffer.missed += max(0, self._chunk - buffer.size)
         rows = np.stack([self._buffers[c].take(self._chunk) for c in channels])
@@ -190,12 +196,21 @@ class ConversationAudio:
             return
         for channel, buffer in self._buffers.items():
             while buffer.missed > 0 and buffer.size >= 2 * self._chunk:
-                if not self.is_heard_elsewhere(channel) and not buffer.is_quiet(self._chunk):
+                others = self._there_when_said(buffer.missed) - {channel}
+                if not self.is_heard_elsewhere(channel, others) and not buffer.is_quiet(self._chunk):
                     break
                 buffer.drop_oldest(self._chunk)
                 buffer.missed -= self._chunk
             if self._chunk <= buffer.size < 2 * self._chunk:
                 buffer.missed = 0
+
+    def _there_when_said(self, late: int) -> set[str]:
+        """Who was heard, in time, while sound that is this late was said."""
+        first = -(-late // self._chunk)
+        if first > len(self._on_time):
+            return set()
+        moments = {first, max(1, late // self._chunk)}
+        return set(frozenset.intersection(*(self._on_time[-moment] for moment in moments)))
 
     def _forget_drained(self) -> None:
         for channel_id in [c for c in self._closed if self._buffers[c].size == 0]:

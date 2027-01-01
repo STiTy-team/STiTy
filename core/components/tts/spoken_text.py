@@ -57,9 +57,9 @@ _EN_MONTH_RE = re.compile(r"\b(" + "|".join(EN_MONTHS_SHORT) + r")\b\.?(?=\s\d)"
 _DOMAIN_RE = re.compile(r"(?<=[A-Za-z\d])\.(?=(?:com|net|org|io|ai|kr|co)\b)")
 _DASH_RE = re.compile(r"\s*—\s*")
 _KO_COUNT_RE = re.compile(
-    rf"{_ALONE}([1-9]\d?)(\s?)(?=시간|시(?!즌)|명|개(?![월국년])|살|병(?!원)|잔(?!치)|권|마리|가지|사람|군데|달(?!러)|번째)"
+    rf"{_ALONE}(?<!제)([1-9]\d?)(\s?)(?=시간|시(?!즌|리즈)|명|개(?![월국년])|살|병(?!원)|잔(?!치)|권|마리|가지|사람|군데|달(?!러)|번째)"
 )
-_KO_FROST_RE = re.compile(r"(?<![^\s(])[-−](?=[\d.]+\s?(?:°C|℃|도))")
+_KO_FROST_RE = re.compile(r"(?<![^\s(])(?:영하\s*)?[-−](?=[\d.]+\s?(?:°C|℃|도))")
 _KO_EMERGENCY_RE = re.compile(r"(?<![\d.,-])11([29])(?=에|로|\s?(?:구급|신고))")
 _KO_MONTH_RE = re.compile(r"(?<!\d)(6|10)(?=월)")
 _KO_LETTERS_RE = re.compile(r"(?<![A-Za-z])[A-Z]{2,5}(?![A-Za-z])")
@@ -118,7 +118,7 @@ def _english(text: str) -> str:
     text = _MINUS_RE.sub("minus ", text)
     text = _EN_UNITS_RE.sub(lambda m: f" {EN_UNITS[m[1]]}", text)
     text = re.sub(r"\bvs\.?(?=\s)", "versus", text)
-    text = re.sub(r"\bNo\.\s?(?=\d)", "number ", text)
+    text = re.sub(r"(?<![.?!]\s)\bNo\.\s?(?=\d)", "number ", text)
     text = re.sub(r"\betc\.", "et cetera", text)
     text = re.sub(r"\bapprox\.", "approximately", text)
     return _DOMAIN_RE.sub(" dot ", text).replace("&", " and ")
