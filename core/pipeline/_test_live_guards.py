@@ -96,6 +96,8 @@ class MixedLineTests(unittest.TestCase):
     def test_an_english_name_inside_korean_is_not_a_switch(self):
         words = "QA 한 사이클 더 돌리면 되니까"
         self.assertFalse(self._mixes(words, ["ko"] * 6, split_language_turns=True))
+        english = "Because if you're adding another QA cycle,"
+        self.assertTrue(self._mixes(f"{english} {words}", ["en"] * 13, split_language_turns=True))
 
 
 if __name__ == "__main__":

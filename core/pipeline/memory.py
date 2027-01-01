@@ -11,18 +11,12 @@ class ConversationMemory:
         self.home_languages: frozenset[str] = frozenset()
         self.met_languages: frozenset[str] = frozenset()
 
-    def reset(
-        self,
-        *,
-        languages: list[str],
-        target_lang: str,
-        own_lang: str | None = None,
-    ) -> None:
+    def reset(self, *, languages: list[str], target_lang: str) -> None:
         self.said_so_far = []
         self.turn_pairs = []
         self.turn_meta: list[tuple[str, str]] = []
         self.home_languages = frozenset(
-            langs.norm_code(code) for code in (*languages, target_lang, own_lang) if code
+            langs.norm_code(code) for code in (*languages, target_lang) if code
         )
         self.met_languages = self.home_languages
 

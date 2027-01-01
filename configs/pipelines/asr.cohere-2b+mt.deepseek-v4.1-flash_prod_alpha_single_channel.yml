@@ -1,5 +1,5 @@
 meta:
-  version: 5
+  version: 6
   description: "STiTy Alpha Single-Channel Multi-Speaker Multilingual Profile: Cohere 2B fast_fp8 + DeepSeek v4.1 Flash + Hy-MT2 FP8 fallback + CAM++ diarization + stream_drafts"
   tags: [alpha, single-channel, cascade, revise, cohere-2b, fast-fp8, deepseek, local-fallback, diarization, stream-drafts, glossary-gate, spontaneous, speaker-memory]
 pipeline:
@@ -13,9 +13,6 @@ pipeline:
   force_prefix: true
   tail_mask: true
   max_wait_words: 4
-  async_revise: true
-  async_commit: true
-  fast_harvest: true
   draft_pending: true
   head_start: true
   sentence_slot: true

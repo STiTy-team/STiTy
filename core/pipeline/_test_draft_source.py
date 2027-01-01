@@ -1,4 +1,4 @@
-from core.pipeline.revise import draft_source
+from core.pipeline.commit_controller import draft_source
 
 
 def test_pending_words_join_the_draft_except_the_live_edge():

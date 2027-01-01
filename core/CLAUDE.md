@@ -66,7 +66,7 @@ class MyTranslator(Translator):
 
 **부품은 만든 것을 반환한다.** 전사기는 `Transcribed`(되돌리지 않을 텍스트)와
 `Partial`(지금 멈추면 이렇게 말하겠다는 것)을 만든 순서대로 돌려주고, 파이프라인이
-번역을 붙여 `Translated` 로 바꾼다. 세 기록은 `registry.py` 에 있는 frozen dataclass 라
+번역을 붙여 `Translated` 로, 열린 줄의 번역이면 `Draft` 로 낸다. 네 기록은 `registry.py` 에 있는 frozen dataclass 라
 필드가 닫혀 있다 — 오타가 조용히 빈칸이 되지 않는다.
 
 **기록은 실행을 모는 쪽이 한 곳에서 한다.** `core/components` 와 `core/pipeline` 의 어떤 파일도

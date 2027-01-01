@@ -427,9 +427,10 @@ $STITY_DATA_ROOT/augment/
 `summary.json` 의 `pacing` 에 남는다.
 
 예외 하나: 환경 변수 `STITY_BENCH_PACE=fast` 는 잠만 건너뛰고 같은 청크를 파이프라인이 받는
-대로 바로 먹인다. 부품이 모두 샘플 시계로 판단하므로 전사·번역·커밋 이유·WER·COMET 은 실시간
-실행과 같다. 오디오 시계로 재는 지연(`laal_ms`, `yaal_ms`, `token_emission_ms`)도 같지만, 벽시계가
-들어가는 지표(`*_ca_ms`, `avg_fsl_sec`, `wall_sec`)는 뜻을 잃는다.
+대로 바로 먹인다. 음성인식 부품이 모두 샘플 시계로 판단하므로 전사·커밋 이유·WER·`token_emission_ms`
+는 실시간 실행과 같다. 번역은 듣기와 나란히 돌아서, 빨리 먹이면 번역기가 따라가기 전에 새 말이 더 쌓이고
+중간 초안을 더 건너뛴다. 그래서 번역문과 먼저 말한 조각은 몇 줄에서 달라지고 `laal_ms`·`yaal_ms` 도
+조금 움직인다. 벽시계가 들어가는 지표(`*_ca_ms`, `avg_fsl_sec`, `wall_sec`)는 뜻을 잃는다.
 품질 선별용이며, 쓰인 값은 `summary.json` 의 `pacing.pace`(`realtime` | `fast`)에 남는다.
 지연을 말하려면 기본값(`realtime`) 실행이어야 한다.
 
@@ -556,6 +557,15 @@ INFO 이상의 로그도 같은 줄기에 `log` 줄로 섞인다. 그래서 전�
 남는다). 빈 문자열은 "지우라"는 신호이고 커밋 직후에만 나간다. 리플레이의 휴대폰
 화면에서 흐린 말풍선이 이것이다.
 
+**`draft` 는 확정되지 않은 줄의 번역이다**(`cascade:revise`). `committed_translation` 은 이미 말해서
+바뀌지 않는 앞부분이고 `translation` 은 아직 바뀔 수 있는 나머지다. 서버는 이것을 번역이 붙은
+`partial` 로 보낸다. 채점에는 쓰지 않는다.
+
+**`cascade:revise` 의 번역은 서버의 번역 처리기(`RevisingTranslationProcessor`)가 한다.** bench 는
+서버처럼 번역 언어마다 한 줄씩 차례로, 듣기와 나란히 돌린다. 둘이 같은 글을 같은 순서로 내는지는
+`server/tests/test_bench_runs_the_server.py` 가 확인한다. 다른 점은 번역기가 실패할 때다: 서버는
+원문만 내보내고 계속하고, bench 는 그 항목을 실패로 끝낸다.
+
 ### 시간은 자동으로 재진다
 
 **부품에 아무것도 안 쓴다.** 레지스트리가 등록된 부품의 **프로토콜 메서드를 감싸서**
@@ -618,7 +628,7 @@ log.info("[COMMIT-SKIP] reason=%s text=%r", reason, shown)
 ```
 
 **숫자를 문장에 녹이지 않는다.** 그림에 찍히거나 채점되는 값은 로그가 아니라 부품이
-돌려주는 기록(`Transcribed`·`Partial`·`Translated`)으로 다닌다. 그래서 `core/components` 의
+돌려주는 기록(`Transcribed`·`Partial`·`Draft`·`Translated`)으로 다닌다. 그래서 `core/components` 의
 어떤 파일도 스트림에 직접 쓰지 않는다 — `events.jsonl` 은 `__main__.py` 가 돌려받은
 객체를 그대로 적는다.
 
