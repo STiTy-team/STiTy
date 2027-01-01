@@ -12,7 +12,7 @@ from pathlib import Path
 
 from core.components import needs as checks
 
-from .supertonic import DEFAULT_SUPERTONIC_DIR, SUPERTONIC_FILES, SUPERTONIC_REPO
+from .supertonic import DEFAULT_SUPERTONIC_DIR, NO_TEXT, SPLIT_STEP, SUPERTONIC_FILES, SUPERTONIC_REPO
 
 DEFAULT_TTS_PYTHON = (
     Path(__file__).resolve().parent.parent / "transcription" / "cohere" / ".venv" / "bin" / "python"
@@ -37,6 +37,14 @@ def needs(*, python_bin: str | Path | None = None) -> list[checks.Missing]:
                 checks.Level.WARN,
                 f"The voice model in {DEFAULT_SUPERTONIC_DIR} lacks {', '.join(absent)}. {off}",
                 f"uvx hf download {SUPERTONIC_REPO} --local-dir {DEFAULT_SUPERTONIC_DIR}",
+            )
+        )
+    elif any(checks.file(DEFAULT_SUPERTONIC_DIR / name, off, "") for name in (SPLIT_STEP, NO_TEXT)):
+        missing.append(
+            checks.Missing(
+                checks.Level.WARN,
+                f"The voice model in {DEFAULT_SUPERTONIC_DIR} is not cut for the last step yet. {off}",
+                f"uv run --project {DEFAULT_TTS_PYTHON.parents[2]} --with onnx python -m core.components.tts.split_model",
             )
         )
     python = choose_python(python_bin)
@@ -72,7 +80,6 @@ class SubprocessTtsClient:
         self,
         *,
         threads: int = 4,
-        steps: int = 4,
         python_bin: str | Path | None = None,
         timeout_sec: float = 15.0,
         start_timeout_sec: float = 60.0,
@@ -80,7 +87,6 @@ class SubprocessTtsClient:
         command: list[str] | None = None,
     ):
         self.threads = int(threads)
-        self.steps = int(steps)
         self.python_bin = choose_python(python_bin)
         self.timeout_sec = float(timeout_sec)
         self.start_timeout_sec = float(start_timeout_sec)
@@ -146,8 +152,6 @@ class SubprocessTtsClient:
             "core.components.tts.worker_proc",
             "--threads",
             str(self.threads),
-            "--steps",
-            str(self.steps),
         ]
 
     @staticmethod

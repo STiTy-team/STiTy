@@ -16,12 +16,15 @@ from .voice_profile import (
 
 DEFAULT_SUPERTONIC_DIR = Path.home() / ".cache/stity_models/tts/supertonic-3"
 SUPERTONIC_REPO = "Supertone/supertonic-3"
+SHIPPED_STEP = "onnx/vector_estimator.onnx"
+SPLIT_STEP = "onnx/voice_step.onnx"
+NO_TEXT = "onnx/no_text.npz"
 SUPERTONIC_FILES = (
     "onnx/tts.json",
     "onnx/unicode_indexer.json",
     "onnx/duration_predictor.onnx",
     "onnx/text_encoder.onnx",
-    "onnx/vector_estimator.onnx",
+    SHIPPED_STEP,
     "onnx/vocoder.onnx",
     "voice_styles/F1.json",
 )
@@ -36,6 +39,9 @@ SHORTEST_SPEECH_SEC = 0.15
 MALE_PRESETS = ["M1", "M2", "M3", "M4", "M5"]
 FEMALE_PRESETS = ["F1", "F2", "F3", "F4", "F5"]
 SURE_VOICED_SEC = 3.0
+FULL_STEPS = 4
+PLAIN_STEPS = 1
+TEXT_PULL = 4.0
 
 _EMOJI_RE = re.compile(
     "[\U0001f600-\U0001f64f\U0001f300-\U0001f5ff\U0001f680-\U0001f6ff"
@@ -130,14 +136,12 @@ class SupertonicTts(TtsBackend):
         self,
         model_dir: str | Path | None = None,
         *,
-        total_step: int = 4,
         num_threads: int = 4,
         default_voice: str = "F1",
         speed_scale: float = 1.05,
         silence_duration: float = 0.2,
     ):
         self.model_dir = Path(model_dir) if model_dir else DEFAULT_SUPERTONIC_DIR
-        self.total_step = max(2, int(total_step))
         self.num_threads = max(1, int(num_threads))
         self.default_voice = default_voice
         self.speed_scale = float(speed_scale)
@@ -151,7 +155,8 @@ class SupertonicTts(TtsBackend):
         self._processor = None
         self._dp = None
         self._enc = None
-        self._vec = None
+        self._step = None
+        self._without: dict[str, np.ndarray] = {}
         self._voc = None
         self._speaker_weights: dict[str, dict[str, float]] = {}
         self._chosen_from_sec: dict[str, float] = {}
@@ -178,7 +183,9 @@ class SupertonicTts(TtsBackend):
         providers = ["CPUExecutionProvider"]
         self._dp = ort.InferenceSession(str(onnx_dir / "duration_predictor.onnx"), opts, providers=providers)
         self._enc = ort.InferenceSession(str(onnx_dir / "text_encoder.onnx"), opts, providers=providers)
-        self._vec = ort.InferenceSession(str(onnx_dir / "vector_estimator.onnx"), opts, providers=providers)
+        self._step = ort.InferenceSession(str(self.model_dir / SPLIT_STEP), opts, providers=providers)
+        with np.load(self.model_dir / NO_TEXT) as values:
+            self._without = dict(values)
         self._voc = ort.InferenceSession(str(onnx_dir / "vocoder.onnx"), opts, providers=providers)
 
         style_dir = self.model_dir / "voice_styles"
@@ -249,6 +256,37 @@ class SupertonicTts(TtsBackend):
         ttl, dp = self._styles[fallback]
         return ttl, dp, fallback
 
+    def _direction(
+        self,
+        noisy: np.ndarray,
+        time_done: float,
+        text: np.ndarray,
+        style: np.ndarray,
+        text_mask: np.ndarray,
+        latent_mask: np.ndarray,
+        is_full: bool,
+    ) -> np.ndarray:
+        """Where the sound should move. A full step also asks without text and moves away from that answer."""
+        key = self._without["style_key"]
+        if is_full:
+            noisy, latent_mask, text_mask = (np.concatenate([x, x]) for x in (noisy, latent_mask, text_mask))
+            text = np.concatenate([text, np.broadcast_to(self._without["no_text"], text.shape)])
+            key = np.concatenate([key, self._without["no_style_key"]])
+            style = np.concatenate([style, self._without["no_style_value"]])
+        found = self._step.run(
+            None,
+            {
+                "noisy": noisy,
+                "latent_mask": latent_mask,
+                "text_mask": text_mask,
+                "time": np.full((len(noisy), 1, 1), time_done, dtype=np.float32),
+                "text": text,
+                "style_key": key,
+                "style_value": style,
+            },
+        )[0]
+        return TEXT_PULL * found[:1] - (TEXT_PULL - 1) * found[1:] if is_full else found
+
     def _infer_chunk(
         self,
         text: str,
@@ -270,21 +308,10 @@ class SupertonicTts(TtsBackend):
         latent_lengths = (wav_lengths + chunk_size - 1) // chunk_size
         latent_mask = _length_to_mask(latent_lengths, max_len=latent_len)
         xt = xt * latent_mask
-        total_np = np.array([self.total_step], dtype=np.float32)
-        for step in range(self.total_step):
-            cur_np = np.array([step], dtype=np.float32)
-            xt = self._vec.run(
-                None,
-                {
-                    "noisy_latent": xt,
-                    "text_emb": text_emb,
-                    "style_ttl": ttl,
-                    "text_mask": text_mask,
-                    "latent_mask": latent_mask,
-                    "current_step": cur_np,
-                    "total_step": total_np,
-                },
-            )[0]
+        steps = FULL_STEPS + PLAIN_STEPS
+        for step in range(steps):
+            direction = self._direction(xt, step / steps, text_emb, ttl, text_mask, latent_mask, step < FULL_STEPS)
+            xt = (xt + direction / steps) * latent_mask
         wav = self._voc.run(None, {"latent": xt})[0]
         return np.asarray(wav, dtype=np.float32).reshape(-1)
 
@@ -323,7 +350,7 @@ class SupertonicTts(TtsBackend):
     def close(self) -> None:
         self._dp = None
         self._enc = None
-        self._vec = None
+        self._step = None
         self._voc = None
         self._loaded = False
         self._speaker_weights.clear()

@@ -35,6 +35,24 @@ class TtsUnitTests(unittest.TestCase):
         audio = np.ones(1000, dtype=np.float32)
         self.assertEqual(trim_silence(audio, 10000, tail_sec=0.25).size, 3500)
 
+    def test_the_last_step_is_computed_without_the_half_that_has_no_text(self):
+        sizes = []
+
+        class Step:
+            def run(self, _, inputs):
+                sizes.append((len(inputs["noisy"]), round(float(inputs["time"][0, 0, 0]), 2)))
+                return [np.stack([np.full((144, 3), 1.0), np.full((144, 3), 0.5)][: sizes[-1][0]]).astype(np.float32)]
+
+        tts = SupertonicTts()
+        tts._step = Step()
+        tts._without = {name: np.zeros((1, 50, 256), np.float32) for name in ("style_key", "no_style_key", "no_style_value")}
+        tts._without["no_text"] = np.zeros((1, 256, 1), np.float32)
+        noisy, mask = np.zeros((1, 144, 3), np.float32), np.ones((1, 1, 3), np.float32)
+        inputs = (np.zeros((1, 256, 7), np.float32), np.zeros((1, 50, 256), np.float32), np.ones((1, 1, 7), np.float32), mask)
+        full, plain = (tts._direction(noisy, 0.8, *inputs, is_full) for is_full in (True, False))
+        self.assertEqual(sizes, [(2, 0.8), (1, 0.8)])
+        self.assertEqual((float(full[0, 0, 0]), float(plain[0, 0, 0])), (2.5, 1.0))
+
     def test_voice_profile_separates_low_and_high_pitch(self):
         male = extract_voice_profile(_voiced_tone(110.0), 16000)
         female = extract_voice_profile(_voiced_tone(220.0), 16000)

@@ -5,6 +5,8 @@
 1. **4 synthesis steps instead of 3.** Three steps are too few for this voice model. They garble words and overdrive the sound.
 2. **Money, dates, times, phone numbers, units, Korean counts and letters are written out as words** before the voice reads them (`core/components/tts/spoken_text.py`).
 
+**Later the same night (ledger 277 and 279):** the user found the 4-step voice robotic. Four full steps and a fifth without its second half sound much better to them, come a third closer to the 16-step voice and cost about 15 ms per clip. That is the voice now.
+
 ## How it was measured
 
 The real voice process, clause splitting, 24 kHz, the default voice and four voices learned from dev speakers. 335 lines: 250 real ones from the ALPHA4 dev runs, 85 hard ones I wrote. 220 lines to work on, 115 held back until the code was fixed.

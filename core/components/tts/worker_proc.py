@@ -28,10 +28,10 @@ def _encode_pcm16_b64(audio: np.ndarray) -> str:
     return base64.b64encode((clipped * 32767.0).astype(np.int16).tobytes()).decode("ascii")
 
 
-def serve_stdio(*, num_threads: int, total_step: int) -> None:
+def serve_stdio(*, num_threads: int) -> None:
     with contextlib.suppress(OSError):
         os.nice(10)
-    tts = SupertonicTts(total_step=total_step, num_threads=num_threads)
+    tts = SupertonicTts(num_threads=num_threads)
     tts.load()
     vbuf = EphemeralVoiceBuffer(max_speakers=MAX_SPEAKERS)
     profiles = {}
@@ -124,9 +124,8 @@ def serve_stdio(*, num_threads: int, total_step: int) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--threads", type=int, default=4)
-    ap.add_argument("--steps", type=int, default=4)
     args = ap.parse_args()
-    serve_stdio(num_threads=args.threads, total_step=args.steps)
+    serve_stdio(num_threads=args.threads)
 
 
 if __name__ == "__main__":
