@@ -351,9 +351,10 @@ Settled is not the same as correct. This idea buys time and avoids early cuts. I
 
 ## 2. Tighter voice queue
 
-- **How:** trim silent edges from the finished audio, leave 120 ms between lines, and stretch audio by up to 1.15× when lines wait. Skipping stays as the last resort, and a skipped line is marked on screen.
-- **Arithmetic:** 7.2% of Korean lines are still skipped with the shorter wording (`agent/idea_results/02_spoken_line.md`). Trimming is worth about 1.08×. Check the voice’s live speed setting first, and keep the total near 1.3× so that speech stays easy to follow.
-- **Cheapest test:** the same queue replay with trimmed clip lengths.
+- **How:** play audio that is already prepared faster when lines wait, without changing its pitch, and leave 0.12 s between lines.
+- **Why this one:** with a single speaker the catch-up speed never rises, because joined lines count as one. Counting them properly doesn’t help by itself, since the audio is prepared at normal speed before the backlog exists (`agent/idea_results/02_spoken_line.md`).
+- **Arithmetic:** skipped Korean lines fall from 7.2% to about 5.7%, or 4.6% with the shorter pause.
+- **Wrong if** people find 1.45× speech hard to follow. Someone has to listen.
 
 ## 3. A memory that grows by itself
 

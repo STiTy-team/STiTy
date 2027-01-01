@@ -10,6 +10,19 @@ How it works: when Korean lines queue up for the voice, the app asks the server 
 | Short lines that lose or change a fact, blind judges | 3% or less | 2 of 304; the checks were tightened after that |
 | Live alpha server, 150 s of northstar in real time | half of the lines of 12+ letters, 80% within 0.8 s, all spoken | 10 of 17, 9 of 10, 10 of 10; median 0.40 s; no changed fact among the ten |
 
+## Catch-up speed
+
+The app speaks at 1.15× to 1.45× depending on how many entries wait (`computeSpeechRate` in `speech-player.ts`). Waiting lines of one speaker are joined into one entry, so with a single speaker the speed stays at 1.15×: all 423 spoken lines in the replay. Replays with the short wordings, skipped lines of 456:
+
+| Speed | Skipped | Median wait |
+|---|---|---|
+| As in the app | 33 (7.2%) | 2.5 s |
+| Counting the joined lines, each line at the speed of its arrival, which is how audio is prepared ahead | 33 (7.2%) | 2.2 s |
+| Counting the joined lines, speed set when the line starts | 26 (5.7%) | 2.3 s |
+| The same with a 0.12 s pause between lines | 21 (4.6%) | 2.1 s |
+
+The first change alone missed its mark (6.2% or less) and was not made. The gain needs audio that is already prepared to be played faster without changing its pitch, and someone has to listen to the result.
+
 Limits: Korean only. The queue was simulated with real clip lengths; no one has listened to it in a real conversation. In the live test the backup translator did not fit on the GPU, because the desktop used 1.4 GB.
 
 Material: `/mnt/T7/skkai/scratch/idea2/`.
