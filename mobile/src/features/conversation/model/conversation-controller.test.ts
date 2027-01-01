@@ -2443,6 +2443,21 @@ describe('a lost connection to a server that keeps seats', () => {
       expect(session().sendAudio.mock.calls.map(([pcm]) => pcm)).toEqual(seconds);
     });
 
+    it.each([
+      ['Pause', (app: ConversationController) => app.pause()],
+      ['the background', (app: ConversationController) => app.enterBackground()],
+    ])('says what was kept for later and then dropped by %s', async (_, stop) => {
+      const { controller, lose, after, sendChunk, openSession } = await begin({}, newRoom());
+      openSession.mockRejectedValue(offline());
+      await after(5_000);
+      lose();
+      sendChunk(loud);
+      await after(2_000);
+      stop(controller);
+      await after(GAP_MARK_DELAY_MS);
+      expect(marks()).toEqual([{ kind: 'gap', from: 5, to: 7 }]);
+    });
+
     it('does not reach the next conversation', async () => {
       const { controller, lose, after, sendChunk } = await begin();
       lose();

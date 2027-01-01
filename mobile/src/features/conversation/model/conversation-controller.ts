@@ -892,6 +892,7 @@ export class ConversationController {
 
   private stopCapture({ keepLines = false } = {}): void {
     this.cancelTalkTail();
+    if (this.gap && this.heldAudio.hasSpeech) this.gap.spoke = true;
     this.heldAudio.clear();
     this.closeGap();
     this.clearHints();
