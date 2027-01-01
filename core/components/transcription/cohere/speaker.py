@@ -39,7 +39,14 @@ def voiced_slice(
         return np.zeros(0, dtype=np.float32)
     valid = frames[finite_rows]
     rms = np.sqrt(np.mean(valid * valid, axis=1))
-    keep = valid[rms >= rms_thresh]
+    floor = float(np.percentile(rms, 15))
+    peak = float(np.percentile(rms, 95))
+    if peak < 0.0025:
+        return np.zeros(0, dtype=np.float32)
+    if peak < 0.025 and peak < 1.8 * floor:
+        return np.zeros(0, dtype=np.float32)
+    eff_thresh = rms_thresh if peak >= rms_thresh else max(0.0025, 2.2 * floor, 0.30 * peak)
+    keep = valid[rms >= eff_thresh]
     if keep.size == 0:
         return np.zeros(0, dtype=np.float32)
     return keep.reshape(-1).astype(np.float32, copy=False)

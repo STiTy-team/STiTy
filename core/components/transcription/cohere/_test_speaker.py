@@ -58,6 +58,11 @@ class OnlineSpeakerTrackerTest(unittest.TestCase):
         out = voiced_slice(np.concatenate([sil, tone, sil]))
         self.assertEqual(len(out), 16000)
         self.assertEqual(len(voiced_slice(sil)), 0)
+        quiet_speech = np.concatenate([np.full(16000, 0.001, dtype=np.float32), np.full(16000, 0.006, dtype=np.float32)])
+        self.assertEqual(len(voiced_slice(quiet_speech)), 16000)
+        rng = np.random.default_rng(1)
+        hvac = (0.01 * np.sin(2 * np.pi * 60 * np.arange(48000) / 16000) + rng.normal(0, 0.008, 48000)).astype(np.float32)
+        self.assertEqual(len(voiced_slice(hvac)), 0)
         self.assertAlmostEqual(logprob_margin({"ko": -0.5, "en": -4.5, "ja": -8.0}), 4.0)
         self.assertEqual(apply_language_prior({"ko": -1.0}, {}, 1.0), {"ko": -1.0})
 
