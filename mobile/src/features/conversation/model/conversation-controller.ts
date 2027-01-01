@@ -40,6 +40,7 @@ import {
   type ConversationPhase,
 } from './conversation-machine';
 import {
+  type ConversationState,
   conversationActions as actions,
   elapsedMsOf,
   selectCanSetContext,
@@ -740,6 +741,8 @@ export class ConversationController {
         this.finishAttempt(attempt);
         this.transition('started');
         this.closeGap();
+        if (this.heldAudio.hasSpeech) this.sendHeldAudio();
+        else this.heldAudio.clear();
         return;
       } catch (error) {
         if (attempt.cancelled) return;
@@ -899,15 +902,33 @@ export class ConversationController {
     this.fail(code);
   }
 
-  private noteSpeech(pcm: ArrayBuffer): void {
+  /** In a shared room the other phones heard it, and sound sent late would lag behind theirs. */
+  private holdsReconnectAudio(state: ConversationState): boolean {
+    return (
+      state.phase === 'reconnecting' &&
+      !selectInRoom(state) &&
+      !selectMicOff(state) &&
+      !this.deps.preferences().holdToTalk
+    );
+  }
+
+  private holdReconnectAudio(pcm: ArrayBuffer): void {
+    const lostSpeech = this.heldAudio.hold(this.playsOwnVoice ? silenceFrame(pcm.byteLength) : pcm);
+    if (lostSpeech && this.gap) this.gap.spoke = true;
+  }
+
+  private get playsOwnVoice(): boolean {
+    return this.speech.activeRoute === 'speaker' && !this.deps.output.cancelsOwnSpeech?.();
+  }
+
+  private noteSpeech(pcm: ArrayBuffer, isHeld: boolean): void {
     const state = useConversationStore.getState();
     const held = !this.deps.preferences().holdToTalk || state.talking;
     const listening = state.phase === 'recording' || state.phase === 'reconnecting';
-    const ownVoice =
-      this.speech.activeRoute === 'speaker' && !this.deps.output.cancelsOwnSpeech?.();
-    if (!listening || !held || ownVoice || selectMicOff(state) || !hasSpeechEnergy(pcm)) return;
+    if (!listening || !held || this.playsOwnVoice || selectMicOff(state) || !hasSpeechEnergy(pcm))
+      return;
     this.lastSpokeAt = Date.now();
-    if (this.gap) this.gap.spoke = true;
+    if (this.gap && !isHeld) this.gap.spoke = true;
   }
 
   private openGap(): void {
@@ -925,8 +946,9 @@ export class ConversationController {
     this.gap = null;
     if (!gap?.spoke) return;
     const now = Date.now();
-    const to = elapsedMsOf(useConversationStore.getState(), now);
-    const from = Math.max(0, to - (now - gap.startedAt));
+    const heldMs = this.heldAudio.durationMs;
+    const to = elapsedMsOf(useConversationStore.getState(), now) - heldMs;
+    const from = Math.max(0, to - Math.max(0, now - heldMs - gap.startedAt));
     const change = { kind: 'gap' as const, from: toSeconds(from), to: toSeconds(to) };
     this.gapTimer = setTimeout(() => actions.recordChange(change), GAP_MARK_DELAY_MS);
   }
@@ -943,7 +965,9 @@ export class ConversationController {
     const store = useConversationStore.getState();
     const { phase, partial, speechPending, talking, readiness } = store;
     if (!readiness.microphone) actions.setReady({ microphone: true });
-    this.noteSpeech(pcm);
+    const holds = this.holdsReconnectAudio(store);
+    this.noteSpeech(pcm, holds);
+    if (holds) this.holdReconnectAudio(pcm);
     if (phase === 'starting' && !store.guest && !this.deps.preferences().holdToTalk) {
       this.heldAudio.hold(pcm);
     }
@@ -951,8 +975,7 @@ export class ConversationController {
     // A presenter talks freely: nobody can hold a button on a phone mirrored to a big screen.
     const { presenting } = usePresentingStore.getState();
     if (this.deps.preferences().holdToTalk && !presenting && !talking && !this.talkTail) return;
-    const playingOnSpeaker =
-      this.speech.activeRoute === 'speaker' && !this.deps.output.cancelsOwnSpeech?.();
+    const playingOnSpeaker = this.playsOwnVoice;
     if (this.speech.activeRoute) this.silentMicrophone.reset();
     else this.silentMicrophone.hear(pcm);
     const { action } = this.echoGuard.process(pcm, playingOnSpeaker);

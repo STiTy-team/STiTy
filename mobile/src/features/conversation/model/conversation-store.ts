@@ -18,7 +18,7 @@ import {
   type OtherTranslation,
 } from './transcript';
 
-type ConversationState = {
+export type ConversationState = {
   /** Changed only by the controller's transition(); see conversation-machine.ts. */
   phase: ConversationPhase;
   entries: TranscriptEntry[];

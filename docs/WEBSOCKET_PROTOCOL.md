@@ -73,8 +73,9 @@ cases are refused instead, for as long as the seat would have been kept: the hos
 
 `stop` always gives the seat up at once, so a room ends the moment its host sends it. A host who is only
 away keeps the room open for the others; if they don't return in time, the person who has been there
-longest becomes the host (`hostId` in `room`), and the room ends only if nobody is there. Audio recorded while disconnected is
-lost. A line cut off by the drop is finished as if the person had fallen silent, translated, and sent
+longest becomes the host (`hostId` in `room`), and the room ends only if nobody is there. Audio recorded while disconnected may be
+sent once the seat is back, faster than real time (at most 30 s waits). The app does so only for a phone used alone:
+in a shared room old sound would lag behind the other phones. A line cut off by the drop is finished as if the person had fallen silent, translated, and sent
 to everyone; those who are away get it when they return.
 
 The token belongs in `start` only. Don't show it, log it or put it in an address: whoever has it can take the

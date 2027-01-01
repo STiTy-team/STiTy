@@ -219,8 +219,10 @@ after 1, 2, 4, 8 and 8 s more, for 40 s at most, with the `resumeToken` from `re
 lines that were missed. If no try works, the conversation pauses with the error, and Resume still
 uses the token.
 
-- What is said during the gap is not translated: the microphone stays on, but its audio is dropped. The clock
-  keeps running. If the microphone heard speech meanwhile, or the server had left speech unanswered before the
+- A phone used alone keeps the last 20 s of sound of the gap and sends them once it is back, so nothing is lost
+  (`held-audio.ts`). In a shared room the sound of the gap is dropped, because the other phones heard it and old
+  sound would lag behind theirs; with hold to talk nothing is kept. The clock keeps running.
+- If dropped sound held speech, or the server had left speech unanswered before the
   loss was noticed, a line in the transcript gives the time that is missing. It is added one second after the
   connection is back, so that the lines the server sends again come before it.
 - If the server gives a new seat instead of the old one, the unfinished line is taken away, because its end will

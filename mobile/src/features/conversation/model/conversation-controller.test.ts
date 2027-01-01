@@ -21,6 +21,7 @@ import {
   LATE_SPEECH_LIMIT_MS,
   TALK_TAIL_MS,
 } from './conversation-controller';
+import { HELD_AUDIO_MS } from './held-audio';
 import {
   conversationActions,
   selectCanInvite,
@@ -576,13 +577,13 @@ describe('ConversationController', () => {
       expect(sentTo(session())).toEqual([1, 2, 3, 4]);
     });
 
-    it('keeps only the last 10 seconds', async () => {
+    it('keeps only the last 20 seconds', async () => {
       const { controller, ready, sendChunk, session } = await waiting();
       const starting = controller.start();
-      for (let id = 1; id <= 130; id += 1) sendChunk(chunk(id));
+      for (let id = 1; id <= 230; id += 1) sendChunk(chunk(id));
       ready.resolve(true);
       await starting;
-      expect(sentTo(session())).toEqual(Array.from({ length: 100 }, (_, index) => index + 31));
+      expect(sentTo(session())).toEqual(Array.from({ length: 200 }, (_, index) => index + 31));
     });
 
     it('is not sent into someone else’s room, or without the button held', async () => {
@@ -2356,6 +2357,36 @@ describe('a lost connection to a server that keeps seats', () => {
       await after(0);
       await after(GAP_MARK_DELAY_MS);
       expect(marks()).toEqual([{ kind: 'gap', from: 4, to: 10 }]);
+    });
+
+    it('is not needed for a phone used alone, whose speech is sent afterwards', async () => {
+      const { lose, after, sendChunk, openSession, session } = await begin({}, newRoom());
+      openSession.mockRejectedValueOnce(offline());
+      await after(5_000);
+      lose();
+      sendChunk(loud);
+      sendChunk(loud);
+      await after(1_000);
+      expect(session().sendAudio.mock.calls).toEqual([[loud], [loud]]);
+      await after(GAP_MARK_DELAY_MS);
+      expect(marks()).toEqual([]);
+    });
+
+    it('says what a phone used alone could not keep', async () => {
+      const { lose, after, sendChunk, openSession, session } = await begin({}, newRoom());
+      const second = new Int16Array(16_000).fill(12_000).buffer;
+      [0, 1, 2, 3, 4].forEach(() => openSession.mockRejectedValueOnce(offline()));
+      await after(5_000);
+      lose();
+      for (let passed = 0; passed < 23; passed += 1) {
+        sendChunk(second);
+        await after(1_000);
+      }
+      expect(phase()).toBe('recording');
+      await after(GAP_MARK_DELAY_MS);
+      const kept = session().sendAudio.mock.calls.length;
+      expect(kept).toBeGreaterThanOrEqual(HELD_AUDIO_MS / 1_000);
+      expect(marks()).toEqual([expect.objectContaining({ kind: 'gap', from: 5 })]);
     });
 
     it('does not reach the next conversation', async () => {
