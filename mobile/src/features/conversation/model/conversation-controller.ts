@@ -966,7 +966,9 @@ export class ConversationController {
     this.gap = null;
     if (!gap) return;
     const isSentAgain =
-      this.session?.resumed && this.sendsMissedAudio(useConversationStore.getState());
+      this.session?.resumed &&
+      this.session.audioReceived !== null &&
+      this.sendsMissedAudio(useConversationStore.getState());
     const unansweredSince = isSentAgain ? null : gap.unansweredSince;
     if (!gap.spoke && unansweredSince === null) return;
     const startedAt = unansweredSince ?? gap.lostAt;

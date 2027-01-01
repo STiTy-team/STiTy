@@ -2407,6 +2407,25 @@ describe('a lost connection to a server that keeps seats', () => {
       expect(marks()).toEqual([expect.objectContaining({ kind: 'gap', from: 5 })]);
     });
 
+    it('sends nothing twice to an older server, which does not say what arrived', async () => {
+      const { handlers, lose, after, sendChunk, openSession, session } = await begin({}, newRoom());
+      const open = openSession.getMockImplementation()!;
+      const meanwhile = new Int16Array(160).fill(13_000).buffer;
+      openSession.mockImplementationOnce(async (options) =>
+        Object.assign(await open(options), { audioReceived: null }),
+      );
+      await after(4_000);
+      handlers().onPartial({ type: 'partial', text: 'so', language: 'en' });
+      await after(3_000);
+      sendChunk(loud);
+      lose();
+      sendChunk(meanwhile);
+      await after(0);
+      expect(session().sendAudio.mock.calls).toEqual([[meanwhile]]);
+      await after(GAP_MARK_DELAY_MS);
+      expect(marks()).toEqual([{ kind: 'gap', from: 4, to: 6 }]);
+    });
+
     it('does not reach the next conversation', async () => {
       const { controller, lose, after, sendChunk } = await begin();
       lose();

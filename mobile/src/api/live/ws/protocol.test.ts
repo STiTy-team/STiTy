@@ -125,6 +125,15 @@ describe('speech', () => {
     expect(parseServerMessage(JSON.stringify({ type: 'ready' }))).toMatchObject({ speech: false });
   });
 
+  it('tells an older server, which says nothing about the sound it got, from one that got none', () => {
+    expect(parseServerMessage(JSON.stringify({ type: 'ready' }))).toMatchObject({
+      audioReceived: null,
+    });
+    expect(parseServerMessage(JSON.stringify({ type: 'ready', audioReceived: 0 }))).toMatchObject({
+      audioReceived: 0,
+    });
+  });
+
   it('parses audio and failures', () => {
     expect(parseServerMessage(JSON.stringify(speech))).toEqual(speech);
     const failed = { type: 'speech_failed', utteranceId: '17', reason: 'busy' };

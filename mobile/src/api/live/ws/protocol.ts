@@ -36,8 +36,8 @@ const readySchema = z.object({
   resumeToken: z.string().nullable().default(null),
   /** This connection took the seat back, so the room and its speaker numbers went on. */
   resumed: z.boolean().default(false),
-  /** Bytes of sound that arrived on this seat, over all its connections. */
-  audioReceived: z.number().default(0),
+  /** Bytes of sound that arrived on this seat, over all its connections; null from older servers. */
+  audioReceived: z.number().nullable().default(null),
 });
 
 const pongSchema = z.object({ type: z.literal('pong') });

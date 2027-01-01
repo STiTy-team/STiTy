@@ -15,10 +15,10 @@ export class SentAudio {
   private start = 0;
 
   /** A connection begins: the server has `received` bytes so far. */
-  restart(received: number): void {
+  restart(received: number | null): void {
     this.chunks = [];
     this.bytes = 0;
-    this.start = received;
+    this.start = received ?? 0;
   }
 
   add(pcm: ArrayBuffer): void {
@@ -31,7 +31,8 @@ export class SentAudio {
     }
   }
 
-  after(received: number): ArrayBuffer[] {
+  after(received: number | null): ArrayBuffer[] {
+    if (received === null) return [];
     let position = this.start;
     return this.chunks.filter(({ byteLength }) => {
       const arrived = position < received;
