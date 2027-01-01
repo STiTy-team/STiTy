@@ -34,7 +34,6 @@ The number in front of each change is its name on every tab. The order is the ra
 | Rank | Change | Type | Failures it targets | Expected effect | Days | Score |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | **2** Spoken-line lane: a short spoken version while a line queues, plus a queue planner | Add, edit | Voice backlog, X2–X5 | 39 skipped lines → about 10–20 | 9 | 1.10 |
-| 2 | **3** Word-level language labels: split the text, never the audio | Edit | T2, X4 | 26 wrong segments → about 13–17 | 4 | 0.83 |
 | 4 | **4** Microphone-path check: is the phone or browser already denoising? | Edit | T1, T4 in noise | Unknown until looked at; large if it is on | 1 | 0.70 |
 | 5 | **7** “Move the phone closer” hint: switch on what is built | Edit | T4, T1 in noise | Avoids the worst sessions | 0.75 | 0.46 |
 | 6 | **8** Echo: switch on the built check, then a gentle canceller and ducking | Edit, add | Echo, T3 during playback | At equal loudness, 17 → about 7 of 40 lines lost | 4.5 | 0.45 |
@@ -60,7 +59,7 @@ The gains overlap, so don’t add them up. The codes (T1, X1 and so on) are the 
 
 ![Diagram: The top three changes act on labels, translation and voice, not on the recognizer (the live pipeline · where each ranked change lands)](images/chart-3bb3964fbe6ea417.png)
 
-+ Shaded: stages that hold the top three, which are changes 2 and 3. Numbers are the changes’ names.
++ Shaded: stages that hold the top three, here change 2. Numbers are the changes’ names.
 + Microphone · phone or browser audio processing
 + 4 Hidden denoising
 + Voice and overlap detection · Silero, pyannote, TIGER separation
@@ -71,7 +70,6 @@ The gains overlap, so don’t add them up. The codes (T1, X1 and so on) are the 
 + 6 Growing memory
 + 21 Decode at word ends
 + Language and speaker labels · CAM++ and the language slot (shaded)
-+ 3 Word-level languages
 + Translator and release rule · DeepSeek V4.1 Flash or Hy-MT2 (shaded)
 + 11 Korean subject cue
 + 17 Scene phrase sets · 19, 20, 22 Local models
@@ -91,7 +89,7 @@ The gains overlap, so don’t add them up. The codes (T1, X1 and so on) are the 
 + Microphone — 4 Hidden denoising: 7 Move-closer hint
 + Voice and overlap detection — 13 Re-listen in overlap: 14 Separation gates
 + Recognizer — 10 Second recognizer: 9 Audio-support score
-+ Language and speaker labels — 3 Word-level languages: 5 Speaker labels
++ Language and speaker labels — 5 Speaker labels: 5 Speaker labels
 + Voice queue and voice — 2 Spoken-line lane: short spoken form, trim, stretch, skip last
 + Loudspeaker — 8 Echo check, canceller, ducking: closes the dashed loop back to the microphone
 
@@ -109,7 +107,6 @@ All these weights are my guesses about use, so I scored six situations. Changes 
 | Change | Value | Confidence | Usual mix | Table phone, loudspeaker | Quiet, earphones | Captions only | Voice in half the sessions | Local profile |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2 Spoken-line lane | 5.5 | .60 | 1.10 | 1.10 | 1.10 | 0.20 | 0.65 | 1.10 |
-| 3 Word-level language labels | 3.0 | .55 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 |
 | 4 Microphone-path check | 2.0 | .35 | 0.70 | 0.96 | 0.35 | 0.70 | 0.70 | 0.70 |
 | 7 Move-closer hint | 0.8 | .50 | 0.46 | 0.64 | 0.23 | 0.46 | 0.46 | 0.46 |
 | 8 Echo | 1.9 | .50 | 0.45 | 0.90 | 0 | 0 | 0.11 | 0.45 |
@@ -178,7 +175,7 @@ I walked eight of your own failures through the changed pipeline. Six would prob
 ### What else the walk-through shows
 
 - **The common silent failure is confidence, not doubt.** Cases 1 and 3 pass every present threshold. New information has to come from arithmetic, from the other language or from a second listener.
-- **The order matters.** The number check must also read the short spoken form, or the lane could drop a quantity. Word-level labels must come before speaker-specific voices, or a wrong label becomes audible as the wrong person.
+- **The order matters.** The number check must also read the short spoken form, or the lane could drop a quantity.
 - **Two fixes can fight.** A lower threshold for re-listening raises invented lines, so the audio-support score has to gate both directions. And a remembered term makes two drafts agree too easily, so memory may never shorten a wait.
 
 ## Order of work, with stop rules
@@ -188,7 +185,6 @@ About 70 person-days if every test passes, not counting the new recordings. Each
 1. **Weeks 1–2: see clearly.** Translation cache, split error count, references, regression clips, echo level, error sorting, one removal night. Also the one-day wins: microphone path (4) and the move-closer hint (7).
 2. **Week 3: cheap and certain.** A fresh look at today’s speaker merge (5). Switch on the echo check you already built, which cut loops from 89 to 15 and lost lines from 28 to 15 of 40. The digest doesn’t give the loudness for that, so don’t add it to the 17 → 7 estimate.
 3. **Week 4: three offline tests that decide later work.** Five small recognizers on the 38 unreadable turns (1.5 days). Count recurring names and terms (half a day). Count how early each release could have been safe (half a day to a day).
-4. **Week 5: word-level labels (3).** Stop if the replay fixes fewer than 9 of the 26 wrong segments, or adds more than 1 new one.
 5. **Weeks 6–7: the spoken-line lane (2).** Stop if over 3% of short forms lose a planted fact, or skips stay above 25 of 299.
 6. **Week 8: canceller and ducking (8), if needed.** Skip it if the phone’s own one already leaves echo 10 dB below speech.
 7. **From week 9, whatever the tests allowed:** growing memory (6) and scene sets (17), the subject cue (11), the audio-support score (9), release when settled (15), the second recognizer (10).
@@ -450,15 +446,6 @@ Changes are listed by number, which is their name. For the order, see the rankin
 - **Cost:** no added caption delay, no GPU memory, one extra call per queued line. Send it to a separate provider, because parallel drafts once pushed delay to 7.3 s (seq 122). 9 days, including one politeness rule so that “you can” does not become 넌 할 수.
 - **Needs:** the number check, so the short form can’t drop a quantity. Cloud only: Hy-MT2 has no tested length control.
 - **Wrong if** over 3% of short forms lose a fact, or skips stay above 25 of 299. **Cheapest test:** replay the 299 stored lines through a queue simulation, and have a person check 60 short forms.
-
-## 3. Word-level language labels
-
-- **How:** after recognition, give each word a time, a script and a speaker. Korean script decides first, then the recognizer’s language slot, then what this speaker used before. Only doubtful short pieces get a second decode in the other language. Split the text and never the audio.
-- **Arithmetic:** 26 of about 182 segments are wrong. Most of the three Korean-to-Japanese cases and 30–45% of the other 23 look fixable, which leaves 13–17.
-- **Close to earlier tries?** Seq 51 cut the recognizer’s audio, and errors went from .1159 to .2146. Seq 59 let all languages race on score. Seq 44 forced one language. Seq 70–71 handled mixed lines. This cuts no audio, runs no race on normal lines and forces nothing.
-- **Cost:** no delay on normal lines, about 60 ms on roughly 10% of them. 4 days.
-- **Risk:** speaker labels already lean on language, so using them to decide language can lock an error in. Keep a speaker history computed without that prior.
-- **Wrong if** the replay fixes fewer than 9 of the 26. **Cheapest test:** replay saved transcripts. Pass means at least 9 fewer wrong segments, at most 1 new one, and identical word errors.
 
 ## 4. Microphone-path check
 
