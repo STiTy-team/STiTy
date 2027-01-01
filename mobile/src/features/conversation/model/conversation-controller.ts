@@ -103,7 +103,9 @@ export const TALK_TAIL_MS = 200;
 
 const RECONNECT_TIMEOUT_MS = 8_000;
 /** A connection that lasted this long makes the next loss a new one, with all its tries. */
-export const STABLE_CONNECTION_MS = 10_000;
+export const STABLE_CONNECTION_MS = 5_000;
+/** Two phones on one seat take turns with pauses of up to 8 s; that is no stable connection. */
+const STABLE_SEAT_MS = 10_000;
 
 const log = createLogger('conversation');
 
@@ -1305,7 +1307,8 @@ export class ConversationController {
     }
     this.pausedByBackground = false;
     if (this.seat) {
-      if (Date.now() - this.connectedAt >= STABLE_CONNECTION_MS) this.reconnectTries = 0;
+      const stableMs = reason === SEAT_TAKEN ? STABLE_SEAT_MS : STABLE_CONNECTION_MS;
+      if (Date.now() - this.connectedAt >= stableMs) this.reconnectTries = 0;
       if (this.transition('reconnect')) this.openGap();
       actions.stopWaitingForSpeech();
       this.clearHints();
@@ -1384,6 +1387,7 @@ const livePartialOf = (line: LiveLine): LivePartial => {
 
 const ROOM_NOT_FOUND = 'conversation_not_found';
 const SERVER_FULL = 'server_full';
+const SEAT_TAKEN = 'session_replaced';
 
 /** The server's reasons for ending a room for this phone. */
 const CLOSED_ROOM_ERRORS: Record<string, ConversationErrorCode> = {

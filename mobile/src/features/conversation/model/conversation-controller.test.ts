@@ -2605,6 +2605,18 @@ describe('a lost connection to a server that keeps seats', () => {
     expect(openSession).toHaveBeenCalledTimes(2 + RECONNECT_PAUSES_MS.length);
   });
 
+  it('goes on listening on a bad network that drops every few seconds', async () => {
+    const { lose, after, openSession, microphone } = await begin({}, newRoom());
+    for (let drops = 0; drops < 6; drops += 1) {
+      await after(6_000);
+      openSession.mockRejectedValueOnce(offline());
+      lose();
+      await after(1_000);
+      expect(phase()).toBe('recording');
+    }
+    expect(microphone.stop).not.toHaveBeenCalled();
+  });
+
   it('End while reconnecting leaves the microphone off and tells the server once', async () => {
     const { controller, lose, after, openSession, microphone, sessions } = await begin();
     openSession.mockRejectedValueOnce(offline());
