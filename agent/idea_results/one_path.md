@@ -27,7 +27,7 @@
 
 ## Settings that do nothing
 
-`async_revise`, `async_commit` and `fast_harvest` are accepted with a warning. 79 saved configs contain them, and editing one changes its identity in the registry, so they stay as they are. Any other unknown setting is still an error. The alpha config lost the three keys (version 6).
+`async_revise`, `async_commit` and `fast_harvest` are accepted with a warning. 78 saved configs contain them, and editing one changes its identity in the registry, so they stay as they are. Any other unknown setting is still an error. The alpha config lost the three keys (version 6).
 
 Configs that never had them used to translate while listening stood still. They now translate beside it, so their old delays cannot be compared.
 
