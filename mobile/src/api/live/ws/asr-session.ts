@@ -55,6 +55,7 @@ type SessionReady = {
   speech: boolean;
   shortens: boolean;
   hurries: boolean;
+  endsLines: boolean;
   resumeToken: string | null;
   resumed: boolean;
 };
@@ -116,6 +117,7 @@ export class AsrSession {
                 speech: message.speech,
                 shortens: message.shortens,
                 hurries: message.hurries,
+                endsLines: message.endsLines,
                 resumeToken: message.resumeToken,
                 resumed: message.resumed,
               });
@@ -210,6 +212,10 @@ export class AsrSession {
     this.connection?.send({ type: 'finish' });
   }
 
+  endLine(): void {
+    this.connection?.send({ type: 'end_line' });
+  }
+
   sendAudio(pcm: ArrayBuffer): void {
     this.connection?.sendBinary(pcm);
   }
@@ -240,6 +246,10 @@ export class AsrSession {
     if (!connection) return Promise.resolve();
     this.connection = null;
     return connection.finish({ type: 'stop' }, 'User ended session', CLOSE_GRACE_MS);
+  }
+
+  stepAway(): void {
+    this.abandon('In the background');
   }
 
   /** Closes at once, without `stop` and without waiting for results. */

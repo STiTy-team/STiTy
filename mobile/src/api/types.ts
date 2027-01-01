@@ -110,6 +110,8 @@ export type LiveSession = {
   shortens: boolean;
   /** The server wants to know when its speech is played faster. */
   hurries: boolean;
+  /** The server can finish a line when the talk button is released. */
+  endsLines: boolean;
   /** Takes this seat back after a lost connection; null when the server can't keep one. */
   resumeToken: string | null;
   /** The seat was taken back: same room, same speaker numbers. */
@@ -118,6 +120,8 @@ export type LiveSession = {
   sendAudio(pcm: ArrayBuffer): void;
   /** This phone sends no more sound for now, so the room need not wait for it. */
   finishSpeaking(): void;
+  /** The talk button was released: the line is over. */
+  endLine(): void;
   configure(languages: SessionLanguages): void;
   setRecording(recording: boolean): void;
   /** Changes the topic or terms of the running stream; a field left out stays as it is. */
@@ -137,6 +141,8 @@ export type LiveSession = {
    * grace period. Handlers stay live until then; `onLost` is not called.
    */
   close(): Promise<void>;
+  /** Closes without `stop`, so the server keeps this seat for a while. */
+  stepAway(): void;
 };
 
 export type LiveApi = {

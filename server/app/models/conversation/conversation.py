@@ -13,6 +13,7 @@ from app.models.conversation.events import (
     ConversationEvent,
     ConversationSettingsChanged,
     JoinedConversation,
+    LanguagesChanged,
     RoomChanged,
     SegmentTimeline,
     ShowWaitingLines,
@@ -88,9 +89,8 @@ class Conversation:
     def wants_recording(self) -> bool:
         return any(p.recording for p in self.participants.values())
 
-    @property
-    def missing_translation_langs(self) -> list[str]:
-        return sorted(self.reads - set(self.translation_workers))
+    def untranslated(self, reads: set[str]) -> list[str]:
+        return sorted(reads - set(self.translation_workers))
 
     def wants_translation(self, spoken: str, into: str) -> bool:
         return any(into in p.targets_for(spoken) for p in self.participants.values())
@@ -162,10 +162,14 @@ class Conversation:
         lang_map: object | None,
     ) -> None:
         if lang or target_lang or lang_map is not None:
+            before = participant.reads
+            participant.delivery.keep_languages()
             participant.set_languages(lang, target_lang, lang_map)
-            self.unsubscribe(participant.inbox)
-            participant.delivery.reset()
+            for gone in before - participant.reads:
+                if gone in self._translation_feeds:
+                    self._translation_feeds[gone].unsubscribe(participant.inbox)
             self.subscribe(participant.inbox, participant.reads)
+            participant.inbox.put(LanguagesChanged(participant.languages))
         participant.inbox.put(ConversationSettingsChanged())
 
     def open_channel(self, participant: Participant) -> None:
@@ -180,19 +184,27 @@ class Conversation:
     def hold(self, participant: Participant) -> None:
         """The transcription worker stays, so speakers keep their numbers."""
         participant.away = True
-        self._end_line(participant)
+        self.end_line(participant)
         if participant.channel is not None and self.audio is not None:
             self.audio.close_channel(participant.channel)
 
     def welcome_back(self, participant: Participant) -> None:
         if not participant.away:
-            self._end_line(participant)
+            self.end_line(participant)
             return
         participant.away = False
         if participant.channel is not None and self.audio is not None:
             self.audio.open_channel(participant.channel)
 
-    def _end_line(self, participant: Participant) -> None:
+    def hand_over(self, host: Participant) -> bool:
+        """The one who has been here longest becomes the host; False if nobody is here."""
+        present = [p for p in self.participants.values() if p is not host and not p.away]
+        if not present:
+            return False
+        self.host_id = min(present, key=lambda p: p.number).id
+        return True
+
+    def end_line(self, participant: Participant) -> None:
         """Silence finishes a line cut off halfway, unless someone else is being heard."""
         recently = clock.monotonic() - RECENTLY_HEARD_SEC
         others = (p for p in self.participants.values() if p is not participant)

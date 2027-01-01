@@ -207,6 +207,11 @@ class ConversationSettingsChanged:
 
 
 @dataclass(frozen=True)
+class LanguagesChanged:
+    languages: object
+
+
+@dataclass(frozen=True)
 class AudioHint:
     hint: str
 

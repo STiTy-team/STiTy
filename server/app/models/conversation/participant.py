@@ -8,6 +8,7 @@ from app.models.conversation.events import (
     ConversationEvent,
     FinalOutput,
     FoldOutput,
+    LanguagesChanged,
     PartialTranscript,
     ShowWaitingLines,
     TranslationLate,
@@ -16,6 +17,23 @@ from app.models.conversation.feed import Inbox
 
 
 RESENT_LINES = 64
+
+
+@dataclass(frozen=True)
+class Languages:
+    lang: str = ""
+    target_lang: str = ""
+    lang_map: dict[str, tuple[str, ...]] = field(default_factory=dict)
+
+    @property
+    def reads(self) -> set[str]:
+        mapped = (code for targets in self.lang_map.values() for code in targets)
+        return {code for code in (self.lang, self.target_lang, *mapped) if code}
+
+    def targets_for(self, language: str) -> tuple[str, ...]:
+        return langs.pick_targets(
+            language, lang=self.lang, target_lang=self.target_lang, lang_map=self.lang_map
+        )
 
 
 @dataclass
@@ -50,12 +68,17 @@ class Participant:
         target_lang: str | None = None,
         lang_map: object | None = None,
     ) -> None:
-        if lang:
-            self.lang = langs.norm_code(lang)
-        if target_lang:
-            self.target_lang = langs.norm_code(target_lang)
-        if lang_map is not None:
-            self.lang_map = langs.parse_map(lang_map)
+        new = self.after_change(lang, target_lang, lang_map)
+        self.lang, self.target_lang, self.lang_map = new.lang, new.target_lang, new.lang_map
+
+    def after_change(
+        self, lang: str | None, target_lang: str | None, lang_map: object | None
+    ) -> Languages:
+        return Languages(
+            langs.norm_code(lang) if lang else self.lang,
+            langs.norm_code(target_lang) if target_lang else self.target_lang,
+            self.lang_map if lang_map is None else langs.parse_map(lang_map),
+        )
 
     def understands(self, lang: str, target_lang: str, lang_map: object | None) -> bool:
         return (
@@ -83,14 +106,15 @@ class Participant:
         return [code for code in (self.lang, self.target_lang) if code]
 
     @property
+    def languages(self) -> Languages:
+        return Languages(self.lang, self.target_lang, self.lang_map)
+
+    @property
     def reads(self) -> set[str]:
-        mapped = (code for targets in self.lang_map.values() for code in targets)
-        return {code for code in (self.lang, self.target_lang, *mapped) if code}
+        return self.languages.reads
 
     def targets_for(self, language: str) -> tuple[str, ...]:
-        return langs.pick_targets(
-            language, lang=self.lang, target_lang=self.target_lang, lang_map=self.lang_map
-        )
+        return self.languages.targets_for(language)
 
 
 class Delivery:
@@ -98,35 +122,44 @@ class Delivery:
 
     A client that takes late translations gets a line that waited too long as said, and its
     translation as a second `final` of the same segment. Any other client keeps waiting.
+
+    New languages count from `LanguagesChanged` on: what was said before it keeps the old ones,
+    and lines that wait for a language no longer read are shown as said.
     """
 
     def __init__(self, participant: Participant):
         self._participant = participant
+        self._before_change: Languages | None = None
         self._queues: dict[str, deque[int]] = {}
         self._ready: dict[str, dict[int, ConversationEvent]] = {}
         self._lines: dict[str, dict[int, ConversationEvent]] = {}
         self._late: dict[str, set[int]] = {}
 
-    def reset(self) -> None:
-        self._queues.clear()
-        self._ready.clear()
-        self._lines.clear()
-        self._late.clear()
+    @property
+    def _languages(self) -> Languages:
+        return self._before_change or self._participant.languages
+
+    def keep_languages(self) -> None:
+        self._before_change = self._languages
 
     def accept(self, item: object) -> list:
         if isinstance(item, ShowWaitingLines):
-            return self._show_waiting()
+            return self._show_waiting(list(self._queues))
+        if isinstance(item, LanguagesChanged):
+            gone = self._languages.reads - item.languages.reads
+            self._before_change = item.languages
+            return self._show_waiting([target for target in self._queues if target in gone])
         if not isinstance(item, ConversationEvent):
             return [item]
         record, number = item.record, item.segment.number
         if isinstance(record, Partial):
             target = getattr(record, "target_lang", "")
-            if target and target not in self._participant.reads:
+            if target and target not in self._languages.reads:
                 return []
             return [PartialTranscript.of(item)]
         if isinstance(record, Transcribed):
             targets = (
-                self._participant.targets_for(record.language)
+                self._languages.targets_for(record.language)
                 if self._participant.expects_translations
                 else ()
             )
@@ -141,7 +174,7 @@ class Delivery:
         if isinstance(record, TranslationLate):
             return self._show_late(record.target_lang, number)
         if isinstance(record, Folded):
-            if record.target_lang in self._participant.reads:
+            if record.target_lang in self._languages.reads:
                 return [FoldOutput.of(item)]
             return []
         if isinstance(record, Translated):
@@ -149,7 +182,7 @@ class Delivery:
                 not record.original.strip()
                 and record.translation.strip()
                 and record.commit_reason in ("lcp", "early")
-                and record.target_lang in self._participant.reads
+                and record.target_lang in self._languages.reads
             ):
                 return [FinalOutput.of(item)]
             if number in self._late.get(record.target_lang, ()):
@@ -160,7 +193,7 @@ class Delivery:
                 return self._flush()
             if (
                 not self._participant.expects_translations
-                and record.target_lang in self._participant.reads
+                and record.target_lang in self._languages.reads
             ):
                 self._enqueue(record.target_lang, number)
                 self._ready[record.target_lang][number] = item
@@ -191,9 +224,10 @@ class Delivery:
                 out.append(FinalOutput.untranslated(line, target, pending=True))
         return [*out, *self._flush()]
 
-    def _show_waiting(self) -> list:
+    def _show_waiting(self, targets: list[str]) -> list:
         out = []
-        for target, queue in self._queues.items():
+        for target in targets:
+            queue = self._queues[target]
             while queue:
                 number = queue.popleft()
                 line = self._lines[target].pop(number, None)

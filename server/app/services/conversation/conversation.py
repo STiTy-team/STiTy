@@ -156,10 +156,13 @@ class ConversationService:
                     resumable_by.take_seat(
                         *self._seats.issue(conversation, participant, resumable_by)
                     )
+                await self.start_translators(conversation, participant.reads)
                 conversation.add(participant)
-                unused = await self.sync_translation_workers(conversation)
+                unused = conversation.detach_unused_translation_workers()
         except Exception:
             await self.leave(conversation, participant)
+            if not conversation.participants:
+                await self.close(conversation)
             raise
         await close_workers(unused)
 
@@ -219,14 +222,18 @@ class ConversationService:
 
     def _give_up(self, seat: Seat) -> None:
         self._seats.drop(seat.participant)
-        self._spawn(self.leave(seat.conversation, seat.participant))
+        self._spawn(self.leave(seat.conversation, seat.participant, stayed_away=True))
 
-    async def leave(self, conversation: Conversation, participant: Participant) -> None:
+    async def leave(
+        self, conversation: Conversation, participant: Participant, *, stayed_away: bool = False
+    ) -> None:
         self._seats.drop(participant)
         async with conversation.lock:
             if participant.id not in conversation.participants:
                 return
-            host_left = conversation.is_host(participant)
+            host_left = conversation.is_host(participant) and not (
+                stayed_away and conversation.hand_over(participant)
+            )
             workers = conversation.remove(participant)
         await close_workers(workers)
         log.info("Participant %s left conversation %s", participant.id, conversation.id)
@@ -323,9 +330,10 @@ class ConversationService:
                 )
             conversation.open_channel(participant)
 
-    async def sync_translation_workers(self, conversation: Conversation) -> list[Worker]:
+    async def start_translators(self, conversation: Conversation, reads: set[str]) -> None:
+        """Before anyone waits for them, so no line ends without a translator having heard it."""
         if self._translation_stage is not None:
-            for lang in conversation.missing_translation_langs:
+            for lang in conversation.untranslated(reads):
                 conversation.translation_workers[lang] = TranslationWorker(
                     conversation,
                     lang,
@@ -333,7 +341,6 @@ class ConversationService:
                     copilot=conversation.copilot,
                     speech=self.speech,
                 )
-        return conversation.detach_unused_translation_workers()
 
     @staticmethod
     def _forget_voices(conversation: Conversation) -> None:

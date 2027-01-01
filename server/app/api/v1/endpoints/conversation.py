@@ -15,6 +15,7 @@ from app.api.v1.schema.conversation import (
     ConversationConfigMessage,
     ConversationId,
     FinalMessage,
+    EndLineMessage,
     FinishMessage,
     FoldMessage,
     HelloMessage,
@@ -265,6 +266,8 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
                         end=message.end,
                     )
                 )
+            case EndLineMessage():
+                await self.session.end_line()
             case StopSpeakingMessage():
                 self.session.stop_speaking()
             case FinishMessage():

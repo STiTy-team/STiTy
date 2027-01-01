@@ -169,8 +169,8 @@ kept for `STITY_RESUME__HOLD_SEC` seconds (45; 0 turns it off). The app comes ba
 and is the same person: same number, host role, settings and speaker names
 ([protocol](../docs/WEBSOCKET_PROTOCOL.md#reconnecting)). While someone is away:
 
-- The room stays open, also when it is the host. If they don't return in time they leave, and a missing
-  host ends the room for everyone. `stop` (End in the app) never waits.
+- The room stays open, also when it is the host. If they don't return in time they leave, and the person
+  who has been there longest becomes the host. `stop` (End in the app) never waits and ends a host's room.
 - A line they were in the middle of is finished with 1.5 s of silence, unless someone else is talking, and
   translated. Lines are kept for them until they return (the usual 256-message inbox; live drafts are
   not sent again).

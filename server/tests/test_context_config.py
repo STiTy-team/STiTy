@@ -8,8 +8,8 @@ from app.services.conversation.session import ConversationSession
 
 
 class FakeService:
-    async def sync_translation_workers(self, conversation):
-        return []
+    async def start_translators(self, conversation, reads):
+        pass
 
 
 class FakeWorker:

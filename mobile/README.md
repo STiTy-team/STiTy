@@ -227,7 +227,7 @@ uses the token.
   never come.
 - Pause turns the microphone off and the tries go on, so a host's room survives; a conversation already paused
   reconnects the same way, without the microphone. End stops the tries and makes one last connection to
-  tell the server, so the room closes at once if the network allows and after 45 s otherwise.
+  tell the server, so the room closes at once if the network allows.
 - The token lives in the controller's memory only, never in the store, storage, logs or usage events.
 - A server without `resumeToken` in `ready` gets no automatic tries: the conversation pauses with the error.
 
@@ -383,9 +383,9 @@ breaks goes on reading, and a strip says so.
 The first phone is the host (방장). Everyone sees who is in the room in conversation settings
 (`room-section.tsx`), and the host can turn each mic on or off, turn all mics on or off, and remove
 someone. The server enforces this; the phone only reflects it, showing a notice and "Mic off" in
-place of Listening. There is one host and no handover: when the host ends the conversation, or
-their phone app goes to the background, the room closes for everyone. When only their connection drops,
-the room waits 45 s for them.
+place of Listening. When the host ends the conversation, the room closes for everyone. When their phone
+locks, the app goes to the background or the connection drops, the room goes on and keeps their place
+for 45 s; after that the person who has been there longest becomes the host.
 
 A saved conversation has no code to share, because its `conversationId` is the id of its record, so
 Invite is hidden while saving.

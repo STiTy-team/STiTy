@@ -113,8 +113,10 @@ class ConversationSession:
     ) -> None:
         conversation = self._started()
         async with conversation.lock:
+            wanted = self.participant.after_change(lang, target_lang, lang_map)
+            await self._service.start_translators(conversation, wanted.reads)
             conversation.change_languages(self.participant, lang, target_lang, lang_map)
-            unused = await self._service.sync_translation_workers(conversation)
+            unused = conversation.detach_unused_translation_workers()
         await close_workers(unused)
 
     async def audio(self, pcm: bytes) -> None:
@@ -144,7 +146,14 @@ class ConversationSession:
             return
         conversation = self._started()
         async with conversation.lock:
-            conversation.set_context(topic=topic, glossary=glossary)
+            if conversation.is_host(self.participant):
+                conversation.set_context(topic=topic, glossary=glossary)
+
+    async def end_line(self) -> None:
+        conversation = self._started()
+        async with conversation.lock:
+            if not self.replaced:
+                conversation.end_line(self.participant)
 
     async def set_can_speak(self, participant_id: str, can_speak: bool) -> None:
         await self._service.set_can_speak(

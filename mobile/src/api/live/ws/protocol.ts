@@ -25,6 +25,8 @@ const readySchema = z.object({
   shortens: z.boolean().default(false),
   /** The server wants to know with `hurried` when its speech is played faster. */
   hurries: z.boolean().default(false),
+  /** The server takes `end_line`. */
+  endsLines: z.boolean().default(false),
   /** Takes this seat back on a new connection. Private: it goes nowhere but into `start`. */
   resumeToken: z.string().nullable().default(null),
   /** This connection took the seat back, so the room and its speaker numbers went on. */
@@ -252,6 +254,7 @@ export type ClientMessage =
     } & Partial<ConversationContext>)
   | { type: 'stop' }
   | { type: 'finish' }
+  | { type: 'end_line' }
   | { type: 'ping' }
   | { type: 'set_mic'; participantId: string; canSpeak: boolean }
   | { type: 'set_all_mics'; canSpeak: boolean }

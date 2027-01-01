@@ -64,6 +64,7 @@ const createScriptedLive = ({ script, timing, mocked }: ScriptedOptions): LiveAp
         speech: false,
         shortens: false,
         hurries: false,
+        endsLines: false,
         resumeToken: null,
         resumed: true,
         get isOpen() {
@@ -71,6 +72,7 @@ const createScriptedLive = ({ script, timing, mocked }: ScriptedOptions): LiveAp
         },
         sendAudio: () => {},
         finishSpeaking: () => {},
+        endLine: () => {},
         configure: ({ lang, targetLang, langMap = {} }) =>
           handlers.onConfigured?.({ type: 'config_ok', lang, targetLang, langMap }),
         setRecording: () => {},
@@ -84,6 +86,10 @@ const createScriptedLive = ({ script, timing, mocked }: ScriptedOptions): LiveAp
         stopSpeaking: () => {},
         logSpeech: () => {},
         close: async () => {
+          open = false;
+          stop();
+        },
+        stepAway: () => {
           open = false;
           stop();
         },

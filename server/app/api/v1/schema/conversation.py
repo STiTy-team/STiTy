@@ -226,6 +226,10 @@ class HurriedMessage(Message):
     end: int = Field(ge=0)
 
 
+class EndLineMessage(Message):
+    type: Literal["end_line"]
+
+
 class StopSpeakingMessage(Message):
     type: Literal["stop_speaking"]
 
@@ -242,6 +246,7 @@ ClientMessage = Annotated[
     | SpeakMessage
     | ShortenMessage
     | HurriedMessage
+    | EndLineMessage
     | StopSpeakingMessage,
     Field(discriminator="type"),
 ]
@@ -264,6 +269,7 @@ class ReadyMessage(Message):
     speech: bool = False
     shortens: bool = False
     hurries: bool = True
+    ends_lines: bool = True
     resume_token: str | None = Field(default=None, repr=False)
     resumed: bool = False
 

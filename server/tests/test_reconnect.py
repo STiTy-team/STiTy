@@ -487,13 +487,12 @@ class ReconnectTests(ReconnectBase):
 class HoldRunsOutTests(ReconnectBase):
     hold_sec = 0.2
 
-    async def test_a_host_who_never_returns_ends_the_room_after_the_wait(self):
+    async def test_the_room_ends_when_nobody_comes_back(self):
         host = await self.connect()
         guest = await self.guest_of(host)
         await self.dropped(host)
-        self.assertIsNone(guest.socket.closed)
-        await asyncio.wait_for(guest.task, 3)
-        self.assertEqual(guest.socket.closed, (4410, "room_ended"))
+        await self.dropped(guest)
+        await until(lambda: not self.service.conversations)
 
     async def test_a_guest_who_never_returns_leaves_the_room_open(self):
         host = await self.connect()

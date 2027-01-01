@@ -94,6 +94,9 @@ export const GAP_MARK_DELAY_MS = 1_000;
 export const RECONNECT_PAUSES_MS = [0, 1_000, 2_000, 4_000, 8_000, 8_000];
 /** No try starts later than this: the server gives the seat away after 45 s. */
 const RECONNECT_WINDOW_MS = 40_000;
+/** The last word often ends after the finger lifts. */
+export const TALK_TAIL_MS = 200;
+
 const RECONNECT_TIMEOUT_MS = 8_000;
 /** A connection that lasted this long makes the next loss a new one, with all its tries. */
 export const STABLE_CONNECTION_MS = 10_000;
@@ -207,6 +210,8 @@ export class ConversationController {
   private contextTimer: ReturnType<typeof setTimeout> | null = null;
   private recordNames: RecordNames | null = null;
   private seat: Seat | null = null;
+  /** Sound goes on for a moment after the talk button is released, so the last word is whole. */
+  private talkTail: ReturnType<typeof setTimeout> | null = null;
   private connectedAt = 0;
   private reconnectTries = 0;
   private reconnectAttempt: Attempt | null = null;
@@ -384,11 +389,23 @@ export class ConversationController {
   /** Push-to-talk: audio reaches the server only while the button is held. */
   setTalking(talking: boolean): void {
     if (this.phase !== 'recording') return;
+    const released = !talking && useConversationStore.getState().talking;
     actions.setTalking(talking);
+    this.cancelTalkTail();
     if (talking) {
       this.echoGuard.clearTail();
       this.speech.stop();
+    } else if (released) {
+      this.talkTail = setTimeout(() => {
+        this.talkTail = null;
+        if (this.session?.endsLines) this.session.endLine();
+      }, TALK_TAIL_MS);
     }
+  }
+
+  private cancelTalkTail(): void {
+    if (this.talkTail) clearTimeout(this.talkTail);
+    this.talkTail = null;
   }
 
   /** Inviting turns this conversation into a room; it stays one until it ends. */
@@ -478,10 +495,10 @@ export class ConversationController {
       this.transition('background');
       this.pausedByBackground = true;
       this.stopCapture({ keepLines: phase === 'recording' });
-      this.closeSession({ keepFinals: phase === 'recording' });
+      this.stepAway({ keepFinals: phase === 'recording' });
     } else if (phase === 'paused') {
       this.cancelAttempt();
-      this.closeSession();
+      this.stepAway();
     }
     this.deps.monitor.stop();
   }
@@ -794,6 +811,21 @@ export class ConversationController {
   }
 
   /** `keepFinals`: the server's last sentence after `stop` still reaches the transcript. */
+  /** Others in the room go on while this phone is locked; the server keeps its seat for a while. */
+  private stepAway({ keepFinals = false } = {}): void {
+    const { session, seat } = this;
+    if (!session?.isOpen || !seat || !selectInRoom(useConversationStore.getState())) {
+      this.closeSession({ keepFinals });
+      return;
+    }
+    actions.setApplyingLanguages(false);
+    this.audioHint.clear();
+    this.generation += 1;
+    this.session = null;
+    this.draining = null;
+    session.stepAway();
+  }
+
   private closeSession({ keepFinals = false } = {}): void {
     actions.setApplyingLanguages(false);
     this.audioHint.clear();
@@ -811,6 +843,7 @@ export class ConversationController {
   }
 
   private stopCapture({ keepLines = false } = {}): void {
+    this.cancelTalkTail();
     this.heldAudio.clear();
     this.closeGap();
     this.audioHint.clear();
@@ -892,7 +925,7 @@ export class ConversationController {
     if (phase !== 'recording' || selectMicOff(store)) return;
     // A presenter talks freely: nobody can hold a button on a phone mirrored to a big screen.
     const { presenting } = usePresentingStore.getState();
-    if (this.deps.preferences().holdToTalk && !presenting && !talking) return;
+    if (this.deps.preferences().holdToTalk && !presenting && !talking && !this.talkTail) return;
     const playingOnSpeaker =
       this.speech.activeRoute === 'speaker' && !this.deps.output.cancelsOwnSpeech?.();
     const decision = this.echoGuard.process(pcm, playingOnSpeaker);

@@ -50,6 +50,7 @@ export const createLiveSession = (
         speech: ready.speech,
         shortens: ready.shortens,
         hurries: ready.hurries,
+        endsLines: ready.endsLines,
         resumeToken: ready.resumeToken,
         resumed: ready.resumed,
         get isOpen() {
@@ -57,6 +58,7 @@ export const createLiveSession = (
         },
         sendAudio: (pcm) => session.sendAudio(pcm),
         finishSpeaking: () => session.finishSpeaking(),
+        endLine: () => session.endLine(),
         configure: (next) => session.configure(next),
         setRecording: (next) => session.setRecording(next),
         setContext: (changes) => session.setContext(changes),
@@ -69,6 +71,7 @@ export const createLiveSession = (
         stopSpeaking: () => session.stopSpeaking(),
         logSpeech: (entry) => session.logSpeech(entry),
         close: () => session.close(),
+        stepAway: () => session.stepAway(),
       };
       return live;
     },

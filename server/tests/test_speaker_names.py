@@ -82,10 +82,10 @@ class SpeakerNamesInRecordingsTests(unittest.IsolatedAsyncioTestCase):
         participant = Participant(id="p", inbox=Inbox(), lang="ko", target_lang="en")
         room.add(participant)
 
-        async def sync(_):
-            return []
+        async def start(*_):
+            pass
 
-        service = SimpleNamespace(sync_translation_workers=sync)
+        service = SimpleNamespace(start_translators=start)
         handler = ConversationWebSocketConnectionHandler.__new__(ConversationWebSocketConnectionHandler)
         handler.session = ConversationSession(service, participant)
         handler.session.conversation = room

@@ -12,11 +12,12 @@ The contract between the conversation server (`server/`, message models in
 | `type` | Key fields | Purpose |
 |---|---|---|
 | `start` | `lang`, `targetLang`, `displayMode`, `langMap`?, `topic`?, `glossary`?, `speakerNames`?, `lateTranslations`?, `resumable`?, `resumeToken`?, `received`? | Begin streaming (`lang` = code or `"auto"`) |
-| `config` | `langMap`?, `lang`?, `targetLang`?, `topic`?, `glossary`?, `speakerNames`? | Change translation direction or translation context mid-stream (no restart); a field left out stays as it was |
+| `config` | `langMap`?, `lang`?, `targetLang`?, `topic`?, `glossary`?, `speakerNames`? | Change translation direction or translation context mid-stream (no restart); a field left out stays as it was. New languages count from the next line on; a line that waits for a language you no longer read is sent without a translation |
 | `stop` / `finish` | — | End and close / flush final segment but stay open |
 | `speak` | `utteranceId`, `text`, `language`, `rate`?, `speaker`? | Ask the server to say `text` (at most 400 characters). `rate` is held between 0.7 and 1.5 |
 | `shorten` | `lineId`, `text`, `language` | Ask for a shorter way to say a line that waits for the voice. See [Speech](#speech) |
 | `hurried` | `utteranceId`, `seq`, `step`, `starts`, `end` | This `speech` chunk was played faster. See [Speech](#speech) |
+| `end_line` | — | The talk button was released: the open line is finished with silence, unless someone else is being heard. Only if `ready` had `endsLines` |
 | `stop_speaking` | — | Drop everything this client asked to hear, waiting or in progress |
 | `ping` | — | Answered at once with `pong`, even while an earlier message is still being handled |
 | `log` / `tts_log` | — | Client-side telemetry appended to server logs |
@@ -26,7 +27,7 @@ The contract between the conversation server (`server/`, message models in
 | `type` | Key fields | Purpose |
 |---|---|---|
 | `hello` | `message`, `serverConfig` | Connected |
-| `ready` | `message`, `conversationId`, `participantId`, `speech`, `shortens`, `hurries`, `resumeToken`, `resumed` | Streaming initialized. `speech` is true when the server can answer `speak`, `shortens` when it can answer `shorten`, `hurries` when it takes `hurried`; for the last two see [Reconnecting](#reconnecting) |
+| `ready` | `message`, `conversationId`, `participantId`, `speech`, `shortens`, `hurries`, `endsLines`, `resumeToken`, `resumed` | Streaming initialized. `speech` is true when the server can answer `speak`, `shortens` when it can answer `shorten`, `hurries` when it takes `hurried`, `endsLines` when it takes `end_line`; for the last two see [Reconnecting](#reconnecting) |
 | `pong` | — | Answer to `ping` |
 | `capacity` | `active`, `max` | Rooms open now and the most this server opens (`STITY_ROOMS__MAX_OPEN`). Sent only with a limit, and only to a connection that has not sent `start`: once after `hello`, then whenever the server becomes full or stops being full. On a full server a `start` that would open a room is refused with 4429 `server_full`; joining an open room and taking a seat back still work |
 | `speech` | `utteranceId`, `seq`, `last`, `text`, `sampleRate`, `audio` | One spoken clause: base64 mono s16le at `sampleRate` (24000). Sent only to the client that asked |
@@ -39,7 +40,8 @@ The contract between the conversation server (`server/`, message models in
 | `audio_hint` | `hint` | This phone's microphone: `move_closer`, `audio_clipping`, or `""` when it is fine again. Each hint is sent once per conversation, and only if the server has hints on |
 
 `topic` (up to 120 characters) and `glossary` (up to 32 terms of 48, `"term"` or `"term=translation"`)
-belong to the whole room and guide its translations; `""` and `[]` clear them.
+belong to the whole room and guide its translations; `""` and `[]` clear them. Only the host's count;
+from anyone else they are ignored.
 
 `speakerNames` (up to 32, label and name up to 48 characters each) is what this person calls the speakers,
 by the `speaker` label of `final`: `{"Speaker 1": "Minji"}`. It is always the whole list, so `{}` clears it.
@@ -70,7 +72,8 @@ cases are refused instead, for as long as the seat would have been kept: the hos
 (4410 `room_ended`) or removed this person (4403 `removed_from_room`).
 
 `stop` always gives the seat up at once, so a room ends the moment its host sends it. A host who is only
-away keeps the room open for the others until the time is up. Audio recorded while disconnected is
+away keeps the room open for the others; if they don't return in time, the person who has been there
+longest becomes the host (`hostId` in `room`), and the room ends only if nobody is there. Audio recorded while disconnected is
 lost. A line cut off by the drop is finished as if the person had fallen silent, translated, and sent
 to everyone; those who are away get it when they return.
 

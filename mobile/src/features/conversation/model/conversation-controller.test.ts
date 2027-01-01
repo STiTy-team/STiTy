@@ -19,6 +19,7 @@ import {
   RECONNECT_PAUSES_MS,
   STABLE_CONNECTION_MS,
   LATE_SPEECH_LIMIT_MS,
+  TALK_TAIL_MS,
 } from './conversation-controller';
 import {
   conversationActions,
@@ -37,6 +38,8 @@ import type {
   SessionPreferences,
   SpeechPort,
 } from './ports';
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -73,6 +76,7 @@ const fakeSession = (conversationId: string | null, roomCode: string | null): Fa
     speech: false,
     shortens: false,
     hurries: false,
+    endsLines: true,
     resumeToken: null,
     resumed: false,
     speak: jest.fn(),
@@ -91,6 +95,10 @@ const fakeSession = (conversationId: string | null, roomCode: string | null): Fa
     setContext: jest.fn(),
     sendAudio: jest.fn(),
     finishSpeaking: jest.fn(),
+    endLine: jest.fn(),
+    stepAway: jest.fn(() => {
+      session.isOpen = false;
+    }),
     logSpeech: jest.fn(),
   };
   return session;
@@ -1038,6 +1046,32 @@ describe('ConversationController', () => {
       expect(useConversationStore.getState()).toMatchObject({ phase: 'idle', error: null });
     });
 
+    it.each([false, true])(
+      'keeps the seat in a shared room while this phone is locked, paused: %s',
+      async (paused) => {
+        const { controller, sessions, openSession } = setup({ seats: true });
+        await controller.start();
+        controller.invite();
+        if (paused) controller.pause();
+        controller.enterBackground();
+        expect(sessions[0]!.stepAway).toHaveBeenCalledTimes(1);
+        expect(sessions[0]!.close).not.toHaveBeenCalled();
+        if (paused) await controller.resume();
+        else controller.enterForeground();
+        await flush();
+        expect(phase()).toBe('recording');
+        expect(openSession.mock.lastCall![0].resume?.token).toBe('token-1');
+      },
+    );
+
+    it('tells the server when nobody else is in the conversation', async () => {
+      const { controller, session } = setup({ seats: true });
+      await controller.start();
+      controller.enterBackground();
+      expect(session().close).toHaveBeenCalledTimes(1);
+      expect(session().stepAway).not.toHaveBeenCalled();
+    });
+
     it('End during Resume leaves nothing open', async () => {
       const { controller, microphone, sessions } = setup();
       await controller.start();
@@ -1280,8 +1314,31 @@ describe('ConversationController', () => {
       expect(session().sendAudio).toHaveBeenCalledTimes(1);
 
       controller.setTalking(false);
+      await pause(TALK_TAIL_MS + 20);
       sendChunk(chunk);
       expect(session().sendAudio).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends the end of the last word, then finishes the line when the button is released', async () => {
+      const { controller, session, sendChunk } = setup({ preferences: { holdToTalk: true } });
+      await controller.start();
+      controller.setTalking(true);
+      controller.setTalking(false);
+      sendChunk(new ArrayBuffer(3200));
+      expect(session().sendAudio).toHaveBeenCalledTimes(1);
+      expect(session().endLine).not.toHaveBeenCalled();
+      await pause(TALK_TAIL_MS + 20);
+      expect(session().endLine).toHaveBeenCalledTimes(1);
+    });
+
+    it('goes on with the line when the button is pressed again at once', async () => {
+      const { controller, session } = setup({ preferences: { holdToTalk: true } });
+      await controller.start();
+      controller.setTalking(true);
+      controller.setTalking(false);
+      controller.setTalking(true);
+      await pause(TALK_TAIL_MS + 20);
+      expect(session().endLine).not.toHaveBeenCalled();
     });
 
     it('ignores hold-to-talk while presenting', async () => {
