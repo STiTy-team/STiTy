@@ -1,10 +1,12 @@
 import argparse
 import asyncio
 import base64
+import faulthandler
 import gc
 import json
 import os
 import re
+import signal
 import struct
 import sys
 import traceback
@@ -42,6 +44,27 @@ DEFAULT_EOL_EDGE_MARGIN = 1.5
 ANY_SPACED_LANGUAGE = "en"
 HEADER = struct.Struct(">cI")
 LATIN_LANGUAGES = frozenset({"de", "en", "es", "fr", "it", "nl", "pl", "pt", "vi"})
+FATAL_CUDA_MARKERS = (
+    "illegal memory access",
+    "device-side assert",
+    "unspecified launch failure",
+    "context is destroyed",
+    "illegal instruction",
+)
+GPU_HANG_TIMEOUT_SEC = 25
+
+
+def is_fatal_cuda_error(exc: BaseException) -> bool:
+    msg = str(exc).lower()
+    return any(marker in msg for marker in FATAL_CUDA_MARKERS)
+
+
+def _run_with_hang_watchdog(fn, *args):
+    faulthandler.dump_traceback_later(GPU_HANG_TIMEOUT_SEC, exit=True, file=sys.stderr)
+    try:
+        return fn(*args)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 def said(text: str) -> str:
@@ -398,9 +421,19 @@ class CohereModel:
         for code in known:
             if code not in self._lang_token_ids:
                 self._lang_token_ids[code] = self.prompt(code)[-1]
-        raw_logprobs = self.fast_engine.language_logprobs(
-            ck_list, cv_list, self._prompt_head, {code: self._lang_token_ids[code] for code in known}
+        lang_id_map = {code: self._lang_token_ids[code] for code in known}
+        max_new = int(len(audio) / SR * MAX_TOKENS_PER_SEC) + MIN_NEW_TOKENS
+        prefix_unk = self.prompt(None) + forced
+        ids, tok_lps, tok_margins, ids2 = self.fast_engine.decode(
+            prefix_unk, ck_list, cv_list, max_new, num_beams=num_beams, draft=draft,
+            lang_pos=len(self._prompt_head) - 1,
         )
+        lang_logits = getattr(self.fast_engine, "last_lang_logits", None)
+        if lang_logits is not None:
+            lp_full = self.torch.nn.functional.log_softmax(lang_logits.float(), dim=-1)
+            raw_logprobs = {code: float(lp_full[tid]) for code, tid in lang_id_map.items()}
+        else:
+            raw_logprobs = self.fast_engine.language_logprobs(ck_list, cv_list, self._prompt_head, lang_id_map)
         spk_vec = None
         if spk_future is not None:
             spk_vec = spk_future.result()
@@ -438,10 +471,10 @@ class CohereModel:
                 spk_vec, lang=raw_lang, lang_margin=margin, learn=speaker_learn
             )
         prefix = self.prompt(decode_as) + forced
-        max_new = int(len(audio) / SR * MAX_TOKENS_PER_SEC) + MIN_NEW_TOKENS
-        ids, tok_lps, tok_margins, ids2 = self.fast_engine.decode(
-            prefix, ck_list, cv_list, max_new, num_beams=num_beams, draft=draft
-        )
+        if decode_as is not None:
+            ids, tok_lps, tok_margins, ids2 = self.fast_engine.decode(
+                prefix, ck_list, cv_list, max_new, num_beams=num_beams, draft=draft
+            )
         if self.eos not in ids:
             print(
                 f"[DEGENERATE] {len(ids)} tokens for {len(audio) / SR:.1f}s of audio without an end; "
@@ -1363,6 +1396,11 @@ def load_overlap_separator():
 
 
 async def serve(model: CohereModel, host: str, port: int) -> None:
+    if hasattr(signal, "SIGUSR1"):
+        try:
+            faulthandler.register(signal.SIGUSR1, file=sys.stderr, all_threads=True)
+        except (OSError, RuntimeError, ValueError):
+            pass
     gpu = ThreadPoolExecutor(max_workers=1)
     embedder = CamPlusEmbedder()
     overlap_detector = None
@@ -1407,7 +1445,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                     await reply(final="", pending="", language=stream.lang)
                 elif op == b"A":
                     pcm = np.frombuffer(payload, np.int16).astype(np.float32) / 32768.0
-                    final = await loop.run_in_executor(gpu, stream.feed, pcm)
+                    final = await loop.run_in_executor(gpu, _run_with_hang_watchdog, stream.feed, pcm)
                     await reply(
                         final=final,
                         pending=stream.partial_text(),
@@ -1440,6 +1478,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         stream.overlap_separator = overlap_separator
                     result = await loop.run_in_executor(
                         gpu,
+                        _run_with_hang_watchdog,
                         stream.recover_echo_bargein,
                         pcm,
                         refs,
@@ -1448,7 +1487,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                     await reply(**result)
                 elif op == b"W":
                     pcm = np.frombuffer(payload, np.int16).astype(np.float32) / 32768.0
-                    final = await loop.run_in_executor(gpu, stream.feed_whole, pcm)
+                    final = await loop.run_in_executor(gpu, _run_with_hang_watchdog, stream.feed_whole, pcm)
                     await reply(
                         final=final,
                         pending="",
@@ -1461,7 +1500,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                     )
                     stream = None
                 elif op == b"F":
-                    final = await loop.run_in_executor(gpu, stream.close)
+                    final = await loop.run_in_executor(gpu, _run_with_hang_watchdog, stream.close)
                     await reply(
                         final=final,
                         pending="",
@@ -1477,7 +1516,13 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
             pass
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
-            await reply(error=f"{type(e).__name__}: {e}")
+            try:
+                await reply(error=f"{type(e).__name__}: {e}")
+            except Exception:
+                pass
+            if is_fatal_cuda_error(e):
+                print(f"[FATAL-CUDA] exiting worker so supervisor restarts cleanly: {e}", file=sys.stderr, flush=True)
+                os._exit(1)
         finally:
             writer.close()
 

@@ -10,6 +10,7 @@ from core.components.transcription.cohere.worker import (
     ENCODER_FRAME_SAMPLES,
     SR,
     LocalAgreementStream,
+    is_fatal_cuda_error,
     snap_grid,
     trailing_silence,
 )
@@ -175,6 +176,12 @@ class CommitLogicTest(unittest.TestCase):
         self.assertEqual(ctrl.last_src, "")
         self.assertEqual(ctrl.last_draft_text, "")
         self.assertEqual(ctrl.drafts, [])
+
+    def test_fatal_cuda_error_classification(self):
+        self.assertTrue(is_fatal_cuda_error(RuntimeError("CUDA error: an illegal memory access was encountered")))
+        self.assertTrue(is_fatal_cuda_error(RuntimeError("CUDA error: device-side assert triggered")))
+        self.assertFalse(is_fatal_cuda_error(RuntimeError("CUDA out of memory")))
+        self.assertFalse(is_fatal_cuda_error(ValueError("bad audio")))
 
 
 if __name__ == "__main__":

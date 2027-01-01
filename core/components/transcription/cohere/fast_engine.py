@@ -331,6 +331,60 @@ def _make_triton_fp8_gemv():
 
 _TRITON_FP8_GEMV = None
 _TRITON_FP8_QUANT = None
+_TRITON_KV_WRITE = None
+
+
+def _make_triton_kv_write():
+    import triton
+    import triton.language as tl
+
+    @triton.jit
+    def _kv_write_kernel(
+        k_src_ptr, v_src_ptr, k_dst_ptr, v_dst_ptr, pos_ptr,
+        stride_sb, stride_sh,
+        stride_db, stride_dh, stride_dt,
+        N_KV: tl.constexpr,
+        HEAD_DIM: tl.constexpr,
+    ):
+        pid = tl.program_id(0)
+        b = pid // N_KV
+        h = pid % N_KV
+        pos = tl.load(pos_ptr)
+        d = tl.arange(0, HEAD_DIM)
+        src_off = b * stride_sb + h * stride_sh + d
+        dst_off = b * stride_db + h * stride_dh + pos * stride_dt + d
+        tl.store(k_dst_ptr + dst_off, tl.load(k_src_ptr + src_off))
+        tl.store(v_dst_ptr + dst_off, tl.load(v_src_ptr + src_off))
+
+    def run(k: torch.Tensor, v: torch.Tensor, k_cache: torch.Tensor, v_cache: torch.Tensor, pos: torch.Tensor):
+        kc = k.contiguous()
+        vc = v.contiguous()
+        bsz, n_kv, _, head_dim = kc.shape
+        _kv_write_kernel[(bsz * n_kv,)](
+            kc, vc, k_cache, v_cache, pos,
+            kc.stride(0), kc.stride(1),
+            k_cache.stride(0), k_cache.stride(1), k_cache.stride(2),
+            N_KV=n_kv,
+            HEAD_DIM=head_dim,
+            num_warps=2,
+        )
+
+    return run
+
+
+@torch.library.custom_op("stity::cohere_kv_write", mutates_args=("k_cache", "v_cache"))
+def _cohere_kv_write_op(
+    k: torch.Tensor, v: torch.Tensor, k_cache: torch.Tensor, v_cache: torch.Tensor, pos: torch.Tensor
+) -> None:
+    global _TRITON_KV_WRITE
+    if _TRITON_KV_WRITE is None:
+        _TRITON_KV_WRITE = _make_triton_kv_write()
+    _TRITON_KV_WRITE(k, v, k_cache, v_cache, pos)
+
+
+@_cohere_kv_write_op.register_fake
+def _(k: torch.Tensor, v: torch.Tensor, k_cache: torch.Tensor, v_cache: torch.Tensor, pos: torch.Tensor) -> None:
+    return None
 
 
 def triton_fp8_gemv(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor, bias: torch.Tensor | None):
@@ -601,6 +655,9 @@ class FastCohereEngine:
             device=self.device, dtype=self.dtype,
         )
         self.self_v = torch.zeros_like(self.self_k)
+        self._swap_k = torch.empty((self.n_layers, self.n_kv, max_dec_len, self.head_dim), device=self.device, dtype=self.dtype)
+        self._swap_v = torch.empty_like(self._swap_k)
+        self.last_lang_logits: torch.Tensor | None = None
         self.g_tok = {b: torch.zeros((b, 1), device=self.device, dtype=torch.long) for b in (1, 2)}
         self.g_pos = torch.zeros((1,), device=self.device, dtype=torch.long)
         self.g_self_mask = torch.zeros((1, 1, 1, max_dec_len), device=self.device, dtype=torch.bool)
@@ -665,8 +722,7 @@ class FastCohereEngine:
             k = sa.k_norm(qkv[..., sa.q_size : sa.q_size + sa.kv_size].view(bsz, 1, self.n_kv, self.head_dim)).transpose(1, 2)
             v = qkv[..., sa.q_size + sa.kv_size :].view(bsz, 1, self.n_kv, self.head_dim).transpose(1, 2)
             q, k = apply_rope(q, k, cos, sin)
-            self.self_k[idx, :bsz, :, pos_idx, :] = k
-            self.self_v[idx, :bsz, :, pos_idx, :] = v
+            torch.ops.stity.cohere_kv_write(k, v, self.self_k[idx], self.self_v[idx], pos_idx)
             attn = F.scaled_dot_product_attention(
                 q, self.self_k[idx, :bsz], self.self_v[idx, :bsz],
                 attn_mask=self_mask, is_causal=False, enable_gqa=True,
@@ -694,8 +750,9 @@ class FastCohereEngine:
             return
         if bucket not in self.g_cmask:
             self.g_cmask[bucket] = torch.ones((1, 1, 1, bucket), device=self.device, dtype=torch.bool)
-        ck = self.g_ck_pool[:, :, :, :bucket, :]
-        cv = self.g_cv_pool[:, :, :, :bucket, :]
+        numel = self.n_layers * self.n_heads * bucket * self.head_dim
+        ck = self.g_ck_pool.view(-1)[:numel].view(self.n_layers, 1, self.n_heads, bucket, self.head_dim)
+        cv = self.g_cv_pool.view(-1)[:numel].view(self.n_layers, 1, self.n_heads, bucket, self.head_dim)
         cm = self.g_cmask[bucket]
         self.g_ck[key] = ck
         self.g_cv[key] = cv
@@ -771,13 +828,7 @@ class FastCohereEngine:
             alignment = CohereAsrV2AlignmentLogits(word_timestamp_logits=head(align_hidden.to(head.weight.dtype)))
         return t_enc, enc_ck, enc_cv, alignment
 
-    @staticmethod
-    def _lin(mod: nn.Module, x: torch.Tensor, use_mm: bool) -> torch.Tensor:
-        if use_mm and hasattr(mod, "forward_scaled_mm"):
-            return mod.forward_scaled_mm(x)
-        return mod(x)
-
-    def _prefill_core(self, input_ids: torch.Tensor, ck_stack: torch.Tensor, cv_stack: torch.Tensor, use_mm: bool = False):
+    def _prefill_core_gemv(self, input_ids: torch.Tensor, ck_stack: torch.Tensor, cv_stack: torch.Tensor):
         bsz, seq_len = input_ids.shape
         h = self.dec.embed_tokens(input_ids)
         cos = self.cos_table[:seq_len].unsqueeze(0)
@@ -787,7 +838,7 @@ class FastCohereEngine:
             residual = h
             x = layer.input_layernorm(h)
             sa = layer.self_attn
-            qkv = self._lin(sa.qkv_proj, x, use_mm)
+            qkv = sa.qkv_proj(x)
             q = sa.q_norm(qkv[..., : sa.q_size].view(bsz, seq_len, self.n_heads, self.head_dim)).transpose(1, 2)
             k = sa.k_norm(qkv[..., sa.q_size : sa.q_size + sa.kv_size].view(bsz, seq_len, self.n_kv, self.head_dim)).transpose(1, 2)
             v = qkv[..., sa.q_size + sa.kv_size :].view(bsz, seq_len, self.n_kv, self.head_dim).transpose(1, 2)
@@ -795,26 +846,58 @@ class FastCohereEngine:
             ks.append(k)
             vs.append(v)
             attn = F.scaled_dot_product_attention(q, k, v, is_causal=(seq_len > 1), enable_gqa=True)
-            h = residual + self._lin(sa.o_proj, attn.transpose(1, 2).reshape(bsz, seq_len, -1), use_mm)
+            h = residual + sa.o_proj(attn.transpose(1, 2).reshape(bsz, seq_len, -1))
 
             residual = h
             x = layer.post_attention_layernorm(h)
             ca = layer.encoder_attn
-            q = ca.q_norm(self._lin(ca.q_proj, x, use_mm).view(bsz, seq_len, self.n_heads, self.head_dim)).transpose(1, 2)
+            q = ca.q_norm(ca.q_proj(x).view(bsz, seq_len, self.n_heads, self.head_dim)).transpose(1, 2)
             attn = F.scaled_dot_product_attention(q, ck_stack[idx], cv_stack[idx], is_causal=False)
-            h = residual + self._lin(ca.o_proj, attn.transpose(1, 2).reshape(bsz, seq_len, -1), use_mm)
+            h = residual + ca.o_proj(attn.transpose(1, 2).reshape(bsz, seq_len, -1))
 
             residual = h
-            gu = self._lin(layer.mlp.gate_up_proj, layer.final_layernorm(h), use_mm)
+            gu = layer.mlp.gate_up_proj(layer.final_layernorm(h))
             gs = layer.mlp.gate_size
-            h = residual + self._lin(layer.mlp.down_proj, F.silu(gu[..., :gs]) * gu[..., gs:], use_mm)
+            h = residual + layer.mlp.down_proj(F.silu(gu[..., :gs]) * gu[..., gs:])
         return self.dec.norm(h), torch.stack(ks, dim=0), torch.stack(vs, dim=0)
 
-    def _prefill_core_gemv(self, input_ids: torch.Tensor, ck_stack: torch.Tensor, cv_stack: torch.Tensor):
-        return self._prefill_core(input_ids, ck_stack, cv_stack, use_mm=False)
-
     def _prefill_core_mm(self, input_ids: torch.Tensor, ck_stack: torch.Tensor, cv_stack: torch.Tensor):
-        return self._prefill_core(input_ids, ck_stack, cv_stack, use_mm=True)
+        bsz, seq_len = input_ids.shape
+        h = self.dec.embed_tokens(input_ids)
+        cos = self.cos_table[:seq_len].unsqueeze(0)
+        sin = self.sin_table[:seq_len].unsqueeze(0)
+        ks, vs = [], []
+        for idx, layer in enumerate(self.layers):
+            residual = h
+            x = layer.input_layernorm(h)
+            sa = layer.self_attn
+            qkv = sa.qkv_proj.forward_scaled_mm(x) if isinstance(sa.qkv_proj, FP8Linear) else sa.qkv_proj(x)
+            q = sa.q_norm(qkv[..., : sa.q_size].view(bsz, seq_len, self.n_heads, self.head_dim)).transpose(1, 2)
+            k = sa.k_norm(qkv[..., sa.q_size : sa.q_size + sa.kv_size].view(bsz, seq_len, self.n_kv, self.head_dim)).transpose(1, 2)
+            v = qkv[..., sa.q_size + sa.kv_size :].view(bsz, seq_len, self.n_kv, self.head_dim).transpose(1, 2)
+            q, k = apply_rope(q, k, cos, sin)
+            ks.append(k)
+            vs.append(v)
+            attn = F.scaled_dot_product_attention(q, k, v, is_causal=(seq_len > 1), enable_gqa=True)
+            o_in = attn.transpose(1, 2).reshape(bsz, seq_len, -1)
+            h = residual + (sa.o_proj.forward_scaled_mm(o_in) if isinstance(sa.o_proj, FP8Linear) else sa.o_proj(o_in))
+
+            residual = h
+            x = layer.post_attention_layernorm(h)
+            ca = layer.encoder_attn
+            cq = ca.q_proj.forward_scaled_mm(x) if isinstance(ca.q_proj, FP8Linear) else ca.q_proj(x)
+            q = ca.q_norm(cq.view(bsz, seq_len, self.n_heads, self.head_dim)).transpose(1, 2)
+            attn = F.scaled_dot_product_attention(q, ck_stack[idx], cv_stack[idx], is_causal=False)
+            co_in = attn.transpose(1, 2).reshape(bsz, seq_len, -1)
+            h = residual + (ca.o_proj.forward_scaled_mm(co_in) if isinstance(ca.o_proj, FP8Linear) else ca.o_proj(co_in))
+
+            residual = h
+            mx = layer.final_layernorm(h)
+            gu = layer.mlp.gate_up_proj.forward_scaled_mm(mx) if isinstance(layer.mlp.gate_up_proj, FP8Linear) else layer.mlp.gate_up_proj(mx)
+            gs = layer.mlp.gate_size
+            md_in = F.silu(gu[..., :gs]) * gu[..., gs:]
+            h = residual + (layer.mlp.down_proj.forward_scaled_mm(md_in) if isinstance(layer.mlp.down_proj, FP8Linear) else layer.mlp.down_proj(md_in))
+        return self.dec.norm(h), torch.stack(ks, dim=0), torch.stack(vs, dim=0)
 
     @torch.no_grad()
     def prefill(
@@ -826,6 +909,7 @@ class FastCohereEngine:
         write_cache: bool,
         cross_slice: int | None = None,
         tail_n: int = 1,
+        lang_pos: int | None = None,
     ) -> torch.Tensor:
         seq_len = input_ids.shape[1]
         if isinstance(ck_list, torch.Tensor):
@@ -840,6 +924,10 @@ class FastCohereEngine:
             bsz = input_ids.shape[0]
             self.self_k[:, :bsz, :, :seq_len, :].copy_(ks)
             self.self_v[:, :bsz, :, :seq_len, :].copy_(vs)
+        if lang_pos is not None and 0 <= lang_pos < seq_len:
+            self.last_lang_logits = self.lm_head(norm_h[:, lang_pos : lang_pos + 1, :])[0, 0]
+        else:
+            self.last_lang_logits = None
         return self.lm_head(norm_h[:, seq_len - tail_n :, :])
 
     @torch.no_grad()
@@ -870,6 +958,7 @@ class FastCohereEngine:
         num_beams: int = 2,
         draft: list[int] | None = None,
         spec_margin: float = 0.5,
+        lang_pos: int | None = None,
     ):
         pref_len = len(prefix)
         max_new = min(max_new_tokens, self.max_dec_len - pref_len - 1)
@@ -899,7 +988,7 @@ class FastCohereEngine:
 
         if num_beams == 1:
             inp = torch.tensor([prefix], device=self.device, dtype=torch.long)
-            lp = F.log_softmax(self.prefill(inp, ck_list, cv_list, write_cache=True)[0, 0].float(), dim=-1)
+            lp = F.log_softmax(self.prefill(inp, ck_list, cv_list, write_cache=True, lang_pos=lang_pos)[0, 0].float(), dim=-1)
             self.g_self_mask.copy_((self.pos_arange < pref_len).view(1, 1, 1, self.max_dec_len))
             top2 = torch.topk(lp, 2)
             tok = int(top2.indices[0])
@@ -926,7 +1015,7 @@ class FastCohereEngine:
             full_in = prefix + d_toks
             inp = torch.tensor([full_in], device=self.device, dtype=torch.long)
             lps_all = F.log_softmax(
-                self.prefill(inp, ck_list, cv_list, write_cache=True, tail_n=len(d_toks) + 1)[0].float(),
+                self.prefill(inp, ck_list, cv_list, write_cache=True, tail_n=len(d_toks) + 1, lang_pos=lang_pos)[0].float(),
                 dim=-1,
             )
             top3_v, top3_i = torch.topk(lps_all, 3, dim=-1)
@@ -958,7 +1047,7 @@ class FastCohereEngine:
             lp = lps_all[a]
         else:
             inp = torch.tensor([prefix], device=self.device, dtype=torch.long)
-            lp = F.log_softmax(self.prefill(inp, ck_list, cv_list, write_cache=True)[0, 0].float(), dim=-1)
+            lp = F.log_softmax(self.prefill(inp, ck_list, cv_list, write_cache=True, lang_pos=lang_pos)[0, 0].float(), dim=-1)
             a, base_seq, base_lps, base_m, base_score = 0, [], [], [], 0.0
 
         kv_len = pref_len + a
@@ -1029,12 +1118,12 @@ class FastCohereEngine:
             if not new_seqs:
                 break
             if src_beams == [1, 0]:
-                tmp_k = self.self_k[:, 0, :, : p + 1, :].clone()
+                self._swap_k[:, :, : p + 1, :].copy_(self.self_k[:, 0, :, : p + 1, :])
                 self.self_k[:, 0, :, : p + 1, :].copy_(self.self_k[:, 1, :, : p + 1, :])
-                self.self_k[:, 1, :, : p + 1, :].copy_(tmp_k)
-                tmp_v = self.self_v[:, 0, :, : p + 1, :].clone()
+                self.self_k[:, 1, :, : p + 1, :].copy_(self._swap_k[:, :, : p + 1, :])
+                self._swap_v[:, :, : p + 1, :].copy_(self.self_v[:, 0, :, : p + 1, :])
                 self.self_v[:, 0, :, : p + 1, :].copy_(self.self_v[:, 1, :, : p + 1, :])
-                self.self_v[:, 1, :, : p + 1, :].copy_(tmp_v)
+                self.self_v[:, 1, :, : p + 1, :].copy_(self._swap_v[:, :, : p + 1, :])
             elif src_beams == [0, 0]:
                 self.self_k[:, 1, :, : p + 1, :].copy_(self.self_k[:, 0, :, : p + 1, :])
                 self.self_v[:, 1, :, : p + 1, :].copy_(self.self_v[:, 0, :, : p + 1, :])

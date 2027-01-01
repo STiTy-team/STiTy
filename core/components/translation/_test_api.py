@@ -134,6 +134,7 @@ class ApiTranslationPrefixTest(unittest.TestCase):
         self.assertEqual(
             strip_spoken_prefix(said, "Let's do the examination, and then I'll treat you."), "treat you."
         )
+        self.assertEqual(strip_spoken_prefix("I think that", "that would work."), "that would work.")
 
     def test_repeated_words_are_not_shown_while_the_reply_arrives(self):
         said = "and when a good listing comes"

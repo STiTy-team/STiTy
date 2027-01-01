@@ -47,6 +47,14 @@ NON_WORD = re.compile(r"[^\w]")
 MIN_CHAR_OVERLAP = 4
 MIN_WORDS_RESTARTED = 3
 WORDS_TO_START_FROM = 3
+_SINGLE_OVERLAP_STOPWORDS = frozenset(
+    {
+        "the", "and", "that", "this", "for", "with", "from", "but", "not",
+        "are", "was", "were", "have", "has", "had", "can", "will", "you",
+        "your", "her", "his", "our", "its", "one", "all", "just", "very",
+        "also", "then", "than", "when", "what", "who", "how",
+    }
+)
 
 
 def _norm_tok(token: str) -> str:
@@ -102,10 +110,17 @@ def strip_spoken_prefix(prefix: str, reply: str) -> str:
         return " ".join(r_toks[same:]).strip()
     max_k = min(len(pn), len(rn))
     for k in range(max_k, 0, -1):
-        if pn[-k:] == rn[:k] and (k >= 2 or len(pn[-1]) >= 3):
-            return " ".join(r_toks[k:]).strip()
+        if pn[-k:] == rn[:k]:
+            if k >= 2:
+                return " ".join(r_toks[k:]).strip()
+            word = pn[-1]
+            if len(word) >= 3 and not (len(pn) >= 2 and word in _SINGLE_OVERLAP_STOPWORDS):
+                return " ".join(r_toks[1:]).strip()
     for size in range(min(len(said), len(text)), MIN_CHAR_OVERLAP - 1, -1):
         if said.endswith(text[:size]):
+            matched = text[:size]
+            if len(pn) >= 2 and len(matched.split()) <= 1 and _norm_tok(matched) in _SINGLE_OVERLAP_STOPWORDS:
+                continue
             return text[size:].strip()
     return text
 
