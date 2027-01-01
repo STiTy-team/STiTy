@@ -191,7 +191,7 @@ class ApiTranslation(Translator):
         if not self.model:
             raise ConfigError("translation.api needs a model")
         key_env = self.settings.get("key_env", DEFAULT_KEY_ENV)
-        key = os.environ.get(key_env, "")
+        key = os.environ.get(key_env, "").strip()
         if not key and not self.settings.get("local_fallback"):
             raise ConfigError(f"translation.api needs {key_env} in the environment")
         self.only_local = not key

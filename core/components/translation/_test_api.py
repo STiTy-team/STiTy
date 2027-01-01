@@ -1,4 +1,5 @@
 import asyncio
+import os
 import unittest
 from unittest.mock import patch
 
@@ -402,8 +403,9 @@ class LocalFallbackTest(unittest.TestCase):
             return plain, went_on
 
         local = "core.components.translation.local.LocalTranslation"
-        with patch(f"{local}.load", load), patch(f"{local}.translate", say):
-            self.assertEqual(asyncio.run(run()), (("[하나]", "ko"), ("[하나 둘]", "ko")))
+        for key in ({}, {"NO_SUCH_KEY": " "}):
+            with patch.dict(os.environ, key), patch(f"{local}.load", load), patch(f"{local}.translate", say):
+                self.assertEqual(asyncio.run(run()), (("[하나]", "ko"), ("[하나 둘]", "ko")))
 
     def test_a_missing_key_stops_the_start_only_without_a_local_translator(self):
         from core.components.needs import Level, Missing
