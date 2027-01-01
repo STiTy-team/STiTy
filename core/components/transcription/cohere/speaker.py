@@ -10,13 +10,15 @@ import numpy as np
 log = logging.getLogger(__name__)
 
 SR = 16000
-DEFAULT_SPEAKER_MODEL = Path.home() / ".cache/stity_models/campplus_voxceleb_16k.onnx"
+DEFAULT_SPEAKER_MODEL = Path.home() / ".cache/stity_models/campplus_zh_en_16k.onnx"
 SPEAKER_MODEL_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/"
-    "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
+    "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
 )
 MIN_VOICED_SEC = 0.5
 MAX_EMBED_SEC = 3.0
+MATCH_LIKENESS = 0.42
+LEARN_LIKENESS_ABOVE_MATCH = 0.13
 
 
 def voiced_slice(
@@ -184,7 +186,7 @@ class OnlineSpeakerTracker:
         self,
         embedder: CamPlusEmbedder | None = None,
         *,
-        threshold: float = 0.38,
+        threshold: float = MATCH_LIKENESS,
         max_speakers: int = 8,
         learn_margin: float = 4.0,
     ):
@@ -257,7 +259,7 @@ class OnlineSpeakerTracker:
         matched = False
         if entry is not None and sim >= self.threshold:
             matched = True
-            if learn and sim >= self.threshold + 0.05:
+            if learn and sim >= self.threshold + LEARN_LIKENESS_ABOVE_MATCH:
                 entry.centroid_sum = entry.centroid_sum + unit
                 entry.count += 1
         elif learn and len(self._entries) < self.max_speakers:

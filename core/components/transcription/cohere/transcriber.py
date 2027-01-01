@@ -22,7 +22,7 @@ from ...overlap.powerset import DEFAULT_OVERLAP_MODEL, OVERLAP_MODEL_URL
 from ...registry import Partial, Speech, Transcribed
 from ...telemetry.acoustic import AcousticTelemetryBus, vad_gated_quiet_level
 from ..base import Transcriber
-from .speaker import DEFAULT_SPEAKER_MODEL, SPEAKER_MODEL_URL
+from .speaker import DEFAULT_SPEAKER_MODEL, MATCH_LIKENESS, SPEAKER_MODEL_URL
 
 log = logging.getLogger(__name__)
 
@@ -272,7 +272,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("early_speak", False)
         out.setdefault("speaker_diarization", False)
         out.setdefault("speaker_lang_prior", 0.0)
-        out.setdefault("speaker_match_threshold", 0.38)
+        out.setdefault("speaker_match_threshold", MATCH_LIKENESS)
         out.setdefault("overlap_detection", False)
         out.setdefault("overlap_recovery", False)
         out.setdefault("quiet_leveling", False)
