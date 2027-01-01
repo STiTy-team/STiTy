@@ -8,7 +8,7 @@ import {
   SUPPORTED_LANGUAGES,
   type LanguageCode,
 } from '@/domain/languages';
-import { deviceLanguage, UI_LANGUAGES, type UiLanguage } from '@/i18n/device-language';
+import { phoneLanguage, UI_LANGUAGES, type UiLanguage } from '@/i18n/device-language';
 
 import { LEGACY_PREFERENCES_KEY, persistedStorage, savedField } from './persisted-storage';
 
@@ -48,7 +48,7 @@ type PreferencesState = LanguageSettings &
   };
 
 const defaultLanguages = (): LanguageSettings => {
-  const device = deviceLanguage();
+  const device = phoneLanguage();
   const myLanguage: LanguageCode = isSupportedLanguage(device) ? device : 'en';
   const others = SUPPORTED_LANGUAGES.filter((code) => code !== myLanguage);
   return {

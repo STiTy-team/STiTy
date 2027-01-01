@@ -9,8 +9,10 @@ export type UiLanguage = (typeof UI_LANGUAGES)[number];
 export const isUiLanguage = (code: string | null | undefined): code is UiLanguage =>
   !!code && (UI_LANGUAGES as readonly string[]).includes(code);
 
+export const phoneLanguage = (): string => getLocales()[0]?.languageCode ?? 'en';
+
 export const deviceLanguage = (): UiLanguage => {
-  const code = getLocales()[0]?.languageCode;
+  const code = phoneLanguage();
   return isUiLanguage(code) ? code : 'en';
 };
 
