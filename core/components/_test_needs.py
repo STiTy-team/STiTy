@@ -1,4 +1,5 @@
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +8,7 @@ from unittest.mock import patch
 from core import pipeline
 from core.components import needs
 from core.components.needs import Level
+from core.components.translation.api import ApiTranslation
 from core.config import load_pipeline, parse_pipeline
 
 CLOUD = "asr.cohere-2b+mt.deepseek-v4.1-flash_prod_cloud_v2_7layer"
@@ -47,6 +49,9 @@ class NeedsTest(unittest.TestCase):
             snapshot = self.home / "hub" / f"models--{model}" / "snapshots" / "abc"
             snapshot.mkdir(parents=True)
             (snapshot / "model.safetensors").write_bytes(b"x")
+        gguf = self.home / "hub" / "models--tencent--Hy-MT2-1.8B-GGUF" / "snapshots" / "abc"
+        gguf.mkdir(parents=True)
+        (gguf / "Hy-MT2-1.8B-Q4_K_M.gguf").write_bytes(b"x")
 
     def found(self, name):
         return [(m.level, m.what) for m in pipeline.needs(load_pipeline(name))]
@@ -80,6 +85,20 @@ class NeedsTest(unittest.TestCase):
         self.gpu = False
         self.assertEqual(self.levels(LOCAL), [Level.STOP, Level.STOP])
         self.assertEqual(self.levels(HYBRID), [Level.STOP, Level.WARN])
+
+    def test_the_cpu_translator_names_its_program_and_its_download(self):
+        self.install()
+        settings = {"local_fallback": {"model": "tencent/Hy-MT2-1.8B", "device": "cuda", "cpu_backup": True}}
+        with patch.dict(os.environ, {"LETSUR_API_KEY": "x"}):
+            self.assertEqual(ApiTranslation.needs(settings), [])
+            shutil.rmtree(self.home / "hub" / "models--tencent--Hy-MT2-1.8B-GGUF")
+            with patch("core.translator.cpu_hymt.find_program", return_value=None), patch(
+                "core.components.needs.shutil.which", return_value=None
+            ):
+                found = ApiTranslation.needs(settings)
+        self.assertEqual([m.level for m in found], [Level.WARN, Level.NOTE])
+        self.assertIn("llama-server", found[0].what)
+        self.assertIn("Q4_K_M", found[1].what)
 
     def test_a_missing_model_stops_when_downloads_are_off(self):
         with patch.dict(os.environ, {"HF_HUB_OFFLINE": "1"}):

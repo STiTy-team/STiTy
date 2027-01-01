@@ -1,5 +1,5 @@
 meta:
-  version: 4
+  version: 5
   description: "STiTy Alpha Single-Channel Multi-Speaker Multilingual Profile: Cohere 2B fast_fp8 + DeepSeek v4.1 Flash + Hy-MT2 FP8 fallback + Powerset overlap detection + CAM++ diarization + stream_drafts"
   tags: [alpha, single-channel, cascade, revise, cohere-2b, fast-fp8, deepseek, local-fallback, diarization, stream-drafts, glossary-gate, spontaneous, speaker-memory]
 pipeline:
@@ -87,6 +87,7 @@ pipeline:
       fallback_after_sec: 1.5
       breaker_failures: 2
       breaker_probe_sec: 5.0
+      cpu_backup: true
     extra_body:
       temperature: 0.0
       provider: {order: [wafer, cohere/fp8, inference-net/fp8], allow_fallbacks: true}

@@ -155,3 +155,15 @@ def hub_model(model: str, used_by: str, download_gb: float | None = None) -> lis
             f"to do it beforehand: uvx hf download {model}",
         )
     ]
+
+
+def hub_file(repo: str, name: str, used_by: str, download_gb: float) -> list[Missing]:
+    if any((_hub_cache() / f"models--{repo.replace('/', '--')}" / "snapshots").glob(f"*/{name}")):
+        return []
+    return [
+        Missing(
+            Level.NOTE,
+            f"{used_by} has not downloaded {name} yet. The first start downloads it ({download_gb:g} GB).",
+            f"to do it beforehand: uvx hf download {repo} {name}",
+        )
+    ]

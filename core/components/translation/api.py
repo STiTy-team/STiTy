@@ -111,6 +111,7 @@ DEFAULT_FALLBACK_AFTER_SEC = 3.0
 DEFAULT_BREAKER_FAILURES = 2
 DEFAULT_BREAKER_PROBE_SEC = 5.0
 DEFAULT_LOCAL_TIMEOUT_SEC = 10.0
+CPU_BACKUP = {"device": "cpu", "quant": "cpu_q4"}
 PASSING_STATUS = frozenset({408, 425, 429})
 
 
@@ -169,8 +170,10 @@ class ApiTranslation(Translator):
         if settings.get("local_fallback"):
             from .local import LocalTranslation
 
+            fallback = settings["local_fallback"]
+            wanted = [fallback, *([{**fallback, **CPU_BACKUP}] if fallback.get("cpu_backup") else [])]
             missing += needs.only_warn(
-                LocalTranslation.needs(settings["local_fallback"]),
+                [m for opts in wanted for m in LocalTranslation.needs(opts) if opts.get("model")],
                 "Lines would stay untranslated whenever the paid translator is slow or down.",
             )
         return missing
@@ -319,42 +322,49 @@ class ApiTranslation(Translator):
                 return self._local
             if self._fallback_disabled:
                 return None
-            try:
-                from .local import LocalTranslation
+            for opts in self._local_choices():
+                self._local = await self._load_local(opts)
+                if self._local is not None:
+                    return self._local
+            self._fallback_disabled = True
+            self._breaker_open = False
+            if self._breaker_event is not None:
+                self._breaker_event.clear()
+            log.warning("[TRANS-FALLBACK-OFF] no local fallback could be loaded")
+        return None
 
-                local_opts = {
-                    k: v
-                    for k, v in self._fallback_cfg.items()
-                    if k in LocalTranslation.SETTINGS
-                }
-                if "stream_drafts" not in local_opts and getattr(self, "stream_drafts", False):
-                    local_opts["stream_drafts"] = True
-                if "topic" not in local_opts and getattr(self, "topic", ""):
-                    local_opts["topic"] = self.topic
-                if "glossary" not in local_opts and getattr(self, "glossary", None):
-                    local_opts["glossary"] = list(self.glossary)
-                local = LocalTranslation(
-                    LocalTranslation.validate(local_opts, kind="translation"), cfg=self.cfg
-                )
-                await local.load()
-                if self._room_topic is not None or self._room_glossary is not None:
-                    local.start(topic=self._room_topic, glossary=self._room_glossary)
-                self._local = local
-            except Exception as e:
-                err_msg = str(e)
-                traceback.clear_frames(e.__traceback__)
-                local = None
-                self._fallback_disabled = True
-                self._breaker_open = False
-                if self._breaker_event is not None:
-                    self._breaker_event.clear()
-                gc.collect()
-                torch_mod = sys.modules.get("torch")
-                if torch_mod is not None and torch_mod.cuda.is_available():
-                    torch_mod.cuda.empty_cache()
-                log.warning("[TRANS-FALLBACK-LOAD-ERROR] %s; disabling local fallback", err_msg)
-                return None
-        return self._local
+    def _local_choices(self) -> list[dict]:
+        cpu = self._fallback_cfg.get("cpu_backup")
+        return [self._fallback_cfg, *([{**self._fallback_cfg, **CPU_BACKUP}] if cpu else [])]
+
+    async def _load_local(self, opts: dict):
+        from .local import LocalTranslation
+
+        local_opts = {k: v for k, v in opts.items() if k in LocalTranslation.SETTINGS}
+        if "stream_drafts" not in local_opts and getattr(self, "stream_drafts", False):
+            local_opts["stream_drafts"] = True
+        if "topic" not in local_opts and getattr(self, "topic", ""):
+            local_opts["topic"] = self.topic
+        if "glossary" not in local_opts and getattr(self, "glossary", None):
+            local_opts["glossary"] = list(self.glossary)
+        try:
+            local = LocalTranslation(
+                LocalTranslation.validate(local_opts, kind="translation"), cfg=self.cfg
+            )
+            await local.load()
+            if self._room_topic is not None or self._room_glossary is not None:
+                local.start(topic=self._room_topic, glossary=self._room_glossary)
+            return local
+        except Exception as e:
+            err_msg = str(e)
+            traceback.clear_frames(e.__traceback__)
+            local = None
+            gc.collect()
+            torch_mod = sys.modules.get("torch")
+            if torch_mod is not None and torch_mod.cuda.is_available():
+                torch_mod.cuda.empty_cache()
+            log.warning("[TRANS-FALLBACK-LOAD-ERROR] %s on %s: %s", opts.get("model"), opts.get("device"), err_msg)
+            return None
 
     async def _translate_local(
         self,

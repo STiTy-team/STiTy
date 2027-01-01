@@ -1,0 +1,67 @@
+import json
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest.mock import patch
+
+from core.errors import ProcessError
+from core.translator import cpu_hymt
+from core.translator.cpu_hymt import CpuHyMTEngine
+
+
+class CpuHyMTEngineTest(unittest.TestCase):
+    def setUp(self):
+        test = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                test.asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                self.send_response(test.status)
+                self.end_headers()
+                for piece in test.pieces:
+                    self.wfile.write(f"data: {json.dumps(piece)}\n\n".encode())
+
+            def log_message(self, *_):
+                pass
+
+        self.status = 200
+        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.engine = object.__new__(CpuHyMTEngine)
+        self.engine.port = self.server.server_port
+        self.engine.tokenizer = lambda text, add_special_tokens: {"input_ids": [ord(c) for c in text]}
+
+    def test_letters_split_over_two_tokens_stay_whole(self):
+        self.pieces = [
+            {"tokens": [1], "content": "매"},
+            {"tokens": [2], "content": "우"},
+            {"tokens": [4], "content": " 까"},
+            {"tokens": [9], "content": ""},
+            {"tokens": [], "content": "", "stop": True},
+        ]
+        seen = []
+        ids = self.engine.generate([1, 9], 96, {9}, on_token=lambda ids: seen.append("".join(map(chr, ids))))
+        self.assertEqual("".join(map(chr, ids)), "매우 까")
+        self.assertEqual(seen, ["매", "매우", "매우 까"])
+        self.assertEqual((self.asked["prompt"], self.asked["n_predict"]), ([1, 9], 96))
+        self.assertEqual(self.asked["temperature"], 0.0)
+
+    def test_a_cut_off_reply_is_an_error_and_not_half_a_translation(self):
+        self.pieces = [{"content": "half"}]
+        with self.assertRaises(ProcessError):
+            self.engine.generate([1], 96, {2})
+
+    def test_a_refusal_is_an_error(self):
+        self.pieces, self.status = [], 500
+        with self.assertRaises(ProcessError):
+            self.engine.generate([1], 96, {2})
+
+    def test_without_the_program_it_says_so(self):
+        with patch.object(cpu_hymt, "find_program", return_value=None), self.assertRaises(ProcessError):
+            CpuHyMTEngine("tencent/Hy-MT2-1.8B")
+
+
+if __name__ == "__main__":
+    unittest.main()

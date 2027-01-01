@@ -79,6 +79,13 @@ class LocalTranslation(Translator):
         missing = needs.package("transformers", name) + needs.hub_model(model, name, DOWNLOAD_GB.get(model))
         if settings.get("quant") in ("4bit", "8bit"):
             missing += needs.package("bitsandbytes", name)
+        if settings.get("quant") == "cpu_q4":
+            from core.translator.cpu_hymt import GGUF_FILES, find_program
+
+            if find_program() is None:
+                missing += needs.program("llama-server", "The CPU translator", "install ollama or llama.cpp")
+            if model in GGUF_FILES:
+                missing += needs.hub_file(*GGUF_FILES[model], "The CPU translator", 1.1)
         if (settings.get("device") or "").startswith("cuda"):
             missing += needs.gpu(name)
         return missing

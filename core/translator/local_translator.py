@@ -732,10 +732,17 @@ class HyMTTranslator(LLMTranslator):
         return [{"role": "user", "content": content}]
 
     def _ensure_loaded(self) -> None:
-        if self.quant != "fast_fp8":
+        if self.quant not in ("fast_fp8", "cpu_q4"):
             super()._ensure_loaded()
             return
         if getattr(self, "_fast_engine", None) is not None or self._model is not None:
+            return
+        if self.quant == "cpu_q4":
+            with self._load_lock:
+                if getattr(self, "_fast_engine", None) is None:
+                    from .cpu_hymt import CpuHyMTEngine
+
+                    self._use_engine(CpuHyMTEngine(self.model_name), "cpu")
             return
         import torch
 
@@ -748,23 +755,26 @@ class HyMTTranslator(LLMTranslator):
         with self._load_lock:
             if getattr(self, "_fast_engine", None) is not None or self._model is not None:
                 return
-            from transformers import AutoTokenizer
-
             from .fast_hymt import FastHyMTEngine
 
             logger.info(f"[local-translate] loading {self.model_name} on {device} (fast_fp8)")
-            tok = AutoTokenizer.from_pretrained(self.model_name)
-            eos_ids = {tok.eos_token_id} if tok.eos_token_id is not None else set()
-            for marker in ("<｜hy_end▁of▁sentence｜>", "<｜hy_EOT｜>"):
-                tid = tok.convert_tokens_to_ids(marker)
-                if tid is not None and tid != tok.unk_token_id:
-                    eos_ids.add(tid)
-            self._tokenizer = tok
-            self._eos_ids = eos_ids
-            self._fast_engine = FastHyMTEngine(self.model_name, device=device)
-            self._model = self._fast_engine
-            self._device = device
+            self._use_engine(FastHyMTEngine(self.model_name, device=device), device)
             logger.info("[local-translate] ready (fast_fp8)")
+
+    def _use_engine(self, engine, device: str) -> None:
+        from transformers import AutoTokenizer
+
+        tok = AutoTokenizer.from_pretrained(self.model_name)
+        eos_ids = {tok.eos_token_id} if tok.eos_token_id is not None else set()
+        for marker in ("<｜hy_end▁of▁sentence｜>", "<｜hy_EOT｜>"):
+            tid = tok.convert_tokens_to_ids(marker)
+            if tid is not None and tid != tok.unk_token_id:
+                eos_ids.add(tid)
+        self._tokenizer = tok
+        self._eos_ids = eos_ids
+        self._fast_engine = engine
+        self._model = engine
+        self._device = device
 
     def _translate_sync(
         self,
@@ -777,7 +787,7 @@ class HyMTTranslator(LLMTranslator):
         glossary: Optional[list[str] | tuple[str, ...]] = None,
         on_delta=None,
     ) -> str:
-        if self.quant != "fast_fp8":
+        if self.quant not in ("fast_fp8", "cpu_q4"):
             return super()._translate_sync(
                 text, target_code, source_code, context, prefix, topic, glossary, on_delta
             )

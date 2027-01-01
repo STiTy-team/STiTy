@@ -65,6 +65,15 @@ needs 6.5 GiB and cannot take context; Qwen 8bit gains little and is 4× slower.
 Hunyuan-MT-7B are not measured yet — they need about 5.5 GiB at 4bit, which means lowering the ASR
 servers' `--gpu-memory-utilization`, and their downloads run at ~1 MB/s on this line.
 
+## When the GPU is full
+
+The hybrid and alpha profiles keep `tencent/Hy-MT2-1.8B` on the GPU for when the cloud translator is
+slow or down. With `cpu_backup: true` under `local_fallback`, the same model in 4-bit runs on the CPU
+if the GPU has no room for it. It needs `llama-server` (part of ollama, or llama.cpp itself), a 1.1 GB
+download and about 2.1 GB of ordinary memory. While the voice was speaking, half of the lines took
+under 0.75 s and nine of ten under 1.35 s on an i9-13950HX. It is a second backup, not a replacement:
+the GPU version is faster.
+
 ## Feeding the translator context
 
 **Unfinished clauses get no context.** The streaming ASR commits at clause boundaries

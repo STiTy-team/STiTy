@@ -1,5 +1,5 @@
 meta:
-  version: 4
+  version: 5
   description: "STiTy v2 7-Layer Hybrid Profile: Dual FP8 + 1.5s local fallback + CAM++ diarization + stream_drafts + glossary_gate + spontaneous_mode + speaker-attributed bilingual memory"
   tags: [v2, 7layer, cascade, revise, cohere-2b, fast-fp8, deepseek, local-fallback, diarization, overlap, stream-drafts, glossary-gate, spontaneous, speaker-memory, agent]
 pipeline:
@@ -86,6 +86,7 @@ pipeline:
       fallback_after_sec: 1.5
       breaker_failures: 2
       breaker_probe_sec: 5.0
+      cpu_backup: true
     extra_body:
       temperature: 0.0
       provider: {order: [wafer, cohere/fp8, inference-net/fp8], allow_fallbacks: true}

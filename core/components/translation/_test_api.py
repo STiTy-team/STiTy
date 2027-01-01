@@ -345,6 +345,39 @@ class LocalFallbackTest(unittest.TestCase):
         self.assertEqual(r2, ("CLOUD_BACK", "ko"))
         self.assertEqual(api_calls, 2)
 
+    def _with_loads(self, working: set, **fb_opts):
+        tr = _make_api(local_fallback={"model": "m", "device": "cuda", "quant": "fast_fp8", **fb_opts})
+        tried = []
+
+        async def load(local):
+            tried.append(local.settings["quant"])
+            if local.settings["quant"] not in working:
+                raise RuntimeError("CUDA out of memory")
+
+        with patch("core.components.translation.local.LocalTranslation.load", load):
+            local = asyncio.run(tr._ensure_local())
+        return tr, local, tried
+
+    def test_the_cpu_takes_over_when_the_gpu_backup_does_not_fit(self):
+        tr, local, tried = self._with_loads({"cpu_q4"}, cpu_backup=True)
+        self.assertEqual(tried, ["fast_fp8", "cpu_q4"])
+        self.assertEqual(local.settings["device"], "cpu")
+        self.assertFalse(tr._fallback_disabled)
+
+    def test_the_cpu_is_left_alone_when_the_gpu_backup_fits(self):
+        _, local, tried = self._with_loads({"fast_fp8", "cpu_q4"}, cpu_backup=True)
+        self.assertEqual((tried, local.settings["device"]), (["fast_fp8"], "cuda"))
+
+    def test_no_cpu_backup_unless_asked_for(self):
+        tr, local, tried = self._with_loads({"cpu_q4"})
+        self.assertEqual((tried, local), (["fast_fp8"], None))
+        self.assertTrue(tr._fallback_disabled)
+
+    def test_the_fallback_is_off_when_neither_loads(self):
+        tr, local, tried = self._with_loads(set(), cpu_backup=True)
+        self.assertEqual((len(tried), local), (2, None))
+        self.assertTrue(tr._fallback_disabled)
+
     def test_single_request_error_during_race_counts_only_once(self):
         local = _FakeLocal(reply="LOCAL", delay=0.05)
         tr = self._make_fb(local, fallback_after_sec=0.02, breaker_failures=2)
