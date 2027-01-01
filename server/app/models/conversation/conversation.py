@@ -51,6 +51,7 @@ class Conversation:
     participants: dict[str, Participant] = field(default_factory=dict)
     audio: ConversationAudio | None = None
     transcription_worker: Worker | None = None
+    finishing_worker: Worker | None = None
     translation_workers: dict[str, SettlingWorker] = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     host_id: str | None = None
@@ -222,6 +223,7 @@ class Conversation:
         if self.channels:
             return None
         worker, self.transcription_worker = self.transcription_worker, None
+        self.finishing_worker = worker
         return worker
 
     def stamp(self, record: object, heard_from: float, heard_to: float) -> ConversationEvent | None:

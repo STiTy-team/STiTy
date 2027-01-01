@@ -33,6 +33,7 @@ RECOGNIZER_STALL_SEC = 3.0
 RECOGNIZER_BEHIND_SEC = 2.0
 RECOGNIZER_RETRY_SEC = 1.0
 RECOGNIZER_GIVE_UP_SEC = 60.0
+FINISHING_WORKER_SEC = 2.0
 TRANSLATION_LATE_SEC = 2.5
 TRANSLATION_CLOSE_SEC = 2.0
 LAST_CHANCE_SEC = 0.2
@@ -64,7 +65,9 @@ class TranscriptionWorker:
         room_recorder: RoomRecorder | None = None,
         voices: RoomVoices | None = None,
         echo: RoomEcho | None = None,
+        after: "TranscriptionWorker | None" = None,
     ):
+        self._after = after
         self._conversation = conversation
         self._audio = conversation.audio
         self._processor = processor
@@ -133,6 +136,7 @@ class TranscriptionWorker:
                 conversation_id,
                 languages or "any",
             )
+            await self._let_the_one_before_finish()
             async for chunk in self._audio.chunks():
                 stream.audio_position(chunk.start)
                 self._observe(chunk)
@@ -159,6 +163,12 @@ class TranscriptionWorker:
                 self._room_recorder.close()
             await self._processor.close()
             log.info("Stopped transcription worker for conversation %s", conversation_id)
+
+    async def _let_the_one_before_finish(self) -> None:
+        """Its last lines were said first, so they have to come first."""
+        before, self._after = self._after, None
+        if before is not None:
+            await asyncio.wait({before._task}, timeout=FINISHING_WORKER_SEC)
 
     async def _hear(self, chunk: MultiChannelAudio) -> list:
         """One failure loses at most this chunk; a recognizer that stays broken ends the room."""

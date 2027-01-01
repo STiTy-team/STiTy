@@ -5,6 +5,7 @@ from unittest.mock import patch
 from test_reconnect import ReconnectBase, until
 
 from app.services.conversation import conversation as service_module
+from app.services.conversation import workers
 
 
 class RoomChangeTests(ReconnectBase):
@@ -47,6 +48,26 @@ class RoomChangeTests(ReconnectBase):
             host.socket.push_audio(12)
             await until(lambda: len(host.lines) >= 12, 10)
             await until(lambda: guest.lines == host.lines, 5)
+
+    async def test_lines_keep_their_order_when_speech_goes_on_while_the_last_line_finishes(self):
+        host = await self.connect()
+        guest = await self.guest_of(host)
+        host.socket.push_audio(2)
+        await until(lambda: len(host.of("partial")) >= 2)
+        publish, room = workers.TranscriptionWorker._publish, self.room(host)
+        first = room.transcription_worker
+
+        async def slow(worker, records, heard_from):
+            if worker is first:
+                await asyncio.sleep(0.2)
+            await publish(worker, records, heard_from)
+
+        with patch.object(workers.TranscriptionWorker, "_publish", slow):
+            host.socket.push(type="finish")
+            await until(lambda: room.transcription_worker is None)
+            guest.socket.push_audio(5)
+            await until(lambda: len(host.lines) >= 2)
+        self.assertEqual([len(line.split()) for line in host.lines], [2, 5])
 
     async def test_the_longest_present_guest_takes_over_from_a_host_who_stays_away(self):
         host = await self.connect()
