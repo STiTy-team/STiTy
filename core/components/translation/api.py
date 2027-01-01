@@ -16,6 +16,7 @@ from . import translators, usage
 from .base import Translator
 from .local_qwen_3_5_4b.translator import (SYSTEM_PROMPT, ends_a_sentence,
                                            language_name, without_reasoning)
+from .replay_cache import ExactTranslationCache, cache_key
 
 log = logging.getLogger(__name__)
 
@@ -202,7 +203,9 @@ class ApiTranslation(Translator):
         self.calls = 0
         self.failed = 0
         self.fallback_calls = 0
+        self.cache_hits = 0
         self.cost_usd = 0.0
+        self._replay_cache = ExactTranslationCache.from_env()
         self._init_fallback(self.settings.get("local_fallback"))
         if self._fallback_cfg is not None and self._fallback_cfg.get("preload", True):
             await self._ensure_local()
@@ -214,13 +217,25 @@ class ApiTranslation(Translator):
     def __init__(self, settings: dict, *, cfg):
         super().__init__(settings, cfg=cfg)
         self._requests: set[asyncio.Task] = set()
+        self.model = settings.get("model", "")
+        self.reasoning_effort = settings.get("reasoning_effort", "low")
+        self.context_turns = settings.get("context_turns", 1)
+        self.max_tokens = settings.get("max_tokens", 1024)
+        self.extra_body = settings.get("extra_body", {})
+        self.strip_punctuation = settings.get("strip_punctuation", False)
+        self.context_on_fragments = settings.get("context_on_fragments", False)
+        self.spoken_register = settings.get("spoken_register", False)
+        self.spontaneous_mode = bool(settings.get("spontaneous_mode", False))
         self.fallback_calls = 0
+        self.cache_hits = 0
+        self.failed = 0
         self.topic = (settings.get("topic") or "").strip()
         self.glossary = [str(t).strip() for t in (settings.get("glossary") or ()) if str(t).strip()]
         self.glossary_gate = bool(settings.get("glossary_gate", False))
         self.stream_drafts = bool(settings.get("stream_drafts", False))
         self._room_topic: str | None = None
         self._room_glossary: list[str] | None = None
+        self._replay_cache = ExactTranslationCache.from_env()
         self._init_fallback(settings.get("local_fallback"))
 
     def start(self, *, topic: str | None = None, glossary: list[str] | tuple[str, ...] | None = None, **_) -> None:
@@ -652,20 +667,58 @@ class ApiTranslation(Translator):
             return []
         return context[-self.context_turns:]
 
-    async def _ask(self, messages: list[dict], *, allow_empty: bool = False) -> str:
+    def _cache_key(self, messages: list[dict], model: str, *, allow_empty: bool) -> str:
+        return cache_key(
+            model=model,
+            messages=messages,
+            max_tokens=self.max_tokens,
+            reasoning_effort=self.reasoning_effort,
+            extra_body=self.extra_body,
+            allow_empty=allow_empty,
+        )
+
+    async def _cache_get(self, messages: list[dict], model: str, *, allow_empty: bool) -> tuple[str, str | None]:
+        if self._replay_cache is None or not model:
+            return "", None
         try:
-            return await self._first_reply(messages, allow_empty=allow_empty)
-        except Exception as e:  # noqa: BLE001
+            ck = self._cache_key(messages, model, allow_empty=allow_empty)
+            cached = await asyncio.to_thread(self._replay_cache.get, ck)
+            return ck, cached
+        except Exception as e:
+            log.warning("[TRANS-CACHE] lookup skipped: %s", e)
+            return "", None
+
+    async def _cache_put(self, ck: str, reply: str, *, allow_empty: bool) -> None:
+        if self._replay_cache is None or not ck:
+            return
+        try:
+            await asyncio.to_thread(self._replay_cache.put, ck, reply, allow_empty=allow_empty)
+        except Exception as e:
+            log.warning("[TRANS-CACHE] store skipped: %s", e)
+
+    async def _ask(self, messages: list[dict], *, allow_empty: bool = False) -> str:
+        ck, cached = await self._cache_get(messages, self.model, allow_empty=allow_empty)
+        if cached is not None:
+            self.cache_hits += 1
+            return cached
+        try:
+            reply = await self._first_reply(messages, allow_empty=allow_empty)
+            await self._cache_put(ck, reply, allow_empty=allow_empty)
+            return reply
+        except Exception as e:
             log.warning("[TRANS-RETRY] %r, asking %s", e, self.fallback_model)
         give_up_at = time.monotonic() + self.settings.get("keep_trying_sec", KEEP_TRYING_SEC)
         pause, elsewhere = 0.5, True
         while True:
             await asyncio.sleep(pause)
             try:
-                return await asyncio.shield(
+                reply = await asyncio.shield(
                     self._request(messages, self.fallback_model, allow_empty, elsewhere)
                 )
-            except Exception as e:  # noqa: BLE001
+                if self.fallback_model == self.model:
+                    await self._cache_put(ck, reply, allow_empty=allow_empty)
+                return reply
+            except Exception as e:
                 if not may_pass(e) or time.monotonic() + pause > give_up_at:
                     raise
                 log.warning("[TRANS-RETRY] %r, trying again", e)
@@ -704,6 +757,16 @@ class ApiTranslation(Translator):
         on_delta,
         allow_empty: bool = False,
     ) -> str:
+        ck, cached = await self._cache_get(messages, model, allow_empty=allow_empty)
+        if cached is not None:
+            self.cache_hits += 1
+            clean = _clean_stream_partial(cached)
+            if clean:
+                try:
+                    on_delta(clean)
+                except Exception:
+                    log.debug("[TRANS-STREAM] on_delta callback failed", exc_info=True)
+            return cached
         body = {
             "model": model,
             "messages": messages,
@@ -762,6 +825,7 @@ class ApiTranslation(Translator):
         self._record_usage(usage_meta, model, finish_reason)
         if not allow_empty and not without_reasoning(content):
             raise EmptyReply(f"empty reply from {model} (finish_reason={finish_reason})")
+        await self._cache_put(ck, content, allow_empty=allow_empty)
         return content
 
     async def _chat(self, messages: list[dict], model: str, *, allow_empty: bool = False, elsewhere: bool = False) -> str:
