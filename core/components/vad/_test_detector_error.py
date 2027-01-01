@@ -1,11 +1,9 @@
 import unittest
-from types import SimpleNamespace
 
 import numpy as np
 
 from core.components.transcription.cohere.transcriber import CohereTranscriber
 from core.components.vad.silero import SileroVad
-from core.pipeline.revise import RevisingCascadePipeline
 from core.utils.audio import to_pcm_bytes
 
 
@@ -38,8 +36,6 @@ class AfterTheDetectorFails(unittest.TestCase):
         transcriber = CohereTranscriber.__new__(CohereTranscriber)
         transcriber._vad = vad
         self.assertEqual(transcriber._vad_silence_sec(), 0.0)
-        cascade = SimpleNamespace(parts={"vad": vad})
-        self.assertEqual(RevisingCascadePipeline._vad_silence_sec(cascade), 0.0)
 
 
 if __name__ == "__main__":

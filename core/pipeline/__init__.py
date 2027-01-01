@@ -71,6 +71,11 @@ def needs(cfg_stity) -> list[Missing]:
     return list(dict.fromkeys(found))
 
 
+def _settings(resolved: dict) -> dict:
+    recognizer = resolved["parts"].get("transcription", {}).get("kwargs", {})
+    return {**resolved.get("pipeline", {}), "min_commit_words": recognizer.get("min_commit_words")}
+
+
 def build(cfg) -> Pipeline:
     resolved = cfg.stity.resolved
     by_kind = {registry.kind: registry for registry, _ in _registries(cfg.stity.pipeline.name)}
@@ -78,7 +83,7 @@ def build(cfg) -> Pipeline:
         kind: by_kind[kind].get(part["name"])(part["kwargs"], cfg=cfg)
         for kind, part in resolved["parts"].items()
     }
-    return pipelines.get(cfg.stity.pipeline.name)(resolved["pipeline"], parts=parts, cfg=cfg)
+    return pipelines.get(cfg.stity.pipeline.name)(_settings(resolved), parts=parts, cfg=cfg)
 
 
 def stages_of(cfg) -> tuple[Stage, ...]:
@@ -100,11 +105,7 @@ async def build_part(cfg, kind: str):
 async def build_processor(cfg, stage: Stage) -> Processor:
     parts = {kind: await build_part(cfg, kind) for kind in stage.parts}
     filtered = {kind: part for kind, part in parts.items() if part is not None}
-    pipeline_settings = cfg.stity.resolved.get("pipeline", {})
-    try:
-        return stage.processor(filtered, settings=pipeline_settings)
-    except TypeError:
-        return stage.processor(filtered)
+    return stage.processor(filtered, settings=_settings(cfg.stity.resolved))
 
 
 def describe(cfg) -> dict:

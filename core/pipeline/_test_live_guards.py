@@ -3,6 +3,7 @@ import unittest
 
 from core.components.registry import Partial, Transcribed, Translated
 from core.components.transcription.cohere.transcriber import CohereTranscriber
+from core.pipeline import _settings
 from core.pipeline.revising_processor import RevisingTranslationProcessor
 
 MIXED = "Thanks. 그리고 부산 가시면 에스탈티도 있거든요."
@@ -55,6 +56,30 @@ class LiveGuardTests(unittest.TestCase):
         self.assertEqual(len(_run(finished, _open(french, "fr"), newcomer_confidence=0.5)[1]), 2)
 
 
+    def test_a_sentence_the_recognizer_would_not_cut_yet_is_not_drafted(self):
+        short = _open("Wait, 이모?", "ko")
+        rules = {"min_src_words": 3, "src_step_words": 1, "early_speak": False}
+        self.assertEqual(_run(short, min_commit_words=4, **rules)[0], [])
+        self.assertEqual(_run(short, min_commit_words=2, **rules)[0], ["Wait, 이모?"])
+
+    def test_the_translator_is_told_where_the_recognizer_cuts(self):
+        resolved = {"pipeline": {"agree_k": 2}, "parts": {"transcription": {"kwargs": {"min_commit_words": 4}}}}
+        self.assertEqual(_settings(resolved), {"agree_k": 2, "min_commit_words": 4})
+
+
+    def test_a_translated_line_with_foreign_words_keeps_its_language(self):
+        processor = RevisingTranslationProcessor({"translation": _Unsure()}, settings={"translate_mixed": True})
+        processor.start(languages=["ko", "en"], target_lang="en")
+        for reason in ("dot", "overlap"):
+            said = asyncio.run(processor.process(Transcribed("영어로는 인풋 is king.", "en", reason, 1.0, 1.0)))
+            self.assertEqual([(x.translation, x.language) for x in said], [("And there is one in Busan.", "en")])
+
+
+class _Unsure(_Translator):
+    async def translate(self, text, target_lang, source_lang=None, context=None, prefix=""):
+        return (await super().translate(text, target_lang, source_lang))[0], source_lang or ""
+
+
 class MixedLineTests(unittest.TestCase):
     def _mixes(self, confirmed, languages, pending="", **settings):
         transcriber = CohereTranscriber(CohereTranscriber.validate(settings, kind="transcription"), cfg=None)
@@ -71,6 +96,8 @@ class MixedLineTests(unittest.TestCase):
     def test_an_english_name_inside_korean_is_not_a_switch(self):
         words = "QA 한 사이클 더 돌리면 되니까"
         self.assertFalse(self._mixes(words, ["ko"] * 6, split_language_turns=True))
+        english = "Because if you're adding another QA cycle,"
+        self.assertTrue(self._mixes(f"{english} {words}", ["en"] * 13, split_language_turns=True))
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ import { reasonColor } from "@/lib/replay/format"
 import { laneOf, pastEdge, type PlayedEvent } from "@/lib/replay/model"
 import { cn } from "@/lib/utils"
 
-const NOISY = ["chunk", "partial"]
+const NOISY = ["chunk", "partial", "draft"]
 const LEAD = ["original", "translation", "commit_reason", "detail", "error", "msg"]
 const SKIP = new Set(["t", "type", "tag", "item", "session", "audio", "at", ...LEAD])
 const EXTRA_COLUMNS = { lag: "지연 (lag)", item: "항목 (item)" } as const

@@ -82,6 +82,18 @@ class Translated(Record):
 
 
 @dataclass(frozen=True)
+class Draft(Record):
+    text: str
+    translation: str
+    committed_translation: str
+    language: str
+    target_lang: str
+    decision_audio_sec: float
+    committed_elapsed_sec: float
+    translated_elapsed_sec: float | None = None
+
+
+@dataclass(frozen=True)
 class Folded(Record):
     original: str
     translation: str

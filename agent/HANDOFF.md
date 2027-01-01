@@ -258,7 +258,7 @@ Not verified by anyone: how the server voice sounds (30 clips to listen to in `a
     - Gemini native audio audit: `4.6–4.7/5` distinct per-speaker clarity; **Opus 5.6 blind AB+BA unanimous win (`winner=B, AB=B, BA=B`)**.
     - Full test suites green: **`177`** core+server Python tests + **`381/381`** mobile Jest tests + **`0`** `tsc --noEmit` errors. OpenRouter spend **`$3.501 / $10.00`** (`$6.499` remaining).
 - **Plan ideas 1, 18 and 9 (merged or closed, seq 202–204):**
-  - Number check (`number_check: true`, alpha only): holds and repairs a translation that lost a number, before it is spoken. The server uses `RevisingTranslationProcessor`; the bench has its own copy of the draft loop in `revise.py` and ignores this setting, so a bench run does not show it. Measure with `agent/replay_numbers.py`.
+  - Number check (`number_check: true`, alpha only): holds and repairs a translation that lost a number, before it is spoken. The server and the bench run the same processor, so a bench run shows it. `agent/replay_numbers.py` measures it alone.
   - The speaker model no longer spins its CPU threads (CPU per call −59%, same output).
   - Listening again to skipped turns is closed: even alone and with perfect boundaries the recognizer reads 3 of 27. Details in `agent/idea_results/`.
 - **Plan ideas 2, 3, 4, 6, 10, 11 and 17 and the alpha re-check (seq 205–216; details in `agent/idea_results/`):**
