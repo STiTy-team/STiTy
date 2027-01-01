@@ -3,7 +3,11 @@ import json
 import socket
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
+import numpy as np
+
+from core.components.transcription.cohere import transcriber
 from core.components.transcription.cohere.transcriber import HEADER, CohereTranscriber, count_already_said
 from core.errors import ProcessError
 
@@ -106,6 +110,50 @@ class RecoveryTest(unittest.TestCase):
             return [x.original for x in out if x.type == "transcribed"], failures
 
         self.assertEqual(asyncio.run(run()), (self.whole[:1], 3))
+
+    def test_an_echo_check_answered_too_late_does_not_shift_every_later_answer(self):
+        async def session(reader, writer):
+            def reply(**fields):
+                writer.write(json.dumps(fields).encode() + b"\n")
+
+            reply(model="m", device="cpu", quant="none")
+            new = True
+            try:
+                while True:
+                    op, size = HEADER.unpack(await reader.readexactly(HEADER.size))
+                    await reader.readexactly(size)
+                    if op == b"E":
+                        await asyncio.sleep(0.1)
+                        reply(text="echo")
+                    elif op == b"F":
+                        reply(final=" and left.", pending="", language="en")
+                    else:
+                        final = " We met" if op == b"A" and new else ""
+                        new = new and op != b"A"
+                        reply(final=final, pending="", language="en")
+            except (asyncio.IncompleteReadError, ConnectionError):
+                pass
+            writer.close()
+
+        async def run():
+            server = await asyncio.start_server(session, "127.0.0.1", 0)
+            port = server.sockets[0].getsockname()[1]
+            cfg = SimpleNamespace(stity=SimpleNamespace(commit=SimpleNamespace(enable_dot_commit=True)))
+            t = CohereTranscriber(CohereTranscriber.validate({"model": "m", "port": port}), cfg=cfg)
+            await t.load()
+            t.start(languages=["en"])
+            await t.transcribe(SECOND)
+            sound = np.ones(16000, dtype=np.float32)
+            with patch.object(transcriber, "REPLY_TIMEOUT_SEC", 0.05):
+                self.assertIsNone(await t.recover_echo_bargein(sound, [sound], "hello"))
+            await asyncio.sleep(0.1)
+            await t.transcribe(SECOND)
+            out = await t.finish()
+            await t.close()
+            server.close()
+            return [x.original for x in out if x.type == "transcribed"]
+
+        self.assertEqual(asyncio.run(run()), ["We met and left."])
 
     def test_words_already_said_are_found_even_when_the_end_is_heard_differently(self):
         self.assertEqual(count_already_said("we met at noon.".split(), "met at noon Then we".split()), 3)
