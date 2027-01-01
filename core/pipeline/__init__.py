@@ -24,7 +24,7 @@ __all__ = [
     "stages_of",
 ]
 
-DEFAULT_PARTS = {"mixer": "mixdown"}
+DEFAULT_PARTS = {"mixer": "clearest"}
 
 
 def _registries(pipeline_name: str) -> list[tuple]:

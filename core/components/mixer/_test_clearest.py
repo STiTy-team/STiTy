@@ -4,7 +4,7 @@ import numpy as np
 
 from core.components.mixer import mixers
 from core.components.mixer.clearest import best_match
-from core.utils.audio import SAMPLING_RATE, MultiChannelAudio, from_pcm_bytes
+from core.utils.audio import SAMPLING_RATE, MultiChannelAudio, from_pcm_bytes, to_pcm_bytes
 
 CHUNK = SAMPLING_RATE // 5
 RNG = np.random.default_rng(5)
@@ -40,10 +40,10 @@ class ClearestTest(unittest.TestCase):
         self.mixer = mixers.get("clearest")({}, cfg=None)
         self.mixer.start()
 
-    def test_one_phone_is_the_same_as_today(self):
-        today = mixers.get("mixdown")({}, cfg=None)
-        sound = MultiChannelAudio(("a",), voice(0.2, 1)[np.newaxis], 0.0)
-        self.assertEqual(self.mixer.mix(sound), today.mix(sound))
+    def test_one_phone_passes_through_untouched(self):
+        said = voice(0.2, 1)
+        sound = MultiChannelAudio(("a",), said[np.newaxis], 0.0)
+        self.assertEqual(self.mixer.mix(sound), to_pcm_bytes(said))
 
     def test_phones_at_one_table_count_once(self):
         said = np.concatenate([noise(1), voice(20, 1)])
