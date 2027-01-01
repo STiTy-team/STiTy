@@ -28,6 +28,7 @@ class ConversationMemory:
     def remember(self, item: Transcribed, original: str, gate: QualityGate) -> None:
         if (
             not original
+            or gate.is_sung(item.singing)
             or gate.is_doubtful(item.original, item.confidence, [])
             or gate.is_unproven(item, self.met_languages, self.home_languages)
         ):
