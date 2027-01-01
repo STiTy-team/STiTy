@@ -427,6 +427,15 @@ class LineRulesTest(unittest.TestCase):
         self.assertFalse(gate.is_doubtful("돼지고기를 못 먹어요.", -0.1, stuck))
         self.assertFalse(gate.is_doubtful("네.", -0.1, ["네."] * 3))
 
+    def test_a_line_without_a_translation_because_of_doubt_is_marked_unclear(self):
+        def last(**settings):
+            lines = [[line("아이고.", confidence=-0.9)]]
+            return said(talk(lines, _Translator(), min_confidence=-0.5, **settings))[-1]
+
+        marked = last(unclear_confidence=-0.25)
+        self.assertEqual((marked.translation, marked.unclear), ("", True))
+        self.assertFalse(last().unclear)
+
     def test_a_doubtful_line_stays_silent_unless_it_was_already_begun(self):
         def final(confidence, *before):
             mt = _Translator({"아이고 이걸 어떻게 해": "Oh dear what now", "아이고 이걸 어떻게 해 정말 큰일": "Oh dear what now trouble", "아이고.": "Oh dear what now then."})

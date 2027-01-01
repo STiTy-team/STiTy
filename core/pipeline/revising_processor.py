@@ -534,7 +534,10 @@ class RevisingTranslationProcessor(Processor):
                 and self.gate.is_unproven(item, self.memory.met_languages, self.memory.home_languages)
             )
         ):
-            return dataclasses.replace(stages.untranslated(item, self.target_lang), translation="")
+            return dataclasses.replace(
+                stages.untranslated(item, self.target_lang),
+                unclear=self.cfg_settings["unclear_confidence"] is not None,
+            )
         if action in ("skip_exact", "skip_close") and item.language != self.target_lang:
             self.memory.record_translation(item.original, " ".join(spoken))
             return Translated(
