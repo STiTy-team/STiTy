@@ -12,6 +12,7 @@ from core.pipeline.commit_controller import (
     lcp_length,
     next_commit_tokens,
     same_utterance,
+    share_words,
 )
 from core.pipeline.quality_gate import QualityGate, is_looping, outside_loops
 from core.pipeline.revise import RevisingCascadePipeline
@@ -494,10 +495,31 @@ class LineRulesTest(unittest.TestCase):
         self.assertEqual([x.translation for x in said(out)], ["And just then,", "my aunt worked as a Korean teacher in Poland."])
         self.assertEqual(mt.calls[-1], (s3, "And just then,"))
 
+    def test_a_piece_spoken_for_other_words_is_not_counted_to_a_line(self):
+        begun = [[Partial(text, "en", 1, confirmed=text)] for text in ("Oh, oh, I'm good, I'm", "Oh, oh, I'm good, I'm good now")]
+        mt = _Translator(
+            {
+                "Oh, oh, I'm good, I'm": "아 아 저는 괜찮아요 저는",
+                "Oh, oh, I'm good, I'm good now": "아 아 저는 괜찮아요 저는 이제",
+                "¿Estás bien?": "괜찮으세요?",
+            }
+        )
+        piece, rest = said(talk([*begun, [line("¿Estás bien?", "es")]], mt, target="ko", force_prefix=True, src_step_words=1))
+        self.assertEqual((piece.commit_reason, rest.translation), ("lcp", "괜찮으세요?"))
+        self.assertEqual(mt.calls[-1], ("¿Estás bien?", ""))
+
     def test_speech_around_a_loop_is_still_translated(self):
         looped = "그 사장님, " * 5
         out = talk([[line(looped + "지금은 정말 잘 먹겠습니다.", confidence=-0.1)], [line(looped, confidence=-0.1)]], _Translator(), min_confidence=-0.5)
         self.assertEqual([(x.original, x.translation) for x in said(out)], [("지금은 정말 잘 먹겠습니다.", "MT:지금은 정말 잘 먹겠습니다."), (looped, "")])
+
+
+class SharedWordsTest(unittest.TestCase):
+    def test_one_common_word_is_enough_and_scripts_without_spaces_are_read_by_letter(self):
+        self.assertTrue(share_words("Oh, I'm good.", "good, thanks"))
+        self.assertFalse(share_words("Oh, I'm good.", "괜찮으세요?"))
+        self.assertTrue(share_words("因为远离大陆", "远离大陆,哺乳动物"))
+        self.assertFalse(share_words("음 음 음.", "うんうん。"))
 
 
 class LoopRemovalTest(unittest.TestCase):

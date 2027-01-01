@@ -60,6 +60,11 @@ def same_utterance(a: str, b: str) -> bool:
     return bool(ba) and ba == bb and (a.rstrip().endswith(("?", "？")) == b.rstrip().endswith(("?", "？")))
 
 
+def share_words(a: str, b: str) -> bool:
+    first, second = (bare_words(turns.UNSPACED.sub(r" \g<0> ", text)) for text in (a, b))
+    return not set(first).isdisjoint(second)
+
+
 def draft_source(confirmed: str, pending: str, min_commit_words: int) -> str:
     sure, unsure = confirmed.split(), pending.split()
     words = sure + unsure

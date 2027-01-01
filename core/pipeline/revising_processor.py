@@ -18,6 +18,7 @@ from .commit_controller import (
     draft_source,
     find_safe_clause_cut,
     same_utterance,
+    share_words,
 )
 from .memory import ConversationMemory
 from .quality_gate import (
@@ -494,6 +495,8 @@ class RevisingTranslationProcessor(Processor):
             translated = await self._final_numbers(item, translated, [], context, {})
             self.memory.record_translation(item.original, translated.translation)
             return translated
+        if self.controller.spoken_tokens and not share_words(self.controller.last_src, item.original):
+            self.controller.reset()
         spoken = list(self.controller.spoken_tokens)
         tried = dict(self.controller.tried_numbers)
         action = self.controller.reconcile_early_commit(item.original)
