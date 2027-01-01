@@ -27,6 +27,8 @@ from app.api.v1.schema.conversation import (
     RoomMessage,
     SetAllMicsMessage,
     SetMicMessage,
+    ShortenedMessage,
+    ShortenMessage,
     SpeakMessage,
     SpeechFailedMessage,
     SpeechMessage,
@@ -47,6 +49,7 @@ from app.models.conversation import (
     PartialTranscript,
     Pong,
     RoomChanged,
+    LineShortened,
     SpeechChunk,
     SpeechFailed,
 )
@@ -161,6 +164,7 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
                         participant_id=self.session.participant.id,
                         recording=self.recording is not None,
                         speech=self.service.speech.ready,
+                        shortens=self.service.shortener.ready,
                         resume_token=self.session.resume_token,
                         resumed=self.session.resumed,
                     )
@@ -183,6 +187,8 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
                     yield SpeechMessage.of(event)
                 case SpeechFailed():
                     yield SpeechFailedMessage.of(event)
+                case LineShortened():
+                    yield ShortenedMessage.of(event)
                 case Capacity():
                     yield CapacityMessage(active=event.active, max=event.max)
                 case Pong():
@@ -242,6 +248,10 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
                     language=message.language,
                     rate=message.rate,
                     speaker=message.speaker or "",
+                )
+            case ShortenMessage():
+                self.session.shorten(
+                    line_id=message.line_id, text=message.text, language=message.language
                 )
             case StopSpeakingMessage():
                 self.session.stop_speaking()

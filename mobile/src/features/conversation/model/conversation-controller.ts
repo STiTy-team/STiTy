@@ -195,7 +195,9 @@ export class ConversationController {
           this.session?.isOpen === true &&
           this.session.speech &&
           this.deps.preferences().serverVoice,
+        canShorten: () => this.session?.isOpen === true && this.session.shortens,
         speak: (request) => this.session?.speak(request),
+        shorten: (request) => this.session?.shorten(request),
         stopSpeaking: () => this.session?.stopSpeaking(),
       },
     );
@@ -464,6 +466,7 @@ export class ConversationController {
           onRoom: (message) => current() && this.handleRoom(message),
           onSpeech: (message) => current() && this.speech.server?.onSpeech(message),
           onSpeechFailed: (message) => current() && this.speech.server?.onSpeechFailed(message),
+          onShortened: (message) => current() && this.speech.server?.onShortened(message),
           onAudioHint: (message) => current() && this.handleAudioHint(message),
           onLost: (reason) => current() && this.handleConnectionLost(reason),
           onComplete: () => current() && this.handleComplete(),

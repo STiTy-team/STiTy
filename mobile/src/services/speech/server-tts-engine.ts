@@ -11,6 +11,7 @@ const AUDIBLE_TAIL_MS = 300;
 const PLAYED_TOLERANCE_MS = 20;
 const MISSES_BEFORE_PAUSE = 3;
 const PAUSE_MS = 30_000;
+const SHORTENING_KEPT = 16;
 
 const log = createLogger('server-speech');
 
@@ -36,7 +37,10 @@ export type SpeechChunk = {
 export type ServerSpeechPort = {
   /** The session is open, its server synthesizes speech and the user wants it. */
   isAvailable(): boolean;
+  /** The server can word a waiting line shorter. */
+  canShorten(): boolean;
   speak(request: SpeechRequest): void;
+  shorten(request: { lineId: string; text: string; language: string }): void;
   /** Drops every request, the current one included. */
   stopSpeaking(): void;
 };
@@ -44,6 +48,7 @@ export type ServerSpeechPort = {
 export type ServerSpeechEvents = {
   onSpeech(chunk: SpeechChunk): void;
   onSpeechFailed(failure: { utteranceId: string; reason: string }): void;
+  onShortened(line: { lineId: string; text: string }): void;
   onDisconnected(): void;
 };
 
@@ -110,6 +115,8 @@ export class ServerTtsEngine implements TtsEngine, ServerSpeechEvents {
   private next: Plan | null = null;
   private inFlight: { utteranceId: string; request: Request } | null = null;
   private nextRequestId = 0;
+  private nextLineId = 0;
+  private readonly shortening = new Map<string, (text: string) => void>();
   private misses = 0;
   private pausedUntil = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -165,6 +172,20 @@ export class ServerTtsEngine implements TtsEngine, ServerSpeechEvents {
     this.sendNext();
   }
 
+  shorten(text: string, languageTag: string, onShort: (text: string) => void): void {
+    if (!this.isUsable || !this.server.canShorten()) return;
+    const lineId = String(++this.nextLineId);
+    this.shortening.set(lineId, onShort);
+    this.shortening.delete(String(this.nextLineId - SHORTENING_KEPT));
+    this.server.shorten({ lineId, text, language: languageOf(languageTag) });
+  }
+
+  onShortened({ lineId, text }: { lineId: string; text: string }): void {
+    const onShort = this.shortening.get(lineId);
+    this.shortening.delete(lineId);
+    onShort?.(text);
+  }
+
   speak(id: string, text: string, languageTag: string, rate: number, speaker?: string): void {
     const plan = this.isUsable
       ? this.planFor(text, rate, { language: languageOf(languageTag), speaker })
@@ -193,6 +214,7 @@ export class ServerTtsEngine implements TtsEngine, ServerSpeechEvents {
     const playing = this.active?.mode === 'server' && this.active.played.length > 0;
     this.active = null;
     this.next = null;
+    this.shortening.clear();
     this.clearTimer();
     if (playing) this.playback.stop();
     this.native.stopSpeaking();
@@ -224,6 +246,7 @@ export class ServerTtsEngine implements TtsEngine, ServerSpeechEvents {
   }
 
   onDisconnected(): void {
+    this.shortening.clear();
     this.inFlight = null;
     for (const plan of [this.active?.plan, this.next])
       plan?.requests.filter(isOpen).forEach((request) => (request.failure = 'disconnected'));

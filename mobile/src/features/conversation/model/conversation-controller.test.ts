@@ -67,9 +67,11 @@ const fakeSession = (conversationId: string | null, roomCode: string | null): Fa
     roomCode: conversationId ? null : roomCode,
     participantId: 'me',
     speech: false,
+    shortens: false,
     resumeToken: null,
     resumed: false,
     speak: jest.fn(),
+    shorten: jest.fn(),
     stopSpeaking: jest.fn(),
     setMic: jest.fn(),
     setAllMics: jest.fn(),
@@ -131,6 +133,7 @@ const setup = (overrides: Overrides = {}) => {
   const serverEvents = {
     onSpeech: jest.fn(),
     onSpeechFailed: jest.fn(),
+    onShortened: jest.fn(),
     onDisconnected: jest.fn(),
   };
   const speech = {

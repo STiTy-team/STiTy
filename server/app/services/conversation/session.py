@@ -170,6 +170,15 @@ class ConversationSession:
             voice=voices.key(speaker) if voices is not None else "",
         )
 
+    def shorten(self, *, line_id: str, text: str, language: str) -> None:
+        self._service.shortener.ask(
+            self.participant.id,
+            self.participant.inbox,
+            line_id=line_id,
+            text=text,
+            language=language,
+        )
+
     def stop_speaking(self) -> None:
         self._service.speech.stop_speaking(self.participant.id)
 

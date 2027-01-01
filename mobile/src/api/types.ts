@@ -3,7 +3,7 @@ import type { Room } from '@/domain/rooms';
 import type { SpeakerNames } from '@/domain/speakers';
 
 import type { AsrSessionHandlers, SessionLanguages, StartOptions } from '@/api/live/ws/asr-session';
-import type { ConversationContext, DeviceInfo, SpeakRequest } from '@/api/live/ws/protocol';
+import type { ConversationContext, DeviceInfo, ShortenRequest, SpeakRequest } from '@/api/live/ws/protocol';
 import type { ServerMonitor } from '@/api/live/ws/server-monitor';
 
 export type FeatureFlags = {
@@ -100,6 +100,8 @@ export type LiveSession = {
   participantId: string | null;
   /** The server offered to synthesize translations; answers arrive in `onSpeech`. */
   speech: boolean;
+  /** The server offered shorter wordings for lines that wait; answers arrive in `onShortened`. */
+  shortens: boolean;
   /** Takes this seat back after a lost connection; null when the server can't keep one. */
   resumeToken: string | null;
   /** The seat was taken back: same room, same speaker numbers. */
@@ -115,6 +117,7 @@ export type LiveSession = {
   setAllMics(canSpeak: boolean): void;
   removeParticipant(participantId: string): void;
   speak(request: SpeakRequest): void;
+  shorten(request: ShortenRequest): void;
   /** Drops everything this phone asked the server to speak. */
   stopSpeaking(): void;
   logSpeech(entry: { text: string; lang: string; start: string; end: string }): void;

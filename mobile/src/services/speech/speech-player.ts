@@ -20,6 +20,7 @@ export type Utterance = {
   speaker?: string;
 };
 
+/** `text` is what the voice says: the full line, or a shorter wording once one arrived. */
 type Line = { text: string; queuedAt: number };
 
 type QueuedUtterance = Omit<Utterance, 'text'> & { lines: Line[] };
@@ -47,6 +48,8 @@ export interface TtsEngine {
   ): void;
   stopSpeaking(): void;
   prefetch?(text: string, languageTag: string, rate: number, speaker?: string): void;
+  /** Asks for a shorter wording of a line that has to wait. It may never come. */
+  shorten?(text: string, languageTag: string, onShort: (text: string) => void): void;
   onFinished(cb: (utteranceId: string) => void): TtsSubscription;
   onFailed(cb: (utteranceId: string) => void): TtsSubscription;
 }
@@ -134,7 +137,8 @@ export class SpeechPlayer {
     const text = utterance.text.trim();
     if (!text) return;
     const { language, route, speaker } = utterance;
-    const added = { language, route, speaker, lines: [{ text, queuedAt: Date.now() }] };
+    const line: Line = { text, queuedAt: Date.now() };
+    const added = { language, route, speaker, lines: [line] };
     const last = this.queue[this.queue.length - 1];
     const sameVoice = !this.engine.distinguishesSpeakers || last?.speaker === speaker;
     if (last && sameVoice && canJoin(last, added)) {
@@ -150,6 +154,7 @@ export class SpeechPlayer {
       this.playNext();
     } else {
       this.prefetchHead();
+      this.shorten(line, language);
     }
   }
 
@@ -164,6 +169,15 @@ export class SpeechPlayer {
   dispose(): void {
     this.stop();
     this.subscriptions.forEach((subscription) => subscription.remove());
+  }
+
+  private shorten(line: Line, language: string): void {
+    this.engine.shorten?.(line.text, toLanguageTag(language), (short) => {
+      const index = this.queue.findIndex(({ lines }) => lines.includes(line));
+      if (index < 0) return;
+      line.text = short;
+      if (index === 0) this.prefetchHead();
+    });
   }
 
   /** Over the cap, one voice for two speakers is better than a dropped line. */

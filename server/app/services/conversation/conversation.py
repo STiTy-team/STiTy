@@ -26,7 +26,7 @@ from app.services.conversation.session import ConversationSession
 from app.services.copilot import CopilotCollector, MeetingCopilotSidecar
 from app.services.echo import RoomEcho
 from app.services.recording import RecordingService
-from app.services.speech import RoomVoices, SpeechService
+from app.services.speech import LineShortener, RoomVoices, SpeechService
 from app.services.conversation.workers import (
     TranscriptionWorker,
     TranslationWorker,
@@ -48,9 +48,11 @@ class ConversationService:
         config: ServerConfig,
         recorder: RecordingService | None = None,
         speech: SpeechService | None = None,
+        shortener: LineShortener | None = None,
     ):
         self.config = config
         self.speech = speech or SpeechService(config.tts)
+        self.shortener = shortener or LineShortener(None)
         self._recorder = recorder
         stages = stages_of(config)
         self._transcription_stage = next(s for s in stages if s.runs_per == RunsPer.ROOM)

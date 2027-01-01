@@ -15,6 +15,7 @@ The contract between the conversation server (`server/`, message models in
 | `config` | `langMap`?, `lang`?, `targetLang`?, `topic`?, `glossary`?, `speakerNames`? | Change translation direction or translation context mid-stream (no restart); a field left out stays as it was |
 | `stop` / `finish` | — | End and close / flush final segment but stay open |
 | `speak` | `utteranceId`, `text`, `language`, `rate`?, `speaker`? | Ask the server to say `text` (at most 400 characters). `rate` is held between 0.7 and 1.5 |
+| `shorten` | `lineId`, `text`, `language` | Ask for a shorter way to say a line that waits for the voice. See [Speech](#speech) |
 | `stop_speaking` | — | Drop everything this client asked to hear, waiting or in progress |
 | `ping` | — | Answered at once with `pong`, even while an earlier message is still being handled |
 | `log` / `tts_log` | — | Client-side telemetry appended to server logs |
@@ -24,11 +25,12 @@ The contract between the conversation server (`server/`, message models in
 | `type` | Key fields | Purpose |
 |---|---|---|
 | `hello` | `message`, `serverConfig` | Connected |
-| `ready` | `message`, `conversationId`, `participantId`, `speech`, `resumeToken`, `resumed` | Streaming initialized. `speech` is true when the server can answer `speak`; for the last two see [Reconnecting](#reconnecting) |
+| `ready` | `message`, `conversationId`, `participantId`, `speech`, `shortens`, `resumeToken`, `resumed` | Streaming initialized. `speech` is true when the server can answer `speak`, `shortens` when it can answer `shorten`; for the last two see [Reconnecting](#reconnecting) |
 | `pong` | — | Answer to `ping` |
 | `capacity` | `active`, `max` | Rooms open now and the most this server opens (`STITY_ROOMS__MAX_OPEN`). Sent only with a limit, and only to a connection that has not sent `start`: once after `hello`, then whenever the server becomes full or stops being full. On a full server a `start` that would open a room is refused with 4429 `server_full`; joining an open room and taking a seat back still work |
 | `speech` | `utteranceId`, `seq`, `last`, `text`, `sampleRate`, `audio` | One spoken clause: base64 mono s16le at `sampleRate` (24000). Sent only to the client that asked |
 | `speech_failed` | `utteranceId`, `reason` | That utterance will get no more audio |
+| `shortened` | `lineId`, `text` | The shorter line. Sent only to the client that asked |
 | `config_ok` | `lang`, `targetLang`, `langMap` | Echo of the applied `config` |
 | `partial` | `text`, `language`, `seq` | Uncommitted text so far; the next `partial` or `final` replaces it. An empty one with no `final` before it means the line was dropped |
 | `final` | `segmentId`, `start`, `end`, `original`, `translation`, `language`, `targetLang`, `commitReason`, `pending`? | Committed segment, one per requested target |
@@ -96,6 +98,11 @@ come after some chunks were already delivered. Its `reason` is one of:
 | `queue_full` | This client already has the most utterances waiting that it may have |
 | `too_late` | The first audio was not ready within the server's limit (1.5 s unless set otherwise). Time spent behind this client's own earlier utterances does not count |
 | `synthesis_failed`, `engine_failed` | The voice engine refused the text, or died |
+
+`shorten` is for a line that has to wait because the voice is still busy. The answer keeps the facts of the line and
+is meant for the voice only; captions keep the full text. There is no answer when the line cannot be shortened
+safely, when its language is not Korean, when more than 4 requests are open, or when the translator takes over 1.5 s,
+so never wait for one.
 
 `speaker` is the label from `final`. It picks a voice like that speaker's when the server has speaker
 matching on and has heard them; otherwise the default voice is used.

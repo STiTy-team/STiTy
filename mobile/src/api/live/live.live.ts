@@ -48,6 +48,7 @@ export const createLiveSession = (
         roomCode: token ? null : ready.conversationId,
         participantId: ready.participantId,
         speech: ready.speech,
+        shortens: ready.shortens,
         resumeToken: ready.resumeToken,
         resumed: ready.resumed,
         get isOpen() {
@@ -61,6 +62,7 @@ export const createLiveSession = (
         setAllMics: (canSpeak) => session.setAllMics(canSpeak),
         removeParticipant: (participantId) => session.removeParticipant(participantId),
         speak: (request) => session.speak(request),
+        shorten: (request) => session.shorten(request),
         stopSpeaking: () => session.stopSpeaking(),
         logSpeech: (entry) => session.logSpeech(entry),
         close: () => session.close(),

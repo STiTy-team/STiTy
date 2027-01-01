@@ -9,6 +9,9 @@ from app.api.v1.schema.conversation import SpeakMessage, SpeechMessage, client_m
 from app.models.conversation import Conversation, Inbox, Participant
 from app.services.conversation.session import ConversationSession
 
+from app.services.speech import LineShortener
+
+from server.tests.test_shortener import FakeForm
 from server.tests.test_speech import SpeechTestCase
 
 HAS_INJECTOR = importlib.util.find_spec("dependency_injector") is not None
@@ -16,10 +19,13 @@ HAS_INJECTOR = importlib.util.find_spec("dependency_injector") is not None
 
 @unittest.skipUnless(HAS_INJECTOR, "needs dependency_injector (in the server environment)")
 class SpeechProtocolTests(SpeechTestCase):
-    async def handler(self, service):
+    async def handler(self, service, form=None):
         from app.api.v1.endpoints.conversation import ConversationWebSocketConnectionHandler
 
-        conversations = SimpleNamespace(speech=service)
+        shortener = LineShortener(form)
+        await shortener.start()
+        self.addAsyncCleanup(shortener.close)
+        conversations = SimpleNamespace(speech=service, shortener=shortener)
         handler = ConversationWebSocketConnectionHandler.__new__(ConversationWebSocketConnectionHandler)
         participant = Participant(id="p", inbox=Inbox(), lang="en")
         session = ConversationSession(conversations, participant)
@@ -46,6 +52,7 @@ class SpeechProtocolTests(SpeechTestCase):
                         break
             await stream.aclose()
         self.assertIs(sent["ready"]["speech"], True)
+        self.assertIs(sent["ready"]["shortens"], False)
         self.assertEqual(
             sent["speech"],
             {
@@ -58,6 +65,23 @@ class SpeechProtocolTests(SpeechTestCase):
                 "audio": base64.b64encode(b"Hello.").decode(),
             },
         )
+
+    async def test_a_waiting_line_can_be_shortened(self):
+        handler = await self.handler(await self.open(), FakeForm())
+        handler.session.conversation.add(handler.session.participant)
+        ask = '{"type":"shorten","lineId":3,"text":"A long line.","language":"ko"}'
+        await handler.handle_message(client_message.validate_json(ask))
+        sent = {}
+        with patch("app.api.v1.endpoints.conversation.describe", return_value={}):
+            stream = handler.produce_message()
+            async with asyncio.timeout(3):
+                async for out in stream:
+                    sent[out.type] = out.encode()
+                    if out.type == "shortened":
+                        break
+            await stream.aclose()
+        self.assertIs(sent["ready"]["shortens"], True)
+        self.assertEqual(sent["shortened"], {"type": "shortened", "lineId": "3", "text": "A lo"})
 
     async def test_recording_keeps_the_length_of_speech_but_not_its_audio(self):
         handler = await self.handler(await self.open())

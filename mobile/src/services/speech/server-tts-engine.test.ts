@@ -14,8 +14,9 @@ const line = (text: string, extra: Partial<Utterance> = {}): Utterance => ({
 });
 
 /** Everything heard, in order: `server:<ms>` for played audio and `phone:<text>` for the phone. */
-const setup = ({ available = true } = {}) => {
-  const state = { available };
+const setup = ({ available = true, shortens = false } = {}) => {
+  const state = { available, shortens };
+  const waiting: { lineId: string; text: string }[] = [];
   const heard: string[] = [];
   const requests: SpeechRequest[] = [];
   const spoken: string[] = [];
@@ -41,6 +42,8 @@ const setup = ({ available = true } = {}) => {
   } satisfies TtsEngine;
   const server = {
     isAvailable: () => state.available,
+    canShorten: () => state.shortens,
+    shorten: jest.fn((line: { lineId: string; text: string }) => void waiting.push(line)),
     speak: jest.fn((request: SpeechRequest) => void requests.push(request)),
     stopSpeaking: jest.fn(),
   };
@@ -83,6 +86,9 @@ const setup = ({ available = true } = {}) => {
     engine,
     player,
     texts: () => requests.map(({ text }) => text),
+    waiting,
+    shortened: (text: string, short: string) =>
+      engine.onShortened({ lineId: waiting.find((line) => line.text === text)!.lineId, text: short }),
     chunk: (text: string, seq: number, last: boolean, ms = 1_000) =>
       engine.onSpeech({
         utteranceId: requestFor(text),
@@ -534,5 +540,68 @@ describe('a server that keeps failing', () => {
 
     t.player.enqueue(line('Five.'));
     expect(t.texts().at(-1)).toBe('Five.');
+  });
+});
+
+describe('a shorter wording for lines that wait', () => {
+  it('asks only for lines that wait, and says the short one', () => {
+    const t = setup({ shortens: true });
+    t.player.enqueue(line('One.'));
+    expect(t.waiting).toEqual([]);
+    t.player.enqueue(line('Well, you know, the second line.'));
+    expect(t.server.shorten).toHaveBeenCalledWith({
+      lineId: '1',
+      text: 'Well, you know, the second line.',
+      language: 'en',
+    });
+    t.shortened('Well, you know, the second line.', 'The second line.');
+    t.chunk('One.', 0, true);
+    expect(t.texts()).toEqual(['One.', 'The second line.']);
+    t.finishPlayback('1');
+    t.chunk('The second line.', 0, true);
+    t.finishPlayback('2');
+    expect(t.spoken).toEqual(['One.', 'The second line.']);
+  });
+
+  it('drops audio already made for the long wording', () => {
+    const t = setup({ shortens: true });
+    t.player.enqueue(line('One.'));
+    t.player.enqueue(line('Well, the second line.'));
+    t.chunk('One.', 0, true);
+    t.chunk('Well, the second line.', 0, true, 3_000);
+    t.shortened('Well, the second line.', 'Second line.');
+    t.chunk('Second line.', 0, true, 500);
+    t.finishPlayback('1');
+    expect(t.heard).toEqual(['server:1000', 'server:500']);
+  });
+
+  it('leaves a line alone once it is being said, and after a stop', () => {
+    const t = setup({ shortens: true });
+    t.player.enqueue(line('One.'));
+    t.player.enqueue(line('Well, the second line.'));
+    t.chunk('One.', 0, true);
+    t.finishPlayback('1');
+    t.shortened('Well, the second line.', 'Second line.');
+    expect(t.texts()).toEqual(['One.', 'Well, the second line.']);
+    t.player.enqueue(line('Well, the third line.'));
+    t.player.stop();
+    t.shortened('Well, the third line.', 'Third line.');
+    expect(t.texts()).not.toContain('Third line.');
+  });
+
+  it('changes one line of several that are said together', () => {
+    const t = setup({ shortens: true });
+    ['One.', 'Well, the second line.', 'And the third.'].forEach((text) => t.player.enqueue(line(text)));
+    t.shortened('Well, the second line.', 'Second line.');
+    t.chunk('One.', 0, true);
+    t.finishPlayback('1');
+    expect(t.texts().join(' ')).toContain('Second line. And the third.');
+  });
+
+  it('never asks a server that does not offer it', () => {
+    const t = setup();
+    t.player.enqueue(line('One.'));
+    t.player.enqueue(line('Well, the second line.'));
+    expect(t.server.shorten).not.toHaveBeenCalled();
   });
 });

@@ -21,6 +21,8 @@ const readySchema = z.object({
   participantId: z.string().nullable().default(null),
   /** The server can synthesize translations on `speak`. */
   speech: z.boolean().default(false),
+  /** The server can say a waiting line shorter on `shorten`. */
+  shortens: z.boolean().default(false),
   /** Takes this seat back on a new connection. Private: it goes nowhere but into `start`. */
   resumeToken: z.string().nullable().default(null),
   /** This connection took the seat back, so the room and its speaker numbers went on. */
@@ -91,6 +93,13 @@ const speechFailedSchema = z.object({
   reason: z.string().default(''),
 });
 
+/** A shorter way to say a line, for the voice only. Not every `shorten` is answered. */
+const shortenedSchema = z.object({
+  type: z.literal('shortened'),
+  lineId: z.string(),
+  text: z.string().min(1),
+});
+
 /** Sent only when it changes; '' clears it, and so does a hint this app doesn't know. */
 const audioHintSchema = z.object({
   type: z.literal('audio_hint'),
@@ -121,6 +130,7 @@ const serverMessageSchema = z.discriminatedUnion('type', [
   roomSchema,
   speechSchema,
   speechFailedSchema,
+  shortenedSchema,
   audioHintSchema,
   errorSchema,
 ]);
@@ -133,6 +143,7 @@ export type CapacityMessage = z.infer<typeof capacitySchema>;
 export type RoomMessage = z.infer<typeof roomSchema>;
 export type SpeechMessage = z.infer<typeof speechSchema>;
 export type SpeechFailedMessage = z.infer<typeof speechFailedSchema>;
+export type ShortenedMessage = z.infer<typeof shortenedSchema>;
 export type AudioHintMessage = z.infer<typeof audioHintSchema>;
 export type AudioHint = AudioHintMessage['hint'];
 export type ErrorMessage = z.infer<typeof errorSchema>;
@@ -201,6 +212,8 @@ export type SpeakRequest = {
   speaker?: string;
 };
 
+export type ShortenRequest = { lineId: string; text: string; language: string };
+
 export type ClientMessage =
   | StartMessage
   | ({
@@ -215,6 +228,7 @@ export type ClientMessage =
   | { type: 'set_all_mics'; canSpeak: boolean }
   | { type: 'remove_participant'; participantId: string }
   | ({ type: 'speak' } & SpeakRequest)
+  | ({ type: 'shorten' } & ShortenRequest)
   | { type: 'stop_speaking' }
   | { type: 'tts_log'; text: string; lang: string; start: string; end: string };
 

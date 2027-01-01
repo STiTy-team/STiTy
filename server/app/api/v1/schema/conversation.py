@@ -18,6 +18,7 @@ from app.models.conversation import (
     Participant,
     PartialTranscript,
     RoomChanged,
+    LineShortened,
     SpeechChunk,
     SpeechFailed,
 )
@@ -205,6 +206,15 @@ class SpeakMessage(Message):
     speaker: str | None = None
 
 
+class ShortenMessage(Message):
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+
+    type: Literal["shorten"]
+    line_id: str
+    text: str
+    language: str
+
+
 class StopSpeakingMessage(Message):
     type: Literal["stop_speaking"]
 
@@ -219,6 +229,7 @@ ClientMessage = Annotated[
     | SetAllMicsMessage
     | RemoveParticipantMessage
     | SpeakMessage
+    | ShortenMessage
     | StopSpeakingMessage,
     Field(discriminator="type"),
 ]
@@ -239,6 +250,7 @@ class ReadyMessage(Message):
     participant_id: str
     recording: bool
     speech: bool = False
+    shortens: bool = False
     resume_token: str | None = Field(default=None, repr=False)
     resumed: bool = False
 
@@ -282,6 +294,16 @@ class SpeechFailedMessage(Message):
     @classmethod
     def of(cls, failure: SpeechFailed) -> Self:
         return cls(utterance_id=failure.utterance_id, reason=failure.reason)
+
+
+class ShortenedMessage(Message):
+    type: Literal["shortened"] = "shortened"
+    line_id: str
+    text: str
+
+    @classmethod
+    def of(cls, line: LineShortened) -> Self:
+        return cls(line_id=line.line_id, text=line.text)
 
 
 class RoomParticipantMessage(Message):

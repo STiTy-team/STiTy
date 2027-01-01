@@ -247,6 +247,12 @@ class SpeechFailed:
 
 
 @dataclass(frozen=True)
+class LineShortened:
+    line_id: str
+    text: str
+
+
+@dataclass(frozen=True)
 class Closed:
     error: Exception
 

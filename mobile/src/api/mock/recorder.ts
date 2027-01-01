@@ -99,6 +99,7 @@ export const withMockRecording = (live: LiveApi): LiveApi => ({
       roomCode: session.roomCode,
       participantId: session.participantId,
       speech: session.speech,
+      shortens: session.shortens,
       resumeToken: session.resumeToken,
       resumed: session.resumed,
       get isOpen() {
@@ -112,6 +113,7 @@ export const withMockRecording = (live: LiveApi): LiveApi => ({
       setAllMics: (canSpeak) => session.setAllMics(canSpeak),
       removeParticipant: (participantId) => session.removeParticipant(participantId),
       speak: (request) => session.speak(request),
+      shorten: (request) => session.shorten(request),
       stopSpeaking: () => session.stopSpeaking(),
       logSpeech: (entry) => session.logSpeech(entry),
       close: async () => {

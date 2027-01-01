@@ -6,6 +6,8 @@ import type {
   FoldMessage,
   PartialMessage,
   RoomMessage,
+  ShortenedMessage,
+  ShortenRequest,
   SpeakRequest,
   SpeechFailedMessage,
   SpeechMessage,
@@ -30,6 +32,7 @@ export type AsrSessionHandlers = {
   onRoom: (message: RoomMessage) => void;
   onSpeech?: (message: SpeechMessage) => void;
   onSpeechFailed?: (message: SpeechFailedMessage) => void;
+  onShortened?: (message: ShortenedMessage) => void;
   /** How to be heard better changed; an empty hint means the sound is fine. */
   onAudioHint?: (message: AudioHintMessage) => void;
   /** The server or network closed the session, with the server's reason if it gave one. */
@@ -46,6 +49,7 @@ type SessionReady = {
   conversationId: string | null;
   participantId: string | null;
   speech: boolean;
+  shortens: boolean;
   resumeToken: string | null;
   resumed: boolean;
 };
@@ -105,6 +109,7 @@ export class AsrSession {
                 conversationId: message.conversationId,
                 participantId: message.participantId,
                 speech: message.speech,
+                shortens: message.shortens,
                 resumeToken: message.resumeToken,
                 resumed: message.resumed,
               });
@@ -129,6 +134,9 @@ export class AsrSession {
               return;
             case 'speech_failed':
               this.handlers.onSpeechFailed?.(message);
+              return;
+            case 'shortened':
+              this.handlers.onShortened?.(message);
               return;
             case 'audio_hint':
               this.handlers.onAudioHint?.(message);
@@ -195,6 +203,10 @@ export class AsrSession {
 
   speak(request: SpeakRequest): void {
     this.connection?.send({ type: 'speak', ...request });
+  }
+
+  shorten(request: ShortenRequest): void {
+    this.connection?.send({ type: 'shorten', ...request });
   }
 
   stopSpeaking(): void {
