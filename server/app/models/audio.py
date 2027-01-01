@@ -11,19 +11,23 @@ CHUNK_MS = 200
 MAX_WAIT_MS = 200
 MAX_WAITING_SEC = 30
 VOICE_TAIL_SEC = 1.5
+QUIET_RMS = 0.003
 
 
 class ChannelBuffer:
     def __init__(self) -> None:
         self._pieces: deque[tuple[float, np.ndarray]] = deque()
         self._size = 0
+        self.last_arrival = float("-inf")
+        self.missed = 0
 
     @property
     def size(self) -> int:
         return self._size
 
     def push(self, samples: np.ndarray) -> None:
-        self._pieces.append((clock.monotonic(), samples))
+        self.last_arrival = clock.monotonic()
+        self._pieces.append((self.last_arrival, samples))
         self._size += len(samples)
 
     def drop_oldest(self, n: int) -> None:
@@ -45,6 +49,10 @@ class ChannelBuffer:
                 return arrived
         return None
 
+    def is_quiet(self, n: int) -> bool:
+        heard = np.concatenate([samples for _, samples in self._pieces])[:n]
+        return float(np.sqrt(np.mean(np.square(heard)))) < QUIET_RMS
+
     def take(self, n: int) -> np.ndarray:
         out = np.zeros(n, dtype=np.float32)
         filled = 0
@@ -64,10 +72,15 @@ class ConversationAudio:
 
     A client may have `MAX_WAITING_SEC` waiting. Past that its oldest audio is dropped, so the
     room stays with what is being said now; `on_drop` is told how many seconds went.
+
+    Sound that comes late, after the room went on without it, catches up: it is skipped if
+    `is_heard_elsewhere`, because another phone carried the same words, and otherwise only its
+    quiet parts are.
     """
 
     def __init__(self, on_drop: Callable[[float], None] = lambda _: None) -> None:
         self.on_drop = on_drop
+        self.is_heard_elsewhere: Callable[[str], bool] = lambda _: False
         self._most_waiting = SAMPLING_RATE * MAX_WAITING_SEC
         self._chunk = SAMPLING_RATE * CHUNK_MS // 1000
         self._max_wait = MAX_WAIT_MS / 1000
@@ -149,17 +162,34 @@ class ConversationAudio:
         ready = [t for t in arrivals.values() if t is not None]
         if not ready:
             return None
-        if all(t is not None or c in self._closed for c, t in arrivals.items()):
+        missing = [c for c, t in arrivals.items() if t is None and c not in self._closed]
+        if not missing:
             return 0
-        return max(min(ready) + self._max_wait - clock.monotonic(), 0)
+        expected = max(self._buffers[c].last_arrival for c in missing) + CHUNK_MS / 1000
+        return max(max(min(ready), expected) + self._max_wait - clock.monotonic(), 0)
 
     def _next_chunk(self) -> MultiChannelAudio:
+        self._catch_up()
         channels = tuple(c for c, buffer in self._buffers.items() if buffer.size)
+        for buffer in self._buffers.values():
+            buffer.missed += max(0, self._chunk - buffer.size)
         rows = np.stack([self._buffers[c].take(self._chunk) for c in channels])
         self._forget_drained()
         start = self.seconds
         self._position += self._chunk
         return MultiChannelAudio(channels, rows, start, over_own_voice=self._is_over_voice(start))
+
+    def _catch_up(self) -> None:
+        if len(self._buffers) < 2:
+            return
+        for channel, buffer in self._buffers.items():
+            while buffer.missed > 0 and buffer.size >= 2 * self._chunk:
+                if not self.is_heard_elsewhere(channel) and not buffer.is_quiet(self._chunk):
+                    break
+                buffer.drop_oldest(self._chunk)
+                buffer.missed -= self._chunk
+            if self._chunk <= buffer.size < 2 * self._chunk:
+                buffer.missed = 0
 
     def _forget_drained(self) -> None:
         for channel_id in [c for c in self._closed if self._buffers[c].size == 0]:
