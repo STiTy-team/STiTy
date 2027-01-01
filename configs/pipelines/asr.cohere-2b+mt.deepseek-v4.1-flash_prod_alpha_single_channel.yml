@@ -1,6 +1,6 @@
 meta:
   version: 5
-  description: "STiTy Alpha Single-Channel Multi-Speaker Multilingual Profile: Cohere 2B fast_fp8 + DeepSeek v4.1 Flash + Hy-MT2 FP8 fallback + Powerset overlap detection + CAM++ diarization + stream_drafts"
+  description: "STiTy Alpha Single-Channel Multi-Speaker Multilingual Profile: Cohere 2B fast_fp8 + DeepSeek v4.1 Flash + Hy-MT2 FP8 fallback + CAM++ diarization + stream_drafts"
   tags: [alpha, single-channel, cascade, revise, cohere-2b, fast-fp8, deepseek, local-fallback, diarization, stream-drafts, glossary-gate, spontaneous, speaker-memory]
 pipeline:
   name: cascade:revise
@@ -63,7 +63,7 @@ pipeline:
     early_speak: true
     speaker_diarization: true
     speaker_lang_prior: 0.35
-    overlap_detection: true
+    overlap_detection: false
   translation:
     name: api
     url: https://openrouter.ai/api/v1
