@@ -262,6 +262,11 @@ def _has_fp8_tensor_cores() -> bool:
     return torch.cuda.is_available() and torch.cuda.get_device_capability() >= (8, 9)
 
 
+def token_margin(logprob: float, best: float, second: float) -> float:
+    """How far a word piece leads the strongest other one; negative when it was not the favourite."""
+    return best - second if logprob >= best - 1e-3 else logprob - best
+
+
 def spec_accept_len(
     d_toks: list[int],
     t1_i: list[int],
@@ -713,14 +718,13 @@ class FastCohereEngine:
         vocab = lp.shape[0]
         top_vals, top_idx = torch.topk(lp, 4)
         vals0, idx0 = top_vals.tolist(), top_idx.tolist()
-        m0 = vals0[0] - vals0[1]
 
         finished, active_scores, active_seqs, active_lps, active_margins = [], [], [], [], []
         for rank, (v, tid) in enumerate(zip(vals0, idx0)):
             sc = base_score + v
             seq = base_seq + [tid]
             tlp = base_lps + [v]
-            tmg = base_m + [m0]
+            tmg = base_m + [token_margin(v, vals0[0], vals0[1])]
             if tid == self.eos:
                 if rank < 2:
                     finished.append((sc / len(seq), seq, tlp, tmg))
@@ -745,10 +749,10 @@ class FastCohereEngine:
 
             lps = F.log_softmax(self._run_step(2, bucket, ck_buf, cv_buf, cmask).float(), dim=-1)
             top2_b = torch.topk(lps, 2, dim=-1).values
-            bm = top2_b[:, 0] - top2_b[:, 1]
             cand_vals, cand_flat = torch.topk((self.g_scores + lps).view(-1), 4)
-            packed = torch.cat([cand_vals, cand_flat.float(), bm]).tolist()
-            c_vals, c_flat, b_margins = packed[:4], [int(x) for x in packed[4:8]], packed[8:10]
+            packed = torch.cat([cand_vals, cand_flat.float(), top2_b.flatten()]).tolist()
+            c_vals, c_flat = packed[:4], [int(x) for x in packed[4:8]]
+            best_two = packed[8:10], packed[10:12]
 
             new_scores, new_seqs, new_lps, new_margins, src_beams = [], [], [], [], []
             for rank, (score, flat_idx) in enumerate(zip(c_vals, c_flat)):
@@ -756,7 +760,7 @@ class FastCohereEngine:
                 tok_lp = score - active_scores[bi]
                 seq = active_seqs[bi] + [tid]
                 tlp = active_lps[bi] + [tok_lp]
-                tmg = active_margins[bi] + [b_margins[bi]]
+                tmg = active_margins[bi] + [token_margin(tok_lp, *best_two[bi])]
                 if tid == self.eos:
                     if rank < 2:
                         finished.append((score / len(seq), seq, tlp, tmg))
