@@ -18,7 +18,7 @@
     "languagesTitle": "会話の言語",
     "languagesHint": "言語をタップすると自分の言語になります。このスマホには自分の言語で翻訳が表示されます。",
     "myLanguage": "自分",
-    "addLanguage": "言語を追加",
+    "addLanguage": "{{language}}を追加",
     "removeLanguage": "{{language}}を削除",
     "outputTitle": "翻訳の聞き方",
     "start": "会話を始める",
@@ -35,7 +35,8 @@
     "justRead": "読むだけ",
     "justReadHint": "マイクは使いません。",
     "speakToo": "話す",
-    "speakTooHint": "このスマートフォンのマイクをオンにします。"
+    "speakTooHint": "このスマートフォンのマイクをオンにします。",
+    "add": "追加"
   },
   "outputModes": {
     "speaker": "スピーカー",
@@ -44,10 +45,6 @@
     "speakerHint": "すべての翻訳をスピーカーで再生します。",
     "earphoneHint": "相手の発言の翻訳だけをイヤホンで再生します。",
     "bothHint": "自分向けはイヤホン、相手向けはスピーカーで再生します。"
-  },
-  "languagePicker": {
-    "title": "言語を追加",
-    "comingSoon": "準備中"
   },
   "server": {
     "connecting": "サーバーに接続しています…",
@@ -80,7 +77,7 @@
       "muted": "翻訳の音声をオフ",
       "unmuted": "翻訳の音声をオン",
       "myLanguage": "自分の言語：{{language}}",
-      "languageAdded": "言語を追加：{{language}}",
+      "languageAdded": "{{language}}を追加 · 次の文から",
       "languageRemoved": "言語を削除：{{language}}"
     },
     "saving": "保存中",
@@ -131,7 +128,9 @@
     "startReading": "閲覧開始",
     "turnMicrophoneOn": "マイクをオンにする",
     "turnMicrophoneOff": "マイクをオフにする",
-    "readingWithoutMicrophone": "マイクを使えないため、閲覧のみになっています。話すには、ブラウザまたは端末の設定でマイクを許可してください。"
+    "readingWithoutMicrophone": "マイクを使えないため、閲覧のみになっています。話すには、ブラウザまたは端末の設定でマイクを許可してください。",
+    "languages": "言語",
+    "applying": "適用中…"
   },
   "conversationSettings": {
     "running": "会話は続いています",

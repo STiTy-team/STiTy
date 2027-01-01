@@ -2,7 +2,7 @@ export const CONVERSATION_LANGUAGES = ['ko', 'ja', 'zh', 'es', 'en'] as const;
 
 export type LanguageCode = (typeof CONVERSATION_LANGUAGES)[number];
 
-/** Languages the ASR server can transcribe today; the rest are listed as coming soon. */
+/** Languages the ASR server can transcribe today; only these can be chosen. */
 export const SUPPORTED_LANGUAGES: readonly LanguageCode[] = ['ko', 'en'];
 
 /** A conversation needs at least two languages to translate between. */

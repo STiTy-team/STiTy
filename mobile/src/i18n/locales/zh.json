@@ -18,7 +18,7 @@
     "languagesTitle": "对话语言",
     "languagesHint": "点按某种语言即可设为我的语言。此手机会以我的语言显示翻译。",
     "myLanguage": "我的",
-    "addLanguage": "添加语言",
+    "addLanguage": "添加{{language}}",
     "removeLanguage": "移除{{language}}",
     "outputTitle": "收听翻译",
     "start": "开始对话",
@@ -35,7 +35,8 @@
     "justRead": "只看文字",
     "justReadHint": "不使用麦克风。",
     "speakToo": "也要说话",
-    "speakTooHint": "会打开这部手机的麦克风。"
+    "speakTooHint": "会打开这部手机的麦克风。",
+    "add": "添加"
   },
   "outputModes": {
     "speaker": "扬声器",
@@ -44,10 +45,6 @@
     "speakerHint": "所有翻译都通过手机扬声器播放。",
     "earphoneHint": "只在耳机中播放对方发言的翻译。",
     "bothHint": "给我的翻译在耳机中播放，给对方的在扬声器中播放。"
-  },
-  "languagePicker": {
-    "title": "添加语言",
-    "comingSoon": "即将推出"
   },
   "server": {
     "connecting": "正在连接服务器…",
@@ -80,7 +77,7 @@
       "muted": "翻译语音已关闭",
       "unmuted": "翻译语音已开启",
       "myLanguage": "我的语言：{{language}}",
-      "languageAdded": "已添加语言：{{language}}",
+      "languageAdded": "已添加{{language}} · 从下一句开始",
       "languageRemoved": "已移除语言：{{language}}"
     },
     "saving": "正在保存",
@@ -131,7 +128,9 @@
     "startReading": "开始阅读",
     "turnMicrophoneOn": "打开麦克风",
     "turnMicrophoneOff": "关闭麦克风",
-    "readingWithoutMicrophone": "无法使用麦克风，目前只能阅读。如需说话，请在浏览器或手机设置中允许使用麦克风。"
+    "readingWithoutMicrophone": "无法使用麦克风，目前只能阅读。如需说话，请在浏览器或手机设置中允许使用麦克风。",
+    "languages": "语言",
+    "applying": "正在应用…"
   },
   "conversationSettings": {
     "running": "对话仍在进行",

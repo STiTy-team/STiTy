@@ -46,6 +46,7 @@ export const TableItem = memo(function TableItem({
         speaker={entry.speaker}
         speakerNumber={entry.speakerNumber}
         speakerName={speakerName}
+        me={entry.mine}
         onNameSpeaker={onNameSpeaker}
       />
       <Pressable

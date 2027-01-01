@@ -254,6 +254,11 @@ in the room and the QR code, beside the talk and never over it.
 the phone, at most the last 10 seconds (`model/held-audio.ts`), and sent in order once the server is ready. Nothing is held when
 joining someone else's room, because late sound would cut into what the others say, or with hold-to-talk.
 
+**Languages** are in a sheet on a phone and in the side panel on a laptop. Only languages the server can transcribe
+(`SUPPORTED_LANGUAGES`) can be added, and two always stay. With three or more the app sends `langMap`
+(`model/session-languages.ts`): each further language is translated into both languages on screen. "Applying" shows until the
+server's `config_ok`, and the change counts from the next sentence. In a room, a line that this phone heard best says "Me".
+
 **Nothing moves while someone talks.** The newest line has its own space at the bottom (`TalkList`) and grows
 down into it. It stays there when it is finished, and steps up once when the next line begins. `useFollow` makes that
 step (220 ms, or at once with reduced motion) and only while the reader is within 60 px of the end. Further back

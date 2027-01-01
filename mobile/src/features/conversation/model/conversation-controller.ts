@@ -1,3 +1,4 @@
+import { sameLanguages, sessionLanguages } from './session-languages';
 import {
   ApiError,
   AUDIO_FORMAT,
@@ -5,6 +6,8 @@ import {
   SessionRefusedError,
   type AudioHintMessage,
   type CapacityMessage,
+  type ConfiguredMessage,
+  type SessionLanguages,
   type ConversationContext,
   type DeviceInfo,
   type RoomMessage,
@@ -437,7 +440,9 @@ export class ConversationController {
     const { myLanguage, peerLanguage } = this.deps.preferences();
     if (myLanguage === peerLanguage) return;
     this.shownLanguages.add(myLanguage).add(peerLanguage);
-    this.session?.configure({ lang: myLanguage, targetLang: peerLanguage });
+    if (!this.session?.isOpen) return;
+    actions.setApplyingLanguages(!this.isDemo);
+    this.session.configure(this.languagesWanted());
   }
 
   applyServerRecording(): void {
@@ -585,8 +590,9 @@ export class ConversationController {
       const current = () => generation === this.generation;
       const wanted = () => current() || this.draining === generation;
       const open = demo ? this.deps.openIntro : this.deps.openSession;
+      const options = this.sessionOptions();
       const session = await open({
-        ...this.sessionOptions(),
+        ...options,
         ...(timeoutMs && { timeoutMs }),
         context: canSetContext ? startingContext(context, this.sentContext) : {},
         handlers: {
@@ -602,6 +608,7 @@ export class ConversationController {
             this.handleFold(message);
           },
           onCapacity: (message) => current() && this.handleCapacity(message),
+          onConfigured: (message) => current() && this.handleConfigured(message),
           onRoom: (message) => current() && this.handleRoom(message),
           onSpeech: (message) => current() && this.speech.server?.onSpeech(message),
           onSpeechFailed: (message) => current() && this.speech.server?.onSpeechFailed(message),
@@ -627,6 +634,7 @@ export class ConversationController {
         this.restartSpeakers();
       }
       this.sendContext();
+      if (!sameLanguages(options.languages, this.languagesWanted())) this.applyLanguages();
       actions.setParticipantId(session.participantId);
       actions.setServerSpeech(session.speech);
       if (room) {
@@ -636,11 +644,11 @@ export class ConversationController {
   }
 
   private sessionOptions(): Omit<LiveOpenOptions, 'handlers' | 'context'> {
-    const { myLanguage, peerLanguage, saveRequested, serverRecording } = this.deps.preferences();
+    const { saveRequested, serverRecording } = this.deps.preferences();
     const { conversationId, room, roster, participantId, demo } = useConversationStore.getState();
     const guest = roster !== null && roster.hostId !== participantId;
     return {
-      languages: { lang: myLanguage, targetLang: peerLanguage },
+      languages: this.languagesWanted(),
       save: !demo && saveRequested && !room?.shared,
       conversationId,
       // A guest coming back to a room that has closed must not open an empty one under its code.
@@ -785,6 +793,7 @@ export class ConversationController {
 
   /** `keepFinals`: the server's last sentence after `stop` still reaches the transcript. */
   private closeSession({ keepFinals = false } = {}): void {
+    actions.setApplyingLanguages(false);
     this.audioHint.clear();
     const closing = this.session;
     const closingGeneration = this.generation;
@@ -896,6 +905,20 @@ export class ConversationController {
     this.session?.sendAudio(pcm);
   }
 
+  private languagesWanted(): SessionLanguages {
+    return sessionLanguages(this.deps.preferences());
+  }
+
+  /** The server drops the translations it was still waiting for when the languages change. */
+  private handleConfigured(message: ConfiguredMessage): void {
+    if (!useConversationStore.getState().applyingLanguages) return;
+    if (!sameLanguages(message, this.languagesWanted())) return;
+    const { myLanguage, peerLanguage } = this.deps.preferences();
+    this.shownLanguages = new Set([myLanguage, peerLanguage]);
+    actions.setApplyingLanguages(false);
+    actions.stopAwaitingTranslation();
+  }
+
   private isShown(targetLanguage?: string): boolean {
     return !targetLanguage || this.isDemo || this.shownLanguages.has(targetLanguage);
   }
@@ -981,6 +1004,7 @@ export class ConversationController {
     const pendingKey = pendingKeyOf(message);
     const pending = this.pendingLines.get(pendingKey);
     if (pending) {
+      if (message.pending) return;
       this.pendingLines.delete(pendingKey);
       if (!translation) {
         actions.stopAwaitingTranslation(pending.entryId, targetLang);
@@ -1018,12 +1042,14 @@ export class ConversationController {
           ...(closed.others.length > 0 && { otherTranslations: closed.others }),
           ...(closed.lineId && { lineId: closed.lineId }),
           ...(corrected.length > 0 && { corrected }),
+          ...(this.isMine(message) && { mine: true }),
         },
       ),
     };
     this.setLines(closed.state);
     if (message.segmentId) this.segmentEntries.set(message.segmentId, this.lastFinal.entryId);
     if (message.pending) this.awaitTranslation(pendingKey, this.lastFinal.entryId, targetLang);
+    this.awaitOtherTargets(message, language, this.lastFinal.entryId);
     if (this.segmentEntries.size > 200) {
       const oldest = this.segmentEntries.keys().next().value;
       if (oldest !== undefined) this.segmentEntries.delete(oldest);
@@ -1035,6 +1061,24 @@ export class ConversationController {
   private awaitTranslation(key: string, entryId: string, language?: string): void {
     actions.awaitTranslation(entryId, language);
     this.pendingLines.set(key, { entryId, shownAt: Date.now() });
+  }
+
+  /** A third language comes as one final per target, and the first of them closes the line. */
+  private awaitOtherTargets(message: FinalMessage, language: string, entryId: string): void {
+    const targetLang = targetOf(message);
+    if (!message.segmentId || !targetLang) return;
+    const targets = this.languagesWanted().langMap?.[language] ?? [];
+    if (!targets.includes(targetLang)) return;
+    for (const target of targets) {
+      if (target === targetLang) continue;
+      this.awaitTranslation(pendingKeyOf({ ...message, targetLang: target }), entryId, target);
+    }
+  }
+
+  private isMine({ sources }: FinalMessage): boolean {
+    const { roster, participantId } = useConversationStore.getState();
+    const shared = (roster?.participants.length ?? 0) > 1;
+    return shared && participantId !== null && sources?.[0]?.participantId === participantId;
   }
 
   private announceTranslation(heard: HeardTranslation): void {

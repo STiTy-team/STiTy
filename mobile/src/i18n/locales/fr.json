@@ -18,7 +18,7 @@
     "languagesTitle": "Langues de la conversation",
     "languagesHint": "Touchez une langue pour en faire la vôtre. Ce téléphone affiche les traductions dans votre langue.",
     "myLanguage": "La mienne",
-    "addLanguage": "Ajouter une langue",
+    "addLanguage": "Ajouter {{language}}",
     "removeLanguage": "Retirer {{language}}",
     "outputTitle": "Écouter les traductions",
     "start": "Démarrer la conversation",
@@ -35,7 +35,8 @@
     "justRead": "Seulement lire",
     "justReadHint": "Aucun micro n’est utilisé.",
     "speakToo": "Parler aussi",
-    "speakTooHint": "Active le micro de ce téléphone."
+    "speakTooHint": "Active le micro de ce téléphone.",
+    "add": "Ajouter"
   },
   "outputModes": {
     "speaker": "Haut-parleur",
@@ -44,10 +45,6 @@
     "speakerHint": "Toutes les traductions passent par le haut-parleur.",
     "earphoneHint": "Seules les traductions de l'autre personne, dans votre écouteur.",
     "bothHint": "Les vôtres dans l'écouteur, celles des autres au haut-parleur."
-  },
-  "languagePicker": {
-    "title": "Ajouter une langue",
-    "comingSoon": "Bientôt"
   },
   "server": {
     "connecting": "Connexion au serveur…",
@@ -80,7 +77,7 @@
       "muted": "Audio des traductions coupé",
       "unmuted": "Audio des traductions activé",
       "myLanguage": "Ma langue : {{language}}",
-      "languageAdded": "Langue ajoutée : {{language}}",
+      "languageAdded": "{{language}} ajouté · dès la prochaine phrase",
       "languageRemoved": "Langue retirée : {{language}}"
     },
     "saving": "Enregistrement",
@@ -131,7 +128,9 @@
     "startReading": "Début de la lecture",
     "turnMicrophoneOn": "Activer le micro",
     "turnMicrophoneOff": "Couper le micro",
-    "readingWithoutMicrophone": "Le micro n’est pas disponible, vous êtes donc en lecture seule. Pour parler, autorisez-le dans les réglages du navigateur ou du téléphone."
+    "readingWithoutMicrophone": "Le micro n’est pas disponible, vous êtes donc en lecture seule. Pour parler, autorisez-le dans les réglages du navigateur ou du téléphone.",
+    "languages": "Langues",
+    "applying": "Application…"
   },
   "conversationSettings": {
     "running": "La conversation continue",

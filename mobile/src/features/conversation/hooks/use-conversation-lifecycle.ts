@@ -104,7 +104,8 @@ export const useConversationLifecycle = () => {
     const stopWatchingLanguages = usePreferencesStore.subscribe((next, previous) => {
       if (
         next.myLanguage !== previous.myLanguage ||
-        peerLanguageOf(next) !== peerLanguageOf(previous)
+        peerLanguageOf(next) !== peerLanguageOf(previous) ||
+        languageChanges(next, previous).length > 0
       ) {
         controller.applyLanguages();
       }

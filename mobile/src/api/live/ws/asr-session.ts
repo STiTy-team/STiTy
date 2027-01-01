@@ -1,6 +1,7 @@
 import type {
   AudioHintMessage,
   CapacityMessage,
+  ConfiguredMessage,
   ConversationContext,
   FinalMessage,
   FoldMessage,
@@ -39,9 +40,11 @@ export type AsrSessionHandlers = {
   onLost: (reason?: string) => void;
   /** The stream reached its end with nothing lost. Only scripted sessions end on their own. */
   onComplete?: () => void;
+  /** The server took a change of languages or another setting. */
+  onConfigured?: (message: ConfiguredMessage) => void;
 };
 
-export type SessionLanguages = { lang: string; targetLang: string };
+export type SessionLanguages = Pick<StartMessage, 'lang' | 'targetLang' | 'langMap'>;
 
 export type StartOptions = Omit<StartMessage, 'type' | 'translate' | 'lateTranslations'>;
 
@@ -129,6 +132,9 @@ export class AsrSession {
             case 'room':
               this.handlers.onRoom(message);
               return;
+            case 'config_ok':
+              this.handlers.onConfigured?.(message);
+              return;
             case 'speech':
               this.handlers.onSpeech?.(message);
               return;
@@ -171,8 +177,8 @@ export class AsrSession {
   }
 
   /** Changes the translation direction of the running stream without reopening it. */
-  configure({ lang, targetLang }: SessionLanguages): void {
-    this.connection?.send({ type: 'config', lang, targetLang });
+  configure({ lang, targetLang, langMap = {} }: SessionLanguages): void {
+    this.connection?.send({ type: 'config', lang, targetLang, langMap });
   }
 
   /** Starts or stops the server's debug recording of the running stream. */

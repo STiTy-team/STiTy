@@ -168,6 +168,10 @@ const setup = (overrides: Overrides = {}) => {
     saveRequested: true,
     serverRecording: false,
     ...overrides.preferences,
+    languages: overrides.preferences?.languages ?? [
+      overrides.preferences?.myLanguage ?? 'en',
+      overrides.preferences?.peerLanguage ?? 'ko',
+    ],
   };
 
   const controller = new ConversationController({
@@ -511,7 +515,7 @@ describe('ConversationController', () => {
     expect(monitor.stop).toHaveBeenCalled();
     expect(openSession).toHaveBeenCalledWith(
       expect.objectContaining({
-        languages: { lang: 'en', targetLang: 'ko' },
+        languages: { lang: 'en', targetLang: 'ko', langMap: {} },
         save: true,
         conversationId: null,
       }),
@@ -628,6 +632,107 @@ describe('ConversationController', () => {
       ready.resolve(true);
       await flush();
       expect(openSession).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('changing the languages', () => {
+    const final = (fields: object) => ({
+      type: 'final' as const,
+      original: '',
+      translation: '',
+      language: 'en',
+      ...fields,
+    });
+    const applying = () => useConversationStore.getState().applyingLanguages;
+    const threeLanguages = { ko: ['en'], en: ['ko'], ja: ['ko', 'en'] };
+    const korean = {
+      languages: ['ko', 'en'] as const,
+      myLanguage: 'ko' as const,
+      peerLanguage: 'en' as const,
+    };
+
+    it('says it is applying until the server answers this change, not an earlier one', async () => {
+      const { controller, session, handlers, preferences } = setup({ preferences: korean });
+      await controller.start();
+      handlers().onFinal(
+        final({
+          original: 'Hi',
+          pending: true,
+          segmentId: '1',
+          targetLang: 'ko',
+          commitReason: 'dot',
+        }),
+      );
+      expect(useConversationStore.getState().entries[0]!.pending).toBe(true);
+
+      preferences.languages = ['ko', 'en', 'ja'];
+      controller.applyLanguages();
+      expect(session().configure).toHaveBeenCalledWith({
+        lang: 'ko',
+        targetLang: 'en',
+        langMap: threeLanguages,
+      });
+      const answer = { type: 'config_ok' as const, lang: 'ko', targetLang: 'en' };
+      handlers().onConfigured?.({ ...answer, langMap: {} });
+      expect(applying()).toBe(true);
+      handlers().onConfigured?.({ ...answer, langMap: threeLanguages });
+      expect(applying()).toBe(false);
+      expect(useConversationStore.getState().entries[0]!.pending).toBeFalsy();
+    });
+
+    it('sends a change made while the session was opening', async () => {
+      const { controller, openSession, preferences } = setup({ preferences: korean });
+      const late = fakeSession(null, null);
+      openSession.mockImplementationOnce(async () => {
+        preferences.languages = ['ko', 'en', 'ja'];
+        return late;
+      });
+      await controller.start();
+      expect(late.configure).toHaveBeenCalledWith(
+        expect.objectContaining({ langMap: threeLanguages }),
+      );
+    });
+
+    it('waits for both translations of a third language, whichever comes first', async () => {
+      const { controller, handlers } = setup({
+        preferences: { ...korean, languages: ['ko', 'en', 'ja'] },
+      });
+      await controller.start();
+      const line = { language: 'ja', original: 'おはよう', segmentId: '7' };
+      handlers().onFinal(final({ ...line, targetLang: 'en', translation: 'Good morning' }));
+      const entry = () => useConversationStore.getState().entries[0]!;
+      expect(entry().otherTranslations).toEqual([
+        expect.objectContaining({ language: 'ko', pending: true }),
+      ]);
+      handlers().onFinal(final({ ...line, targetLang: 'ko', translation: '', pending: true }));
+      expect(entry().otherTranslations![0]!.pending).toBe(true);
+      handlers().onFinal(final({ ...line, targetLang: 'ko', translation: '좋은 아침' }));
+      expect(useConversationStore.getState().entries).toHaveLength(1);
+      expect(entry()).toMatchObject({ translation: 'Good morning', text: 'おはよう' });
+      expect(entry().otherTranslations![0]).toMatchObject({ language: 'ko', text: '좋은 아침' });
+      expect(entry().otherTranslations![0]!.pending).toBeFalsy();
+    });
+
+    it('marks the lines this phone heard best, in a room with others', async () => {
+      const { controller, handlers } = setup();
+      await controller.start();
+      const { participantId } = useConversationStore.getState();
+      const me = participantId ?? 'me';
+      conversationActions.setParticipantId(me);
+      const sources = [{ participantId: me }, { participantId: 'other' }];
+      handlers().onFinal(final({ original: 'alone', translation: '혼자', sources }));
+      const person = (id: string, number: number) => ({ id, number, canSpeak: true });
+      handlers().onRoom({
+        type: 'room',
+        hostId: me,
+        participants: [person(me, 1), person('other', 2)],
+      });
+      handlers().onFinal(final({ original: 'mine', translation: '나', sources }));
+      handlers().onFinal(
+        final({ original: 'theirs', translation: '남', sources: [...sources].reverse() }),
+      );
+      const { entries } = useConversationStore.getState();
+      expect(entries.map(({ mine }) => Boolean(mine))).toEqual([false, true, false]);
     });
   });
 
@@ -843,9 +948,10 @@ describe('ConversationController', () => {
     await controller.start();
 
     preferences.myLanguage = 'ja';
+    preferences.languages = ['ja', 'ko'];
     controller.applyLanguages();
 
-    expect(session().configure).toHaveBeenCalledWith({ lang: 'ja', targetLang: 'ko' });
+    expect(session().configure).toHaveBeenCalledWith({ lang: 'ja', targetLang: 'ko', langMap: {} });
   });
 
   it('asks the server to record from the start when server recording is on', async () => {

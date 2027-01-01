@@ -41,6 +41,8 @@ type ConversationState = {
   roster: Roster | null;
   guest: boolean;
   reading: boolean;
+  /** A change of languages was sent and the server has not taken it yet. */
+  applyingLanguages: boolean;
   microphoneRefused: boolean;
   /** Who this phone is in the roster. */
   participantId: string | null;
@@ -79,6 +81,7 @@ const INITIAL_STATE: ConversationState = {
   roster: null,
   guest: false,
   reading: false,
+  applyingLanguages: false,
   microphoneRefused: false,
   participantId: null,
   serverSpeech: false,
@@ -216,6 +219,7 @@ export const conversationActions = {
   stopWaitingForSpeech: () => set({ speechPending: false }),
   setSpeaking: (speakingLines: readonly string[]) => set({ speakingLines }),
   setGuest: (guest: boolean) => set({ guest }),
+  setApplyingLanguages: (applyingLanguages: boolean) => set({ applyingLanguages }),
   setReading: (reading: boolean, microphoneRefused = false) => set({ reading, microphoneRefused }),
   setLive: (lines: LivePartial[]) =>
     set({
@@ -233,7 +237,7 @@ export const conversationActions = {
     speaker?: string,
     details: Pick<
       TranscriptEntry,
-      'translationLanguage' | 'pending' | 'otherTranslations' | 'lineId' | 'corrected'
+      'translationLanguage' | 'pending' | 'otherTranslations' | 'lineId' | 'corrected' | 'mine'
     > = {},
   ): string => {
     nextEntryId += 1;

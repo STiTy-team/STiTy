@@ -18,7 +18,7 @@
     "languagesTitle": "Idiomas de la conversación",
     "languagesHint": "Toca un idioma para que sea el tuyo. Este teléfono muestra las traducciones en tu idioma.",
     "myLanguage": "Mío",
-    "addLanguage": "Añadir idioma",
+    "addLanguage": "Añadir {{language}}",
     "removeLanguage": "Quitar {{language}}",
     "outputTitle": "Escuchar traducciones",
     "start": "Empezar conversación",
@@ -35,7 +35,8 @@
     "justRead": "Solo leer",
     "justReadHint": "No se usa el micrófono.",
     "speakToo": "También hablar",
-    "speakTooHint": "Enciende el micrófono de este teléfono."
+    "speakTooHint": "Enciende el micrófono de este teléfono.",
+    "add": "Añadir"
   },
   "outputModes": {
     "speaker": "Altavoz",
@@ -44,10 +45,6 @@
     "speakerHint": "Todas las traducciones suenan por el altavoz.",
     "earphoneHint": "Solo las traducciones de la otra persona, en tu auricular.",
     "bothHint": "Las tuyas suenan en el auricular; las de los demás, por el altavoz."
-  },
-  "languagePicker": {
-    "title": "Añadir idioma",
-    "comingSoon": "Próximamente"
   },
   "server": {
     "connecting": "Conectando con el servidor…",
@@ -80,7 +77,7 @@
       "muted": "Audio de traducción desactivado",
       "unmuted": "Audio de traducción activado",
       "myLanguage": "Mi idioma: {{language}}",
-      "languageAdded": "Idioma añadido: {{language}}",
+      "languageAdded": "{{language}} añadido · desde la próxima frase",
       "languageRemoved": "Idioma quitado: {{language}}"
     },
     "saving": "Guardando",
@@ -131,7 +128,9 @@
     "startReading": "Empezar a leer",
     "turnMicrophoneOn": "Encender micrófono",
     "turnMicrophoneOff": "Apagar micrófono",
-    "readingWithoutMicrophone": "No se puede usar el micrófono, así que solo estás leyendo. Para hablar, permítelo en los ajustes del navegador o del teléfono."
+    "readingWithoutMicrophone": "No se puede usar el micrófono, así que solo estás leyendo. Para hablar, permítelo en los ajustes del navegador o del teléfono.",
+    "languages": "Idiomas",
+    "applying": "Aplicando…"
   },
   "conversationSettings": {
     "running": "La conversación sigue en curso",

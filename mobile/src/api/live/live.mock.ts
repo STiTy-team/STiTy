@@ -70,7 +70,8 @@ const createScriptedLive = ({ script, timing, mocked }: ScriptedOptions): LiveAp
         },
         sendAudio: () => {},
         finishSpeaking: () => {},
-        configure: () => {},
+        configure: ({ lang, targetLang, langMap = {} }) =>
+          handlers.onConfigured?.({ type: 'config_ok', lang, targetLang, langMap }),
         setRecording: () => {},
         setContext: () => {},
         setMic: () => {},

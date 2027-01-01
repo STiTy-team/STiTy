@@ -153,6 +153,7 @@ export const sessionPreferences = (
   languages: LanguageSettings,
   conversation: ConversationPreferencesState,
 ): SessionPreferences => ({
+  languages: languages.languages,
   myLanguage: languages.myLanguage,
   peerLanguage: peerLanguageOf(languages),
   outputMode: conversation.outputMode,

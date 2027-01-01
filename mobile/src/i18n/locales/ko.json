@@ -18,7 +18,7 @@
     "languagesTitle": "대화 언어",
     "languagesHint": "언어를 누르면 내 언어로 정해져요. 이 휴대폰에는 내 언어로 번역해 보여 줘요.",
     "myLanguage": "내 언어",
-    "addLanguage": "언어 추가",
+    "addLanguage": "{{language}} 추가",
     "removeLanguage": "{{language}} 빼기",
     "outputTitle": "번역 듣기",
     "start": "대화 시작",
@@ -35,7 +35,8 @@
     "justRead": "읽기만 하기",
     "justReadHint": "마이크를 쓰지 않아요.",
     "speakToo": "말하기도 하기",
-    "speakTooHint": "이 휴대폰의 마이크를 켜요."
+    "speakTooHint": "이 휴대폰의 마이크를 켜요.",
+    "add": "추가"
   },
   "outputModes": {
     "speaker": "스피커",
@@ -44,10 +45,6 @@
     "speakerHint": "모든 번역을 휴대폰 스피커로 들려줘요.",
     "earphoneHint": "상대방 말의 번역만 내 이어폰으로 들려줘요.",
     "bothHint": "내 번역은 이어폰으로, 상대방 번역은 스피커로 들려줘요."
-  },
-  "languagePicker": {
-    "title": "언어 추가",
-    "comingSoon": "준비 중"
   },
   "server": {
     "connecting": "서버에 연결하는 중이에요…",
@@ -80,7 +77,7 @@
       "muted": "번역 소리 끔",
       "unmuted": "번역 소리 켬",
       "myLanguage": "내 언어 변경: {{language}}",
-      "languageAdded": "언어 추가: {{language}}",
+      "languageAdded": "{{language}} 추가됨 · 다음 문장부터",
       "languageRemoved": "언어 제거: {{language}}"
     },
     "saving": "저장 중",
@@ -131,7 +128,9 @@
     "startReading": "읽기 시작",
     "turnMicrophoneOn": "마이크 켜기",
     "turnMicrophoneOff": "마이크 끄기",
-    "readingWithoutMicrophone": "마이크를 쓸 수 없어 읽기만 하고 있어요. 말하려면 브라우저나 휴대폰 설정에서 마이크를 허용해 주세요."
+    "readingWithoutMicrophone": "마이크를 쓸 수 없어 읽기만 하고 있어요. 말하려면 브라우저나 휴대폰 설정에서 마이크를 허용해 주세요.",
+    "languages": "언어",
+    "applying": "적용 중…"
   },
   "conversationSettings": {
     "running": "대화는 계속 이어지고 있어요",

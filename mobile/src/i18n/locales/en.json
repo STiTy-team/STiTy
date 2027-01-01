@@ -18,7 +18,7 @@
     "languagesTitle": "Conversation languages",
     "languagesHint": "Tap a language to make it yours. This phone shows translations in your language.",
     "myLanguage": "Mine",
-    "addLanguage": "Add language",
+    "addLanguage": "Add {{language}}",
     "removeLanguage": "Remove {{language}}",
     "outputTitle": "Hear translations",
     "start": "Start conversation",
@@ -35,7 +35,8 @@
     "justRead": "Just read",
     "justReadHint": "No microphone needed.",
     "speakToo": "Speak too",
-    "speakTooHint": "Turns this phone’s microphone on."
+    "speakTooHint": "Turns this phone’s microphone on.",
+    "add": "Add"
   },
   "outputModes": {
     "speaker": "Speaker",
@@ -44,10 +45,6 @@
     "speakerHint": "Every translation plays from the phone speaker.",
     "earphoneHint": "Only the other side's translations play, in your earphone.",
     "bothHint": "Translations for you play in your earphone; theirs play from the speaker."
-  },
-  "languagePicker": {
-    "title": "Add language",
-    "comingSoon": "Coming soon"
   },
   "server": {
     "connecting": "Connecting to the server…",
@@ -80,7 +77,7 @@
       "muted": "Translation audio off",
       "unmuted": "Translation audio on",
       "myLanguage": "My language: {{language}}",
-      "languageAdded": "Language added: {{language}}",
+      "languageAdded": "{{language}} added · from the next sentence",
       "languageRemoved": "Language removed: {{language}}"
     },
     "saving": "Saving",
@@ -131,7 +128,9 @@
     "startReading": "Start reading",
     "turnMicrophoneOn": "Turn on microphone",
     "turnMicrophoneOff": "Turn off microphone",
-    "readingWithoutMicrophone": "The microphone is off, so you are reading only. To speak, allow it in the browser or phone settings."
+    "readingWithoutMicrophone": "The microphone is off, so you are reading only. To speak, allow it in the browser or phone settings.",
+    "languages": "Languages",
+    "applying": "Applying…"
   },
   "conversationSettings": {
     "running": "The conversation is still running",

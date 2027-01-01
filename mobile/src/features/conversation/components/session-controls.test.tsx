@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { getConversationController } from '@/features/conversation/conversation-runtime';
 import { conversationActions } from '@/features/conversation/model/conversation-store';
@@ -6,6 +6,15 @@ import type { ConversationPhase } from '@/features/conversation/model/conversati
 
 import { SessionControls } from './session-controls';
 
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  default: { View: jest.requireActual('react-native').View },
+  Easing: { out: () => undefined, cubic: undefined },
+  useAnimatedStyle: () => ({}),
+  useReducedMotion: () => true,
+  useSharedValue: (value: unknown) => jest.requireActual('react').useRef({ value }).current,
+  withTiming: (value: unknown) => value,
+}));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -42,11 +51,11 @@ describe('SessionControls in Present', () => {
     expect(screen.getByLabelText('conversation.connecting')).toBeDisabled();
   });
 
-  it('shows Exit in place of the output mode', async () => {
+  it('shows Exit in place of the languages', async () => {
     const { onExit } = await renderPresent('recording');
     await fireEvent.press(screen.getByLabelText('present.exit'));
     expect(onExit).toHaveBeenCalled();
-    expect(screen.queryByLabelText(/home\.outputTitle/)).toBeNull();
+    expect(screen.queryByLabelText('conversation.languages')).toBeNull();
   });
 });
 
@@ -67,5 +76,18 @@ describe('SessionControls for a guest', () => {
     expect(off).toHaveBeenCalled();
     expect(screen.queryByLabelText('conversation.pause')).toBeNull();
     conversationActions.reset();
+  });
+});
+
+describe('languages on a phone', () => {
+  it('open from the controls, and say when a change is being applied', async () => {
+    conversationActions.reset();
+    conversationActions.setPhase('recording');
+    await render(<SessionControls />);
+    await fireEvent.press(screen.getByLabelText('conversation.languages'));
+    expect(screen.getByText('home.languagesHint')).toBeTruthy();
+    expect(screen.queryByText('home.add')).toBeNull();
+    await act(() => conversationActions.setApplyingLanguages(true));
+    expect(screen.getByLabelText('conversation.applying')).toBeTruthy();
   });
 });

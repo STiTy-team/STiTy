@@ -27,6 +27,8 @@ export type TranscriptEntry = {
   formerSpeaker?: { name?: string };
   lineId?: string;
   corrected?: string[];
+  /** In a room: this phone heard it best. */
+  mine?: boolean;
 };
 
 export type LivePartial = {

@@ -14,10 +14,33 @@ describe('parseServerMessage', () => {
     });
   });
 
+  it('reads the languages the server took, and who heard a line', () => {
+    const langMap = { ko: ['en'], en: ['ko'] };
+    expect(
+      parseServerMessage(
+        JSON.stringify({
+          type: 'config_ok',
+          lang: 'ko',
+          targetLang: 'en',
+          langMap,
+          recording: false,
+        }),
+      ),
+    ).toEqual({ type: 'config_ok', lang: 'ko', targetLang: 'en', langMap });
+    const sources = [{ participantId: 'p1', share: 0.8 }];
+    expect(parseServerMessage(JSON.stringify({ type: 'final', sources }))).toMatchObject({
+      sources: [{ participantId: 'p1' }],
+    });
+    expect(parseServerMessage(JSON.stringify({ type: 'final', sources: 'x' }))).toMatchObject({
+      type: 'final',
+      sources: [],
+    });
+  });
+
   it('ignores binary frames, bad JSON, unknown and invalid messages', () => {
     expect(parseServerMessage(new ArrayBuffer(4))).toBeNull();
     expect(parseServerMessage('{not json')).toBeNull();
-    expect(parseServerMessage(JSON.stringify({ type: 'config_ok' }))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ type: 'displays' }))).toBeNull();
     expect(parseServerMessage(JSON.stringify({ type: 'capacity', active: 1, max: 0 }))).toBeNull();
   });
 });

@@ -61,6 +61,7 @@ export const TranscriptItem = memo(function TranscriptItem({
             number={entry.speakerNumber}
             name={speakerName}
             showName={layout.wide}
+            mine={entry.mine}
             onNameSpeaker={onNameSpeaker}
           />
         )

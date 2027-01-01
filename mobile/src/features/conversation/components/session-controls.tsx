@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BottomSheet } from '@/components/bottom-sheet';
 import { hasOwnVoice } from '@/config/features';
-import { OUTPUT_MODES, type OutputMode } from '@/domain/output-modes';
 import { getConversationController } from '@/features/conversation/conversation-runtime';
+import { useWideScreen } from '@/features/conversation/hooks/use-line-layout';
 import { useSpeechAvailable } from '@/features/conversation/hooks/use-speech-available';
 import { isConnecting } from '@/features/conversation/model/conversation-machine';
 import { useConversationPreferences } from '@/features/conversation/model/conversation-preferences';
@@ -14,23 +15,19 @@ import { useConversationStore } from '@/features/conversation/model/conversation
 import { haptics } from '@/services/haptics';
 import { makeStyles, spacing, typography, useColors, type ColorScheme } from '@/theme';
 
-const OUTPUT_ICONS: Record<OutputMode, ComponentProps<typeof Ionicons>['name']> = {
-  speaker: 'phone-portrait-outline',
-  earphone: 'headset-outline',
-  both: 'swap-horizontal-outline',
-};
+import { LanguageList } from './language-list';
 
 type Props = {
   /** Push-to-talk replaces the pause button: audio is sent only while it is held. */
   holdToTalk?: boolean;
-  /** Present mode: a floating bar on a fixed scheme, with Exit in place of the output mode. */
+  /** Present mode: a floating bar on a fixed scheme, with Exit in place of the languages. */
   present?: { scheme: ColorScheme; onExit: () => void };
   /** Any press, so Present can keep its controls on screen. */
   onInteract?: () => void;
 };
 
 /**
- * Sound and output on either side of the microphone, for the live screen and Present alike.
+ * Sound and languages on either side of the microphone, for the live screen and Present alike.
  * The microphone is red only while it records; paused, it becomes the accent "resume" button,
  * and after a failed start it retries. While the app reconnects it spins, and still pauses.
  */
@@ -49,14 +46,15 @@ export const SessionControls = ({ holdToTalk = false, present, onInteract }: Pro
   const serverVoice = useConversationPreferences((state) => state.serverVoice);
   const speaks = speechAvailable && (hasOwnVoice || serverVoice);
   const muted = useConversationPreferences((state) => state.muted);
-  const outputMode = useConversationPreferences((state) => state.outputMode);
-  const { setMuted, setOutputMode } = useConversationPreferences.getState();
+  const applying = useConversationStore((state) => state.applyingLanguages);
+  const wide = useWideScreen();
+  const [choosing, setChoosing] = useState(false);
+  const { setMuted } = useConversationPreferences.getState();
 
   const press = (action: () => void) => () => {
     onInteract?.();
     action();
   };
-  const nextOutput = OUTPUT_MODES[(OUTPUT_MODES.indexOf(outputMode) + 1) % OUTPUT_MODES.length]!;
   const reconnecting = phase === 'reconnecting';
   const busy = (isConnecting(phase) && !reconnecting) || phase === 'ending';
   const recording = phase === 'recording';
@@ -189,18 +187,25 @@ export const SessionControls = ({ holdToTalk = false, present, onInteract }: Pro
             caption={t('present.exit')}
             onPress={present.onExit}
           />
-        ) : speaks ? (
+        ) : !wide ? (
           <SideButton
-            icon={OUTPUT_ICONS[outputMode]}
-            caption={t(`outputModes.${outputMode}`)}
-            accessibilityLabel={`${t('home.outputTitle')}: ${t(`outputModes.${outputMode}`)}`}
-            accessibilityHint={t(`outputModes.${nextOutput}`)}
-            onPress={press(() => setOutputMode(nextOutput))}
+            icon="language-outline"
+            caption={t(applying ? 'conversation.applying' : 'conversation.languages')}
+            onPress={press(() => setChoosing(true))}
           />
         ) : (
           sideSpacer
         )}
       </View>
+      {!present && (
+        <BottomSheet
+          visible={choosing}
+          title={t('home.languagesTitle')}
+          onClose={() => setChoosing(false)}
+        >
+          <LanguageList titled={false} />
+        </BottomSheet>
+      )}
     </View>
   );
 };
@@ -211,8 +216,6 @@ type SideButtonProps = {
   caption: string;
   onPress: () => void;
   accessibilityRole?: 'button' | 'switch';
-  accessibilityLabel?: string;
-  accessibilityHint?: string;
   checked?: boolean;
 };
 
@@ -222,8 +225,6 @@ const SideButton = ({
   caption,
   onPress,
   accessibilityRole = 'button',
-  accessibilityLabel,
-  accessibilityHint,
   checked,
 }: SideButtonProps) => {
   const styles = useStyles(scheme);
@@ -232,8 +233,7 @@ const SideButton = ({
     <Pressable
       onPress={onPress}
       accessibilityRole={accessibilityRole}
-      accessibilityLabel={accessibilityLabel ?? caption}
-      accessibilityHint={accessibilityHint}
+      accessibilityLabel={caption}
       accessibilityState={checked === undefined ? undefined : { checked }}
       style={styles.side}
     >

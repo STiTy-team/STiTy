@@ -33,6 +33,8 @@ export type SpeechPort = {
 
 /** What a running session reads, at each start and resume and per chunk and translation. */
 export type SessionPreferences = {
+  /** Every language of the conversation. */
+  languages: readonly LanguageCode[];
   myLanguage: LanguageCode;
   peerLanguage: LanguageCode;
   outputMode: OutputMode;

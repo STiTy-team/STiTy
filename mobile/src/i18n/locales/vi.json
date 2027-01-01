@@ -18,7 +18,7 @@
     "languagesTitle": "Ngôn ngữ hội thoại",
     "languagesHint": "Chạm vào một ngôn ngữ để đặt làm ngôn ngữ của bạn. Điện thoại này hiển thị bản dịch bằng ngôn ngữ của bạn.",
     "myLanguage": "Của tôi",
-    "addLanguage": "Thêm ngôn ngữ",
+    "addLanguage": "Thêm {{language}}",
     "removeLanguage": "Xóa {{language}}",
     "outputTitle": "Nghe bản dịch",
     "start": "Bắt đầu hội thoại",
@@ -35,7 +35,8 @@
     "justRead": "Chỉ đọc",
     "justReadHint": "Không cần micrô.",
     "speakToo": "Nói nữa",
-    "speakTooHint": "Bật micrô của điện thoại này."
+    "speakTooHint": "Bật micrô của điện thoại này.",
+    "add": "Thêm"
   },
   "outputModes": {
     "speaker": "Loa",
@@ -44,10 +45,6 @@
     "speakerHint": "Mọi bản dịch phát qua loa điện thoại.",
     "earphoneHint": "Chỉ bản dịch của người kia, phát trong tai nghe.",
     "bothHint": "Bản dịch cho bạn phát trong tai nghe; cho người kia phát qua loa."
-  },
-  "languagePicker": {
-    "title": "Thêm ngôn ngữ",
-    "comingSoon": "Sắp có"
   },
   "server": {
     "connecting": "Đang kết nối máy chủ…",
@@ -80,7 +77,7 @@
       "muted": "Đã tắt âm thanh bản dịch",
       "unmuted": "Đã bật âm thanh bản dịch",
       "myLanguage": "Ngôn ngữ của tôi: {{language}}",
-      "languageAdded": "Đã thêm ngôn ngữ: {{language}}",
+      "languageAdded": "Đã thêm {{language}} · từ câu tiếp theo",
       "languageRemoved": "Đã xóa ngôn ngữ: {{language}}"
     },
     "saving": "Đang lưu",
@@ -131,7 +128,9 @@
     "startReading": "Bắt đầu đọc",
     "turnMicrophoneOn": "Bật micrô",
     "turnMicrophoneOff": "Tắt micrô",
-    "readingWithoutMicrophone": "Không dùng được micrô nên bạn chỉ đọc. Để nói, hãy cho phép micrô trong cài đặt trình duyệt hoặc điện thoại."
+    "readingWithoutMicrophone": "Không dùng được micrô nên bạn chỉ đọc. Để nói, hãy cho phép micrô trong cài đặt trình duyệt hoặc điện thoại.",
+    "languages": "Ngôn ngữ",
+    "applying": "Đang áp dụng…"
   },
   "conversationSettings": {
     "running": "Hội thoại vẫn đang tiếp tục",

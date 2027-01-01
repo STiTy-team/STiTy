@@ -18,7 +18,7 @@
     "languagesTitle": "Bahasa percakapan",
     "languagesHint": "Ketuk bahasa untuk menjadikannya bahasamu. Ponsel ini menampilkan terjemahan dalam bahasamu.",
     "myLanguage": "Milikku",
-    "addLanguage": "Tambah bahasa",
+    "addLanguage": "Tambahkan {{language}}",
     "removeLanguage": "Hapus {{language}}",
     "outputTitle": "Dengarkan terjemahan",
     "start": "Mulai percakapan",
@@ -35,7 +35,8 @@
     "justRead": "Hanya membaca",
     "justReadHint": "Tidak memakai mikrofon.",
     "speakToo": "Berbicara juga",
-    "speakTooHint": "Menyalakan mikrofon ponsel ini."
+    "speakTooHint": "Menyalakan mikrofon ponsel ini.",
+    "add": "Tambah"
   },
   "outputModes": {
     "speaker": "Speaker",
@@ -44,10 +45,6 @@
     "speakerHint": "Semua terjemahan diputar lewat speaker ponsel.",
     "earphoneHint": "Hanya terjemahan pihak lain, di earphone-mu.",
     "bothHint": "Terjemahan untukmu di earphone; untuk mereka lewat speaker."
-  },
-  "languagePicker": {
-    "title": "Tambah bahasa",
-    "comingSoon": "Segera hadir"
   },
   "server": {
     "connecting": "Menghubungkan ke server…",
@@ -80,7 +77,7 @@
       "muted": "Suara terjemahan dimatikan",
       "unmuted": "Suara terjemahan dinyalakan",
       "myLanguage": "Bahasaku: {{language}}",
-      "languageAdded": "Bahasa ditambahkan: {{language}}",
+      "languageAdded": "{{language}} ditambahkan · mulai kalimat berikutnya",
       "languageRemoved": "Bahasa dihapus: {{language}}"
     },
     "saving": "Menyimpan",
@@ -131,7 +128,9 @@
     "startReading": "Mulai membaca",
     "turnMicrophoneOn": "Nyalakan mikrofon",
     "turnMicrophoneOff": "Matikan mikrofon",
-    "readingWithoutMicrophone": "Mikrofon tidak bisa dipakai, jadi Anda hanya membaca. Untuk berbicara, izinkan di pengaturan browser atau ponsel."
+    "readingWithoutMicrophone": "Mikrofon tidak bisa dipakai, jadi Anda hanya membaca. Untuk berbicara, izinkan di pengaturan browser atau ponsel.",
+    "languages": "Bahasa",
+    "applying": "Menerapkan…"
   },
   "conversationSettings": {
     "running": "Percakapan masih berlangsung",

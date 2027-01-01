@@ -11,6 +11,8 @@ type Props = {
   number?: number;
   name?: string;
   showName: boolean;
+  /** In a room, said into this phone. */
+  mine?: boolean;
   onNameSpeaker?: (speaker: string) => void;
 };
 
@@ -20,13 +22,15 @@ export const SpeakerMark = ({
   number,
   name,
   showName,
+  mine = false,
   onNameSpeaker,
 }: Props) => {
   const { t } = useTranslation();
   const styles = useStyles();
   const { speakers } = useColors();
   const tint = number ? speakers[(number - 1) % speakers.length] : undefined;
-  const label = speaker && speakerLabel(t, speaker, { name, number });
+  const label =
+    mine && !name ? t('conversation.me') : speaker && speakerLabel(t, speaker, { name, number });
   const naming = Boolean(speaker && onNameSpeaker);
 
   return (
@@ -43,7 +47,11 @@ export const SpeakerMark = ({
     >
       <View style={[styles.badge, tint && { backgroundColor: tint.background }]}>
         <Text style={[styles.badgeText, tint && { color: tint.text }]}>
-          {speaker ? speakerBadge(speaker, { name, number }) : language.toUpperCase()}
+          {mine && !name
+            ? t('conversation.me')
+            : speaker
+              ? speakerBadge(speaker, { name, number })
+              : language.toUpperCase()}
         </Text>
       </View>
       {showName && !!label && (

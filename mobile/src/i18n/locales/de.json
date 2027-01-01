@@ -18,7 +18,7 @@
     "languagesTitle": "Gesprächssprachen",
     "languagesHint": "Tippe auf eine Sprache, um sie zu deiner zu machen. Dieses Handy zeigt Übersetzungen in deiner Sprache.",
     "myLanguage": "Meine",
-    "addLanguage": "Sprache hinzufügen",
+    "addLanguage": "{{language}} hinzufügen",
     "removeLanguage": "{{language}} entfernen",
     "outputTitle": "Übersetzungen hören",
     "start": "Gespräch starten",
@@ -35,7 +35,8 @@
     "justRead": "Nur mitlesen",
     "justReadHint": "Kein Mikrofon nötig.",
     "speakToo": "Auch sprechen",
-    "speakTooHint": "Schaltet das Mikrofon dieses Telefons ein."
+    "speakTooHint": "Schaltet das Mikrofon dieses Telefons ein.",
+    "add": "Hinzufügen"
   },
   "outputModes": {
     "speaker": "Lautsprecher",
@@ -44,10 +45,6 @@
     "speakerHint": "Alle Übersetzungen laufen über den Lautsprecher.",
     "earphoneHint": "Nur die Übersetzungen der anderen Seite, im Kopfhörer.",
     "bothHint": "Deine im Kopfhörer, die der anderen über den Lautsprecher."
-  },
-  "languagePicker": {
-    "title": "Sprache hinzufügen",
-    "comingSoon": "Demnächst"
   },
   "server": {
     "connecting": "Verbindung zum Server…",
@@ -80,7 +77,7 @@
       "muted": "Übersetzungston aus",
       "unmuted": "Übersetzungston an",
       "myLanguage": "Meine Sprache: {{language}}",
-      "languageAdded": "Sprache hinzugefügt: {{language}}",
+      "languageAdded": "{{language}} hinzugefügt · ab dem nächsten Satz",
       "languageRemoved": "Sprache entfernt: {{language}}"
     },
     "saving": "Wird gespeichert",
@@ -131,7 +128,9 @@
     "startReading": "Mitlesen beginnen",
     "turnMicrophoneOn": "Mikrofon einschalten",
     "turnMicrophoneOff": "Mikrofon ausschalten",
-    "readingWithoutMicrophone": "Das Mikrofon ist nicht verfügbar, du liest nur mit. Zum Sprechen erlaube es in den Browser- oder Telefoneinstellungen."
+    "readingWithoutMicrophone": "Das Mikrofon ist nicht verfügbar, du liest nur mit. Zum Sprechen erlaube es in den Browser- oder Telefoneinstellungen.",
+    "languages": "Sprachen",
+    "applying": "Wird angewendet…"
   },
   "conversationSettings": {
     "running": "Das Gespräch läuft weiter",

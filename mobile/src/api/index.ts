@@ -71,6 +71,7 @@ export type {
   AudioHint,
   AudioHintMessage,
   CapacityMessage,
+  ConfiguredMessage,
   ConversationContext,
   DeviceInfo,
   RoomMessage,

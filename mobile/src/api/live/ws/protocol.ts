@@ -37,6 +37,13 @@ const roomSchema = z.object({
   participants: z.array(z.object({ id: z.string(), number: z.number(), canSpeak: z.boolean() })),
 });
 
+const configuredSchema = z.object({
+  type: z.literal('config_ok'),
+  lang: z.string().default(''),
+  targetLang: z.string().default(''),
+  langMap: z.record(z.string(), z.array(z.string())).default({}),
+});
+
 const partialSchema = z.object({
   type: z.literal('partial'),
   text: z.string().default(''),
@@ -61,6 +68,11 @@ const finalSchema = z.object({
   /** Present once the server separates speakers. */
   speaker: z.string().optional(),
   unclear: z.boolean().optional(),
+  /** The phones that heard it, loudest first. */
+  sources: z
+    .array(z.object({ participantId: z.string().nullable() }))
+    .catch([])
+    .optional(),
   /** The translation is late: it follows in another final of the same segment and target. */
   pending: z.boolean().optional(),
 });
@@ -128,6 +140,7 @@ const serverMessageSchema = z.discriminatedUnion('type', [
   foldSchema,
   capacitySchema,
   roomSchema,
+  configuredSchema,
   speechSchema,
   speechFailedSchema,
   shortenedSchema,
@@ -140,6 +153,7 @@ export type PartialMessage = z.infer<typeof partialSchema>;
 export type FinalMessage = z.infer<typeof finalSchema>;
 export type FoldMessage = z.infer<typeof foldSchema>;
 export type CapacityMessage = z.infer<typeof capacitySchema>;
+export type ConfiguredMessage = z.infer<typeof configuredSchema>;
 export type RoomMessage = z.infer<typeof roomSchema>;
 export type SpeechMessage = z.infer<typeof speechSchema>;
 export type SpeechFailedMessage = z.infer<typeof speechFailedSchema>;
@@ -183,6 +197,8 @@ export type StartMessage = {
   type: 'start';
   lang: string;
   targetLang: string;
+  /** What each spoken language is translated into; empty leaves it to `lang` and `targetLang`. */
+  langMap?: Record<string, string[]>;
   translate: boolean;
   token?: string;
   save?: boolean;
@@ -220,6 +236,7 @@ export type ClientMessage =
       type: 'config';
       lang?: string;
       targetLang?: string;
+      langMap?: Record<string, string[]>;
       recording?: boolean;
     } & Partial<ConversationContext>)
   | { type: 'stop' }
