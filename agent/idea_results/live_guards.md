@@ -9,11 +9,11 @@ Real server, northstar scene 5, 50 to 80 s, five times each:
 | | Before | After |
 |---|---|---|
 | Lines whose early speech was in another language than the finished line | 8 of 44 | 0 of 44 |
-| First piece of the 36 other lines | | 0.06 s earlier (median), no real change |
-| First piece of those 8 lines | 3.1 s | about 6 s later (median) |
+| First piece of the 36 other lines | | no change (median 0.01 s earlier, average 0.07 s later) |
+| First piece of those 8 lines | 3.2 s | about 5.7 s later (median) |
 
 Typical case: "Thanks. 그리고 부산 가시면 …". Before, the whole Korean part was translated under the line "Thanks." and then a second time as its own line. Now it comes once, but only when the line closes, up to 11 s after it began. Splitting such lines earlier would win that time back.
 
-The "before" run shared the processor with another test for its first two minutes. That can only have made it slower, so the delay comparison may flatter the fix; a clean repeat is in `/mnt/T7/skkai/scratch/live-guards/*_clean`.
+These delays are from a clean repeat of both versions, one after the other. Some of my test suites ran during part of the second one, which can only have slowed the new version.
 
 Material: `/mnt/T7/skkai/scratch/live-guards/` (`record.py`, `compare.py`, `paired.py`).
