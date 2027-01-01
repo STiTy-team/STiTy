@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View, type TextStyle } from 'react-native';
 
 import { useLineLayout } from '@/features/conversation/hooks/use-line-layout';
+import { useRecent } from '@/features/conversation/hooks/use-recent';
 import { useLanguageSettings } from '@/features/conversation/hooks/use-table-settings';
 import {
   entryTableLine,
@@ -19,12 +20,14 @@ import { WaitingDots } from './waiting-dots';
 import { Words } from './words';
 
 const ROWS_KEPT = 2;
+const HIGHLIGHT_MS = 2_400;
+
+type Marks = { unclear?: boolean; corrected?: string[]; highlight?: boolean };
 
 type ItemProps = {
   entry: TranscriptEntry;
   speakerName?: string;
   sameSpeaker: boolean;
-  /** The line is in the live space, which keeps its height until the next line begins. */
   newest: boolean;
   onNameSpeaker?: (speaker: string) => void;
   /** Long press: pick a term out of what was said. */
@@ -43,6 +46,7 @@ export const TranscriptItem = memo(function TranscriptItem({
   const styles = useStyles();
   const settings = useLanguageSettings();
   const layout = useLineLayout();
+  const highlight = useRecent(entry.time, HIGHLIGHT_MS);
   const pin = () => onPinTerm?.(entry.text);
 
   return (
@@ -73,6 +77,9 @@ export const TranscriptItem = memo(function TranscriptItem({
         <Places
           line={readerLine(entryTableLine(entry, settings), settings.myLanguage)}
           newest={newest}
+          unclear={entry.unclear}
+          corrected={entry.corrected}
+          highlight={highlight}
         />
       </Pressable>
       {entry.unclear && <UnclearLabel />}
@@ -108,34 +115,55 @@ const Places = ({
   line: { large, small },
   newest,
   live = false,
+  ...marks
 }: {
   line: ReaderLine;
   newest: boolean;
   live?: boolean;
-}) => {
+} & Marks) => {
   const styles = useStyles();
   const { reader, other } = useLineLayout();
   return (
     <>
       <View style={newest && { minHeight: reader.lineHeight * ROWS_KEPT }}>
-        <Place cell={large} style={{ ...styles.large, ...reader }} dots={live} />
+        <Place cell={large} style={{ ...styles.large, ...reader }} live={live} large {...marks} />
       </View>
-      {small && <Place cell={small} style={{ ...styles.small, ...other }} dots={false} />}
+      {small && <Place cell={small} style={{ ...styles.small, ...other }} live={live} {...marks} />}
     </>
   );
 };
 
-const Place = ({ cell, style, dots }: { cell: TableCell; style: TextStyle; dots: boolean }) => {
+type PlaceProps = Marks & { cell: TableCell; style: TextStyle; live: boolean; large?: boolean };
+
+const Place = ({ cell, style, live, large = false, corrected, ...marks }: PlaceProps) => {
   const { t } = useTranslation();
   const styles = useStyles();
-  if (cell.state === 'folded') return null;
-  if (cell.state === 'missing') {
-    return <Text style={styles.missing}>{t('conversation.noTranslation')}</Text>;
+  const { language, state, text, draft } = cell;
+  if (state === 'folded') return null;
+  if (state === 'missing') {
+    return (
+      <Text style={[style, styles.standIn]}>
+        {t(large ? 'conversation.noTranslationOriginalBelow' : 'conversation.noTranslation')}
+      </Text>
+    );
   }
-  if (!cell.text && !cell.draft) {
-    return dots ? <WaitingDots height={style.lineHeight} /> : <Text style={style}>…</Text>;
+  if (!text && !draft) {
+    return live ? (
+      <WaitingDots height={style.lineHeight} />
+    ) : (
+      <Text style={[style, styles.standIn]}>{t('conversation.translating')}</Text>
+    );
   }
-  return <Words language={cell.language} text={cell.text} draft={cell.draft} style={style} />;
+  return (
+    <Words
+      language={language}
+      text={text}
+      draft={draft}
+      corrected={state === 'translated' ? corrected : undefined}
+      style={style}
+      {...marks}
+    />
+  );
 };
 
 const UnclearLabel = () => {
@@ -150,6 +178,10 @@ const useStyles = makeStyles((colors) => ({
   places: { gap: spacing.xs },
   large: { color: colors.text },
   small: { color: colors.textSecondary },
-  missing: { ...typography.body, color: colors.textTertiary },
+  standIn: {
+    fontFamily: typography.body.fontFamily,
+    fontSize: typography.body.fontSize,
+    color: colors.textTertiary,
+  },
   unclear: { ...typography.small, color: colors.warning },
 }));

@@ -9,13 +9,13 @@ import { goBack } from '@/components/go-back';
 import { IconButton } from '@/components/icon-button';
 import { ScreenHeader } from '@/components/screen-header';
 import { AudioHintNotice } from '@/features/conversation/components/audio-hint-notice';
-import { ErrorBanner } from '@/features/conversation/components/error-banner';
 import { FaceToFaceFeed } from '@/features/conversation/components/face-to-face-feed';
 import { InviteSheet } from '@/features/conversation/components/invite-sheet';
-import { MicOffNotice } from '@/features/conversation/components/mic-off-notice';
 import { LargeFeed } from '@/features/conversation/components/large-feed';
 import { SessionControls } from '@/features/conversation/components/session-controls';
 import { SessionStatusLine } from '@/features/conversation/components/session-status';
+import { StatusStrip } from '@/features/conversation/components/status-strip';
+import { TalkAnnouncer } from '@/features/conversation/components/talk-announcer';
 import { TranscriptFeed } from '@/features/conversation/components/transcript-feed';
 import { getConversationController } from '@/features/conversation/conversation-runtime';
 import { useEndConversation } from '@/features/conversation/hooks/use-end-conversation';
@@ -24,7 +24,6 @@ import { isInConversation } from '@/features/conversation/model/conversation-mac
 import { useConversationPreferences } from '@/features/conversation/model/conversation-preferences';
 import {
   selectCanInvite,
-  selectMicOff,
   useConversationStore,
 } from '@/features/conversation/model/conversation-store';
 import { usePreferencesStore } from '@/stores/preferences-store';
@@ -46,14 +45,12 @@ export const ConversationScreen = () => {
   const endConversation = useEndConversation();
   const controller = getConversationController();
 
-  const error = useConversationStore((state) => state.error);
   const demo = useConversationStore((state) => state.demo);
   const languages = usePreferencesStore((state) => state.languages);
   const largeText = useConversationPreferences((state) => state.largeText);
   const screenLayout = useConversationPreferences((state) => state.screenLayout);
   const holdToTalk = useConversationPreferences((state) => state.holdToTalk);
   const canInvite = useConversationStore(selectCanInvite);
-  const micOff = useConversationStore(selectMicOff);
   const [inviting, setInviting] = useState(false);
 
   // Start normally opens this screen with the session already starting; a direct visit starts it.
@@ -120,6 +117,7 @@ export const ConversationScreen = () => {
           </View>
         }
       />
+      <StatusStrip />
       <View style={styles.feed}>
         {layout === 'faceToFace' ? (
           <FaceToFaceFeed large={large} />
@@ -130,8 +128,7 @@ export const ConversationScreen = () => {
         )}
         <AudioHintNotice />
       </View>
-      {micOff && <MicOffNotice />}
-      {error && <ErrorBanner code={error} />}
+      <TalkAnnouncer />
       <SessionControls holdToTalk={hold} />
       <InviteSheet visible={inviting} onClose={() => setInviting(false)} />
     </SafeAreaView>

@@ -100,7 +100,7 @@
     "nameSpeakerTitle": "¿Quién habla?",
     "nameSpeakerMessage": "El nombre aparece en todas las frases de este hablante. Si una persona quedó dividida en dos hablantes, pon el mismo nombre a ambos. Déjalo vacío para quitar el nombre.",
     "unclear": "Puede haberse oído mal",
-    "noTranslation": "Sin traducción",
+    "noTranslation": "No llegó la traducción.",
     "audioHints": {
       "move_closer": "Tu voz se oye baja. Acércate un poco al teléfono.",
       "audio_clipping": "El sonido es demasiado fuerte. Aléjate un poco del teléfono."
@@ -111,7 +111,16 @@
     "microphoneOn": "Micrófono encendido",
     "startListening": "Empezar a escuchar",
     "serverSlow": "El servidor aún no responde. Seguimos intentándolo.",
-    "hearing": "Se oye a alguien hablar"
+    "hearing": "Se oye a alguien hablar",
+    "translating": "Traduciendo …",
+    "noTranslationOriginalBelow": "No llegó la traducción. El original está abajo.",
+    "connectionLost": "Se perdió la conexión. Reconectando.",
+    "connectionLostDetail": "Lo que se diga ahora no se traducirá.",
+    "connectionRestored": "Conexión restablecida.",
+    "gap": "{{from}}–{{to}} Sin conexión: falta lo que se dijo entonces",
+    "newSentence": "{{count}} frase nueva",
+    "newSentences": "{{count}} frases nuevas",
+    "backToLive": "Volver al directo"
   },
   "conversationSettings": {
     "running": "La conversación sigue en curso",

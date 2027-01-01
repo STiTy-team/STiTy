@@ -100,7 +100,7 @@
     "nameSpeakerTitle": "Wer spricht hier?",
     "nameSpeakerMessage": "Der Name steht bei allen Sätzen dieser Stimme. Wurde eine Person in zwei Stimmen aufgeteilt, gib beiden denselben Namen. Leer lassen, um den Namen zu entfernen.",
     "unclear": "Vielleicht falsch verstanden",
-    "noTranslation": "Keine Übersetzung",
+    "noTranslation": "Es kam keine Übersetzung.",
     "audioHints": {
       "move_closer": "Deine Stimme ist leise. Geh etwas näher ans Telefon.",
       "audio_clipping": "Der Ton ist zu laut. Geh etwas weiter vom Telefon weg."
@@ -111,7 +111,16 @@
     "microphoneOn": "Mikrofon an",
     "startListening": "Zuhören beginnen",
     "serverSlow": "Der Server antwortet noch nicht. Es wird weiter versucht.",
-    "hearing": "Sprache wird gehört"
+    "hearing": "Sprache wird gehört",
+    "translating": "Wird übersetzt …",
+    "noTranslationOriginalBelow": "Es kam keine Übersetzung. Das Original steht darunter.",
+    "connectionLost": "Verbindung verloren. Wird neu verbunden.",
+    "connectionLostDetail": "Was jetzt gesagt wird, wird nicht übersetzt.",
+    "connectionRestored": "Wieder verbunden.",
+    "gap": "{{from}}–{{to}} Verbindung verloren, das Gesagte fehlt",
+    "newSentence": "{{count}} neuer Satz",
+    "newSentences": "{{count}} neue Sätze",
+    "backToLive": "Zurück zum Live-Gespräch"
   },
   "conversationSettings": {
     "running": "Das Gespräch läuft weiter",

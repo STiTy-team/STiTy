@@ -209,13 +209,19 @@ microphone or a socket open.
 ### When the connection drops
 
 The app pings every 2 s and counts a connection as lost when nothing has arrived for 6 to 8 s, but only if
-that server has answered a ping before. It then shows "Reconnecting…" and tries at once and
+that server has answered a ping before. It then shows a strip under the header (`StatusStrip`, which also shows
+errors and "Mic off"), leaves every line where it was, and tries at once and
 after 1, 2, 4, 8 and 8 s more, for 40 s at most, with the `resumeToken` from `ready`
 ([protocol](../docs/WEBSOCKET_PROTOCOL.md#reconnecting)). The server gives back the same seat and sends the
 lines that were missed. If no try works, the conversation pauses with the error, and Resume still
 uses the token.
 
-- What is said during the gap is not translated: the microphone stays on, but its audio is dropped.
+- What is said during the gap is not translated: the microphone stays on, but its audio is dropped. The clock
+  keeps running. If the microphone heard speech meanwhile, or the server had left speech unanswered before the
+  loss was noticed, a line in the transcript gives the time that is missing. It is added one second after the
+  connection is back, so that the lines the server sends again come before it.
+- If the server gives a new seat instead of the old one, the unfinished line is taken away, because its end will
+  never come.
 - Pause turns the microphone off and the tries go on, so a host's room survives; a conversation already paused
   reconnects the same way, without the microphone. End stops the tries and makes one last connection to
   tell the server, so the room closes at once if the network allows and after 45 s otherwise.
@@ -234,13 +240,17 @@ who the transcript is laid out for:
 - **Face to face** (`faceToFace`): the far half shows the other language, turned around, with its labels in
   that language. "Mine" is the near half, so changing my language swaps the sides.
 
-`model/table-line.ts` decides what goes in each language's place. A late translation shows "…", a line without
-one says so, and words in a third language get a tagged row of their own in the shared table. With large text each
+`model/table-line.ts` decides what goes in each language's place. A late translation shows "Translating …", a
+line without one says that none came, unclear lines have a dotted underline and a label, and words in a third language get a tagged row of their own in the shared table. With large text each
 language shows one sentence at a time. Present shows two columns for either shared layout. The demo always plays in Standard.
 
 **Nothing moves while someone talks.** The newest line has its own space at the bottom (`TalkList`) and grows
 down into it. It stays there when it is finished, and steps up once when the next line begins. `useFollow` makes that
-step (220 ms, or at once with reduced motion) and only while the reader is within 60 px of the end.
+step (220 ms, or at once with reduced motion) and only while the reader is within 60 px of the end. Further back
+the text stays where it is, and a button counts the sentences that came meanwhile and returns to the newest.
+
+**Screen readers** hear each finished line once, in the phone owner's language, and hear when the connection is
+lost and when it is back (`TalkAnnouncer`). Words that may still change are not announced.
 
 **Add-ons** (hold to talk, large text, vibrate on translation) are switches in Conversation
 settings, kept in `conversation-preferences.ts`; the controller reads them per chunk and per

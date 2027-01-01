@@ -79,17 +79,19 @@ describe('shared table', () => {
     expect(screen.getAllByText('S1')).toHaveLength(1);
   });
 
-  it('dims unclear lines in both languages, and says when no translation is coming', async () => {
+  it('underlines unclear lines without slanting them, and says what a missing translation is', async () => {
     conversationActions.commit('ko', '뭐라고요', 'What', true);
     conversationActions.commit('en', 'OK.', '');
     conversationActions.commit('en', 'Wait.', '', false, undefined, { pending: true });
     await render(<TranscriptFeed table />);
-    const dim = { color: themes.light.textTertiary, fontStyle: 'italic' };
-    expect(look('뭐라고요')).toMatchObject(dim);
-    expect(look('What')).toMatchObject(dim);
+    const styleOf = (text: string) => StyleSheet.flatten(screen.getByText(text).props.style);
+    const underlined = { textDecorationStyle: 'dotted', color: themes.light.text };
+    expect(styleOf('뭐라고요')).toMatchObject(underlined);
+    expect(styleOf('What')).toMatchObject(underlined);
+    expect(styleOf('뭐라고요').fontStyle).toBeUndefined();
     expect(screen.getAllByText('conversation.unclear')).toHaveLength(1);
     expect(screen.getAllByText('conversation.noTranslation')).toHaveLength(1);
-    expect(screen.getAllByText('…')).not.toHaveLength(0);
+    expect(screen.getAllByText('conversation.translating')).toHaveLength(1);
   });
 
   it('names a speaker by the server’s label, not the number on screen', async () => {

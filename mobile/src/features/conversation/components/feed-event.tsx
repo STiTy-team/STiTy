@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 
 import { languageName } from '@/features/conversation/language-name';
+import { formatElapsed } from '@/features/conversation/hooks/use-elapsed';
 import type { FeedEvent } from '@/features/conversation/model/transcript';
 import { makeStyles, spacing, typography } from '@/theme';
 
@@ -13,6 +14,17 @@ export const FeedEventRow = ({ event }: { event: FeedEvent }) => {
   const { t, i18n } = useTranslation();
   const styles = useStyles();
   const { change } = event;
+
+  if (change.kind === 'gap') {
+    return (
+      <Text style={styles.gap}>
+        {t('conversation.gap', {
+          from: formatElapsed(change.from),
+          to: formatElapsed(change.to),
+        })}
+      </Text>
+    );
+  }
 
   const message = (() => {
     switch (change.kind) {
@@ -45,6 +57,14 @@ export const FeedEventRow = ({ event }: { event: FeedEvent }) => {
 };
 
 const useStyles = makeStyles((colors) => ({
+  gap: {
+    ...typography.caption,
+    color: colors.warning,
+    textAlign: 'center',
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.xl,
+    fontVariant: ['tabular-nums'],
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

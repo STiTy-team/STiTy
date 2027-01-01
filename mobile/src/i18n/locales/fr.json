@@ -100,7 +100,7 @@
     "nameSpeakerTitle": "Qui parle ?",
     "nameSpeakerMessage": "Le nom s’affiche sur toutes les phrases de cet intervenant. Si une même personne apparaît comme deux intervenants, donnez-leur le même nom. Laissez vide pour retirer le nom.",
     "unclear": "Peut-être mal entendu",
-    "noTranslation": "Pas de traduction",
+    "noTranslation": "Aucune traduction reçue.",
     "audioHints": {
       "move_closer": "Votre voix est faible. Rapprochez-vous un peu du téléphone.",
       "audio_clipping": "Le son est trop fort. Éloignez-vous un peu du téléphone."
@@ -111,7 +111,16 @@
     "microphoneOn": "Micro activé",
     "startListening": "Début de l’écoute",
     "serverSlow": "Le serveur ne répond pas encore. Nouvelle tentative en cours.",
-    "hearing": "Parole détectée"
+    "hearing": "Parole détectée",
+    "translating": "Traduction en cours …",
+    "noTranslationOriginalBelow": "Aucune traduction reçue. L’original est en dessous.",
+    "connectionLost": "Connexion perdue. Reconnexion en cours.",
+    "connectionLostDetail": "Ce qui est dit maintenant ne sera pas traduit.",
+    "connectionRestored": "Connexion rétablie.",
+    "gap": "{{from}}–{{to}} Connexion perdue : ce qui a été dit manque",
+    "newSentence": "{{count}} nouvelle phrase",
+    "newSentences": "{{count}} nouvelles phrases",
+    "backToLive": "Revenir au direct"
   },
   "conversationSettings": {
     "running": "La conversation continue",

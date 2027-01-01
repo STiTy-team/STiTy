@@ -115,7 +115,6 @@ export const partialTableLine = (
 
 export type ReaderLine = { large: TableCell; small: TableCell | null };
 
-/** Large is always what this phone's owner reads, whoever spoke; small is the other language. */
 export const readerLine = ({ cells, others }: TableLine, myLanguage: string): ReaderLine => {
   const mine = cells.find(({ language }) => language === myLanguage);
   const other = cells.find(({ language }) => language !== myLanguage);

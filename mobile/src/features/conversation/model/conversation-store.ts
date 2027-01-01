@@ -22,11 +22,9 @@ type ConversationState = {
   entries: TranscriptEntry[];
   events: FeedEvent[];
   partial: LivePartial | null;
-  /** Lines said before `partial` whose final is still on its way, oldest first. */
   closingLines: LivePartial[];
   /** Speech was heard but the server has not answered yet. */
   speechPending: boolean;
-  /** What of this start is done; the microphone counts once its first sound arrives. */
   readiness: Readiness;
   error: ConversationErrorCode | null;
   /** A scripted demo is playing instead of a real conversation. */
@@ -86,6 +84,11 @@ const INITIAL_STATE: ConversationState = {
 
 export const useConversationStore = create<ConversationState>()(() => INITIAL_STATE);
 
+export const elapsedMsOf = (
+  { recordedMs, recordingSince }: Pick<ConversationState, 'recordedMs' | 'recordingSince'>,
+  now = Date.now(),
+): number => recordedMs + (recordingSince === null ? 0 : now - recordingSince);
+
 export const selectInRoom = (state: ConversationState) => state.room?.shared === true;
 
 export const selectIsHost = (state: ConversationState) =>
@@ -113,15 +116,16 @@ const set = useConversationStore.setState;
 export const conversationActions = {
   /** Clears the conversation's data; the phase is the controller's to change. */
   reset: () => set(({ phase }) => ({ ...INITIAL_STATE, phase })),
-  /** Recording time runs only while recording. */
+  /** Recording time runs while the microphone is on, also without a connection. */
   setPhase: (phase: ConversationPhase) =>
     set(({ recordedMs, recordingSince }) => {
       const now = Date.now();
-      const banked = recordedMs + (recordingSince === null ? 0 : now - recordingSince);
+      const banked = elapsedMsOf({ recordedMs, recordingSince }, now);
+      const running = phase === 'recording' || phase === 'reconnecting';
       return {
         phase,
         recordedMs: banked,
-        recordingSince: phase === 'recording' ? (recordingSince ?? now) : null,
+        recordingSince: running ? now : null,
       };
     }),
   setReady: (ready: Partial<Readiness>) =>
@@ -231,7 +235,6 @@ export const conversationActions = {
       ),
     })),
 
-  /** An early piece of a line that still waits for the rest. */
   continueTranslation: (id: string, piece: string): void =>
     set(({ entries }) => ({
       entries: entries.map((entry) =>
@@ -267,8 +270,17 @@ export const conversationActions = {
   recordChange: (change: SettingChange) => {
     nextEventId += 1;
     const id = `event-${nextEventId}`;
-    set(({ entries, events }) => ({
-      events: [...events, { id, after: entries.length, time: Date.now(), change }],
+    set(({ entries, events, partial }) => ({
+      events: [
+        ...events,
+        {
+          id,
+          after: entries.length,
+          ...(partial?.lineId && { afterLine: partial.lineId }),
+          time: Date.now(),
+          change,
+        },
+      ],
     }));
   },
 };

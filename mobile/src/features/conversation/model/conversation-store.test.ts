@@ -1,4 +1,4 @@
-import { conversationActions, useConversationStore } from './conversation-store';
+import { conversationActions, elapsedMsOf, useConversationStore } from './conversation-store';
 
 beforeEach(() => {
   jest.useFakeTimers({ now: 0 });
@@ -19,6 +19,17 @@ describe('recording clock', () => {
 
     expect(useConversationStore.getState().recordedMs).toBe(7_000);
     expect(useConversationStore.getState().recordingSince).toBeNull();
+  });
+});
+
+describe('without a connection', () => {
+  it('goes on counting, because the microphone stays on', () => {
+    conversationActions.setPhase('recording');
+    jest.advanceTimersByTime(5_000);
+    conversationActions.setPhase('reconnecting');
+    jest.advanceTimersByTime(3_000);
+    conversationActions.setPhase('recording');
+    expect(elapsedMsOf(useConversationStore.getState())).toBe(8_000);
   });
 });
 

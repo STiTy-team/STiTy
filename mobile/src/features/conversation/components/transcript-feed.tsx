@@ -87,7 +87,12 @@ export const TranscriptFeed = ({ table = false }: { table?: boolean }) => {
           ))}
         </View>
       )}
-      <TalkList history={history} renderItem={renderItem} liveHeight={liveHeight}>
+      <TalkList
+        history={history}
+        renderItem={renderItem}
+        liveHeight={liveHeight}
+        lineCount={entries.length}
+      >
         {newest.map((item, index) => (
           <Fragment key={item.key}>
             {renderItem(item, newest[index - 1] ?? history[history.length - 1], true)}

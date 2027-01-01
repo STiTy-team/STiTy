@@ -13,6 +13,7 @@ import type { ServerSpeechPort } from '@/services/speech/server-tts-engine';
 import { AUDIO_HINT_MIN_MS } from './audio-hint';
 import {
   CONTEXT_DEBOUNCE_MS,
+  GAP_MARK_DELAY_MS,
   ConversationController,
   RECONNECT_PAUSES_MS,
   STABLE_CONNECTION_MS,
@@ -1672,6 +1673,63 @@ describe('a lost connection to a server that keeps seats', () => {
       ['안녕', 'Hello'],
     ]);
     expect(speech.enqueue).toHaveBeenCalledTimes(spoken);
+  });
+
+  describe('the mark for speech lost with the connection', () => {
+    const loud = new Int16Array(160).fill(12_000).buffer;
+    const marks = () =>
+      useConversationStore
+        .getState()
+        .events.map(({ change }) => change)
+        .filter(({ kind }) => kind === 'gap');
+
+    it('says when something was said meanwhile, after the lines that are sent again', async () => {
+      const { handlers, lose, after, sendChunk, openSession } = await begin();
+      openSession.mockRejectedValueOnce(offline());
+      handlers().onFinal(final('before'));
+      await after(5_000);
+      lose();
+      sendChunk(loud);
+      await after(1_000);
+      expect(phase()).toBe('recording');
+      handlers().onFinal(final('sent again'));
+      expect(marks()).toEqual([]);
+      await after(GAP_MARK_DELAY_MS);
+      expect(marks()).toEqual([{ kind: 'gap', from: 5, to: 6 }]);
+      expect(useConversationStore.getState().events[0]?.after).toBe(2);
+    });
+
+    it('is left out when nobody spoke', async () => {
+      const { lose, after, sendChunk } = await begin();
+      lose();
+      sendChunk(new ArrayBuffer(320));
+      await after(0);
+      await after(GAP_MARK_DELAY_MS);
+      expect(marks()).toEqual([]);
+    });
+
+    it('counts speech the server did not answer before the loss was noticed', async () => {
+      const { handlers, lose, after, sendChunk } = await begin();
+      await after(4_000);
+      handlers().onPartial({ type: 'partial', text: 'so', language: 'en' });
+      await after(3_000);
+      sendChunk(loud);
+      await after(3_000);
+      lose();
+      await after(0);
+      await after(GAP_MARK_DELAY_MS);
+      expect(marks()).toEqual([{ kind: 'gap', from: 4, to: 10 }]);
+    });
+
+    it('does not reach the next conversation', async () => {
+      const { controller, lose, after, sendChunk } = await begin();
+      lose();
+      sendChunk(loud);
+      await after(0);
+      controller.end();
+      await after(GAP_MARK_DELAY_MS);
+      expect(useConversationStore.getState().events).toEqual([]);
+    });
   });
 
   it('puts a line together whose connection dropped halfway', async () => {

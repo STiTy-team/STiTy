@@ -100,7 +100,7 @@
     "nameSpeakerTitle": "Siapa yang berbicara?",
     "nameSpeakerMessage": "Nama ini muncul di semua kalimat pembicara ini. Jika satu orang terbagi menjadi dua pembicara, beri keduanya nama yang sama. Kosongkan untuk menghapus nama.",
     "unclear": "Mungkin salah dengar",
-    "noTranslation": "Tidak ada terjemahan",
+    "noTranslation": "Terjemahan tidak diterima.",
     "audioHints": {
       "move_closer": "Suara Anda pelan. Dekatkan diri sedikit ke ponsel.",
       "audio_clipping": "Suaranya terlalu keras. Menjauhlah sedikit dari ponsel."
@@ -111,7 +111,16 @@
     "microphoneOn": "Mikrofon menyala",
     "startListening": "Mulai mendengarkan",
     "serverSlow": "Server belum merespons. Masih mencoba.",
-    "hearing": "Mendengar ucapan"
+    "hearing": "Mendengar ucapan",
+    "translating": "Menerjemahkan …",
+    "noTranslationOriginalBelow": "Terjemahan tidak diterima. Teks asli ada di bawah.",
+    "connectionLost": "Koneksi terputus. Sedang menghubungkan ulang.",
+    "connectionLostDetail": "Yang diucapkan sekarang tidak akan diterjemahkan.",
+    "connectionRestored": "Terhubung kembali.",
+    "gap": "{{from}}–{{to}} Koneksi terputus, ucapan saat itu tidak ada",
+    "newSentence": "{{count}} kalimat baru",
+    "newSentences": "{{count}} kalimat baru",
+    "backToLive": "Kembali ke percakapan"
   },
   "conversationSettings": {
     "running": "Percakapan masih berlangsung",

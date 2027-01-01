@@ -100,7 +100,7 @@
     "nameSpeakerTitle": "誰が話していますか？",
     "nameSpeakerMessage": "この話者のすべての発言に名前が表示されます。1人が2人の話者に分かれた場合は、両方に同じ名前を付けてください。空にすると名前が消えます。",
     "unclear": "聞き間違いの可能性があります",
-    "noTranslation": "翻訳なし",
+    "noTranslation": "翻訳が届きませんでした。",
     "audioHints": {
       "move_closer": "声が小さいです。スマートフォンに少し近づいてください。",
       "audio_clipping": "音が大きすぎます。スマートフォンから少し離れてください。"
@@ -111,7 +111,16 @@
     "microphoneOn": "マイクはオンです",
     "startListening": "聞き取り開始",
     "serverSlow": "サーバーからまだ応答がありません。再試行を続けています。",
-    "hearing": "声を聞き取っています"
+    "hearing": "声を聞き取っています",
+    "translating": "翻訳中 …",
+    "noTranslationOriginalBelow": "翻訳が届きませんでした。原文は下にあります。",
+    "connectionLost": "接続が切れました。再接続しています。",
+    "connectionLostDetail": "今話している内容は翻訳されません。",
+    "connectionRestored": "再接続しました。",
+    "gap": "{{from}}–{{to}} 接続が切れたため、この間の発言は抜けています",
+    "newSentence": "新しい文 {{count}}件",
+    "newSentences": "新しい文 {{count}}件",
+    "backToLive": "今の会話へ"
   },
   "conversationSettings": {
     "running": "会話は続いています",

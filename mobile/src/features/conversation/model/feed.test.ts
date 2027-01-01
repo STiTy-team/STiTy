@@ -30,6 +30,16 @@ describe('buildFeed', () => {
   });
 });
 
+it('places a change after the line that was unfinished when it happened', () => {
+  const gap = { ...event('gap', 1), afterLine: 'line-2' };
+  const open = { lineId: 'line-2', text: 'cut', language: 'en' };
+  const keys = (...args: Parameters<typeof buildFeed>) => buildFeed(...args).map(({ key }) => key);
+  expect(keys([entry('a')], [gap], [open])).toEqual(['a', 'line-2', 'gap']);
+  const saved = { ...entry('b'), lineId: 'line-2' };
+  expect(keys([entry('a'), saved, entry('c')], [gap])).toEqual(['a', 'line-2', 'gap', 'c']);
+  expect(keys([entry('a'), entry('c')], [gap])).toEqual(['a', 'gap', 'c']);
+});
+
 describe('splitFeed', () => {
   const live = { lineId: 'line-9', text: 'now', language: 'en' };
   const keys = (items: { key: string }[]) => items.map(({ key }) => key);

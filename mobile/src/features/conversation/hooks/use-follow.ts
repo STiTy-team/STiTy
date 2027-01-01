@@ -16,15 +16,13 @@ import {
 } from '@/features/conversation/model/follow';
 
 const STEP_MS = 220;
+const SETTLING_MS = 120;
 
-/**
- * Keeps a list at its newest line, moving there in one short step, until the reader scrolls back.
- * `spacer` is the height to leave above a talk that is shorter than the screen.
- */
 export const useFollow = <Item>(listRef: RefObject<FlatList<Item> | null>) => {
   const reducedMotion = useReducedMotion();
   const size = useRef<ListSize>({ viewport: 0, content: 0, spacer: 0 });
   const offset = useRef(0);
+  const resizedAt = useRef(0);
   const frame = useRef<number | null>(null);
   const followingRef = useRef(true);
   const [following, setFollowing] = useState(true);
@@ -48,10 +46,7 @@ export const useFollow = <Item>(listRef: RefObject<FlatList<Item> | null>) => {
     [listRef],
   );
 
-  const settle = useCallback(() => {
-    size.current.spacer = spacerFor(size.current);
-    setSpacer(size.current.spacer);
-  }, []);
+  const settle = useCallback(() => setSpacer(spacerFor(size.current)), []);
 
   const moveToEnd = useCallback(() => {
     stop();
@@ -78,6 +73,17 @@ export const useFollow = <Item>(listRef: RefObject<FlatList<Item> | null>) => {
 
   useEffect(() => stop, [stop]);
 
+  const resize = useCallback(
+    (change: Partial<ListSize>) => {
+      Object.assign(size.current, change);
+      resizedAt.current = performance.now();
+      if (!followingRef.current) return;
+      stop();
+      frame.current = requestAnimationFrame(moveToEnd);
+    },
+    [moveToEnd, stop],
+  );
+
   return {
     following,
     spacer,
@@ -85,17 +91,16 @@ export const useFollow = <Item>(listRef: RefObject<FlatList<Item> | null>) => {
       follow(true);
       moveToEnd();
     }, [follow, moveToEnd]),
+    onSpacerLayout: ({ nativeEvent }: LayoutChangeEvent) =>
+      resize({ spacer: nativeEvent.layout.height }),
     listProps: {
       scrollEventThrottle: 16,
       onLayout: ({ nativeEvent }: LayoutChangeEvent) => {
-        size.current.viewport = nativeEvent.layout.height;
-        settle();
-        if (followingRef.current) moveToEnd();
+        const shrunkBy = size.current.viewport - nativeEvent.layout.height;
+        resize({ viewport: nativeEvent.layout.height });
+        if (!followingRef.current) moveTo(Math.max(0, offset.current + shrunkBy));
       },
-      onContentSizeChange: (_: number, content: number) => {
-        size.current.content = content;
-        if (followingRef.current) moveToEnd();
-      },
+      onContentSizeChange: (_: number, content: number) => resize({ content }),
       onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
         const next = nativeEvent.contentOffset.y;
         if (frame.current !== null) {
@@ -104,6 +109,8 @@ export const useFollow = <Item>(listRef: RefObject<FlatList<Item> | null>) => {
         }
         offset.current = next;
         const near = isNearEnd(size.current, next);
+        const settling = performance.now() - resizedAt.current < SETTLING_MS;
+        if (followingRef.current && !near && settling) return moveToEnd();
         if (near !== followingRef.current) follow(near);
       },
     },

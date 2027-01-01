@@ -2,7 +2,6 @@ export const NEAR_END = 60;
 
 export type ListSize = { viewport: number; content: number; spacer: number };
 
-/** Keeps the newest line at the bottom while the talk is shorter than the screen. */
 export const spacerFor = ({ viewport, content, spacer }: ListSize): number =>
   Math.max(0, viewport - (content - spacer));
 

@@ -100,7 +100,7 @@
     "nameSpeakerTitle": "누가 말하고 있나요?",
     "nameSpeakerMessage": "이 화자가 한 말에 모두 이 이름이 보여요. 한 사람이 두 화자로 나뉘었다면 같은 이름을 넣어 주세요. 비워 두면 이름이 지워져요.",
     "unclear": "잘못 들었을 수 있어요",
-    "noTranslation": "번역 없음",
+    "noTranslation": "번역이 오지 않았어요.",
     "audioHints": {
       "move_closer": "목소리가 작게 들려요. 휴대폰에 조금 더 가까이 와 주세요.",
       "audio_clipping": "소리가 너무 커요. 휴대폰에서 조금 떨어져 주세요."
@@ -111,7 +111,16 @@
     "microphoneOn": "마이크 켜짐",
     "startListening": "듣기 시작",
     "serverSlow": "서버가 아직 답하지 않아요. 계속 시도하고 있어요.",
-    "hearing": "말소리를 듣고 있어요"
+    "hearing": "말소리를 듣고 있어요",
+    "translating": "번역하는 중 …",
+    "noTranslationOriginalBelow": "번역이 오지 않았어요. 원문은 아래에 있어요.",
+    "connectionLost": "연결이 끊겼어요. 다시 연결하고 있어요.",
+    "connectionLostDetail": "지금 나오는 말은 번역되지 않아요.",
+    "connectionRestored": "다시 연결됐어요.",
+    "gap": "{{from}}–{{to}} 연결이 끊겨 이 사이의 말은 빠졌어요",
+    "newSentence": "새 문장 {{count}}개",
+    "newSentences": "새 문장 {{count}}개",
+    "backToLive": "지금 대화로"
   },
   "conversationSettings": {
     "running": "대화는 계속 이어지고 있어요",

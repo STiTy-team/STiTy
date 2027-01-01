@@ -137,6 +137,58 @@ describe('the place of each language', () => {
   });
 });
 
+describe('lines without a translation', () => {
+  it('says whether it is late or never came, in the large and the small place', async () => {
+    usePreferencesStore.setState({ languages: ['en', 'ko'], myLanguage: 'en' });
+    const key = { translationLanguage: 'en' };
+    const late = conversationActions.commit('ko', '하나', '', false, undefined, {
+      ...key,
+      pending: true,
+    });
+    await renderFeed();
+    expect(screen.getByText('conversation.translating')).toBeTruthy();
+    expect(screen.getByText('하나')).toBeTruthy();
+
+    await act(() => conversationActions.stopAwaitingTranslation(late));
+    expect(screen.queryByText('conversation.translating')).toBeNull();
+    expect(screen.getByText('conversation.noTranslationOriginalBelow')).toBeTruthy();
+
+    await act(() => void conversationActions.commit('en', 'Two', ''));
+    expect(screen.getByText('conversation.noTranslation')).toBeTruthy();
+  });
+});
+
+describe('reading back', () => {
+  const scrollTo = (y: number) =>
+    fireEvent.scroll(screen.getByTestId('talk-list'), {
+      nativeEvent: {
+        contentOffset: { x: 0, y },
+        contentSize: { width: 390, height: 2_000 },
+        layoutMeasurement: { width: 390, height: 600 },
+      },
+    });
+
+  it('counts the sentences that came meanwhile, and goes back on a press', async () => {
+    say('하나');
+    await renderFeed();
+    const list = screen.getByTestId('talk-list');
+    await fireEvent(list, 'layout', { nativeEvent: { layout: { height: 600 } } });
+    await fireEvent(list, 'contentSizeChange', 390, 2_000);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(screen.queryByText('conversation.backToLive')).toBeNull();
+
+    await scrollTo(1_345);
+    expect(screen.queryByText('conversation.backToLive')).toBeNull();
+    await scrollTo(900);
+    expect(screen.getByText('conversation.backToLive')).toBeTruthy();
+    await act(() => void say('둘'));
+    expect(screen.getByText('conversation.newSentence')).toBeTruthy();
+    await act(() => void say('셋'));
+    await fireEvent.press(screen.getByText('conversation.newSentences'));
+    expect(screen.queryByText('conversation.newSentences')).toBeNull();
+  });
+});
+
 describe('unclear lines', () => {
   it('says so in words', async () => {
     say('분명한 말');

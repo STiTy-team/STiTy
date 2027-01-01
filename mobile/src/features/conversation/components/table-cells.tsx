@@ -3,6 +3,7 @@ import { Text, View, type TextStyle } from 'react-native';
 import { useReaderTranslation } from '@/features/conversation/hooks/use-table-settings';
 import { wordGap } from '@/features/conversation/model/live-lines';
 import type { TableLine } from '@/features/conversation/model/table-line';
+import { UNCLEAR_LINE, wrapFor } from '@/features/conversation/text-wrap';
 import { makeStyles, spacing, typography, type ColorScheme } from '@/theme';
 
 type CellTextProps = {
@@ -30,12 +31,19 @@ export const CellText = ({
 }: CellTextProps) => {
   const styles = useStyles(scheme);
   const t = useReaderTranslation(language);
+  const wrap = wrapFor(language);
   if (state === 'folded') return null;
   if (state === 'missing') {
     return <Text style={styles.missing}>{t('conversation.noTranslation')}</Text>;
   }
+  if (state === 'waiting' && !live && !text) {
+    return <Text style={styles.missing}>{t('conversation.translating')}</Text>;
+  }
   return (
-    <Text style={[styles.text, size, unclear && styles.unclear]}>
+    <Text
+      style={[styles.text, size, unclear && styles.unclear, wrap.style]}
+      lineBreakStrategyIOS={wrap.lineBreakStrategyIOS}
+    >
       {text}
       {!!text && !!draft && wordGap(language)}
       {!!draft && <Text style={styles.dim}>{draft}</Text>}
@@ -118,6 +126,6 @@ const useStyles = makeStyles((colors) => ({
   tagSaid: { color: colors.accent },
   text: { ...typography.translation, color: colors.text },
   dim: { color: colors.textTertiary },
-  unclear: { color: colors.textTertiary, fontStyle: 'italic' },
+  unclear: { ...UNCLEAR_LINE, textDecorationColor: colors.warning },
   missing: { ...typography.caption, lineHeight: 26, color: colors.textTertiary },
 }));

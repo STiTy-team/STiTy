@@ -143,7 +143,7 @@ export const SessionControls = ({ holdToTalk = false, present, onInteract }: Pro
             {busy || reconnecting ? (
               <ActivityIndicator color={colors.onAccent} />
             ) : recording ? (
-              <View style={styles.stop} />
+              <Ionicons name="pause" size={30} color={colors.onRecording} />
             ) : (
               <Ionicons
                 name={phase === 'paused' ? 'mic' : 'refresh'}
@@ -271,7 +271,6 @@ const useStyles = makeStyles((colors) => ({
   micRecording: { backgroundColor: colors.recording },
   micIdle: { backgroundColor: colors.accent },
   pressed: { opacity: 0.85 },
-  stop: { width: 22, height: 22, borderRadius: 6, backgroundColor: colors.onRecording },
   holdColumn: { alignItems: 'center', gap: spacing.xs, marginTop: -spacing.lg },
   hold: {
     width: HOLD,

@@ -100,7 +100,7 @@
     "nameSpeakerTitle": "Ai đang nói?",
     "nameSpeakerMessage": "Tên này hiện ở mọi câu của người nói này. Nếu một người bị tách thành hai người nói, hãy đặt cùng một tên cho cả hai. Để trống để xóa tên.",
     "unclear": "Có thể nghe nhầm",
-    "noTranslation": "Không có bản dịch",
+    "noTranslation": "Không nhận được bản dịch.",
     "audioHints": {
       "move_closer": "Giọng bạn hơi nhỏ. Hãy lại gần điện thoại hơn một chút.",
       "audio_clipping": "Âm thanh quá lớn. Hãy lùi xa điện thoại một chút."
@@ -111,7 +111,16 @@
     "microphoneOn": "Micrô đã bật",
     "startListening": "Bắt đầu nghe",
     "serverSlow": "Máy chủ chưa trả lời. Vẫn đang thử.",
-    "hearing": "Đang nghe tiếng nói"
+    "hearing": "Đang nghe tiếng nói",
+    "translating": "Đang dịch …",
+    "noTranslationOriginalBelow": "Không nhận được bản dịch. Bản gốc ở bên dưới.",
+    "connectionLost": "Mất kết nối. Đang kết nối lại.",
+    "connectionLostDetail": "Lời nói lúc này sẽ không được dịch.",
+    "connectionRestored": "Đã kết nối lại.",
+    "gap": "{{from}}–{{to}} Mất kết nối nên thiếu lời nói lúc đó",
+    "newSentence": "{{count}} câu mới",
+    "newSentences": "{{count}} câu mới",
+    "backToLive": "Về hội thoại hiện tại"
   },
   "conversationSettings": {
     "running": "Hội thoại vẫn đang tiếp tục",

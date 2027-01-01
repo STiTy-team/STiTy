@@ -26,7 +26,6 @@ const light = {
   warning: '#8A5A00',
   warningSoft: '#FFF5E0',
 
-  /** Speakers 1 to 4, then over again; their number is always shown as well. */
   speakers: [
     { text: '#2A46AE', background: '#E3E9FB' },
     { text: '#17654C', background: '#DDF1EA' },

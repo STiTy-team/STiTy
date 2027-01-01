@@ -106,6 +106,8 @@ const Half = ({
         history={large ? [] : lines.slice(0, -1)}
         renderItem={renderLine}
         liveHeight={LIVE_HEIGHT}
+        lineCount={saved.length}
+        t={t}
       >
         {newest && <Fragment key={newest.key}>{renderLine(newest)}</Fragment>}
         <View style={styles.space}>

@@ -100,7 +100,7 @@
     "nameSpeakerTitle": "这是谁在说话？",
     "nameSpeakerMessage": "此说话人的所有发言都会显示这个名字。如果同一个人被分成了两个说话人，请为两者填写相同的名字。留空即可移除名字。",
     "unclear": "可能听错了",
-    "noTranslation": "无翻译",
+    "noTranslation": "没有收到译文。",
     "audioHints": {
       "move_closer": "声音较小，请离手机近一点。",
       "audio_clipping": "声音太大，请离手机远一点。"
@@ -111,7 +111,16 @@
     "microphoneOn": "麦克风已打开",
     "startListening": "开始收听",
     "serverSlow": "服务器还没有响应。仍在尝试。",
-    "hearing": "正在听到说话声"
+    "hearing": "正在听到说话声",
+    "translating": "正在翻译 …",
+    "noTranslationOriginalBelow": "没有收到译文。原文在下方。",
+    "connectionLost": "连接已断开。正在重新连接。",
+    "connectionLostDetail": "现在说的话不会被翻译。",
+    "connectionRestored": "已重新连接。",
+    "gap": "{{from}}–{{to}} 连接断开，这段时间说的话已缺失",
+    "newSentence": "{{count}} 条新句子",
+    "newSentences": "{{count}} 条新句子",
+    "backToLive": "回到当前对话"
   },
   "conversationSettings": {
     "running": "对话仍在进行",

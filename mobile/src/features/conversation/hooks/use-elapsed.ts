@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 
-import { useConversationStore } from '@/features/conversation/model/conversation-store';
+import {
+  elapsedMsOf,
+  useConversationStore,
+} from '@/features/conversation/model/conversation-store';
 
 /** Seconds spent recording in this conversation; pauses stop the clock. */
 export const useElapsedSeconds = (): number => {
-  const recordedMs = useConversationStore((state) => state.recordedMs);
   const recordingSince = useConversationStore((state) => state.recordingSince);
   const [now, setNow] = useState(Date.now);
 
@@ -14,8 +16,9 @@ export const useElapsedSeconds = (): number => {
     return () => clearInterval(timer);
   }, [recordingSince]);
 
-  const running = recordingSince === null ? 0 : Math.max(0, now - recordingSince);
-  return Math.floor((recordedMs + running) / 1000);
+  return useConversationStore((state) =>
+    Math.floor(elapsedMsOf(state, Math.max(now, state.recordingSince ?? 0)) / 1000),
+  );
 };
 
 export const formatElapsed = (seconds: number): string => {

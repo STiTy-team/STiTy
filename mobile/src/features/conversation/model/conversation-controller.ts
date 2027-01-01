@@ -37,6 +37,7 @@ import {
 } from './conversation-machine';
 import {
   conversationActions as actions,
+  elapsedMsOf,
   selectCanSetContext,
   selectInRoom,
   selectMicOff,
@@ -80,6 +81,10 @@ export const CONTEXT_DEBOUNCE_MS = 600;
 const SPEAKER_ECHO_TAIL_CHUNKS = 3;
 /** A translation that comes later than this after its line is shown but not spoken. */
 export const LATE_SPEECH_LIMIT_MS = 6_000;
+
+const UNANSWERED_SPEECH_MS = 2_000;
+const LONGEST_UNSEEN_LOSS_MS = 8_000;
+export const GAP_MARK_DELAY_MS = 1_000;
 
 /** How long to wait before each try to reconnect; after the last one the conversation pauses. */
 export const RECONNECT_PAUSES_MS = [0, 1_000, 2_000, 4_000, 8_000, 8_000];
@@ -183,6 +188,10 @@ export class ConversationController {
   /** Lines shown before their translation, by segment and target, and when. */
   private pendingLines = new Map<string, { entryId: string; shownAt: number }>();
   private lines: LiveLines = NO_LIVE_LINES;
+  private gap: Gap | null = null;
+  private gapTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastSpokeAt = 0;
+  private lastHeardAt = 0;
   private closingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly audioHint = new AudioHintDisplay(actions.setAudioHint);
   /** The topic and terms the server last got from this conversation. */
@@ -313,6 +322,7 @@ export class ConversationController {
     this.sentContext = EMPTY_CONTEXT;
     this.saveSpeakerNames();
     this.recordNames = null;
+    this.forgetGap();
     this.setLines(clearLines(this.lines));
     actions.reset();
     this.transition('ended');
@@ -569,6 +579,7 @@ export class ConversationController {
         await this.connect(attempt, RECONNECT_TIMEOUT_MS);
         this.finishAttempt(attempt);
         this.transition('started');
+        this.closeGap();
         return;
       } catch (error) {
         if (attempt.cancelled) return;
@@ -681,8 +692,8 @@ export class ConversationController {
     });
   }
 
-  /** `keepLines`: the server still sends the finals of what was said before the stop. */
   private stopCapture({ keepLines = false } = {}): void {
+    this.closeGap();
     this.audioHint.clear();
     this.echoGuard.reset();
     this.speech.stop();
@@ -710,10 +721,51 @@ export class ConversationController {
     this.fail(code);
   }
 
+  private noteSpeech(pcm: ArrayBuffer): void {
+    const state = useConversationStore.getState();
+    const held = !this.deps.preferences().holdToTalk || state.talking;
+    const listening = state.phase === 'recording' || state.phase === 'reconnecting';
+    const ownVoice =
+      this.speech.activeRoute === 'speaker' && !this.deps.output.cancelsOwnSpeech?.();
+    if (!listening || !held || ownVoice || selectMicOff(state) || !hasSpeechEnergy(pcm)) return;
+    this.lastSpokeAt = Date.now();
+    if (this.gap) this.gap.spoke = true;
+  }
+
+  private openGap(): void {
+    const unanswered =
+      this.lastHeardAt > 0 && this.lastSpokeAt - this.lastHeardAt > UNANSWERED_SPEECH_MS;
+    const now = Date.now();
+    this.gap ??= {
+      startedAt: unanswered ? Math.max(this.lastHeardAt, now - LONGEST_UNSEEN_LOSS_MS) : now,
+      spoke: unanswered,
+    };
+  }
+
+  private closeGap(): void {
+    const { gap } = this;
+    this.gap = null;
+    if (!gap?.spoke) return;
+    const now = Date.now();
+    const to = elapsedMsOf(useConversationStore.getState(), now);
+    const from = Math.max(0, to - (now - gap.startedAt));
+    const change = { kind: 'gap' as const, from: toSeconds(from), to: toSeconds(to) };
+    this.gapTimer = setTimeout(() => actions.recordChange(change), GAP_MARK_DELAY_MS);
+  }
+
+  private forgetGap(): void {
+    this.gap = null;
+    this.lastSpokeAt = 0;
+    this.lastHeardAt = 0;
+    if (this.gapTimer) clearTimeout(this.gapTimer);
+    this.gapTimer = null;
+  }
+
   private handleAudio(pcm: ArrayBuffer): void {
     const store = useConversationStore.getState();
     const { phase, partial, speechPending, talking, readiness } = store;
     if (!readiness.microphone) actions.setReady({ microphone: true });
+    this.noteSpeech(pcm);
     if (phase !== 'recording' || selectMicOff(store)) return;
     // A presenter talks freely: nobody can hold a button on a phone mirrored to a big screen.
     const { presenting } = usePresentingStore.getState();
@@ -733,6 +785,7 @@ export class ConversationController {
   }
 
   private handlePartial(message: PartialMessage): void {
+    this.lastHeardAt = Date.now();
     const { targetLang } = message;
     this.setLines(
       hearPartial(this.lines, {
@@ -780,6 +833,7 @@ export class ConversationController {
 
   /** A final without a translation is shown as said and isn't spoken. */
   private handleFinal(message: FinalMessage): void {
+    this.lastHeardAt = Date.now();
     const text = message.original.trim();
     const language = normalizeLanguageCode(message.language || 'auto');
     const translation = message.translation.trim();
@@ -906,7 +960,7 @@ export class ConversationController {
     this.pausedByBackground = false;
     if (this.seat) {
       if (Date.now() - this.connectedAt >= STABLE_CONNECTION_MS) this.reconnectTries = 0;
-      this.transition('reconnect');
+      if (this.transition('reconnect')) this.openGap();
       actions.stopWaitingForSpeech();
       this.audioHint.clear();
       this.echoGuard.reset();
@@ -934,6 +988,10 @@ export class ConversationController {
     if (plan) this.speech.enqueue({ text: translation, ...plan, ...(speaker && { speaker }) });
   }
 }
+
+type Gap = { startedAt: number; spoke: boolean };
+
+const toSeconds = (ms: number): number => Math.floor(ms / 1_000);
 
 const pendingKeyOf = ({ segmentId, targetLang }: FinalMessage): string =>
   `${segmentId}|${targetLang ?? ''}`;

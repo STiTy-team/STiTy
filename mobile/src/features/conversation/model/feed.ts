@@ -5,33 +5,32 @@ export type FeedItem =
   | { kind: 'live'; key: string; line: LivePartial }
   | { kind: 'event'; key: string; event: FeedEvent };
 
-/** Interleaves setting changes with sentences, each change after the sentences before it. */
+/** Interleaves changes with sentences, each after the sentences before it, also unfinished ones. */
 export const buildFeed = (
   entries: TranscriptEntry[],
   events: FeedEvent[],
   live: LivePartial[] = [],
 ): FeedItem[] => {
+  const lines: FeedItem[] = [
+    ...entries.map((entry) => ({
+      kind: 'entry' as const,
+      key: entry.lineId ?? entry.id,
+      entry,
+    })),
+    ...live.map((line) => ({ kind: 'live' as const, key: line.lineId ?? 'live', line })),
+  ];
+  const placeOf = ({ after, afterLine }: FeedEvent) =>
+    Math.max(after, lines.findLastIndex(({ key }) => key === afterLine) + 1);
   const items: FeedItem[] = [];
-  let next = 0;
-  const placeEvents = (before: number) => {
-    while (next < events.length && events[next]!.after <= before) {
-      const event = events[next++]!;
-      items.push({ kind: 'event', key: event.id, event });
-    }
-  };
-  entries.forEach((entry, index) => {
-    placeEvents(index);
-    items.push({ kind: 'entry', key: entry.lineId ?? entry.id, entry });
-  });
-  placeEvents(Infinity);
-  live.forEach((line) => items.push({ kind: 'live', key: line.lineId ?? 'live', line }));
-  return items;
+  let placed = 0;
+  for (const event of events) {
+    const place = placeOf(event);
+    while (placed < Math.min(place, lines.length)) items.push(lines[placed++]!);
+    items.push({ kind: 'event', key: event.id, event });
+  }
+  return [...items, ...lines.slice(placed)];
 };
 
-/**
- * The newest line keeps the live space, also once it is finished, until the next one begins.
- * Changes made after it stay below it.
- */
 export const splitFeed = (items: FeedItem[]): { history: FeedItem[]; newest: FeedItem[] } => {
   const start = items.findLastIndex(({ kind }) => kind !== 'event');
   return start === -1

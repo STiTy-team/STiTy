@@ -24,18 +24,14 @@ export const SessionStatusLine = ({ prefix }: { prefix?: string }) => {
   const seconds = useElapsedSeconds();
 
   if (phase === 'reconnecting') {
-    return (
-      <Text style={styles.text} accessibilityLiveRegion="polite">
-        {t('conversation.reconnecting')}
-      </Text>
-    );
+    return <Text style={styles.text}>{t('conversation.reconnecting')}</Text>;
   }
   if (isConnecting(phase)) return <Text style={styles.text}>{t('conversation.connecting')}</Text>;
   if (phase !== 'recording' && phase !== 'paused') return null;
 
   const recording = phase === 'recording';
   return (
-    <View style={styles.row} accessibilityLiveRegion="polite">
+    <View style={styles.row}>
       {recording && !micOff && <View style={styles.dot} />}
       <Text style={styles.text} numberOfLines={1}>
         {prefix ??
