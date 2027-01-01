@@ -106,13 +106,9 @@ class RevisingTranslationProcessor(Processor):
         self.controller.reset()
 
     def _min_commit_words(self) -> int:
-        cfg = getattr(self, "cfg", None)
-        tr_cfg = getattr(cfg, "transcription", None)
-        if isinstance(tr_cfg, dict) and tr_cfg.get("min_commit_words") is not None:
-            return int(tr_cfg["min_commit_words"])
-        opts = getattr(tr_cfg, "options", None)
-        if isinstance(opts, dict) and opts.get("min_commit_words") is not None:
-            return int(opts["min_commit_words"])
+        cut_at = self.cfg_settings.get("min_commit_words")
+        if cut_at is not None:
+            return int(cut_at)
         if self.cfg_settings["head_start"] or self.cfg_settings["sentence_slot"]:
             return min(self.cfg_settings["min_src_words"], 2)
         return self.cfg_settings["min_src_words"]

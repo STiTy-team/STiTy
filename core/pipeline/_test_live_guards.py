@@ -3,6 +3,7 @@ import unittest
 
 from core.components.registry import Partial, Transcribed, Translated
 from core.components.transcription.cohere.transcriber import CohereTranscriber
+from core.pipeline import _settings
 from core.pipeline.revising_processor import RevisingTranslationProcessor
 
 MIXED = "Thanks. 그리고 부산 가시면 에스탈티도 있거든요."
@@ -53,6 +54,17 @@ class LiveGuardTests(unittest.TestCase):
         self.assertEqual(len(_run(_open("저는 내일 부산에 갑니다."), newcomer_confidence=0.5)[1]), 1)
         finished = Transcribed("Bonjour tout le monde.", "fr", "dot", 3.0, 3.1, confidence=0.9)
         self.assertEqual(len(_run(finished, _open(french, "fr"), newcomer_confidence=0.5)[1]), 2)
+
+
+    def test_a_sentence_the_recognizer_would_not_cut_yet_is_not_drafted(self):
+        short = _open("Wait, 이모?", "ko")
+        rules = {"min_src_words": 3, "src_step_words": 1, "early_speak": False}
+        self.assertEqual(_run(short, min_commit_words=4, **rules)[0], [])
+        self.assertEqual(_run(short, min_commit_words=2, **rules)[0], ["Wait, 이모?"])
+
+    def test_the_translator_is_told_where_the_recognizer_cuts(self):
+        resolved = {"pipeline": {"agree_k": 2}, "parts": {"transcription": {"kwargs": {"min_commit_words": 4}}}}
+        self.assertEqual(_settings(resolved), {"agree_k": 2, "min_commit_words": 4})
 
 
 class MixedLineTests(unittest.TestCase):
