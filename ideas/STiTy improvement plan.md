@@ -35,7 +35,6 @@ The number in front of each change is its name on every tab. The order is the ra
 | --- | --- | --- | --- | --- | --- | --- |
 | 4 | **4** Microphone-path check on phones | Edit | T1, T4 in noise | 3 points in Chrome; phones not measured | 1 | 0.70 |
 | 6 | **8** Echo: switch on the built check, then a gentle canceller and ducking | Edit, add | Echo, T3 during playback | At equal loudness, 17 → about 7 of 40 lines lost | 4.5 | 0.45 |
-| 7 | **5** Speaker labels: re-measure today’s merge, then finish it | Edit | Wrong voice, wrong colour | 142 of 165 lines right before today; aim for at least 8 more | 1.5 | 0.44 |
 | 14 | **15** Release when the meaning has settled: your SEG idea without SEG data | Edit | Delay on long speech, X4 | 0.1–0.3 s on average in the local and hybrid profiles; 0.5–1.5 s on the slowest tenth of long speech in all profiles | 7 | 0.22 |
 | 15 | **12** Noise self-distillation of the recognizer | Add | T1, T4 | 1.5–2 points on noisy chaos | 10 + rented GPU | 0.17 |
 | 16 | **20** Hybrid profile’s fallback translator on the CPU | Edit | Full GPU memory, late lines | Frees about 2 GB; late lines about 0.6 s sooner | 2 | 0.15 |
@@ -80,7 +79,6 @@ The gains overlap, so don’t add them up. The codes (T1, X1 and so on) are the 
 + Microphone — 4 Hidden denoising: 7 Move-closer hint
 + Voice and overlap detection — 13 Re-listen in overlap: 14 Separation gates
 + Recognizer — 10 Second recognizer: 9 Audio-support score
-+ Language and speaker labels — 5 Speaker labels: 5 Speaker labels
 + Voice queue and voice — 2 Spoken-line lane: short spoken form, trim, stretch, skip last
 + Loudspeaker — 8 Echo check, canceller, ducking: closes the dashed loop back to the microphone
 
@@ -101,7 +99,6 @@ All these weights are my guesses about use, so I scored six situations. Changes 
 | 4 Microphone-path check | 2.0 | .35 | 0.70 | 0.96 | 0.35 | 0.70 | 0.70 | 0.70 |
 | 7 Move-closer hint | 0.8 | .50 | 0.46 | 0.64 | 0.23 | 0.46 | 0.46 | 0.46 |
 | 8 Echo | 1.9 | .50 | 0.45 | 0.90 | 0 | 0 | 0.11 | 0.45 |
-| 5 Speaker labels | 1.2 | .45 | 0.44 | 0.44 | 0.44 | 0.22 | 0.33 | 0.44 |
 | 6 Growing memory | 2.6 | .42 | 0.43 | 0.43 | 0.43 | 0.43 | 0.43 | 0.43 |
 | 9 Audio-support score and M48 | 2.0 | .45 | 0.34 | 0.50 | 0.16 | 0.34 | 0.34 | 0.34 |
 | 10 Second recognizer | 2.7 | .30 | 0.30 | 0.18 | 0.43 | 0.30 | 0.30 | 0.30 |
@@ -378,15 +375,6 @@ Changes are listed by number, which is their name. For the order, see the rankin
 - **How:** record the same minute on an Android phone and an iPhone with the call-mode microphone and with the plain one, next to a computer playing the conversation.
 - **Why it matters:** Android’s voice-call microphone source [may switch noise suppression on](https://source.android.com/docs/core/audio/implement-pre-processing), and in Chrome that raised errors from 14.3% to 17.3% (`agent/idea_results/04_microphone_path.md`).
 - **Cost:** 1 day and two phones. Echo cancelling must stay on. **Wrong if** both recordings score the same.
-
-## 5. Speaker labels
-
-- **Measure first.** Before today, 142 of 165 lines had the right speaker. Today’s merge (seq 197) brought one clip from 6 speakers to the correct 4. Run the 165 lines again before building more.
-- **Then finish it:** let pyannote, already built, pick stretches where exactly one person talks, and give only those to CAM++. Open a new speaker only after two separate pieces. Every 10 s, [test one speaker fewer](https://arxiv.org/pdf/2211.04768) and merge close matches.
-- **Close to an earlier try?** Seq 167 voted over split identities and was not merged. The digest gives two figures for it (149 → 140, and 142 right), so re-read that ledger line before using 142 as the baseline. This fixes the split itself.
-- **Cost:** about 1% of CPU, 1.5 days. Spoken lines keep the voice they had.
-- **Risk:** two people with similar voices become one. That is worse than one person split in two.
-- **Wrong if** it ever merges two real people. Pass needs at least 8 more right lines with at most 2 broken, because 165 lines can’t show less. **Cheapest test:** the 165 stored lines, half a day.
 
 ## 8. Echo
 
@@ -879,7 +867,7 @@ All 92 seed ideas, the five you marked out of scope, the next-steps report and t
 | HI-07 | Short spoken correction for critical errors | Not tried | Later | Needs a reliable alarm, then a listener test. |
 | HI-08 | English to Korean word-order reformulation | Not tried | Ranked #15 | Ask for clause endings that can continue (-는데, -고). |
 | HI-09 | Hold numbers and dates until complete | Number guard in | Ranked #1 | Extend to counters: 열 may become 열흘. |
-| HI-10 | One voice per speaker | Merged today | Already in | Labels decide how often it is the right voice (change 5). |
+| HI-10 | One voice per speaker | Merged today | Already in | Labels decide how often it is the right voice. |
 | RF-01 | Quality estimate per spoken unit | Not connected | Not worth it | The 5% promise became 6.95%, then failed on 8 recordings. |
 | RF-02 | Background check of spoken lines | Split lines only | Test first | Log silently first. Do not speak corrections yet. |
 | RF-03 | Test correction phrasing with listeners | Not tried | Later | Only if HI-07 goes ahead. |
@@ -1696,16 +1684,13 @@ How to read the verdicts is explained on the **Every idea** tab.
 
 | Idea | Verdict | Why | From |
 | --- | --- | --- | --- |
-| Merge speakers that were split by mistake | Ranked #5 | Merged today: 6 labels became the correct 4, on one 26.7 s clip. Re-measure on all scenes, then finish. | 24, plan, second pass; seq 197 |
-| Feed speaker labels only stretches with one clear voice | Ranked #5 | Uses pyannote, already built; about 1% more CPU. | 24, plan |
-| Open a new speaker only after two separate pieces | Ranked #5 | Prevents one person becoming several. | 24, plan |
-| Keep a separate voice profile per language | Ranked #5 | The same person sounds about .165 less alike across languages. | 07, 24 |
-| Never decide the speaker from under 1 s of voice | Ranked #5 | Small models are wrong 11–16% of the time at 0.5 s. | 07, 24, plan |
+| Feed speaker labels only stretches with one clear voice | Not tested | Uses pyannote, already built; about 1% more CPU. | 24, plan |
+| Keep a separate voice profile per language | Not tested | The same person sounds about .165 less alike across languages. | 07, 24 |
+| Never decide the speaker from under 1 s of voice | Not tested | Small models are wrong 11–16% of the time at 0.5 s. | 07, 24, plan |
 | Speaker labels with CAM++ | Already in | 97.9% pure in calm scenes, 92.3% in chaos. | seq 140 |
 | Vote over the line for one speaker | Rejected seq 167 | Result unclear: the ledger summary says 149 to 140 of 165 in one place, 142 of 165 in another. Re-read it. | 24, 23; seq 167 |
 | Cut the audio when the speaker changes | Rejected seq 51 | Word error .1159 to .2146. Conflict: note 07 advised a hard cut. | 07, 24; seq 51 |
 | Tell the translator who is speaking (speaker-tagged memory) | Already in | On in cloud, hybrid and alpha, but checked only by unit tests. Give it a quality run. | 04, 07, 22, second pass; seq 157 |
-| Sort the 23 wrong-speaker lines by cause | Do | Half a day, with the language sort; do it after re-measuring today's merge. Decides change #5. | 24, plan, second pass |
 | Three-second "say hello" at the start | Later | Most certain fix for regular users; needs consent. | 07, 24, 25, seed SP-02 |
 | Nemotron 3 Diarization, offline as a judge | Test first | Best open one: 12.8% far-field error against 21.7%. No Korean result. | 07, 24, plan |
 | Nemotron 3 Diarization, live | Needs bigger GPU | Estimated 1.1–3 times slower than real time on your CPU. | 07, 24, plan |
@@ -1733,7 +1718,7 @@ How to read the verdicts is explained on the **Every idea** tab.
 | Offline test of three separators on the same overlaps | Test first | Stop if the best recovers under 30% of about 103 extra lost words. | 24 |
 | Offline test of the public two-speaker Cohere fine-tune | Test first | No accuracy published; one evening shows what training could recover. | 24, plan |
 | Separation always on | Not worth it | About 80% of table words have no heavy overlap; it harms the louder speaker. | 07, 24, plan |
-| Overlap detector | Already in | Built, off. 1.02 ms per step; changes #5, #9, #13 reuse it. | 24; seq 150 |
+| Overlap detector | Already in | Built, off. 1.02 ms per step; #13 can reuse it. | 24; seq 150 |
 | Use overlap to mute lines | Rejected seq 76 | Flagged 3 of 16 false lines. | 24; seq 76 |
 | Freeze updates during overlap (module M26) | Rejected seq 168 | No clear effect; left off. | 24; seq 168 |
 | Feed a blend of mixed and separated audio | Not worth it | Would change the main line; the similar noise mix gave .240 against .243. | 24 |
@@ -1932,7 +1917,7 @@ How to read the verdicts is explained on the **Every idea** tab.
 | Voice in the browser | Already in | Lost 9–87% of words depending on loudness. | 23; seq 178 |
 | Use 5 or 8 voice steps instead of 3 | Test first | The package supports 5–12. Compare 100 lines by transcribing them. | 23, plan |
 | Newest voice work (SC1): numbers, voices, speed | Already in | Merged today: better number reading, distinct voices, about 32% faster synthesis. | 23, digest, second pass; seq 194 |
-| A distinct stock voice per speaker | Already in | Merged today. It is only as right as the speaker labels, so re-measure those (change #5). | 09, 23, plan, second pass; seq 194 |
+| A distinct stock voice per speaker | Already in | Merged today. It is only as right as the speaker labels, about 3 of 4 lines. | 09, 23, plan, second pass; seq 194 |
 | Mix two preset voices to get more | Later | Cheap trick, unproven. | 23 |
 | OpenVoice cloning on top of Supertonic | Already in | Opt-in; similarity only .15–.38. Remove it if a small clone wins. | 23, plan |
 | Pokka Mini, small cloning voice on the CPU | Test first | 39.7 times real time on an Apple chip; no Korean-only number. | 23, plan |
