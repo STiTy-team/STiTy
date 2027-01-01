@@ -203,6 +203,15 @@ class CommitController:
         self.held = False
         self.tried_numbers: dict[float, set[str]] = {}
 
+    def forget_draft(self) -> None:
+        self.last_src = ""
+        self.last_src_words = 0
+        self.last_draft_text = ""
+        self.drafts = []
+        self.seen_clause_src = ""
+        self.seen_clause_step = -1
+        self.held = False
+
     def reconcile_early_commit(self, final_original: str) -> str:
         if not self.early_emitted_src or not final_original.strip():
             return "translate"

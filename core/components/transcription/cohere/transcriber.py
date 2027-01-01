@@ -419,9 +419,9 @@ class CohereTranscriber(Transcriber):
         self._take(await self._heard(b"A", audio))
         if self.cfg.stity.commit.enable_dot_commit:
             self._commit_to_last_sentence_end()
-        if not self.confirmed and not self.pending:
-            self._settle()
         self._offer_partial()
+        if not self.confirmed and not self.pending and not self.words_gone:
+            self._settle()
         return await self._drain_judged()
 
     async def flush(self, reason: str, speech: Speech | None = None) -> list:
@@ -469,8 +469,7 @@ class CohereTranscriber(Transcriber):
         self._drop_confirmed(len(self.confirmed_languages))
         try:
             await self._open_stream(self.unsettled)
-            self._take(await self._send(b"A", self.unsettled))
-            self._take(await self._send(b"F", b""))
+            self._take(await self._send(b"W", self.unsettled))
             self._drop_confirmed(count_already_said(self.said, self.confirmed.split()))
         except (ProcessError, OSError, TimeoutError) as e:
             log.warning("[ASR-REHEAR] %s: %s", type(e).__name__, e)

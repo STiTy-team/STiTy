@@ -12,14 +12,17 @@ if str(COHERE_DIR) not in sys.path:
 
 from fast_engine import (
     FP8Linear,
+    convert_encoder_pointwise_convs,
     fold_conformer_batchnorm,
     fuse_decoder_projections,
+    fuse_encoder_projections,
     fuse_linear_pair,
     fuse_linear_triple,
     quantize_model_fp8,
     spec_accept_len,
     spec_instant_eos_ok,
     token_margin,
+    triton_fp8_gemv,
     triton_fp8_quant_pad16,
 )
 import worker
@@ -157,6 +160,72 @@ class FastEnginePrimitivesTest(unittest.TestCase):
         self.assertIsInstance(ca.kv_proj, FP8Linear)
         self.assertFalse(ca.kv_proj.always_gemv)
         self.assertTrue(root.model.decoder.layers[0].self_attn.qkv_proj.always_gemv)
+
+    def test_convert_encoder_pointwise_convs_and_fuse_encoder_projections(self):
+        torch.manual_seed(5)
+
+        class _FFN(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.gate_proj = nn.Linear(32, 64, bias=True)
+                self.up_proj = nn.Linear(32, 64, bias=True)
+                self.down_proj = nn.Linear(64, 32, bias=True)
+                self.act_fn = nn.functional.silu
+
+            def forward(self, x):
+                return self.down_proj(self.act_fn(self.gate_proj(x)) * self.up_proj(x))
+
+        class _Conv(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.pointwise_conv1 = nn.Conv1d(32, 64, kernel_size=1, bias=True)
+                self.depthwise_conv = nn.Conv1d(32, 32, kernel_size=5, padding=2, groups=32, bias=True)
+                self.norm = nn.Identity()
+                self.activation = nn.functional.silu
+                self.pointwise_conv2 = nn.Conv1d(32, 32, kernel_size=1, bias=True)
+
+            def forward(self, x, attention_mask=None):
+                h = nn.functional.glu(self.pointwise_conv1(x.transpose(1, 2)), dim=1)
+                h = self.activation(self.norm(self.depthwise_conv(h)))
+                return self.pointwise_conv2(h).transpose(1, 2)
+
+        block = nn.Module()
+        block.feed_forward1 = _FFN()
+        block.feed_forward2 = _FFN()
+        block.conv = _Conv()
+        root = nn.Module()
+        root.model = nn.Module()
+        root.model.encoder = nn.Module()
+        root.model.encoder.layers = nn.ModuleList([block])
+
+        x = torch.randn(1, 12, 32)
+        exp_ff1 = block.feed_forward1(x)
+        exp_conv = block.conv(x)
+
+        self.assertEqual(convert_encoder_pointwise_convs(root), 1)
+        self.assertEqual(fuse_encoder_projections(root), 2)
+        self.assertIsInstance(block.conv.pointwise_conv1, nn.Linear)
+        self.assertIsInstance(block.conv.pointwise_conv2, nn.Linear)
+        self.assertTrue(torch.allclose(block.feed_forward1(x), exp_ff1, atol=1e-5))
+        self.assertTrue(torch.allclose(block.conv(x), exp_conv, atol=1e-5))
+
+    def test_triton_fp8_gemv2_matches_gemv1_and_bf16(self):
+        if not torch.cuda.is_available():
+            return
+        torch.manual_seed(6)
+        lin = nn.Linear(256, 384, bias=True).to("cuda", dtype=torch.bfloat16)
+        fp8 = FP8Linear(lin, always_gemv=True).to("cuda")
+        x = torch.randn(2, 1, 256, device="cuda", dtype=torch.bfloat16)
+        out2 = triton_fp8_gemv(x, fp8.w_fp8, fp8.w_scale, fp8.bias)
+        out0 = triton_fp8_gemv(x[:1], fp8.w_fp8, fp8.w_scale, fp8.bias)
+        out1 = triton_fp8_gemv(x[1:], fp8.w_fp8, fp8.w_scale, fp8.bias)
+        self.assertTrue(torch.allclose(out2[:1], out0, atol=1e-3, rtol=1e-3))
+        self.assertTrue(torch.allclose(out2[1:], out1, atol=1e-3, rtol=1e-3))
+        x_prefill = torch.randn(1, 8, 256, device="cuda", dtype=torch.bfloat16)
+        out_p = fp8.forward_scaled_mm(x_prefill)
+        ref_p = lin(x_prefill).detach()
+        cos = torch.nn.functional.cosine_similarity(out_p.float().flatten(), ref_p.float().flatten(), dim=0)
+        self.assertGreater(float(cos), 0.995)
 
 
 if __name__ == "__main__":

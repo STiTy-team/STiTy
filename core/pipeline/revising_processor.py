@@ -120,6 +120,11 @@ class RevisingTranslationProcessor(Processor):
     def forget_line(self) -> None:
         self.controller.reset()
 
+    def forget_draft(self) -> None:
+        self.controller.forget_draft()
+        if self._drafting is not None:
+            self._drafting[1].cancel()
+
     def _min_commit_words(self) -> int:
         cut_at = self.cfg_settings.get("min_commit_words")
         if cut_at is not None:

@@ -9,6 +9,7 @@ QUIET_VOICED_DBFS = -32.0
 NOISY_SNR_DB = 8.0
 CLIP_FRAC_ALERT = 0.005
 SILENCE_RMS = 1e-5
+MUTED_DBFS = -84.0
 
 
 @dataclass(frozen=True)
@@ -106,12 +107,18 @@ class AcousticTelemetryBus:
             frames = x[: n_frames * step].reshape(n_frames, step)
             frame_rms = np.sqrt(np.mean(frames * frames, axis=1))
             frame_db = 20.0 * np.log10(np.maximum(frame_rms, SILENCE_RMS))
-            p15_db = float(np.percentile(frame_db, 15))
-            if vad_active is False:
-                self._noise_hist.append(float(np.median(frame_db)))
+            live_mask = frame_db > MUTED_DBFS
+            if live_mask.any():
+                live_db = frame_db[live_mask]
+                p15_db = float(np.percentile(live_db, 15))
+                if vad_active is False:
+                    self._noise_hist.append(float(np.median(live_db)))
+                else:
+                    self._noise_hist.append(p15_db)
+                noise_db = float(np.median(self._noise_hist))
             else:
-                self._noise_hist.append(p15_db)
-            noise_db = float(np.median(self._noise_hist))
+                p15_db = -96.0
+                noise_db = float(np.median(self._noise_hist)) if self._noise_hist else -96.0
             gate_lin = max(0.0025, 10.0 ** ((noise_db + 6.0) / 20.0))
             voiced_mask = frame_rms >= gate_lin
             if vad_active is True and not voiced_mask.any():

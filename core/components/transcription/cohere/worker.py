@@ -19,6 +19,8 @@ except ImportError:
     from speaker import MATCH_LIKENESS, CamPlusEmbedder, OnlineSpeakerTracker, logprob_margin
 
 SR = 16000
+ENCODER_FRAME_SAMPLES = 1280
+MUTED_DBFS = -84.0
 WORD_START = "▁"
 MIN_FEATURE_FRAMES = 16
 MAX_TOKENS_PER_SEC = 15
@@ -46,16 +48,28 @@ def said(text: str) -> str:
     return text if os.environ.get("STITY_LOG_SPEECH", "").strip() == "1" else f"<{len(text)} chars>"
 
 
+def snap_grid(samples: int, floor: int = 0) -> int:
+    snapped = (samples // ENCODER_FRAME_SAMPLES) * ENCODER_FRAME_SAMPLES
+    if snapped < floor:
+        snapped = ((floor + ENCODER_FRAME_SAMPLES - 1) // ENCODER_FRAME_SAMPLES) * ENCODER_FRAME_SAMPLES
+    return snapped
+
+
 def trailing_silence(x: np.ndarray, frame: float = 0.03, thr_db: float = 12.0) -> float:
     n = int(frame * SR)
     m = len(x) // n
     if m < 4:
         return 0.0
     energy = 10 * np.log10(np.mean(x[: m * n].reshape(m, n) ** 2, 1) + 1e-10)
-    speech = energy > np.percentile(energy, 10) + thr_db
-    if not speech.any():
+    live = energy > MUTED_DBFS
+    if not live.any():
         return 0.0
-    return (m - 1 - np.flatnonzero(speech)[-1]) * frame
+    speech = live & (energy > np.percentile(energy[live], 10) + thr_db)
+    if speech.any():
+        return (m - 1 - int(np.flatnonzero(speech)[-1])) * frame
+    if not live[-1]:
+        return (m - 1 - int(np.flatnonzero(live)[-1])) * frame
+    return 0.0
 
 
 def common_prefix(a: list, b: list) -> int:
@@ -170,6 +184,7 @@ class CohereModel:
             from fast_engine import build_fast_engine
 
             self.model, self.fast_engine = build_fast_engine(model_id, self.device, self.quant)
+            self.fast_engine.init_fbank(self.processor.feature_extractor)
         elif self.quant in ("4bit", "8bit") and self.device.startswith("cuda"):
             from transformers import BitsAndBytesConfig
 
@@ -201,6 +216,8 @@ class CohereModel:
         gc.collect()
         if self.device.startswith("cuda"):
             torch.cuda.empty_cache()
+        torch.set_num_threads(1)
+        self._spk_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="spk-embed")
         self.special = set(self.tok.all_special_ids)
         self.eos = self.tok.eos_token_id
         self.model.generation_config.max_length = None
@@ -354,13 +371,28 @@ class CohereModel:
         self.last_speaker_vec = None
         self.last_raw_lang = ""
         self.last_lang_margin = 0.0
-        feats = self.processor.feature_extractor(
-            audio, sampling_rate=SR, return_tensors="pt", return_attention_mask=True
-        )
-        if feats.input_features.shape[1] < MIN_FEATURE_FRAMES:
-            return [], None, None
-        features = feats.input_features.to(self.device, self.fast_engine.dtype)
-        mask = feats.attention_mask.to(self.device)
+        spk_future = None
+        if speaker_tracker is not None and (speaker_diarization or speaker_lang_prior > 0.0):
+            tail_n = int(min(len(audio), max(tail_sec, 2.5) * SR))
+            pool = getattr(self, "_spk_pool", None)
+            if pool is not None:
+                spk_future = pool.submit(speaker_tracker.embed_audio, audio[-tail_n:])
+        if getattr(self.fast_engine, "_fbank_mel", None) is not None and len(audio) <= 30 * SR:
+            features, mask = self.fast_engine.extract_features(audio)
+            if features.shape[1] < MIN_FEATURE_FRAMES:
+                if spk_future is not None:
+                    spk_future.cancel()
+                return [], None, None
+        else:
+            feats = self.processor.feature_extractor(
+                audio, sampling_rate=SR, return_tensors="pt", return_attention_mask=True
+            )
+            if feats.input_features.shape[1] < MIN_FEATURE_FRAMES:
+                if spk_future is not None:
+                    spk_future.cancel()
+                return [], None, None
+            features = feats.input_features.to(self.device, self.fast_engine.dtype)
+            mask = feats.attention_mask.to(self.device)
         frames, ck_list, cv_list, alignment = self.fast_engine.encode(features, mask, want_alignment)
         known = sorted(set(self.known_languages) | set(languages))
         for code in known:
@@ -370,7 +402,9 @@ class CohereModel:
             ck_list, cv_list, self._prompt_head, {code: self._lang_token_ids[code] for code in known}
         )
         spk_vec = None
-        if speaker_tracker is not None and (speaker_diarization or speaker_lang_prior > 0.0):
+        if spk_future is not None:
+            spk_vec = spk_future.result()
+        elif speaker_tracker is not None and (speaker_diarization or speaker_lang_prior > 0.0):
             tail_n = int(min(len(audio), max(tail_sec, 2.5) * SR))
             spk_vec = speaker_tracker.embed_audio(audio[-tail_n:])
         logprobs = (
@@ -642,6 +676,7 @@ class LocalAgreementStream:
         self.history: list = []
         self.partial: list = []
         self.step_count = 0
+        self._empty_streak = 0
         self.ready_end_text = ""
         self.ready_end_eol_text = ""
 
@@ -654,6 +689,24 @@ class LocalAgreementStream:
         self.audio = np.concatenate([self.audio, pcm])
         while self.received - self.decoded >= self.poll:
             self._tick(self.decoded + self.poll)
+        return self.final_text()[len(before) :]
+
+    def feed_whole(self, pcm: np.ndarray) -> str:
+        before = self.final_text()
+        if pcm.size:
+            self.audio = np.concatenate([self.audio, pcm])
+        win_samples = int(self.window * SR)
+        while self.received - self.cut > win_samples:
+            chunk_end = self.cut + win_samples
+            prev_cut = self.cut
+            self._step(chunk_end, last=False)
+            if self.cut <= prev_cut:
+                self._hard_cut(chunk_end)
+        if self.received > self.cut or self.partial:
+            self._step(self.received, last=True)
+        self.decoded = self.received
+        self.last_step = self.received
+        self._drop_read_audio()
         return self.final_text()[len(before) :]
 
     def close(self) -> str:
@@ -715,6 +768,12 @@ class LocalAgreementStream:
             self._restart(t)
             return
         ends = last or self._at_endpoint(window)
+        if not ends and not words and self.partial:
+            self._empty_streak += 1
+            if self._empty_streak == 1:
+                return
+        else:
+            self._empty_streak = 0
         n = len(words) if ends else self._agreed(words)
         scores = self._scores(words)
         if not ends and self.sure_end is not None:
@@ -994,25 +1053,29 @@ class LocalAgreementStream:
         return ready_now, ready_eol
 
     def _restart(self, t: int) -> None:
-        self.cut = max(self.cut, t - int(LOOP_RESTART_SEC * SR))
+        target = max(self.cut, t - int(LOOP_RESTART_SEC * SR))
+        self.cut = min(t, snap_grid(target, self.cut))
         self.in_window, self.history, self.partial = [], [], []
+        self._empty_streak = 0
 
     def _hard_cut(self, t: int) -> None:
-        restart = t - int(self.keep * SR)
+        restart = min(t, snap_grid(max(self.cut, t - int(self.keep * SR)), self.cut))
         head = self.audio[self.cut - self.offset : restart - self.offset]
         if self.in_window:
             head, restart = self._window(t), t
         words, _ = self._hypothesis(head, [i for _, ids in self.in_window for i in ids], False)
         self._add_final(words, self._scores(words))
         self.in_window, self.history, self.partial = [], [], []
+        self._empty_streak = 0
         self.cut = restart
 
     def _keep_unconfirmed(self, t: int) -> None:
-        restart = t - int(self.keep * SR)
+        restart = min(t, snap_grid(max(self.cut, t - int(self.keep * SR)), self.cut))
         if self.partial and self.languages:
             words, scores = self._decode_gap(self.audio[self.cut - self.offset : restart - self.offset])
             self._add_final(words, scores)
         self.history, self.partial = [], []
+        self._empty_streak = 0
         self.cut = restart
 
     def _trim(self, alignment, t: int, window_s: float) -> None:
@@ -1028,9 +1091,15 @@ class LocalAgreementStream:
         if cut is None:
             return
         k, gap = cut
-        self.cut += int((spans[k][1] + max(gap, 0) / 2) * SR)
+        delta = int((spans[k][1] + max(gap, 0) / 2) * SR)
+        new_cut = snap_grid(self.cut + delta, self.cut)
+        max_cut = t - int(self.keep * SR)
+        if new_cut > max_cut:
+            new_cut = max(self.cut, (max_cut // ENCODER_FRAME_SAMPLES) * ENCODER_FRAME_SAMPLES)
+        if new_cut <= self.cut:
+            new_cut = self.cut + delta
+        self.cut = new_cut
         self.in_window = self.in_window[k + 1 :]
-        self.history = []
 
     def _spans(self, alignment, units: list):
         groups = self._word_groups(units, by_letter=True)
@@ -1377,6 +1446,20 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         meta.get("spoken_text") or "",
                     )
                     await reply(**result)
+                elif op == b"W":
+                    pcm = np.frombuffer(payload, np.int16).astype(np.float32) / 32768.0
+                    final = await loop.run_in_executor(gpu, stream.feed_whole, pcm)
+                    await reply(
+                        final=final,
+                        pending="",
+                        language=stream.lang,
+                        latin=stream.latin_language,
+                        **stream.new_words(),
+                        speaker=stream.speaker,
+                        speaker_scores=speaker_tracker.last_scores,
+                        secondary=stream.pop_secondary(),
+                    )
+                    stream = None
                 elif op == b"F":
                     final = await loop.run_in_executor(gpu, stream.close)
                     await reply(

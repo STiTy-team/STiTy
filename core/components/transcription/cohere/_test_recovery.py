@@ -234,7 +234,7 @@ class RehearTest(unittest.TestCase):
                 if op == b"S":
                     asked.append(json.loads(payload)["languages"])
                 text, language, score = first if len(asked) == 1 else again
-                words = text.split() if op == b"F" else []
+                words = text.split() if op in (b"F", b"W") else []
                 return {"final": " ".join(words), "pending": "", "language": language, "scores": [[score, 1]] * len(words)}
 
             t._send = send

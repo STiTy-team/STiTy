@@ -39,16 +39,38 @@ class SpokenUtterance:
         return self.audio.size / RATE
 
 
+def _next_smooth(k: int) -> int:
+    n = max(1, int(k))
+    while True:
+        r = n
+        for p in (2, 3, 5, 7):
+            while r % p == 0:
+                r //= p
+        if r == 1:
+            return n
+        n += 1
+
+
 def to_rate(audio: np.ndarray, sample_rate: int) -> np.ndarray:
     x = np.asarray(audio, dtype=np.float32).reshape(-1)
     if sample_rate == RATE or x.size == 0:
         return x
-    size = round(x.size * RATE / sample_rate)
-    spectrum = np.fft.rfft(x)
-    kept = np.zeros(size // 2 + 1, dtype=spectrum.dtype)
+    size = max(1, round(x.size * RATE / sample_rate))
+    g = math.gcd(sample_rate, RATE)
+    step_in, step_out = sample_rate // g, RATE // g
+    k = _next_smooth((x.size + step_in - 1) // step_in)
+    pad_in, pad_out = k * step_in, k * step_out
+    if pad_in > x.size:
+        x_pad = np.zeros(pad_in, dtype=np.float32)
+        x_pad[: x.size] = x
+    else:
+        x_pad = x
+    spectrum = np.fft.rfft(x_pad)
+    kept = np.zeros(pad_out // 2 + 1, dtype=spectrum.dtype)
     n = min(kept.size, spectrum.size)
     kept[:n] = spectrum[:n]
-    return (np.fft.irfft(kept, size) * (size / x.size)).astype(np.float32)
+    out = np.fft.irfft(kept, pad_out)[:size] * (pad_out / pad_in)
+    return out.astype(np.float32, copy=False)
 
 
 def play_faster(audio: np.ndarray, step_sec: float, starts_sec: list[float], end_sec: float) -> np.ndarray:
@@ -84,20 +106,38 @@ def least_heard_stretch(heard: str, spoken: str) -> float:
     return min(heard_in(heard[i : i + STRETCH_LETTERS], spoken) for i in starts)
 
 
-def place(line: np.ndarray, spoken: np.ndarray, earliest: int, latest: int) -> tuple[float, int]:
-    """How strongly `spoken` is heard in `line`, and at which sample of `line` it starts."""
-    size = 1 << int(line.size + spoken.size).bit_length()
-    cross = np.fft.rfft(line, size) * np.conj(np.fft.rfft(spoken, size))
-    hz = np.fft.rfftfreq(size, 1.0 / RATE)
-    cross = np.where((hz >= BAND_HZ[0]) & (hz <= BAND_HZ[1]), cross / (np.abs(cross) + 1e-12), 0.0)
+def _place_with_fft(
+    line_size: int,
+    line_fft: np.ndarray,
+    size: int,
+    band_lo: int,
+    band_hi: int,
+    spoken: np.ndarray,
+    earliest: int,
+    latest: int,
+) -> tuple[float, int]:
+    starts = np.arange(max(earliest, 1 - spoken.size), min(latest, line_size - 1) + 1)
+    if starts.size == 0:
+        return 0.0, 0
+    cross = np.zeros(line_fft.size, dtype=np.complex64)
+    prod = line_fft[band_lo:band_hi] * np.conj(np.fft.rfft(spoken, size).astype(np.complex64)[band_lo:band_hi])
+    cross[band_lo:band_hi] = prod / (np.abs(prod) + np.float32(1e-12))
     peaks = np.abs(np.fft.irfft(cross, size))
-    noise = float(np.sqrt(np.mean(peaks**2)))
-    starts = np.arange(max(earliest, 1 - spoken.size), min(latest, line.size - 1) + 1)
-    if starts.size == 0 or noise <= 0.0:
+    noise = float(np.sqrt(np.mean(peaks * peaks)))
+    if noise <= 0.0:
         return 0.0, 0
     values = peaks[starts % size]
     at = int(np.argmax(values))
     return float(values[at]) / noise, int(starts[at])
+
+
+def place(line: np.ndarray, spoken: np.ndarray, earliest: int, latest: int) -> tuple[float, int]:
+    """How strongly `spoken` is heard in `line`, and at which sample of `line` it starts."""
+    size = 1 << int(line.size + spoken.size).bit_length()
+    line_fft = np.fft.rfft(line, size).astype(np.complex64)
+    band_lo = int(math.ceil(BAND_HZ[0] * size / RATE))
+    band_hi = int(math.floor(BAND_HZ[1] * size / RATE)) + 1
+    return _place_with_fft(line.size, line_fft, size, band_lo, band_hi, spoken, earliest, latest)
 
 
 def pick_non_echo_track(
@@ -228,10 +268,17 @@ class EchoDetector:
             return EchoDecision(False, "too_short")
 
         strongest, best, placed = 0.0, candidates[-1], []
+        max_spoken = max(u.audio.size for u in candidates)
+        fft_size = 1 << int(line.size + max_spoken).bit_length()
+        line_fft = np.fft.rfft(line, fft_size).astype(np.complex64)
+        band_lo = int(math.ceil(BAND_HZ[0] * fft_size / RATE))
+        band_hi = int(math.floor(BAND_HZ[1] * fft_size / RATE)) + 1
         for spoken in candidates:
             earliest = int((spoken.sent_sec - start_sec) * RATE)
             latest = int((spoken.expected_end_sec - spoken.seconds + self.max_delay_sec - start_sec) * RATE)
-            strength, start = place(line, spoken.audio, earliest, latest)
+            strength, start = _place_with_fft(
+                line.size, line_fft, fft_size, band_lo, band_hi, spoken.audio, earliest, latest
+            )
             if strength > strongest:
                 strongest, best = strength, spoken
             if strength >= self.min_audio_match:

@@ -1,9 +1,17 @@
 import gc
+import logging
 import math
+import os
 import threading
+
+os.environ.setdefault("TRITON_DEFAULT_FP_FUSION", "1")
+os.environ.setdefault("TRITON_ALLOW_FP_FUSION", "1")
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+
+log = logging.getLogger(__name__)
 
 FP8_MAX = 448.0
 _TRITON_LOCK = threading.Lock()
@@ -327,6 +335,16 @@ def _make_triton_fp8_quant_pad16():
                     mask=mask,
                 )
             return
+        if K <= BLOCK_K:
+            offs = tl.arange(0, BLOCK_K)
+            mask = offs < K
+            vals = tl.load(x_ptr + row * stride_xm + offs * stride_xk, mask=mask, other=0.0).to(tl.float32)
+            amax = tl.max(tl.abs(vals), axis=0)
+            scale = tl.maximum(amax, 1e-8) / 448.0
+            tl.store(xs_ptr + row, scale)
+            q = (vals * (1.0 / scale)).to(tl.float8e4nv)
+            tl.store(xq_ptr + row * stride_qm + offs * stride_qk, q, mask=mask)
+            return
         amax = 0.0
         for k0 in range(0, K, BLOCK_K):
             offs = k0 + tl.arange(0, BLOCK_K)
@@ -340,7 +358,7 @@ def _make_triton_fp8_quant_pad16():
             offs = k0 + tl.arange(0, BLOCK_K)
             mask = offs < K
             vals = tl.load(x_ptr + row * stride_xm + offs * stride_xk, mask=mask, other=0.0).to(tl.float32)
-            q = tl.minimum(tl.maximum(vals * inv_scale, -448.0), 448.0).to(tl.float8e4nv)
+            q = (vals * inv_scale).to(tl.float8e4nv)
             tl.store(xq_ptr + row * stride_qm + offs * stride_qk, q, mask=mask)
 
     def run(x2d: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -389,9 +407,9 @@ def fp8_linear(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor) -> t
     x2d = x.reshape(-1, x.shape[-1])
     M, K = x2d.shape
     N = w_fp8.shape[0]
-    if M <= 2:
+    if M <= 3:
         return triton_fp8_gemv(x, w_fp8, w_scale)
-    if M >= 8 and K % 16 == 0 and N % 16 == 0 and has_fp8_tensor_cores(x.device):
+    if M >= 4 and K % 16 == 0 and N % 16 == 0 and has_fp8_tensor_cores(x.device):
         x_q, x_scale = triton_fp8_quant_pad16(x2d.contiguous())
         out = torch._scaled_mm(
             x_q,
@@ -594,7 +612,13 @@ class FastHyMTEngine:
             return []
         max_prompt = self.max_seq_len - 1
         if len(prompt_ids) > max_prompt:
-            prompt_ids = prompt_ids[-max_prompt:]
+            keep_head = min(64, max_prompt // 4)
+            keep_tail = max_prompt - keep_head
+            log.warning(
+                "[HYMT-TRUNC] prompt %d tokens exceeds %d; keeping head=%d + tail=%d",
+                len(prompt_ids), max_prompt, keep_head, keep_tail,
+            )
+            prompt_ids = prompt_ids[:keep_head] + prompt_ids[-keep_tail:]
         seq_len = len(prompt_ids)
         max_new = min(max_new_tokens, self.max_seq_len - seq_len)
         if max_new <= 0:

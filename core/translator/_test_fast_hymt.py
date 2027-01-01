@@ -60,6 +60,26 @@ class FastHyMTKernelTest(unittest.TestCase):
         self.assertEqual(eng.generate([], 10, {1}), [])
         self.assertEqual(eng.generate([1, 2], 0, {1}), [])
 
+    def test_prompt_truncation_keeps_instruction_head_and_source_tail(self):
+        eng = FastHyMTEngine.__new__(FastHyMTEngine)
+        eng.max_seq_len = 21
+        eng._cached_prompt = []
+        eng._gen_lock = threading.Lock()
+        eng.k_cache = torch.zeros(1)
+        seen = []
+
+        def fake_prefill(inp, start_pos=0):
+            seen.append(inp[0].tolist())
+            return torch.tensor(1)
+
+        eng._prefill = fake_prefill
+        long_prompt = list(range(100, 140))
+        with patch("torch.cuda.device", lambda _: nullcontext()):
+            eng.generate(long_prompt, 4, {1})
+        self.assertEqual(len(seen[0]), 20)
+        self.assertEqual(seen[0][:5], long_prompt[:5])
+        self.assertEqual(seen[0][-15:], long_prompt[-15:])
+
     def test_it_stops_when_nobody_waits_for_the_reply(self):
         eng = FastHyMTEngine.__new__(FastHyMTEngine)
         eng.max_seq_len, eng._cached_prompt, eng._gen_lock = 64, [], threading.Lock()
