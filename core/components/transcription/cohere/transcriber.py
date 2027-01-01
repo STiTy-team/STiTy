@@ -46,6 +46,7 @@ UNVOICED_QUIETER_DB = 9.0
 LINE_LEVELS_KEPT = 8
 OWN_VOICE_CHUNKS_KEPT = 1024
 MIN_LINE_LEVELS = 3
+HELD_WORDS = 3
 LOUD_SHARE = 0.2
 WORKER_LOG = Path(tempfile.gettempdir()) / f"{WORKER_NAME}.log"
 STREAMING_LANGUAGES = frozenset(
@@ -356,6 +357,7 @@ class CohereTranscriber(Transcriber):
         self.said: list[str] = []
         self.partial_seq = 0
         self.partial_text = ""
+        self.words_gone = False
         self._partial_key: tuple = ()
         self._telemetry = AcousticTelemetryBus() if self.settings["quiet_leveling"] else None
         self.out: list = []
@@ -421,7 +423,7 @@ class CohereTranscriber(Transcriber):
                 await self._rehear_at_home()
         self._commit_confirmed(reason)
         self._settle()
-        self._offer_partial()
+        self._offer_partial(at_end=True)
         return self._drain()
 
     def _is_unproven(self) -> bool:
@@ -788,6 +790,7 @@ class CohereTranscriber(Transcriber):
     ) -> None:
         if not text:
             return
+        self._give_up_gone_words(text)
         timed = [span for span in spans if span]
         if timed and self._is_line_unvoiced(timed[0][0], timed[-1][1]):
             self._drop_line(text)
@@ -809,6 +812,7 @@ class CohereTranscriber(Transcriber):
                 speaker_scores=self.speaker_scores if speaker else (),
             )
         )
+        self.partial_text = ""
 
     def _heard_between(self, start: float, end: float) -> list:
         found = []
@@ -874,6 +878,10 @@ class CohereTranscriber(Transcriber):
             return 0.0
         return max(0.0, consumed / audio_mod.SAMPLING_RATE - voiced_until)
 
+    def _is_voice_heard(self) -> bool:
+        vad = getattr(self, "_vad", None)
+        return bool(getattr(vad, "voiced_until", 0.0)) and round(self._vad_silence_sec(), 2) == 0
+
     def _partial_language(self) -> str:
         words = self.confirmed.split()
         pending = self.pending.split()
@@ -882,12 +890,25 @@ class CohereTranscriber(Transcriber):
         heard = self.confirmed_languages + [self.word_language_heard()] * len(pending)
         return self.language_of(" ".join(words + pending), heard)
 
-    def _offer_partial(self) -> None:
+    def _give_up_gone_words(self, text: str) -> None:
+        if not self.words_gone:
+            return
+        if bare(self.partial_text.split()[:HELD_WORDS]) != bare(text.split()[:HELD_WORDS]):
+            self._offer_no_text()
+        self.words_gone = False
+
+    def _offer_partial(self, *, at_end: bool = False) -> None:
         text = turns.without_needless_spaces(f"{self.confirmed} {self.pending}".strip())
         if text and self.is_open_line_unvoiced():
             self._offer_no_text()
             return
         sil = round(self._vad_silence_sec(), 2)
+        if text:
+            self._give_up_gone_words(text)
+        elif not at_end and self._is_voice_heard() and len(self.partial_text.split()) >= HELD_WORDS:
+            self.words_gone = True
+            return
+        self.words_gone = False
         key = (text, self.ready_end, self.ready_end_eol if sil >= 0.25 else "")
         if key == getattr(self, "_partial_key", ()):
             return
