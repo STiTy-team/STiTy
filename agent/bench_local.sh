@@ -9,6 +9,7 @@ set -euo pipefail
 config=${1:?pipeline}; dataset=${2:?dataset}; tag=${3:-run}
 [[ ${STITY_BENCH_PACE:-realtime} == fast && $tag != *-fast ]] && tag="$tag-fast"
 root=$(git rev-parse --show-toplevel); cd "$root"
+while [[ -n ${STITY_GPU_HOLD:=/mnt/T7/skkai/scratch/gpu.hold} && -f $STITY_GPU_HOLD ]]; do sleep 1; done
 mkdir -p agent/logs agent/runs
 log="agent/logs/$(date +%Y%m%dT%H%M%S)_${tag}.log"
 
