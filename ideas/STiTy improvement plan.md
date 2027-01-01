@@ -18,15 +18,17 @@
 
 Set after the merge, from both documents, the counts in ledger 230 to 234 and what one laptop without phones can test.
 
+**Rule since ledger 240:** STiTy is one system without choices. A tested idea joins it or is dropped, never added as an option. When results conflict, the simpler design wins.
+
 | Order | What | Items | Why here |
 | --- | --- | --- | --- |
-| 1 | Small faults | FA-4, FA-5, FA-13, FA-14, FA-16 | The rest of FA is done. These spoil tests |
-| 2 | Build number and one log row per line | F0-s1, F2-a | Otherwise the next test with people ends in guesses |
-| 3 | One steady voice per person | F2-b to F2-i | The most striking fault people reported |
+| 1 | Small faults: done but FA-16 | FA-4, FA-5, FA-13, FA-14, FA-16 | The rest of FA is done. These spoil tests |
+| 2 | Done: build number and one log row per line | F0-s1, F2-a | Otherwise the next test with people ends in guesses |
+| 3 | Main repairs done: one steady voice per person | F2-b to F2-i | The most striking fault people reported |
 | 4 | Short sounds and music: count the damage, then guards | F4-a, F4-c, F4-g, F11-a, F11-b | Also lowers false speakers |
-| 5 | Language lists per room, several phones | F10-a to F10-k, F9-a to F9-k | Needed before visitors use their own phones |
-| 6 | 30B translator for finished lines | 22 | Speed passed with 4 threads, quality is being judged |
-| 7 | Display and marks for cut-off sentences | F6, F8-a to F8-d | |
+| 5 | Languages done (ledger 241). Several phones: test queued | F10-a to F10-k, F9-a to F9-k | Needed before visitors use their own phones |
+| 6 | Rejected: 30B translator for finished lines | 22 | Ledger 239 |
+| 7 | Display. Cut-off sentences are rejected (ledger 238) | F6, F8-a to F8-d | The first words of a talk come about 2.5 s late, cause being found |
 | 8 | Lab tests on words and tokens | F12-k, F12-l, F13-b, F13-c, F17-E, F17-G | Each can end an idea cheaply |
 | 9 | The rest of the small ideas in the index | | |
 | Needs you or hardware | | 4, 8, 12, A-S3, F0-d and F0-q, F6-a, F7-e, F11-g, F14-a, F19 | |
@@ -43,7 +45,7 @@ Set after the merge, from both documents, the counts in ledger 230 to 234 and wh
 | 13 | Re-listen from where the second speaker starts | Overlap | A: Detail by stage > 13. Re-listen from the second speaker | Offline on the stored table recording, half a day | Wrong if it recovers under 10 words at the table | 2 days; about 60 ms per overlap | GPU | F9-a, OVL-1 | rejected (ledger 230) |
 | 14 | Gates for today's separation | Overlap: duplicates, wrong labels | A: Detail by stage > 14. Gates for today’s separation | The overlaps of the merged check with and without gates, next to a speaker-aware Cohere fine-tune | Wrong if duplicates and wrong labels don't halve at equal recall | 3 days, CPU only | none | F9-a, OVL-2, OVL-3 | rejected (ledger 230) |
 | 21 | Decode when a word ends, not every 0.5 s | Delay | A: Detail by stage > 21. Decode when a word ends | Offline on stored audio, half a day once the head is exposed | Wrong if these decodes match the final word less often than today's | 4 days; about 5% of the GPU, 38 MB | GPU | F13-b, F17-J, GPU-3 | rejected (ledger 229) |
-| 22 | 30B translator in ordinary memory for finished lines | X3, X6 | A: Detail by stage > 22. A 30B translator for finished lines | Speed first, in one hour | Wrong if it wins under 60% of blind comparisons on 100 Korean lines, or voice starts over 100 ms later | 4 days; 9.4 GB memory; 2–3 s per line | none; licence and memory size to check | F17-s4, LOOP-1 | open |
+| 22 | 30B translator in ordinary memory for finished lines | X3, X6 | A: Detail by stage > 22. A 30B translator for finished lines | Speed first, in one hour | Wrong if it wins under 60% of blind comparisons on 100 Korean lines, or voice starts over 100 ms later | 4 days; 9.4 GB memory; 2–3 s per line | none; licence and memory size to check | F17-s4, LOOP-1 | rejected (ledger 239): beats only the small local translator, 13 GB for offline use |
 | A-S1 | Repair references, starting with the 17 bad ones among the 80 worst lines | Gains can't be seen | A: STiTy improvement plan > First, make gains visible (about 8 days) | not needed | Removes up to about .008 COMET of false error | 1–2 days | none | EVAL-4 | open |
 | A-S2 | About 40 regression clips, one per row of the failures tab | Fixed failures come back | A: STiTy improvement plan > First, make gains visible (about 8 days) | not needed | A fixed failure can't come back unnoticed | 1.5 days | none | EVAL-5, F15-d | open |
 | A-S3 | Measure the real echo level on a laptop and two phones | Echo | A: STiTy improvement plan > First, make gains visible (about 8 days) | The measurement | See change 8 | 1 day | phone | 8, ECHO-4, F7-e | open |
