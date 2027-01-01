@@ -16,7 +16,7 @@ class NumberTests(unittest.TestCase):
                 "It costs $1,250.50.": "It costs one thousand two hundred fifty point five zero dollars.",
                 "3,400,000 people": "three million four hundred thousand people",
                 "₩5,000, please": "five thousand won, please",
-                "$3.5 million": "3.5 million dollars",
+                "$3.5 million": "three point five million dollars",
                 "$50": "50 dollars",
                 "10~15%": "10 to fifteen percent",
                 "25000": "twenty-five thousand",
@@ -46,17 +46,28 @@ class NumberTests(unittest.TestCase):
         )
 
     def test_what_is_not_a_large_amount_stays_as_written(self):
-        for text in ("in 1998", "010-1234-5678", "Galaxy S2100", "3:30", "450", "v1.2.3000", "007"):
+        for text in ("010-1234-5678", "Galaxy S2100", "3:30", "450", "v1.2.3000", "007"):
             for lang in ("en", "ko"):
-                if (text, lang) != ("in 1998", "ko"):
-                    self.assertEqual(spell_numbers(text, lang), text)
+                self.assertEqual(spell_numbers(text, lang), text)
         self.assertEqual(spell_numbers("1,200人", "ja"), "1,200人")
+
+    def test_english_years_are_read_in_pairs(self):
+        self.check(
+            "en",
+            {
+                "in 1998": "in nineteen ninety-eight",
+                "Um, 2015.": "Um, twenty fifteen.",
+                "2005, 2000": "two thousand five, two thousand",
+                "1905 or 1900": "nineteen oh five or nineteen hundred",
+                "1500 people": "fifteen hundred people",
+            },
+        )
 
     def test_short_money_suffixes(self):
         self.check(
             "en",
             {
-                "$3.5M or $20k": "3.5 million dollars or 20 thousand dollars",
+                "$3.5M or $20k": "three point five million dollars or 20 thousand dollars",
                 "$5bn.": "5 billion dollars.",
                 "$1": "1 dollar",
                 "$1-2": "$1-2",

@@ -124,7 +124,7 @@ def serve_stdio(*, num_threads: int, total_step: int) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--threads", type=int, default=4)
-    ap.add_argument("--steps", type=int, default=5)
+    ap.add_argument("--steps", type=int, default=4)
     args = ap.parse_args()
     serve_stdio(num_threads=args.threads, total_step=args.steps)
 

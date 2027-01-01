@@ -1,7 +1,10 @@
 import re
 from decimal import Decimal
 
-CURRENCY = {"en": {"$": "dollars", "₩": "won"}, "ko": {"$": "달러", "₩": "원"}}
+CURRENCY = {
+    "en": {"$": "dollars", "₩": "won", "€": "euros", "£": "pounds"},
+    "ko": {"$": "달러", "₩": "원", "€": "유로", "£": "파운드"},
+}
 RANGE_WORD = {"en": " to ", "ko": "에서 "}
 SPELLED_FROM = 1000
 YEARS = range(1100, 2100)
@@ -22,9 +25,9 @@ SUFFIXES = {"k": (10**3, "thousand"), "m": (10**6, "million"), "b": (10**9, "bil
 
 EN_SCALES_RE = re.compile(r"^\s+(?:thousand|million|billion|trillion)\b", re.IGNORECASE)
 _INTEGER = r"(?:\d{1,3}(?:,\d{3})+|\d+)"
-_RANGE_RE = re.compile(r"(?<=\d)\s*[~〜～]\s*(?=\d)")
+_RANGE_RE = re.compile(r"(?<=\d)\s*[~〜～–]\s*(?=\d)")
 _CURRENCY_RE = re.compile(
-    rf"([$₩])\s?({_INTEGER}(?:\.\d+)?)(?![\d,.]*\d)((?:\s(?:thousand|million|billion|trillion)\b|\s?[천만억조]+|(?:[Bb]n|[KkMmBb])(?![A-Za-z]))?)(?![A-Za-z]|-\d)"
+    rf"([$₩€£])\s?({_INTEGER}(?:\.\d+)?)(?![\d,.]*\d)((?:\s(?:thousand|million|billion|trillion)\b|\s?[천만억조]+|(?:[Bb]n|[KkMmBb])(?![A-Za-z]))?)(?![A-Za-z]|-\d)"
 )
 _NUMBER_RE = re.compile(rf"(?<![A-Za-z\d.,:/-])({_INTEGER})(\.\d+)?(?![A-Za-z\d]|[,:/-]\d|\.\d)(\s?%)?")
 
@@ -73,6 +76,15 @@ def integer_words(number: int, lang: str) -> str:
     )
 
 
+def _year_words(year: int) -> str:
+    century, rest = divmod(year, 100)
+    if century % 10 == 0 and rest < 10:
+        return integer_words(year, "en")
+    if rest == 0:
+        return f"{EN_ONES[century]} hundred"
+    return f"{integer_words(century, 'en')} {'oh ' if rest < 10 else ''}{integer_words(rest, 'en')}"
+
+
 def _digit_words(digits: str, lang: str) -> str:
     if lang == "ko":
         return " 점 " + "".join(KO_DIGITS[int(digit)] for digit in digits)
@@ -109,7 +121,9 @@ def spell_numbers(text: str, lang: str) -> str:
         is_year = lang == "en" and "," not in integer and not decimals and not percent and number in YEARS
         has_leading_zero = integer.startswith("0") and integer != "0"
         is_large = SPELLED_FROM <= number < LARGEST
-        if has_leading_zero or is_year or not (is_large or scaled):
+        if is_year:
+            return _year_words(number)
+        if has_leading_zero or not (is_large or scaled or decimals):
             return match[0]
         words = integer_words(number, lang)
         if decimals:
