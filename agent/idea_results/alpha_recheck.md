@@ -33,6 +33,6 @@ The mark was 1 point fewer word errors and the gain is 0.7, over four scenes, so
 
 Word errors are the same as hybrid to four digits on all three sets, so version 4 passes the mark. The hybrid runs used 2 earlier turns in the translator and alpha 4 used 10, which hybrid now has too; that explains a better COMET, not the profile.
 
-Speaker labels are 10 lines of about 575 worse. The remaining difference in recognition is `overlap_detection`. Not tested yet with it off.
+Speaker labels are 10 lines of about 575 worse. The cause is `overlap_detection`: with it off, word errors stay identical (.1149 and .2200), COMET is .7991 and .8169, and 438 of 575 lines have the right speaker instead of 428, the same as hybrid. The mark was 8 more lines, so alpha 5 switches it off. It also saves computing time (.32 to .28 on northstar). Runs: `agent/logs/nodet.runs`.
 
 Runs: `agent/logs/alpha_recheck*`, `agent/logs/alpha_ablation.runs`, `agent/logs/quiet.runs`. Version 4: `agent/logs/alpha_v4.runs`.
