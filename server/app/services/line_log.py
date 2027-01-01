@@ -56,6 +56,7 @@ class LineLog:
                 "speakerLast": "",
                 "confidence": None,
                 "voiceScores": [],
+                "singing": None,
                 "commitReason": "",
                 "original": "",
                 "parts": [],
@@ -86,6 +87,7 @@ class LineLog:
             pending=bool(message.get("pending")),
             confidence=facts.get("confidence"),
             voiceScores=facts.get("speakerScores") or [],
+            singing=facts.get("singing"),
         )
         row["shownAt"] = row["shownAt"] or t
         if not row["pending"]:

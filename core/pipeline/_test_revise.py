@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import unittest
 from unittest.mock import patch
 
@@ -548,6 +549,22 @@ class UnclearLineTest(unittest.TestCase):
 
     def test_without_the_setting_nothing_is_marked(self):
         self.assertEqual(self.outcomes(), ["spoken", "spoken", "silent", "silent", "silent"])
+
+
+class SungLineTest(unittest.TestCase):
+    song = "너의 마음 속에 내가 있다면."
+
+    def said(self, singing, *partials):
+        spoken = dataclasses.replace(line(self.song, confidence=-0.1), singing=singing)
+        return [(x.translation, x.unclear) for x in said(talk([*([p] for p in partials), [spoken]], _Translator()))]
+
+    def test_a_sung_line_is_translated_but_marked(self):
+        marks = [self.said(score)[0] for score in (None, -0.7, -0.15, -0.14, 0.4)]
+        self.assertEqual([unclear for _, unclear in marks], [False, False, False, True, True])
+        self.assertTrue(all(translation for translation, _ in marks))
+
+    def test_a_reused_draft_is_marked_too(self):
+        self.assertEqual([unclear for _, unclear in self.said(0.4, (self.song, ""))], [True])
 
 
 class FailedDraftTest(unittest.TestCase):

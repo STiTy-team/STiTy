@@ -122,7 +122,7 @@ Each time recording turns on it writes a new folder,
 | File | What |
 |---|---|
 | `audio.wav` | Every PCM frame the client sent while recording, 16 kHz mono s16le |
-| `events.jsonl` | Every JSON message in both directions except `ping` and `pong` (`speech` without its audio, but with its length as `audioSeconds`; `start` and `config` without the names given to speakers; `start` and `ready` without `resumeToken`): `{"t", "audioSeconds", "direction": "in"\|"out", "message"}`. `t` is seconds since the connection opened, `audioSeconds` how much audio had arrived by then. `facts` is kept on some `out` messages and never sent: a line's `confidence` and the voice scores of its two nearest speakers, and for each piece of speech the `voice` it used, whether it `matched` the speaker, the reason for a `fallback` and the seconds of speech the voice was learned from |
+| `events.jsonl` | Every JSON message in both directions except `ping` and `pong` (`speech` without its audio, but with its length as `audioSeconds`; `start` and `config` without the names given to speakers; `start` and `ready` without `resumeToken`): `{"t", "audioSeconds", "direction": "in"\|"out", "message"}`. `t` is seconds since the connection opened, `audioSeconds` how much audio had arrived by then. `facts` is kept on some `out` messages and never sent: a line's `confidence`, its `singing` score (from -1, speech, to 1, singing) and the voice scores of its two nearest speakers, and for each piece of speech the `voice` it used, whether it `matched` the speaker, the reason for a `fallback` and the seconds of speech the voice was learned from |
 | `lines.jsonl` | One row per line and language, written when recording stops: first and last speaker label, scores, when it was shown and translated, the parts of its translation, why a translation is `missing`, and every spoken clip with its voices. A clip that fits no line gets a row with `line: null`. After a crash: `cd server && PYTHONPATH=.:.. uv run python -m app.services.line_log <folder>` |
 | `meta.json` | Participant id, the `device` from `start` (with the app's build), pipeline file name, the server's `build`, the `serverConfig` the client got in `hello`, start time; end time and audio length are added when recording stops |
 
@@ -216,6 +216,12 @@ voice sample. Its live text can show on screen until then. Translations spoken b
 finished wait for its end whenever our speech is found in it. If the check fails, the room keeps
 all its lines and the check stays off there until all mics go off and on again. Pipelines that translate
 in the room stage (`zero`, `brig`) are not covered, nor is the voice of the phone itself.
+
+A line that sounds sung is translated and shown like a line that was heard unclearly, and it is not spoken. That covers street
+music, a loudspeaker with a song and guests who sing. A small sound classifier (CED-tiny, 6 MB, on the CPU, about 20 ms per
+line, `core/components/singing/`) compares singing with speech in the last 3 to 5 seconds of the line. While songs go on, the next
+line is translated live on screen as usual, but its speech waits until the line is finished. Without the model file, songs are
+treated as talk; `make server-check` prints the command that downloads it.
 
 ## When something breaks
 

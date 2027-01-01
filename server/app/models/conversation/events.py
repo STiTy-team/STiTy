@@ -26,6 +26,7 @@ class ConversationEvent:
     dropped: bool = False
     confidence: float | None = None
     speaker_scores: tuple[float, ...] = ()
+    singing: float | None = None
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,7 @@ class SegmentTimeline:
             heard_to,
             confidence=getattr(record, "confidence", None),
             speaker_scores=getattr(record, "speaker_scores", ()),
+            singing=getattr(record, "singing", None),
         )
 
     def _stamp_stream(
@@ -144,6 +146,7 @@ class FinalOutput:
     """The translation is still coming, as another final of this segment and target."""
     confidence: float | None = None
     speaker_scores: tuple[float, ...] = ()
+    singing: float | None = None
 
     @classmethod
     def untranslated(cls, event: ConversationEvent, target_lang: str, *, pending: bool) -> Self:
@@ -166,6 +169,7 @@ class FinalOutput:
             speaker=str(getattr(record, "speaker", "") or ""),
             confidence=event.confidence,
             speaker_scores=event.speaker_scores,
+            singing=event.singing,
         )
 
 

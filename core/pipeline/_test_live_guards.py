@@ -56,6 +56,16 @@ class LiveGuardTests(unittest.TestCase):
         self.assertEqual(len(_run(finished, _open(french, "fr"), newcomer_confidence=0.5)[1]), 2)
 
 
+    def test_after_a_sung_line_the_next_line_is_drafted_but_waits_for_its_end_to_be_spoken(self):
+        def finished(singing, reason="dot"):
+            return Transcribed("저는 어제 왔어요.", "ko", reason, 3.0, 3.1, confidence=0.9, singing=singing)
+
+        after = lambda *lines: len(_run(*lines, _open("저는 내일 부산에 갑니다."))[1]) - len(lines)
+        self.assertEqual([after(finished(score)) for score in (None, -0.8, 0.2)], [1, 1, 0])
+        self.assertEqual(after(finished(0.2), finished(-0.8)), 1)
+        self.assertEqual(after(finished(0.2), finished(None, "overlap")), 0)
+        self.assertEqual(len(_run(finished(0.2), _open("저는 내일 부산에 갑니다."))[0]), 2)
+
     def test_a_sentence_the_recognizer_would_not_cut_yet_is_not_drafted(self):
         short = _open("Wait, 이모?", "ko")
         rules = {"min_src_words": 3, "src_step_words": 1, "early_speak": False}

@@ -10,6 +10,7 @@ MIN_NEWCOMER_WORDS = 2
 MIN_WORDS_OUTSIDE_LOOP = 4
 MAX_LOOP_WORDS = 8
 LOOP_REPEATS = 4
+SUNG_ABOVE = -0.15
 MIN_LOOPED_WORDS = 8
 
 
@@ -86,6 +87,9 @@ class QualityGate:
         if item.language in met:
             return False
         return item.confidence < self.newcomer_confidence or spoken_length(item.original) < MIN_NEWCOMER_WORDS
+
+    def is_sung(self, singing: float | None) -> bool:
+        return singing is not None and singing > SUNG_ABOVE
 
     def is_unclear(self, confidence: float | None) -> bool:
         return (

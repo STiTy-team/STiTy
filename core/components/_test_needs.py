@@ -31,6 +31,7 @@ class NeedsTest(unittest.TestCase):
             ("core.components.needs.importlib.util.find_spec", lambda name: name),
             (f"{transcriber}.WORKER_PROJECT", self.home),
             (f"{transcriber}.DEFAULT_SPEAKER_MODEL", self.home / "speaker.onnx"),
+            (f"{transcriber}.singing.SINGING_MODEL", self.home / "singing.onnx"),
             (f"{transcriber}.DEFAULT_OVERLAP_MODEL", self.home / "o/overlap/model.onnx"),
         ):
             patcher = patch(target, new)
@@ -45,6 +46,7 @@ class NeedsTest(unittest.TestCase):
     def install(self):
         (self.home / ".venv").mkdir()
         (self.home / "speaker.onnx").write_bytes(b"x")
+        (self.home / "singing.onnx").write_bytes(b"x")
         for model in ("CohereLabs--cohere-transcribe-2.0", "tencent--Hy-MT2-1.8B"):
             snapshot = self.home / "hub" / f"models--{model}" / "snapshots" / "abc"
             snapshot.mkdir(parents=True)
@@ -65,7 +67,7 @@ class NeedsTest(unittest.TestCase):
             self.assertEqual(self.found(name), [], name)
 
     def test_a_new_machine_hears_everything_at_once_but_can_start(self):
-        self.assertEqual(self.levels(LOCAL), [Level.NOTE, Level.NOTE, Level.WARN, Level.NOTE])
+        self.assertEqual(self.levels(LOCAL), [Level.NOTE, Level.NOTE, Level.WARN, Level.WARN, Level.NOTE])
         self.assertTrue(any("4.3 GB" in what for _, what in self.found(LOCAL)))
 
     def test_a_missing_key_stops_only_what_cannot_translate_without_it(self):
