@@ -1,19 +1,19 @@
 # STiTy handoff: how to continue the experiment loop
 
-Written 2 January 2027, 08:02, for the next AI agent. This one file is enough to start. Paths without a leading `/` are relative to the repo, `/home/hyoungjoojin/Desktop/projects/skkai/STiTy` (`$M` in commands). "Ledger 255" means the line with `"seq": 255` in `agent/ledger.jsonl`.
+Written 2 January 2027, updated 08:30, for the next AI agent. This one file is enough to start. Paths without a leading `/` are relative to the repo, `/home/hyoungjoojin/Desktop/projects/skkai/STiTy` (`$M` in commands). "Ledger 255" means the line with `"seq": 255` in `agent/ledger.jsonl`.
 
 | Section | Content |
 |---|---|
 | 1 | Goal and rules |
 | 2 | The system today |
 | 3 | The loop, step by step |
-| 4 | What worked and what failed (ledger 194 to 279) |
+| 4 | What worked and what failed (ledger 194 to 283) |
 | 5 | Weaknesses and risks |
 | 6 | Order of work: what to do next |
-| 7 | 1,118 lines with all 1,190 ideas that are not finished |
+| 7 | Unfinished ideas |
 | 8 | Where everything is, first hour |
 
-**Where we stand.** All work is merged into the local branch `codeep` (the new voice is commit `04e386b9`; this file comes after it), nothing is pushed. Tests on it: 355 core, 195 server, 571 app. The old state is the tag `before-merge-2027-01-02`. `make server` was started from it and translated half a minute of talk (2 January, 08:13). No run is active. **First open duty: the release check (section 6, step 1).**
+**Where we stand.** All work is merged into the local branch `codeep` (through ledger 283: commit logic, GPU/CPU low-level optimization, TTS quality/speed, and streaming translation resilience), nothing is pushed. Tests on it: **372 core, 195 server, 571 app** (1,138 total, all passing). The old state is the tag `before-merge-2027-01-02`. No run is active. **First open duty: the release check (section 6, step 1) with `/mnt/T7` and datasets mounted.**
 
 ## 1. Goal and rules
 
@@ -259,6 +259,10 @@ bash agent/bench_local.sh $P northstar_ko+en-en_devlong MYTAG      # the last ou
 | Lines held back in doubt carry the unclear mark | 90% of 90 foreign clips silent or marked | 275 | Counted from the same run |
 | Names with another number are another name; faster matching; misspelt settings stop the server; 256 KB per message; honest `compare.py` | Worst name match 237 to 20 ms | 278 | Good |
 | A fifth voice step without its second half | The user called it "much better"; misheard words 41 to 32 of 220 lines | 277, 279 | One listener, not blind |
+| Commit logic fixes: keep agreement history across `_trim` + 80 ms frame-grid cuts; transient empty decode preserves history/partial/`unsettled`; muted zero frames excluded from noise floor; single-pass `W` op for rehear; clear stale draft on context update (C8.2, C10.1, C4.1, C8.1, C12.19) | 8 new unit tests; eliminates 1.5 s trim stalls, empty-decode audio loss, muted noise-floor bias, and multi-hop rehear | 280 | Unit tests; devlong replay pending datasets |
+| GPU/CPU low-level optimization: encoder pointwise `Conv1d` to FP8Linear, fused encoder QKV/FFN, Ada FP8 `use_fast_accum=True`, fused 2-beam GEMV, `seq_len>=8` Tensor-Core prefill (zero graph break), shared single-beam cross-KV pool + CUDA graph pool, GPU mel fbank, overlapped CAM++ thread, Hy-MT2 `M>=4` Tensor-Core prefill + head/tail truncation, smooth-FFT echo `to_rate` + shared line FFT (C8.21, C8.22, C8.24, C8.28, C8.31, C8.32, C8.43, GPU-17, C12.31, C7.9, C12.18, C3.5) | Cohere VRAM alloc 2,581 to 2,278 MB (-303 MB), reserved 2,957 to 2,481 MB (-476 MB); fbank+encode 10 s 67.7 to 30.4 ms (2.23x), 15 s 92.3 to 38.7 ms (2.38x); prefill len=90 14.9 to 7.7 ms (1.95x); beam=2 step 2.22 to 2.00 ms; CAM++ 28.9 ms overlapped; Hy-MT2 prefill M=6 22.2 to 17.7 ms; echo `to_rate` 16.6 to 3.8 ms (4.35x), `is_echo` 24.6 to 18.3 ms | 281 | RTX 1000 Ada benchmarks + EN/KO ASR parity; full devlong WER replay pending datasets |
+| TTS smooth-FFT resampling, 20 ms frame-RMS trimming (-40 dB) + cosine fade-out, `unfinished` continuation cadence (comma + 0.12 s clause pause), deterministic per-voice RNG seed (C13.4, C13.6, C13.12, C13.17) | `resample_audio` 21.72 to 4.57 ms (4.75x); sibilant endings preserved; unfinished pieces avoid forced full stops; bit-exact repeat per voice | 282 | Benchmarks + unit tests; listening check pending |
+| Cloud streaming keep-alive drain + 60 s pool expiry, per-phase TTFT/stall stream timeouts, selective circuit-breaker error filtering, length-scaled short glossary thresholds (C12.1, C12.2, C12.4, C11.4) | Long healthy streams no longer aborted at 1.5 s; 400/422 and `EmptyReply` do not trip breaker; short terms require stronger phonetic proof | 283 | Unit tests; online keep-alive count pending |
 
 ### 4.3 Tried and rejected: don't repeat without a new reason
 
@@ -291,6 +295,8 @@ bash agent/bench_local.sh $P northstar_ko+en-en_devlong MYTAG      # the last ou
 | Speaker names for the translator | 42:32, wrong persons 6 to 9 | 268 |
 | A guard for laughs and typing; language model of TinyASR (TA-1) | Only 3 of 320 sounds give a line, all marked | 275 |
 | Voice cloning with Qwen3-TTS | 2.4 GB, barely real time, copies room noise | 194 |
+| Async GPU-CPU token readback overlap in Hy-MT2 (C12.13) | Python gap between `.item()` and `.replay()` measured < 0.1 ms (stop rule: < 0.5 ms) | 281 |
+| FP8 `use_fast_accum=True` in Hy-MT2 | Memory-bandwidth-bound at M=48 (17.41 vs 17.53 ms, no gain) | 281 |
 
 Near misses worth another look with better data: quiet leveling on real quiet recordings (A-U2, .7 points, mark was 1), last draft as a guess (C12.14 has a new form).
 
@@ -330,16 +336,16 @@ Near misses worth another look with better data: quiet leveling on real quiet re
 
 Rule: confirmed faults in our own code before new ideas; each fault is reproduced first. The details of every ID are in 7.1.
 
-| Order | What | Items | State on 2 January, 08:02 |
+| Order | What | Items | State on 2 January, 08:30 |
 |---|---|---|---|
-| **1** | **The release check** | below | **Open. Do this first** |
-| 2 | A voice that sounds better | C13.6, C13.12, C13.4, C13.17 | C13.2 done (279). C13.12 and C13.6 first: cut-off ends and false full stops. The user listens |
+| **1** | **The release check** | below | **Open. Run with `/mnt/T7` + datasets mounted** |
+| 2 | A voice that sounds better | C13.6, C13.12, C13.4, C13.17 | **Done in code (282)** alongside C13.2 (279). Listening comparison by a person still open for C13.6, C13.12, C13.17 |
 | 3 | Comparisons that tell the truth | C16.18 | Done (278) |
-| 4 | Small confirmed faults | C8.2, C10.1, C10.14, C11.4, C8.17, C4.1 | C11.1, C11.2, C14.12, CF-14 done (278) |
-| 5 | Cloud translator: connection, limits, honest failures | C12.1 to C12.4, C12.18, C12.19 | Open, faults confirmed |
-| 6 | Nothing gets lost | C8.4, C8.5, C8.1, C2.8, C15.1, C15.2 | Open |
-| 7 | Talking over our own voice | C10.13, C3.7, C3.3 | Open; the last proof needs a loudspeaker |
-| 8 | Delay inside one decode | C7.9, C8.42, C7.8 | Open. Measure first; under 5 ms means stop |
+| 4 | Small confirmed faults | C10.14, C8.17 | C11.1, C11.2, C14.12, CF-14 done (278); **C8.2, C10.1, C4.1 done (280)**; **C11.4 done (283)** |
+| 5 | Cloud translator: connection, limits, honest failures | C12.3 | **C12.19 done (280)**; **C12.18 done (281)**; **C12.1, C12.2, C12.4 done (283)** |
+| 6 | Nothing gets lost | C8.4, C8.5, C2.8, C15.1, C15.2 | **C8.1 done (280)** |
+| 7 | Talking over our own voice | C10.13, C3.7, C3.3 | Open; the last proof needs a loudspeaker (**C3.5 done in 281**) |
+| 8 | Delay inside one decode | C7.8 | **C7.9 done (281)**; **GPU mel fbank replaces C8.42 (0.22–0.30 ms, 281)**; **GPU kernels C8.21, C8.22, C8.24, C8.28, C8.31, C8.32, C8.43, GPU-17, C12.31 done (281)** |
 | 9 | Who is speaking | C7.5, C7.3, C7.13, then C7.1, C7.2 | Open. Stop if the replay gains under 5 points |
 | 10 | Server and benchmark closer together | C16.2, C16.3, C14.13, C16.15 | Open |
 | 11 | Left from 1 January | TA-7, TA-3, F12-k, F13-c, F17-E, F17-G, F4-c, F4-g, A-X5 | Open |

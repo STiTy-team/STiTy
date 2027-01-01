@@ -41,6 +41,12 @@ class GlossaryGateTests(unittest.TestCase):
         self.assertEqual([_edits("kitten", "sitting"), _edits("", "ab"), _edits("ab", ""), _edits("ab", "ab")], [3, 2, 2, 0])
         self.assertEqual([_edits("abc", "xxabcxx", anywhere=True), _edits("abc", "xxabxx", anywhere=True)], [0, 1])
 
+    def test_short_terms_require_stronger_evidence(self):
+        self.assertEqual(select_glossary_terms("I ate a bat today.", ["cat"]), ())
+        self.assertEqual(select_glossary_terms("I saw a cat today.", ["cat"]), ("cat",))
+        self.assertEqual(select_glossary_terms("오늘 밥 먹었어요.", ["김"]), ())
+        self.assertEqual(select_glossary_terms("김 교수님이 오셨어요.", ["김"]), ("김",))
+
 
 if __name__ == "__main__":
     unittest.main()

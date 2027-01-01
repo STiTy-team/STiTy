@@ -154,6 +154,21 @@ def term_similarity(source_text: str, term: str, at_least: float = 0.0) -> float
     return round(best, 4)
 
 
+def _effective_threshold(term: str, base: float) -> float:
+    kind, key = _term_key(term)
+    if kind == "ko":
+        if len(key) <= 4:
+            return max(base, 0.85)
+        if len(key) <= 6:
+            return max(base, 0.78)
+        return base
+    if len(key) <= 3:
+        return max(base, 0.90)
+    if len(key) <= 5:
+        return max(base, 0.80)
+    return base
+
+
 def select_glossary_terms(
     source_text: str,
     glossary: list[str] | tuple[str, ...],
@@ -173,8 +188,9 @@ def select_glossary_terms(
         hint_term = term.split("=", 1)[0].strip() if "=" in term else term
         if numbers_conflict(source_text, hint_term):
             continue
-        sim = term_similarity(source_text, hint_term, min_similarity)
-        if sim >= min_similarity:
+        threshold = _effective_threshold(hint_term, min_similarity)
+        sim = term_similarity(source_text, hint_term, threshold)
+        if sim >= threshold:
             scored.append((sim, -idx, term))
     scored.sort(reverse=True)
     return tuple(term for _, _, term in scored[:top_k])

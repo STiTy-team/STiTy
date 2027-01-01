@@ -117,8 +117,11 @@ DEFAULT_FALLBACK_AFTER_SEC = 3.0
 DEFAULT_BREAKER_FAILURES = 2
 DEFAULT_BREAKER_PROBE_SEC = 5.0
 DEFAULT_LOCAL_TIMEOUT_SEC = 10.0
+STREAM_CHUNK_TIMEOUT_SEC = 0.6
+STREAM_DRAIN_TIMEOUT_SEC = 0.05
 CPU_BACKUP = {"device": "cpu", "quant": "cpu_q4"}
 PASSING_STATUS = frozenset({408, 425, 429})
+BREAKER_STATUS = frozenset({401, 402, 404, 408, 425, 429})
 
 
 def may_pass(error: Exception) -> bool:
@@ -127,6 +130,16 @@ def may_pass(error: Exception) -> bool:
     if isinstance(error, httpx.HTTPStatusError):
         return error.response.status_code >= 500 or error.response.status_code in PASSING_STATUS
     return isinstance(error, httpx.TransportError)
+
+
+def trips_breaker(error: Exception) -> bool:
+    import httpx
+
+    if isinstance(error, EmptyReply):
+        return False
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code >= 500 or error.response.status_code in BREAKER_STATUS
+    return True
 
 
 def next_provider_first(body: dict) -> dict:
@@ -231,6 +244,7 @@ class ApiTranslation(Translator):
             return
         self.client = httpx.AsyncClient(
             timeout=self.settings.get("timeout_sec", 20.0),
+            limits=httpx.Limits(keepalive_expiry=60.0),
             headers={"Authorization": f"Bearer {key}"})
         log.info("[LOAD] api translation %s at %s", self.model, self.url)
 
@@ -514,16 +528,18 @@ class ApiTranslation(Translator):
                     self.model,
                     on_delta=lambda s: cloud_cb(s) if listening else None,
                     allow_empty=bool(spoken),
+                    first_token_timeout=self._fallback_after_sec if has_fb else None,
+                    chunk_timeout=STREAM_CHUNK_TIMEOUT_SEC if has_fb else None,
+                    total_timeout=self.settings.get("timeout_sec", 20.0),
                 )
             )
             try:
-                reply = await asyncio.wait_for(
-                    asyncio.shield(request), self._fallback_after_sec if has_fb else None
-                )
+                reply = await asyncio.shield(request)
             except Exception as e:
                 listening = False
                 self.failed += 1
-                self._record_api_failure(type(e).__name__)
+                if trips_breaker(e):
+                    self._record_api_failure(type(e).__name__)
                 log.warning("[TRANS-STREAM-ERROR] %s", e)
                 if has_fb:
                     return await self._translate_local(
@@ -591,7 +607,8 @@ class ApiTranslation(Translator):
                 reply = api_task.result()
             except Exception as e:  # noqa: BLE001
                 self.failed += 1
-                self._record_api_failure(type(e).__name__)
+                if trips_breaker(e):
+                    self._record_api_failure(type(e).__name__)
                 log.warning("[TRANS-ERROR] %s; using local fallback", e)
                 return await self._translate_local(text, target_lang, source_lang, context, spoken)
             self._record_api_success()
@@ -617,7 +634,8 @@ class ApiTranslation(Translator):
                     except Exception as e:  # noqa: BLE001
                         api_failed = True
                         self.failed += 1
-                        self._record_api_failure(type(e).__name__)
+                        if trips_breaker(e):
+                            self._record_api_failure(type(e).__name__)
                         if local_task.done():
                             return local_task.result()
                         continue
@@ -803,6 +821,9 @@ class ApiTranslation(Translator):
         *,
         on_delta,
         allow_empty: bool = False,
+        first_token_timeout: float | None = None,
+        chunk_timeout: float | None = None,
+        total_timeout: float | None = None,
     ) -> str:
         ck, cached = await self._cache_get(messages, model, allow_empty=allow_empty)
         if cached is not None:
@@ -829,15 +850,40 @@ class ApiTranslation(Translator):
         finish_reason: str | None = None
         usage_meta: dict = {}
         usage.book(self.usage_path).ensure_recordable()
+        started = time.monotonic()
+        saw_done = False
+
+        def _next_timeout() -> float | None:
+            if saw_done:
+                return STREAM_DRAIN_TIMEOUT_SEC
+            rem = None if total_timeout is None else max(0.001, total_timeout - (time.monotonic() - started))
+            step = chunk_timeout if chunks else first_token_timeout
+            if step is None:
+                return rem
+            return step if rem is None else min(step, rem)
+
         async with self.client.stream("POST", f"{self.url}/chat/completions", json=body) as response:
             response.raise_for_status()
-            async for raw_line in response.aiter_lines():
+            lines = aiter(response.aiter_lines())
+            while True:
+                wait = _next_timeout()
+                try:
+                    raw_line = await (asyncio.wait_for(anext(lines), wait) if wait is not None else anext(lines))
+                except StopAsyncIteration:
+                    break
+                except TimeoutError:
+                    if saw_done:
+                        break
+                    raise
+                if saw_done:
+                    continue
                 line = raw_line.strip()
                 if not line or not line.startswith("data:"):
                     continue
                 payload = line[5:].strip()
                 if payload == "[DONE]":
-                    break
+                    saw_done = True
+                    continue
                 try:
                     event = json.loads(payload)
                 except json.JSONDecodeError:

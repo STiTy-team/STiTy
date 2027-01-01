@@ -8,9 +8,11 @@ import httpx
 from core.components.translation.api import (
     SPOKEN_REGISTER_NOTE,
     ApiTranslation,
+    EmptyReply,
     _strip_stream_prefix,
     strip_spoken_prefix,
     next_provider_first,
+    trips_breaker,
 )
 
 
@@ -598,3 +600,73 @@ class LocalFallbackTest(unittest.TestCase):
             self.assertNotIn("We", deltas)
             self.assertEqual(deltas[-1], "to the park.")
             self.assertEqual(tr.calls, 1)
+
+    def test_stream_drains_after_done_and_uses_per_phase_timeouts(self):
+        import tempfile
+        from pathlib import Path
+
+        drained = False
+
+        class DrainingResponse:
+            def raise_for_status(self):
+                return None
+
+            async def aiter_lines(self):
+                nonlocal drained
+                for piece in ("One ", "two ", "three."):
+                    await asyncio.sleep(0.03)
+                    yield f'data: {{"choices":[{{"delta":{{"content":"{piece}"}}}}]}}'
+                yield "data: [DONE]"
+                yield ""
+                drained = True
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+        class FakeClient:
+            def stream(self, method, url, json):
+                return DrainingResponse()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tr = ApiTranslation(
+                {
+                    "model": "m",
+                    "stream_drafts": True,
+                    "local_fallback": {"model": "fake", "preload": False, "fallback_after_sec": 0.06},
+                },
+                cfg=None,
+            )
+            tr.url = "https://example.invalid/v1"
+            tr.model = "m"
+            tr.reasoning_effort = ""
+            tr.context_turns = 1
+            tr.max_tokens = 64
+            tr.extra_body = {}
+            tr.strip_punctuation = False
+            tr.calls = 0
+            tr.failed = 0
+            tr.cost_usd = 0.0
+            tr.usage_path = Path(tmpdir) / "usage.jsonl"
+            tr.client = FakeClient()
+
+            deltas = []
+            out, _ = asyncio.run(tr.translate("하나 둘 셋.", "en", "ko", on_delta=deltas.append))
+            self.assertEqual(out, "One two three.")
+            self.assertTrue(drained)
+            self.assertEqual(tr.fallback_calls, 0)
+
+    def test_trips_breaker_skips_400_and_empty_reply(self):
+        req = httpx.Request("POST", "http://x")
+        err_400 = httpx.HTTPStatusError("400", request=req, response=httpx.Response(400, request=req))
+        err_422 = httpx.HTTPStatusError("422", request=req, response=httpx.Response(422, request=req))
+        err_402 = httpx.HTTPStatusError("402", request=req, response=httpx.Response(402, request=req))
+        err_503 = httpx.HTTPStatusError("503", request=req, response=httpx.Response(503, request=req))
+        self.assertFalse(trips_breaker(err_400))
+        self.assertFalse(trips_breaker(err_422))
+        self.assertFalse(trips_breaker(EmptyReply("empty")))
+        self.assertTrue(trips_breaker(err_402))
+        self.assertTrue(trips_breaker(err_503))
+        self.assertTrue(trips_breaker(httpx.ConnectError("down")))
