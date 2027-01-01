@@ -12,6 +12,7 @@ const PLAYED_TOLERANCE_MS = 20;
 const MISSES_BEFORE_PAUSE = 3;
 const PAUSE_MS = 30_000;
 const SHORTENING_KEPT = 16;
+const BUSY_FOR_LONG_MS = 1_000;
 
 const log = createLogger('server-speech');
 
@@ -151,6 +152,12 @@ export class ServerTtsEngine implements TtsEngine, ServerSpeechEvents {
     return active.closed || Date.now() < active.audioEndsAt + AUDIBLE_TAIL_MS;
   }
 
+  get isBusyForLong(): boolean {
+    const { active } = this;
+    if (!active || active.mode === 'native') return active !== null;
+    return !active.closed || active.audioEndsAt - Date.now() >= BUSY_FOR_LONG_MS;
+  }
+
   setOutputRoute(route: OutputRoute): void {
     this.native.setOutputRoute(route);
   }
@@ -172,12 +179,13 @@ export class ServerTtsEngine implements TtsEngine, ServerSpeechEvents {
     this.sendNext();
   }
 
-  shorten(text: string, languageTag: string, onShort: (text: string) => void): void {
-    if (!this.isUsable || !this.server.canShorten()) return;
+  shorten(text: string, languageTag: string, onShort: (text: string) => void): boolean {
+    if (!this.isUsable || !this.server.canShorten()) return false;
     const lineId = String(++this.nextLineId);
     this.shortening.set(lineId, onShort);
     this.shortening.delete(String(this.nextLineId - SHORTENING_KEPT));
     this.server.shorten({ lineId, text, language: languageOf(languageTag) });
+    return true;
   }
 
   onShortened({ lineId, text }: { lineId: string; text: string }): void {

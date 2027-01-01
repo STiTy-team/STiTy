@@ -544,64 +544,87 @@ describe('a server that keeps failing', () => {
 });
 
 describe('a shorter wording for lines that wait', () => {
-  it('asks only for lines that wait, and says the short one', () => {
+  const SECOND = 'Well, you know, the second line.';
+
+  const busy = () => {
     const t = setup({ shortens: true });
     t.player.enqueue(line('One.'));
+    t.chunk('One.', 0, true, 3_000);
+    return t;
+  };
+
+  it('asks only for lines that wait, and says the short one', () => {
+    const t = busy();
     expect(t.waiting).toEqual([]);
-    t.player.enqueue(line('Well, you know, the second line.'));
-    expect(t.server.shorten).toHaveBeenCalledWith({
-      lineId: '1',
-      text: 'Well, you know, the second line.',
-      language: 'en',
-    });
-    t.shortened('Well, you know, the second line.', 'The second line.');
-    t.chunk('One.', 0, true);
+    t.player.enqueue(line(SECOND));
+    expect(t.server.shorten).toHaveBeenCalledWith({ lineId: '1', text: SECOND, language: 'en' });
+    t.shortened(SECOND, 'The second line.');
     expect(t.texts()).toEqual(['One.', 'The second line.']);
-    t.finishPlayback('1');
     t.chunk('The second line.', 0, true);
+    t.finishPlayback('1');
     t.finishPlayback('2');
+    expect(t.heard).toEqual(['server:3000', 'server:1000']);
     expect(t.spoken).toEqual(['One.', 'The second line.']);
   });
 
-  it('drops audio already made for the long wording', () => {
-    const t = setup({ shortens: true });
-    t.player.enqueue(line('One.'));
-    t.player.enqueue(line('Well, the second line.'));
-    t.chunk('One.', 0, true);
-    t.chunk('Well, the second line.', 0, true, 3_000);
-    t.shortened('Well, the second line.', 'Second line.');
-    t.chunk('Second line.', 0, true, 500);
+  it('prepares the full line when no answer comes, and ignores a late one', () => {
+    const t = busy();
+    t.player.enqueue(line(SECOND));
+    expect(t.texts()).toEqual(['One.']);
+    jest.advanceTimersByTime(800);
+    expect(t.texts()).toEqual(['One.', SECOND]);
+    t.chunk(SECOND, 0, true);
+    t.shortened(SECOND, 'The second line.');
     t.finishPlayback('1');
-    expect(t.heard).toEqual(['server:1000', 'server:500']);
+    expect(t.texts()).toEqual(['One.', SECOND]);
+    expect(t.heard).toEqual(['server:3000', 'server:1000']);
+    expect(t.server.stopSpeaking).not.toHaveBeenCalled();
   });
 
-  it('leaves a line alone once it is being said, and after a stop', () => {
-    const t = setup({ shortens: true });
-    t.player.enqueue(line('One.'));
-    t.player.enqueue(line('Well, the second line.'));
-    t.chunk('One.', 0, true);
+  it('does not ask when the voice is about to be free', () => {
+    const t = busy();
+    jest.advanceTimersByTime(2_500);
+    t.player.enqueue(line(SECOND));
+    expect(t.waiting).toEqual([]);
+    expect(t.texts()).toEqual(['One.', SECOND]);
+  });
+
+  it('says the full line when its turn comes before the answer', () => {
+    const t = busy();
+    t.player.enqueue(line(SECOND));
     t.finishPlayback('1');
-    t.shortened('Well, the second line.', 'Second line.');
-    expect(t.texts()).toEqual(['One.', 'Well, the second line.']);
-    t.player.enqueue(line('Well, the third line.'));
+    t.shortened(SECOND, 'The second line.');
+    jest.advanceTimersByTime(800);
+    expect(t.texts()).toEqual(['One.', SECOND]);
+  });
+
+  it('shortens one line of several without asking twice for the others', () => {
+    const t = busy();
+    t.player.enqueue(line(SECOND));
+    t.player.enqueue(line('And a third one.'));
+    t.shortened(SECOND, 'The second line.');
+    t.chunk('The second line.', 0, true);
+    t.shortened('And a third one.', 'A third one.');
+    expect(t.texts()).toEqual(['One.', 'The second line.', 'A third one.']);
+    expect(t.server.stopSpeaking).not.toHaveBeenCalled();
+  });
+
+  it('leaves nothing behind after a stop', () => {
+    const t = busy();
+    t.player.enqueue(line(SECOND));
     t.player.stop();
-    t.shortened('Well, the third line.', 'Third line.');
-    expect(t.texts()).not.toContain('Third line.');
-  });
-
-  it('changes one line of several that are said together', () => {
-    const t = setup({ shortens: true });
-    ['One.', 'Well, the second line.', 'And the third.'].forEach((text) => t.player.enqueue(line(text)));
-    t.shortened('Well, the second line.', 'Second line.');
-    t.chunk('One.', 0, true);
-    t.finishPlayback('1');
-    expect(t.texts().join(' ')).toContain('Second line. And the third.');
+    t.shortened(SECOND, 'The second line.');
+    jest.advanceTimersByTime(800);
+    expect(t.texts()).toEqual(['One.']);
   });
 
   it('never asks a server that does not offer it', () => {
     const t = setup();
     t.player.enqueue(line('One.'));
-    t.player.enqueue(line('Well, the second line.'));
+    t.player.enqueue(line(SECOND));
     expect(t.server.shorten).not.toHaveBeenCalled();
+    expect(t.texts()).toEqual(['One.']);
+    t.chunk('One.', 0, true);
+    expect(t.texts()).toEqual(['One.', SECOND]);
   });
 });

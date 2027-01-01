@@ -171,6 +171,7 @@ class ConversationSession:
         )
 
     def shorten(self, *, line_id: str, text: str, language: str) -> None:
+        self._started()
         self._service.shortener.ask(
             self.participant.id,
             self.participant.inbox,

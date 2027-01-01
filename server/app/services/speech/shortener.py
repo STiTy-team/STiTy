@@ -56,11 +56,11 @@ class LineShortener:
         self._up = True
 
     async def close(self) -> None:
+        was_up, self._up = self._up, False
         for task in self._tasks:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
-        if self._up:
-            self._up = False
+        if was_up:
             await self._form.close()
 
     def ask(self, participant_id: str, inbox: Inbox, *, line_id: str, text: str, language: str) -> None:

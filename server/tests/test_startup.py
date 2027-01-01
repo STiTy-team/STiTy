@@ -49,7 +49,7 @@ class StartupTests(unittest.TestCase):
     def test_a_config_mistake_is_one_sentence_and_a_failed_exit(self):
         done = self.run_check(STITY_PROFILE="nope")
         self.assertEqual(done.returncode, 2)
-        self.assertIn("available: ['cloud', 'hybrid', 'local']", done.stderr)
+        self.assertIn("available: ['alpha', 'cloud', 'hybrid', 'local']", done.stderr)
         self.assertNotIn("Traceback", done.stderr)
 
     def test_a_port_in_use_stops_the_server(self):

@@ -6,6 +6,7 @@ const RATE_LADDER = [1.15, 1.25, 1.35, 1.45] as const;
 const MAX_QUEUED_UTTERANCES = 6;
 const MAX_COALESCED_CHARS = 240;
 const MAX_WAIT_MS = 6_000;
+const SHORTENING_TIMEOUT_MS = 800;
 
 export function computeSpeechRate(queuedCount: number): number {
   const index = Math.max(0, Math.min(queuedCount, RATE_LADDER.length - 1));
@@ -20,8 +21,11 @@ export type Utterance = {
   speaker?: string;
 };
 
-/** `text` is what the voice says: the full line, or a shorter wording once one arrived. */
-type Line = { text: string; queuedAt: number };
+/**
+ * `text` is what the voice says: the full line, or a shorter wording once one arrived. While
+ * `mayShorten`, its audio is not asked for ahead, so no finished audio is ever thrown away.
+ */
+type Line = { text: string; queuedAt: number; mayShorten: boolean };
 
 type QueuedUtterance = Omit<Utterance, 'text'> & { lines: Line[] };
 
@@ -48,8 +52,10 @@ export interface TtsEngine {
   ): void;
   stopSpeaking(): void;
   prefetch?(text: string, languageTag: string, rate: number, speaker?: string): void;
-  /** Asks for a shorter wording of a line that has to wait. It may never come. */
-  shorten?(text: string, languageTag: string, onShort: (text: string) => void): void;
+  /** The next line has to wait long enough for a shorter wording to arrive. */
+  readonly isBusyForLong?: boolean;
+  /** Asks for a shorter wording; false when it cannot be asked for. It may never come. */
+  shorten?(text: string, languageTag: string, onShort: (text: string) => void): boolean;
   onFinished(cb: (utteranceId: string) => void): TtsSubscription;
   onFailed(cb: (utteranceId: string) => void): TtsSubscription;
 }
@@ -137,7 +143,7 @@ export class SpeechPlayer {
     const text = utterance.text.trim();
     if (!text) return;
     const { language, route, speaker } = utterance;
-    const line: Line = { text, queuedAt: Date.now() };
+    const line: Line = { text, queuedAt: Date.now(), mayShorten: false };
     const added = { language, route, speaker, lines: [line] };
     const last = this.queue[this.queue.length - 1];
     const sameVoice = !this.engine.distinguishesSpeakers || last?.speaker === speaker;
@@ -153,8 +159,8 @@ export class SpeechPlayer {
     if (!this.current) {
       this.playNext();
     } else {
-      this.prefetchHead();
       this.shorten(line, language);
+      this.prefetchHead();
     }
   }
 
@@ -172,12 +178,17 @@ export class SpeechPlayer {
   }
 
   private shorten(line: Line, language: string): void {
-    this.engine.shorten?.(line.text, toLanguageTag(language), (short) => {
-      const index = this.queue.findIndex(({ lines }) => lines.includes(line));
-      if (index < 0) return;
-      line.text = short;
-      if (index === 0) this.prefetchHead();
-    });
+    const isNext = this.queue[0]?.lines[0] === line;
+    if (isNext && !this.engine.isBusyForLong) return;
+    const settle = (text: string) => {
+      if (!line.mayShorten) return;
+      line.mayShorten = false;
+      if (!this.queue.some(({ lines }) => lines.includes(line))) return;
+      line.text = text;
+      this.prefetchHead();
+    };
+    line.mayShorten = this.engine.shorten?.(line.text, toLanguageTag(language), settle) ?? false;
+    if (line.mayShorten) setTimeout(() => settle(line.text), SHORTENING_TIMEOUT_MS);
   }
 
   /** Over the cap, one voice for two speakers is better than a dropped line. */
@@ -207,9 +218,12 @@ export class SpeechPlayer {
   private prefetchHead(): void {
     const head = this.queue[0];
     if (!head || !this.engine.prefetch) return;
+    const open = head.lines.findIndex(({ mayShorten }) => mayShorten);
+    const settled = open < 0 ? head : { ...head, lines: head.lines.slice(0, open) };
+    if (settled.lines.length === 0) return;
     try {
       this.engine.prefetch(
-        textOf(head),
+        textOf(settled),
         toLanguageTag(head.language),
         computeSpeechRate(this.queue.length - 1),
         ...speakerArgument(head),
