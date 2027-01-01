@@ -1,5 +1,5 @@
 meta:
-  version: 2
+  version: 3
   description: "STiTy v2 7-Layer Cloud Flagship: Exp 135 + Exp 140 CAM++ diarization/prior + Exp 146 stream_drafts + M7 glossary_gate + M10 spontaneous_mode + M11 speaker-attributed bilingual memory"
   tags: [v2, 7layer, cascade, revise, cohere-2b, fast-bf16, deepseek, diarization, overlap, stream-drafts, glossary-gate, spontaneous, speaker-memory, agent]
 pipeline:
@@ -69,7 +69,7 @@ pipeline:
     key_env: OPENROUTER_API_TOKEN
     model: deepseek/deepseek-v4.1-flash
     reasoning_effort: ""
-    context_turns: 2
+    context_turns: 10
     context_on_fragments: true
     spoken_register: true
     spontaneous_mode: true
