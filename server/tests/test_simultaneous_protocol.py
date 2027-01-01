@@ -335,54 +335,26 @@ class SimultaneousServerProtocolTest(unittest.TestCase):
         self.assertEqual(early[0].commit_reason, "early")
         self.assertEqual(early[0].translation, "I have a reservation under Kim Tae-ho.")
 
-    def test_all_three_production_profiles_load_cleanly_for_server_deployment(self):
-        from core import config as core_config
-        from core.pipeline import pipelines
-        from core.pipeline.revise import RevisingCascadePipeline
-
-        profiles = [
-            "asr.cohere-2b+mt.deepseek-v4.1-flash_prod_cloud_bf16_fm2_ctx2_mid20_eol03_lcut_bictx",
-            "asr.cohere-2b+mt.deepseek-v4.1-flash_prod_hybrid_fp8_fm2_ctx2_mid20_eol03_fb4bit",
-            "asr.cohere-2b+mt.hy-mt2-1.8b_prod_local_dual_triton_fp8_fm2_mid20_eol03",
-        ]
-        for name in profiles:
-            cfg = core_config.load_pipeline(name)
-            self.assertEqual(cfg.pipeline.name, "cascade:revise")
-            cls = pipelines.get(cfg.pipeline.name)
-            self.assertIs(cls, RevisingCascadePipeline)
-            self.assertEqual(len(cls.STAGES), 2)
-            self.assertIs(cls.STAGES[1].processor, RevisingTranslationProcessor)
-
-    def test_stity_profile_overlays_load_all_three_production_configs(self):
-        import os
-        from unittest.mock import patch
-
+    def test_the_server_runs_the_whole_system_without_any_setting(self):
         from app.config import load_config
+        from core.pipeline import pipelines
 
-        expected = {
-            "cloud": "asr.cohere-2b+mt.deepseek-v4.1-flash_prod_cloud_v2_7layer",
-            "hybrid": "asr.cohere-2b+mt.deepseek-v4.1-flash_prod_hybrid_v2_7layer",
-            "local": "asr.cohere-2b+mt.hy-mt2-1.8b_prod_local_v2_7layer",
-        }
-        for profile, expected_pipeline in expected.items():
-            with patch.dict(os.environ, {"STITY_PROFILE": profile}, clear=False):
-                cfg = load_config()
-                self.assertEqual(cfg.pipeline_name, expected_pipeline)
-                self.assertEqual(cfg.server.host, "0.0.0.0")
-        for bad in ("nonexistent", "../application", "cloud/../../etc"):
-            with patch.dict(os.environ, {"STITY_PROFILE": bad}, clear=False):
-                with self.assertRaises(ValueError):
-                    load_config()
+        cfg = load_config()
+        self.assertEqual(cfg.server.host, "0.0.0.0")
+        self.assertTrue(cfg.tts.enabled and cfg.tts.match_speaker)
+        self.assertTrue(cfg.stity.pipeline.options["translation"]["local_fallback"]["cpu_backup"])
+        cls = pipelines.get(cfg.stity.pipeline.name)
+        self.assertIs(cls.STAGES[1].processor, RevisingTranslationProcessor)
 
     def test_health_service_reports_runtime_stats_and_degraded_breaker(self):
         from types import SimpleNamespace
 
-        from app.config import load_config
+        from app.config import TtsSettings, load_config
         from app.models.conversation import Conversation
         from app.services.conversation.conversation import ConversationService
         from app.services.health import HealthService
 
-        cfg = load_config()
+        cfg = load_config().model_copy(update={"tts": TtsSettings()})
         svc = ConversationService(cfg)
         health = HealthService(cfg)
         self.assertEqual(health.check(svc), "ok")

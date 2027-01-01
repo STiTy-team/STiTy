@@ -68,11 +68,11 @@ class NeedsTest(unittest.TestCase):
         self.assertEqual(self.levels(LOCAL), [Level.NOTE, Level.NOTE, Level.WARN, Level.NOTE])
         self.assertTrue(any("4.3 GB" in what for _, what in self.found(LOCAL)))
 
-    def test_a_missing_key_stops_only_the_pipelines_that_pay(self):
+    def test_a_missing_key_stops_only_what_cannot_translate_without_it(self):
         self.install()
         with patch.dict(os.environ, {KEY: " "}):
             self.assertEqual(self.levels(CLOUD), [Level.STOP])
-            self.assertEqual(self.levels(HYBRID), [Level.STOP])
+            self.assertEqual(self.levels(HYBRID), [Level.WARN])
             self.assertEqual(self.levels(LOCAL), [])
 
     def test_the_key_itself_is_never_shown(self):

@@ -16,7 +16,7 @@ export PATH=$CUDA_HOME/bin:$PATH
 pipeline=${PIPELINE:-}
 host=${HOST:-}
 port=${PORT:-}
-stage=${STAGE:-dev}
+stage=${STAGE:-prod}
 
 if [[ -n $pipeline && -n ${STITY_S3_BUCKET:-} ]]; then
   uv run --project bench python -m bench.shared_configs pull "pipeline/$pipeline"

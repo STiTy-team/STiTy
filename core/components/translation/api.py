@@ -161,22 +161,27 @@ class ApiTranslation(Translator):
         "stream_drafts": ("stream_drafts", bool),
     }
 
+    no_room_for: set[tuple] = set()
+
     @classmethod
     def needs(cls, settings: dict) -> list[needs.Missing]:
         missing = needs.env_key(
             settings.get("key_env", DEFAULT_KEY_ENV),
             f"The translator ({settings.get('model')} at {settings.get('url', DEFAULT_URL)})",
         )
-        if settings.get("local_fallback"):
-            from .local import LocalTranslation
+        fallback = settings.get("local_fallback")
+        if not fallback:
+            return missing
+        from .local import LocalTranslation
 
-            fallback = settings["local_fallback"]
-            wanted = [fallback, *([{**fallback, **CPU_BACKUP}] if fallback.get("cpu_backup") else [])]
-            missing += needs.only_warn(
-                [m for opts in wanted for m in LocalTranslation.needs(opts) if opts.get("model")],
-                "Lines would stay untranslated whenever the paid translator is slow or down.",
-            )
-        return missing
+        wanted = [fallback, *([{**fallback, **CPU_BACKUP}] if fallback.get("cpu_backup") else [])]
+        found = [LocalTranslation.needs(opts) for opts in wanted if opts.get("model")]
+        if missing and all(any(m.level == needs.Level.STOP for m in each) for each in found):
+            return missing + [m for each in found for m in each]
+        return needs.only_warn(missing, "Everything would be translated on this computer.") + needs.only_warn(
+            [m for each in found for m in each],
+            "Lines would stay untranslated whenever the paid translator is slow or down.",
+        )
 
     async def load(self) -> None:
         import httpx
@@ -187,8 +192,9 @@ class ApiTranslation(Translator):
             raise ConfigError("translation.api needs a model")
         key_env = self.settings.get("key_env", DEFAULT_KEY_ENV)
         key = os.environ.get(key_env, "")
-        if not key:
+        if not key and not self.settings.get("local_fallback"):
             raise ConfigError(f"translation.api needs {key_env} in the environment")
+        self.only_local = not key
         self.reasoning_effort = self.settings.get("reasoning_effort", "low")
         self.context_turns = self.settings.get("context_turns", 1)
         self.max_tokens = self.settings.get("max_tokens", 1024)
@@ -210,8 +216,13 @@ class ApiTranslation(Translator):
         self.cost_usd = 0.0
         self._replay_cache = ExactTranslationCache.from_env()
         self._init_fallback(self.settings.get("local_fallback"))
-        if self._fallback_cfg is not None and self._fallback_cfg.get("preload", True):
+        if self._fallback_cfg is not None and (self.only_local or self._fallback_cfg.get("preload", True)):
             await self._ensure_local()
+        if self.only_local:
+            if self._local is None:
+                raise ConfigError(f"without {key_env} a local translator is needed, and none could be loaded")
+            log.info("[LOAD] no %s: everything is translated on this computer", key_env)
+            return
         self.client = httpx.AsyncClient(
             timeout=self.settings.get("timeout_sec", 20.0),
             headers={"Authorization": f"Bearer {key}"})
@@ -220,6 +231,8 @@ class ApiTranslation(Translator):
     def __init__(self, settings: dict, *, cfg):
         super().__init__(settings, cfg=cfg)
         self._requests: set[asyncio.Task] = set()
+        self.only_local = False
+        self.client = None
         self.model = settings.get("model", "")
         self.reasoning_effort = settings.get("reasoning_effort", "low")
         self.context_turns = settings.get("context_turns", 1)
@@ -323,6 +336,8 @@ class ApiTranslation(Translator):
             if self._fallback_disabled:
                 return None
             for opts in self._local_choices():
+                if self._place(opts) in self.no_room_for:
+                    continue
                 self._local = await self._load_local(opts)
                 if self._local is not None:
                     return self._local
@@ -336,6 +351,10 @@ class ApiTranslation(Translator):
     def _local_choices(self) -> list[dict]:
         cpu = self._fallback_cfg.get("cpu_backup")
         return [self._fallback_cfg, *([{**self._fallback_cfg, **CPU_BACKUP}] if cpu else [])]
+
+    @staticmethod
+    def _place(opts: dict) -> tuple:
+        return opts.get("model"), opts.get("device"), opts.get("quant")
 
     async def _load_local(self, opts: dict):
         from .local import LocalTranslation
@@ -357,6 +376,8 @@ class ApiTranslation(Translator):
             return local
         except Exception as e:
             err_msg = str(e)
+            if "out of memory" in err_msg:
+                self.no_room_for.add(self._place(opts))
             traceback.clear_frames(e.__traceback__)
             local = None
             gc.collect()
@@ -448,6 +469,8 @@ class ApiTranslation(Translator):
             self.fallback_calls,
             self.cost_usd,
         )
+        if self.client is None:
+            return
         try:
             await self.client.aclose()
         except RuntimeError:
@@ -464,6 +487,8 @@ class ApiTranslation(Translator):
             return text, source_lang
         spoken = prefix.strip()
         ctx = context or []
+        if getattr(self, "only_local", False):
+            return await self._translate_local(text.strip(), target_lang, source_lang, ctx, spoken, on_delta=on_delta)
         prompt = self._prompt(text.strip(), target_lang, source_lang, ctx, prefix=spoken)
         use_stream = on_delta is not None and getattr(self, "stream_drafts", False)
         if use_stream:

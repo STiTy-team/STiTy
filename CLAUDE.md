@@ -24,9 +24,9 @@ finetunes are two pipelines, and a client picks its language by picking the serv
 ## Commands
 
 ```bash
-make server PIPELINE=asr.qwen-seg-en+mt.qwen3.5-4b HOST=0.0.0.0   # conversation server
-make server STITY_PROFILE=hybrid STAGE=prod                       # production: cloud, hybrid or local
-make server-check STITY_PROFILE=hybrid                            # only say what is missing to start
+make server            # the conversation server: the whole system, nothing to choose
+make server-check      # only say what is missing to start
+make server PIPELINE=asr.qwen-seg-en+mt.qwen3.5-4b   # the same server with an experimental pipeline
 make bench-manager     # bench experiments: queue runs on GPU machines, configs, compare, replay (:29140)
 cd mobile && pnpm install && pnpm start                             # mobile app
 ```

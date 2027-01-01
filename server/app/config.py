@@ -1,5 +1,3 @@
-import os
-import re
 from pathlib import Path
 from typing import Literal
 
@@ -96,18 +94,7 @@ class AppSettings(BaseSettings):
         env_settings: PydanticBaseSettingsSource,
         **_: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        profile = os.environ.get("STITY_PROFILE", "").strip()
-        candidates = [CONFIG_DIR / "application.yml"]
-        if profile:
-            if not re.fullmatch(r"[a-z0-9_-]+", profile):
-                raise ValueError(f"Invalid STITY_PROFILE={profile!r}")
-            profile_file = (CONFIG_DIR / f"production.{profile}.yml").resolve()
-            if profile_file.parent != CONFIG_DIR.resolve() or not profile_file.is_file():
-                known = sorted(f.name.split(".")[1] for f in CONFIG_DIR.glob("production.*.yml"))
-                raise ValueError(f"Unknown STITY_PROFILE={profile!r} (available: {known})")
-            candidates.append(profile_file)
-        candidates.append(CONFIG_DIR / "application.local.yml")
-        files = [f for f in candidates if f.is_file()]
+        files = [f for f in (BASE_FILE, LOCAL_OVERLAY) if f.is_file()]
 
         yaml = YamlConfigSettingsSource(
             settings_cls,

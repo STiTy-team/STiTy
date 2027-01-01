@@ -23,6 +23,7 @@ class StartupTests(unittest.TestCase):
     def setUp(self):
         self.environment = {
             "STITY_STITY__PIPELINE": "mock",
+            "STITY_TTS__ENABLED": "false",
             "STITY_SERVER__HOST": "127.0.0.1",
             "STITY_SERVER__PORT": str(free_port()),
         }
@@ -47,9 +48,9 @@ class StartupTests(unittest.TestCase):
         self.assertEqual(done.stderr, "")
 
     def test_a_config_mistake_is_one_sentence_and_a_failed_exit(self):
-        done = self.run_check(STITY_PROFILE="nope")
+        done = self.run_check(STITY_STITY__PIPELINE="nope")
         self.assertEqual(done.returncode, 2)
-        self.assertIn("available: ['alpha', 'cloud', 'hybrid', 'local']", done.stderr)
+        self.assertIn("nope", done.stderr)
         self.assertNotIn("Traceback", done.stderr)
 
     def test_a_port_in_use_stops_the_server(self):

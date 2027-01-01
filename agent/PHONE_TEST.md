@@ -5,11 +5,11 @@ the voices sound good, and whether the app works on the device.
 
 Use a development build of the app (`pnpm android` in `mobile/`), because only those can record on
 the server. The phone and this computer must be on the same Wi-Fi. This command opens no public
-tunnel, so the audio stays on that network, and the local pipeline costs nothing:
+tunnel, so the audio stays on that network. The text goes to the paid translator if `.env` has its key:
 
 ```bash
 cd <repo> && set -a && . ./.env && set +a
-STITY_PROFILE=local STITY_TTS__ENABLED=true STITY_RECORDING__ALLOWED=true PYTHONPATH=server:. \
+STITY_RECORDING__ALLOWED=true PYTHONPATH=server:. \
   uv run --project bench --no-sync --with dependency-injector --with pyfiglet --with qrcode python -m app
 ```
 

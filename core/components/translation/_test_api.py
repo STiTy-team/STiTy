@@ -348,6 +348,8 @@ class LocalFallbackTest(unittest.TestCase):
     def _with_loads(self, working: set, **fb_opts):
         tr = _make_api(local_fallback={"model": "m", "device": "cuda", "quant": "fast_fp8", **fb_opts})
         tried = []
+        ApiTranslation.no_room_for.clear()
+        self.addCleanup(ApiTranslation.no_room_for.clear)
 
         async def load(local):
             tried.append(local.settings["quant"])
@@ -363,6 +365,58 @@ class LocalFallbackTest(unittest.TestCase):
         self.assertEqual(tried, ["fast_fp8", "cpu_q4"])
         self.assertEqual(local.settings["device"], "cpu")
         self.assertFalse(tr._fallback_disabled)
+
+    def test_a_gpu_that_was_too_full_is_not_tried_again_for_the_next_conversation(self):
+        tried = []
+
+        async def load(local):
+            tried.append(local.settings["quant"])
+            if local.settings["quant"] == "fast_fp8":
+                raise RuntimeError("CUDA out of memory")
+
+        ApiTranslation.no_room_for.clear()
+        self.addCleanup(ApiTranslation.no_room_for.clear)
+        fallback = {"model": "m", "device": "cuda", "quant": "fast_fp8", "cpu_backup": True}
+        with patch("core.components.translation.local.LocalTranslation.load", load):
+            for _ in range(2):
+                self.assertIsNotNone(asyncio.run(_make_api(local_fallback=fallback)._ensure_local()))
+        self.assertEqual(tried, ["fast_fp8", "cpu_q4", "cpu_q4"])
+
+    def test_without_a_key_everything_is_translated_on_this_computer(self):
+        async def load(local):
+            pass
+
+        async def say(local, text, target, source=None, context=None, prefix="", on_delta=None):
+            return f"{prefix} [{text}]".strip(), source
+
+        async def run():
+            tr = ApiTranslation(
+                {"model": "cloud", "key_env": "NO_SUCH_KEY", "local_fallback": {"model": "m", "device": "cpu", "quant": "cpu_q4"}},
+                cfg=None,
+            )
+            await tr.load()
+            tr._ask = tr._chat_stream = None
+            plain = await tr.translate("하나", "en", "ko")
+            went_on = await tr.translate("하나 둘", "en", "ko", prefix="one")
+            await tr.close()
+            return plain, went_on
+
+        local = "core.components.translation.local.LocalTranslation"
+        with patch(f"{local}.load", load), patch(f"{local}.translate", say):
+            self.assertEqual(asyncio.run(run()), (("[하나]", "ko"), ("[하나 둘]", "ko")))
+
+    def test_a_missing_key_stops_the_start_only_without_a_local_translator(self):
+        from core.components.needs import Level, Missing
+
+        cloud = {"model": "cloud", "key_env": "NO_SUCH_KEY"}
+        both = {**cloud, "local_fallback": {"model": "m"}}
+        stop = [Missing(Level.STOP, "no model.", "get it")]
+        levels = lambda settings: [m.level for m in ApiTranslation.needs(settings)]
+        self.assertEqual(levels(cloud), [Level.STOP])
+        with patch("core.components.translation.local.LocalTranslation.needs", lambda settings: []):
+            self.assertEqual(levels(both), [Level.WARN])
+        with patch("core.components.translation.local.LocalTranslation.needs", lambda settings: stop):
+            self.assertEqual(levels(both), [Level.STOP, Level.STOP])
 
     def test_the_cpu_is_left_alone_when_the_gpu_backup_fits(self):
         _, local, tried = self._with_loads({"fast_fp8", "cpu_q4"}, cpu_backup=True)

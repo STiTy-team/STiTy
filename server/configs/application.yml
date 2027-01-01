@@ -1,9 +1,25 @@
 server:
+  host: 0.0.0.0
   port: 8765
   cors:
     allow_origins:
       - http://localhost:8081
     allow_origin_regex: ^https://stity-mobile-preview(--[a-z0-9-]+)?\.expo\.app$
 
+tts:
+  enabled: true
+  mode: supertonic
+  steps: 3
+  match_speaker: true
+  drop_echo: true
+  recover_echo_bargein: true
+  shorten_waiting_lines: true
+
+audio_hints:
+  enabled: true
+
+copilot:
+  enabled: true
+
 stity:
-  pipeline: mock
+  pipeline: asr.cohere-2b+mt.deepseek-v4.1-flash_prod_alpha_single_channel

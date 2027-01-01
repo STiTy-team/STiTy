@@ -1,6 +1,0 @@
-server:
-  host: 0.0.0.0
-  port: 8765
-
-stity:
-  pipeline: asr.cohere-2b+mt.deepseek-v4.1-flash_prod_cloud_v2_7layer
