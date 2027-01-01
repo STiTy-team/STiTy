@@ -2458,6 +2458,19 @@ describe('a lost connection to a server that keeps seats', () => {
       expect(marks()).toEqual([{ kind: 'gap', from: 5, to: 7 }]);
     });
 
+    it('does not reach the next conversation after two losses in a row', async () => {
+      const { controller, lose, after, sendChunk } = await begin();
+      lose();
+      sendChunk(loud);
+      await after(0);
+      lose();
+      sendChunk(loud);
+      controller.pause();
+      controller.end();
+      await after(GAP_MARK_DELAY_MS);
+      expect(useConversationStore.getState().events).toEqual([]);
+    });
+
     it('does not reach the next conversation', async () => {
       const { controller, lose, after, sendChunk } = await begin();
       lose();

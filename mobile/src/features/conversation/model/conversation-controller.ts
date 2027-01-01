@@ -207,7 +207,7 @@ export class ConversationController {
   private linesBeforeChange = new Set<string>();
   private lines: LiveLines = NO_LIVE_LINES;
   private gap: Gap | null = null;
-  private gapTimer: ReturnType<typeof setTimeout> | null = null;
+  private gapTimers: ReturnType<typeof setTimeout>[] = [];
   private lastSpokeAt = 0;
   private lastHeardAt = 0;
   private closingTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -978,15 +978,15 @@ export class ConversationController {
     const to = elapsedMsOf(useConversationStore.getState(), now) - heldMs;
     const from = Math.max(0, to - Math.max(0, now - heldMs - startedAt));
     const change = { kind: 'gap' as const, from: toSeconds(from), to: toSeconds(to) };
-    this.gapTimer = setTimeout(() => actions.recordChange(change), GAP_MARK_DELAY_MS);
+    this.gapTimers.push(setTimeout(() => actions.recordChange(change), GAP_MARK_DELAY_MS));
   }
 
   private forgetGap(): void {
     this.gap = null;
     this.lastSpokeAt = 0;
     this.lastHeardAt = 0;
-    if (this.gapTimer) clearTimeout(this.gapTimer);
-    this.gapTimer = null;
+    this.gapTimers.forEach(clearTimeout);
+    this.gapTimers = [];
   }
 
   private handleAudio(pcm: ArrayBuffer): void {
