@@ -40,13 +40,13 @@ SPOKEN_REGISTER_NOTE = (
     "tone and translate idioms by intended meaning. When translating into Korean, default to "
     "natural polite spoken Korean (해요체), keep the politeness level consistent across turns, "
     "and avoid stiff literal pronouns like '당신' or '나는' when natural Korean omits or softens them.")
-PREFIX_NOTE = (
-    "Part of the translation of the CURRENT line has already been spoken aloud and cannot be "
-    "taken back. Output ONLY the remaining unspoken continuation that directly follows "
-    "'Already spoken' to complete the translation. Never repeat any words from 'Already spoken'. "
-    "If the CURRENT line is already fully translated by 'Already spoken', output a single hyphen -.")
+STARTED_NOTE = (
+    "The translation has already been started and its beginning cannot be changed:\n{spoken}\n\n"
+    "Write only the end of the whole translation, beginning with its last words \"{last}\".")
 NON_WORD = re.compile(r"[^\w]")
 MIN_CHAR_OVERLAP = 4
+MIN_WORDS_RESTARTED = 3
+WORDS_TO_START_FROM = 3
 
 
 def _norm_tok(token: str) -> str:
@@ -79,6 +79,8 @@ def _strip_stream_prefix(spoken: str, partial: str) -> str:
         return ""
     if len(clean) < len(said) and said.lower().startswith(clean.lower()):
         return ""
+    if " ".join(pn[-WORDS_TO_START_FROM:]).startswith(" ".join(rn)):
+        return ""
     return strip_spoken_prefix(said, clean)
 
 
@@ -95,6 +97,9 @@ def strip_spoken_prefix(prefix: str, reply: str) -> str:
     rn = [_norm_tok(t) for t in r_toks]
     if len(rn) >= len(pn) and pn and rn[: len(pn)] == pn:
         return " ".join(r_toks[len(pn) :]).strip()
+    same = next((i for i, (a, b) in enumerate(zip(pn, rn)) if a != b), min(len(pn), len(rn)))
+    if same >= MIN_WORDS_RESTARTED:
+        return " ".join(r_toks[same:]).strip()
     max_k = min(len(pn), len(rn))
     for k in range(max_k, 0, -1):
         if pn[-k:] == rn[:k] and (k >= 2 or len(pn[-1]) >= 3):
@@ -640,7 +645,7 @@ class ApiTranslation(Translator):
             return "", ""
         return await local_task
 
-    def _system_prompt(self, base: str, *, with_prefix: bool = False) -> str:
+    def _system_prompt(self, base: str) -> str:
         notes = [SPEECH_NOTE]
         if self.strip_punctuation:
             notes.append(NO_PUNCTUATION_NOTE)
@@ -650,8 +655,6 @@ class ApiTranslation(Translator):
             from core.pipeline.spoken_ledger import SPONTANEOUS_MT_NOTE
 
             notes.append(SPONTANEOUS_MT_NOTE)
-        if with_prefix:
-            notes.append(PREFIX_NOTE)
         return " ".join([base, *notes])
 
     def _for_model(self, text: str) -> str:
@@ -688,15 +691,14 @@ class ApiTranslation(Translator):
                 f"Earlier turns of the conversation, oldest first (context only; do NOT "
                 f"translate these):\n{listed}"
             )
-        if prefix:
-            parts.append(f"Already spoken in {target} (do NOT repeat):\n{prefix}")
-            parts.append(f"CURRENT {source} line:\n{text}")
-            parts.append(f"Output ONLY the unspoken continuation in {target} (or - if already complete):")
-        elif earlier_turns:
+        if earlier_turns:
             parts.append(f"Translate ONLY the line below, which is in {source}, into {target}.\n\n{text}")
         else:
             parts.append(f"Translate the following {source} sentence into {target}.\n\n{text}")
-        return [{"role": "system", "content": self._system_prompt(SYSTEM_PROMPT, with_prefix=bool(prefix))},
+        if prefix:
+            last = " ".join(prefix.split()[-WORDS_TO_START_FROM:])
+            parts.append(STARTED_NOTE.format(spoken=prefix, last=last))
+        return [{"role": "system", "content": self._system_prompt(SYSTEM_PROMPT)},
                 {"role": "user", "content": "\n\n".join(parts)}]
 
     def _turns_to_show(self, text: str, context: list[str]) -> list[str]:

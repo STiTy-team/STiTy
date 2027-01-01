@@ -129,8 +129,8 @@ class ContinuationTranslation(ApiTranslation):
         self.corrections = 0
         self.start()
 
-    def _system_prompt(self, base: str, *, with_prefix: bool = False) -> str:
-        prompt = super()._system_prompt(base, with_prefix=with_prefix)
+    def _system_prompt(self, base: str) -> str:
+        prompt = super()._system_prompt(base)
         if getattr(self, "preserve_backchannels", False):
             return f"{prompt} {BACKCHANNEL_NOTE}"
         return prompt
