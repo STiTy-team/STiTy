@@ -19,3 +19,7 @@ A first run looked just as bad for a wrong reason: the CTC head has its own voca
 - Idea 13 (listen again from where a second speaker starts, at the table microphone) is a different case and was not tested here.
 - The word-start head is accurate on heard speech. It could flag invented lines (words written where no word starts). Not tested.
 - These turns need better audio or a recognizer trained on such noise.
+
+## The timing head as a sign of doubt
+
+**Result: rejected.** The head of the recognizer that gives word times (CTC, block 8) scored how well the audio supports each transcript. Its word times are right: within 0.25 s on six turns. As a sign of a wrong line it is worse than confidence: AUC .756 against .948 within Korean and English, and adding it to confidence lowers .948 to .870. On V3 dev .865 against .948. Material: `/mnt/T7/skkai/scratch/idea9/`.

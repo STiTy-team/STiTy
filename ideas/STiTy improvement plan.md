@@ -37,7 +37,6 @@ The number in front of each change is its name on every tab. The order is the ra
 | 5 | **7** “Move the phone closer” hint: switch on what is built | Edit | T4, T1 in noise | Avoids the worst sessions | 0.75 | 0.46 |
 | 6 | **8** Echo: switch on the built check, then a gentle canceller and ducking | Edit, add | Echo, T3 during playback | At equal loudness, 17 → about 7 of 40 lines lost | 4.5 | 0.45 |
 | 7 | **5** Speaker labels: re-measure today’s merge, then finish it | Edit | Wrong voice, wrong colour | 142 of 165 lines right before today; aim for at least 8 more | 1.5 | 0.44 |
-| 9 | **9** Audio-support score, then finish M48 with it | Add, edit | T3, T4 | Noisy chaos 0.6–1.3 points; table microphone 1.1–2.4 points | 7 | 0.34 |
 | 14 | **15** Release when the meaning has settled: your SEG idea without SEG data | Edit | Delay on long speech, X4 | 0.1–0.3 s on average in the local and hybrid profiles; 0.5–1.5 s on the slowest tenth of long speech in all profiles | 7 | 0.22 |
 | 15 | **12** Noise self-distillation of the recognizer | Add | T1, T4 | 1.5–2 points on noisy chaos | 10 + rented GPU | 0.17 |
 | 16 | **20** Hybrid profile’s fallback translator on the CPU | Edit | Full GPU memory, late lines | Frees about 2 GB; late lines about 0.6 s sooner | 2 | 0.15 |
@@ -469,16 +468,6 @@ Changes are listed by number, which is their name. For the order, see the rankin
 - **Arithmetic:** on your 40-line test, 6 dB less echo moves losses from 17 to 7 at equal loudness, and from 29 to 22 at +10 dB. I planned with 6 dB and not the advertised 11–15.
 - **Close to earlier tries?** It resembles the rejected denoisers (seq 50, 64). The difference is a known reference signal, and that it never touches normal speech.
 - **Cost:** 16 ms, no GPU memory, 4.5 days in all. **Wrong if** the phone’s canceller already leaves echo at −10 dB, or double-talk errors fall by less than 20%.
-
-## 9. Audio-support score, then finish M48
-
-- **The find:** Cohere Transcribe 2.0 ships [two small timing heads on its encoder](https://huggingface.co/docs/transformers/main/en/model_doc/cohere_asr_v2) that the digest never mentions. One is a CTC head (80 ms steps, after block 8 of 48), and one marks word starts and ends (10 ms steps). They hear the audio without the text decoder, and the decoder is the part that skips and invents.
-- **Use, doubt:** score each word by how well the audio supports it. Low confidence with good support is a real line to rescue (10 of 154 are shown as unclear and not spoken today). High confidence without support is an invention.
-- **Arithmetic:** noisy chaos 0.6–1.3 points. At the table microphone, 244 words are lost outside heavy overlap, and recovering 27–53 of them is 1.1–2.4 points.
-- **Close to earlier tries?** Seq 65 and M48 trigger on voice energy. Seq 155–165 used decoder signals. This is the first signal about what was said that comes from outside the decoder.
-- **Cost:** about 40–50 MB of GPU memory, about 60 ms per hole, 7 days. Your compiled engine may drop the heads, so check first.
-- **Risk:** the heads were built for timing, not for reading. The CTC head sits early in the encoder and I found no score for it as a recognizer. Timing was [evaluated on English, French and Dutch only](https://huggingface.co/CohereLabs/cohere-transcribe-2.0). That they can judge words is my inference.
-- **Wrong if** the heads are blank on the 18 skipped turns too. **Cheapest test:** run them offline on 18 skipped turns, 18 clean ones and the 300 s noise file. Half a day.
 
 ## 12. Noise self-distillation (last resort)
 

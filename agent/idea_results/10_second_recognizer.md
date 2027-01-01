@@ -1,6 +1,6 @@
 # Idea 10: a second recognizer
 
-**Result: rejected as a second reader. Disagreement between recognizers is a strong sign of a wrong line, and that is being tested separately.**
+**Result: rejected, as a second reader and as a sign of doubt.**
 
 391 turns of northstar dev and chaos dev, exact boundaries, language given. Upper limit first, so models larger than the CPU ones in the plan.
 
@@ -13,6 +13,20 @@
 
 The mark was 6 of 38 turns or a quarter of the words. Qwen3-ASR-1.7B did not fit on the GPU and was not run.
 
-Telling right lines from wrong ones in Korean and English (AUC): confidence .741, agreement with Qwen 0.6B .907, with Whisper .950. This was found while scoring, not planned.
+## As a sign of doubt
+
+Does disagreement between two recognizers reveal a wrong line better than the confidence the pipeline already has? No. AUC for telling right lines (20% letter errors or less) from wrong ones (over 50%), Korean and English:
+
+| | Northstar + chaos dev | V3 dev, clean and with cafe noise |
+|---|---|---|
+| Confidence, as in the pipeline | .944 | .948 |
+| Agreement with SenseVoice small (CPU, 9 of 10 turns within 0.27 s) | .941 | .939 |
+| Agreement with Whisper large-v3-turbo | .950 | |
+| Agreement with Qwen3-ASR-0.6B | .907 | |
+| Confidence and SenseVoice added up | .956 | .945 |
+
+None of the gains is clear of chance. The present limit for an unclear line (-0.25) finds 20 of 31 wrong turns on northstar and chaos and 14 of 18 on V3, with 2 right turns flagged in each.
+
+An earlier version of this note and ledger 213 gave confidence .741. That was an error in the test script: it averaged token counts into the score.
 
 Material: `/mnt/T7/skkai/scratch/idea10/`.
