@@ -254,10 +254,16 @@ in the room and the QR code, beside the talk and never over it.
 the phone, at most the last 10 seconds (`model/held-audio.ts`), and sent in order once the server is ready. Nothing is held when
 joining someone else's room, because late sound would cut into what the others say, or with hold-to-talk.
 
-**Languages** are in a sheet on a phone and in the side panel on a laptop. Only languages the server can transcribe
-(`SUPPORTED_LANGUAGES`) can be added, and two always stay. With three or more the app sends `langMap`
-(`model/session-languages.ts`): each further language is translated into both languages on screen. "Applying" shows until the
-server's `config_ok`, and the change counts from the next sentence. In a room, a line that this phone heard best says "Me".
+**Languages** are in a sheet on a phone and in the side panel on a laptop, and can change during a talk. The 13 in
+`SUPPORTED_LANGUAGES` can be added (the recognizer also hears Greek, which the server can't translate), and two always
+stay. During a talk the list changes at most once every 5 s (`model/language-changes.ts`), because each change starts or stops
+translators. With three or more the app sends `langMap`
+(`model/session-languages.ts`): each further language is translated into both languages on screen, but those two are not
+translated into it. Someone who reads a third language joins with their own phone. A guest in a room only chooses what they read;
+the list of spoken languages is the host's. Where only the server's voice is available, a language it can't speak (Chinese) is
+marked "Text only" (`hasVoice` in `src/config/features.ts`). "Applying" shows until the server's
+`config_ok`, and the change counts from the next sentence. Translations already on their way still
+arrive, except into a language nobody on this phone reads any more. In a room, a line that this phone heard best says "Me".
 
 **Nothing moves while someone talks.** The newest line has its own space at the bottom (`TalkList`) and grows
 down into it. It stays there when it is finished, and steps up once when the next line begins. `useFollow` makes that

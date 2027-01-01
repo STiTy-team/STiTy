@@ -12,7 +12,15 @@
     "ja": "日本語",
     "zh": "中国語",
     "es": "スペイン語",
-    "en": "英語"
+    "en": "英語",
+    "fr": "フランス語",
+    "de": "ドイツ語",
+    "it": "イタリア語",
+    "pt": "ポルトガル語",
+    "nl": "オランダ語",
+    "pl": "ポーランド語",
+    "vi": "ベトナム語",
+    "ar": "アラビア語"
   },
   "home": {
     "languagesTitle": "会話の言語",
@@ -36,7 +44,13 @@
     "justReadHint": "マイクは使いません。",
     "speakToo": "話す",
     "speakTooHint": "このスマートフォンのマイクをオンにします。",
-    "add": "追加"
+    "add": "追加",
+    "textOnly": "文字のみ",
+    "languagesWait": "数秒後に言語をもう一度変更できます。",
+    "languagesHintGuest": "話す言語はホストが決めます。自分が読む言語は選べます。",
+    "addALanguage": "言語を追加",
+    "readAnotherLanguage": "別の言語で読む",
+    "read": "読む"
   },
   "outputModes": {
     "speaker": "スピーカー",

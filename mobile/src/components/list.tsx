@@ -45,7 +45,7 @@ type RowProps = {
   icon?: 'add';
   chevron?: boolean;
   accessibilityLabel?: string;
-  accessibilityState?: { selected?: boolean; disabled?: boolean };
+  accessibilityState?: { selected?: boolean; disabled?: boolean; expanded?: boolean };
   /** Content after the title: a value, a badge, a switch. */
   children?: ReactNode;
 };

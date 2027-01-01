@@ -12,7 +12,15 @@
     "ja": "Japonais",
     "zh": "Chinois",
     "es": "Espagnol",
-    "en": "Anglais"
+    "en": "Anglais",
+    "fr": "Français",
+    "de": "Allemand",
+    "it": "Italien",
+    "pt": "Portugais",
+    "nl": "Néerlandais",
+    "pl": "Polonais",
+    "vi": "Vietnamien",
+    "ar": "Arabe"
   },
   "home": {
     "languagesTitle": "Langues de la conversation",
@@ -36,7 +44,13 @@
     "justReadHint": "Aucun micro n’est utilisé.",
     "speakToo": "Parler aussi",
     "speakTooHint": "Active le micro de ce téléphone.",
-    "add": "Ajouter"
+    "add": "Ajouter",
+    "textOnly": "Texte seul",
+    "languagesWait": "Vous pourrez changer à nouveau les langues dans quelques secondes.",
+    "languagesHintGuest": "L’hôte choisit les langues parlées. Vous choisissez celle que vous lisez.",
+    "addALanguage": "Ajouter une langue",
+    "readAnotherLanguage": "Lire dans une autre langue",
+    "read": "Lire"
   },
   "outputModes": {
     "speaker": "Haut-parleur",

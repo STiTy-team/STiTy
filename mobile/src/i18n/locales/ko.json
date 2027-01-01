@@ -12,7 +12,15 @@
     "ja": "일본어",
     "zh": "중국어",
     "es": "스페인어",
-    "en": "영어"
+    "en": "영어",
+    "fr": "프랑스어",
+    "de": "독일어",
+    "it": "이탈리아어",
+    "pt": "포르투갈어",
+    "nl": "네덜란드어",
+    "pl": "폴란드어",
+    "vi": "베트남어",
+    "ar": "아랍어"
   },
   "home": {
     "languagesTitle": "대화 언어",
@@ -36,7 +44,13 @@
     "justReadHint": "마이크를 쓰지 않아요.",
     "speakToo": "말하기도 하기",
     "speakTooHint": "이 휴대폰의 마이크를 켜요.",
-    "add": "추가"
+    "add": "추가",
+    "textOnly": "글로만 보여요",
+    "languagesWait": "몇 초 뒤에 언어를 다시 바꿀 수 있어요.",
+    "languagesHintGuest": "말하는 언어는 방장이 정해요. 내가 읽을 언어는 직접 고를 수 있어요.",
+    "addALanguage": "언어 추가",
+    "readAnotherLanguage": "다른 언어로 읽기",
+    "read": "읽기"
   },
   "outputModes": {
     "speaker": "스피커",

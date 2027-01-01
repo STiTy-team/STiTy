@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '@/components/bottom-sheet';
@@ -203,7 +203,9 @@ export const SessionControls = ({ holdToTalk = false, present, onInteract }: Pro
           title={t('home.languagesTitle')}
           onClose={() => setChoosing(false)}
         >
-          <LanguageList titled={false} />
+          <ScrollView>
+            <LanguageList titled={false} />
+          </ScrollView>
         </BottomSheet>
       )}
     </View>

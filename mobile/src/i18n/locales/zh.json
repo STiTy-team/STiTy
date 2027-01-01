@@ -12,7 +12,15 @@
     "ja": "日语",
     "zh": "中文",
     "es": "西班牙语",
-    "en": "英语"
+    "en": "英语",
+    "fr": "法语",
+    "de": "德语",
+    "it": "意大利语",
+    "pt": "葡萄牙语",
+    "nl": "荷兰语",
+    "pl": "波兰语",
+    "vi": "越南语",
+    "ar": "阿拉伯语"
   },
   "home": {
     "languagesTitle": "对话语言",
@@ -36,7 +44,13 @@
     "justReadHint": "不使用麦克风。",
     "speakToo": "也要说话",
     "speakTooHint": "会打开这部手机的麦克风。",
-    "add": "添加"
+    "add": "添加",
+    "textOnly": "仅文字",
+    "languagesWait": "几秒后可以再次更改语言。",
+    "languagesHintGuest": "使用哪些语言由房主决定，你可以选择自己阅读的语言。",
+    "addALanguage": "添加语言",
+    "readAnotherLanguage": "用其他语言阅读",
+    "read": "阅读"
   },
   "outputModes": {
     "speaker": "扬声器",

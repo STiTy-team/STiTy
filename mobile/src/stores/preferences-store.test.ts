@@ -27,6 +27,13 @@ describe('conversation languages', () => {
     expect(store.getState().languages).toEqual(['ko', 'ja']);
   });
 
+  it('reads in another language without making the list longer', () => {
+    store.getState().readIn('ja');
+    expect(store.getState()).toMatchObject({ languages: ['ja', 'en'], myLanguage: 'ja' });
+    store.getState().readIn('en');
+    expect(store.getState()).toMatchObject({ languages: ['ja', 'en'], myLanguage: 'en' });
+  });
+
   it('only accepts my language from the conversation', () => {
     store.getState().setMyLanguage('es');
     expect(store.getState().myLanguage).toBe('ko');
@@ -51,10 +58,10 @@ describe('saved preferences', () => {
   });
 
   it('drops unsupported languages and refills to a usable conversation', () => {
-    const restored = merge?.({ languages: ['ja', 'en'], myLanguage: 'ja' }, store.getState());
+    const restored = merge?.({ languages: ['th', 'en'], myLanguage: 'th' }, store.getState());
     expect(restored?.languages).toHaveLength(2);
     expect(restored?.languages).toContain('en');
-    expect(restored?.languages).not.toContain('ja');
+    expect(restored?.languages).not.toContain('th');
     expect(restored?.languages).toContain(restored?.myLanguage);
   });
 

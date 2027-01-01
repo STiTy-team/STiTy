@@ -687,7 +687,63 @@ describe('ConversationController', () => {
       expect(applying()).toBe(true);
       handlers().onConfigured?.({ ...answer, langMap: threeLanguages });
       expect(applying()).toBe(false);
-      expect(useConversationStore.getState().entries[0]!.pending).toBeFalsy();
+    });
+
+    it('keeps waiting for a translation that is on its way, unless nobody reads it now', async () => {
+      const { controller, handlers, preferences } = setup({
+        preferences: { ...korean, languages: ['ko', 'en', 'ja'] },
+      });
+      await controller.start();
+      const english = { original: 'Hi', segmentId: '1', targetLang: 'ko' };
+      const mine = { original: '안녕', language: 'ko', segmentId: '2', targetLang: 'en' };
+      handlers().onFinal(final({ ...english, pending: true }));
+      handlers().onFinal(final({ ...mine, pending: true }));
+
+      preferences.languages = ['ko', 'ja'];
+      preferences.peerLanguage = 'ja';
+      controller.applyLanguages();
+      handlers().onConfigured?.({ type: 'config_ok', lang: 'ko', targetLang: 'ja', langMap: {} });
+      const entries = () => useConversationStore.getState().entries;
+      expect(entries().map(({ pending }) => Boolean(pending))).toEqual([true, false]);
+
+      handlers().onFinal(final({ ...english, translation: '안녕하세요' }));
+      expect(entries()).toHaveLength(2);
+      expect(entries()[0]).toMatchObject({ translation: '안녕하세요' });
+      expect(entries()[0]!.pending).toBeFalsy();
+    });
+
+    it('does not wait for a second translation of a line begun before the language was added', async () => {
+      const { controller, handlers, preferences } = setup({ preferences: korean });
+      await controller.start();
+      const japanese = { language: 'ja', targetLang: 'ko', translation: '좋은 아침' };
+      handlers().onPartial({ type: 'partial', text: 'おはよう', language: 'ja', seq: 1 });
+      preferences.languages = ['ko', 'en', 'ja'];
+      controller.applyLanguages();
+      handlers().onConfigured?.({
+        type: 'config_ok',
+        lang: 'ko',
+        targetLang: 'en',
+        langMap: threeLanguages,
+      });
+      handlers().onFinal(final({ ...japanese, original: 'おはよう', segmentId: '1' }));
+      const entries = () => useConversationStore.getState().entries;
+      expect(entries()[0]!.otherTranslations).toBeUndefined();
+      handlers().onFinal(
+        final({
+          ...japanese,
+          original: 'おはよう',
+          segmentId: '1',
+          targetLang: 'en',
+          translation: 'Morning',
+        }),
+      );
+      expect(entries()[0]!.otherTranslations).toEqual([{ language: 'en', text: 'Morning' }]);
+
+      handlers().onPartial({ type: 'partial', text: 'では', language: 'ja', seq: 2 });
+      handlers().onFinal(final({ ...japanese, original: 'では', segmentId: '2' }));
+      expect(entries()[1]!.otherTranslations).toEqual([
+        expect.objectContaining({ language: 'en', pending: true }),
+      ]);
     });
 
     it('sends a change made while the session was opening', async () => {

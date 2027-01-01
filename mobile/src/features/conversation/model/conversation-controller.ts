@@ -17,6 +17,7 @@ import {
   type LiveSession,
   type PartialMessage,
 } from '@/api';
+import { hasVoice } from '@/config/features';
 import { normalizeLanguageCode } from '@/domain/languages';
 import type { OutputMode } from '@/domain/output-modes';
 import { newRoom, type Room } from '@/domain/rooms';
@@ -194,9 +195,13 @@ export class ConversationController {
   /** Server segment id -> transcript entry, so a brig `fold` can edit the line it retracts. */
   private segmentEntries = new Map<string, string>();
   /** Lines shown before their translation, by segment and target, and when. */
-  private pendingLines = new Map<string, { entryId: string; shownAt: number }>();
+  private pendingLines = new Map<string, { entryId: string; language?: string; shownAt: number }>();
   private readonly utteranceLines = new WeakMap<Utterance, string>();
   private shownLanguages = new Set<string>();
+  /** What the server translates into what now, as far as it has said so. */
+  private appliedLanguages: SessionLanguages | null = null;
+  /** Lines begun before the last change; whether its languages count for them isn't known. */
+  private linesBeforeChange = new Set<string>();
   private lines: LiveLines = NO_LIVE_LINES;
   private gap: Gap | null = null;
   private gapTimer: ReturnType<typeof setTimeout> | null = null;
@@ -646,6 +651,8 @@ export class ConversationController {
       if (attempt.stopped) void session.close();
       attempt.check();
       this.session = session;
+      this.appliedLanguages = options.languages;
+      this.linesBeforeChange.clear();
       this.connectedAt = Date.now();
       this.takeSeat(session);
       if (canSetContext) this.sentContext = context;
@@ -972,14 +979,20 @@ export class ConversationController {
     return sessionLanguages(this.deps.preferences());
   }
 
-  /** The server drops the translations it was still waiting for when the languages change. */
+  /** Translations still on their way are kept, except into a language no longer read. */
   private handleConfigured(message: ConfiguredMessage): void {
     if (!useConversationStore.getState().applyingLanguages) return;
     if (!sameLanguages(message, this.languagesWanted())) return;
     const { myLanguage, peerLanguage } = this.deps.preferences();
     this.shownLanguages = new Set([myLanguage, peerLanguage]);
+    this.appliedLanguages = message;
+    this.linesBeforeChange = new Set(this.lines.lines.map(({ id }) => id));
     actions.setApplyingLanguages(false);
-    actions.stopAwaitingTranslation();
+    for (const [key, { entryId, language }] of this.pendingLines) {
+      if (this.isShown(language)) continue;
+      this.pendingLines.delete(key);
+      actions.stopAwaitingTranslation(entryId, language);
+    }
   }
 
   private isShown(targetLanguage?: string): boolean {
@@ -1112,7 +1125,9 @@ export class ConversationController {
     this.setLines(closed.state);
     if (message.segmentId) this.segmentEntries.set(message.segmentId, this.lastFinal.entryId);
     if (message.pending) this.awaitTranslation(pendingKey, this.lastFinal.entryId, targetLang);
-    this.awaitOtherTargets(message, language, this.lastFinal.entryId);
+    if (!closed.lineId || !this.linesBeforeChange.has(closed.lineId)) {
+      this.awaitOtherTargets(message, language, this.lastFinal.entryId);
+    }
     if (this.segmentEntries.size > 200) {
       const oldest = this.segmentEntries.keys().next().value;
       if (oldest !== undefined) this.segmentEntries.delete(oldest);
@@ -1123,14 +1138,14 @@ export class ConversationController {
 
   private awaitTranslation(key: string, entryId: string, language?: string): void {
     actions.awaitTranslation(entryId, language);
-    this.pendingLines.set(key, { entryId, shownAt: Date.now() });
+    this.pendingLines.set(key, { entryId, language, shownAt: Date.now() });
   }
 
   /** A third language comes as one final per target, and the first of them closes the line. */
   private awaitOtherTargets(message: FinalMessage, language: string, entryId: string): void {
     const targetLang = targetOf(message);
     if (!message.segmentId || !targetLang) return;
-    const targets = this.languagesWanted().langMap?.[language] ?? [];
+    const targets = this.appliedLanguages?.langMap?.[language] ?? [];
     if (!targets.includes(targetLang)) return;
     for (const target of targets) {
       if (target === targetLang) continue;
@@ -1232,6 +1247,7 @@ export class ConversationController {
     }
     const plan = planPlayback(language, pair, outputMode);
     if (!plan || (targetLang ?? plan.language) !== plan.language) return;
+    if (!hasVoice(plan.language)) return;
     const voice = speaker?.trim();
     const utterance = { text: translation, ...plan, ...(voice && { speaker: voice }) };
     if (line) this.utteranceLines.set(utterance, line);

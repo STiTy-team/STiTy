@@ -12,7 +12,15 @@
     "ja": "Tiếng Nhật",
     "zh": "Tiếng Trung",
     "es": "Tiếng Tây Ban Nha",
-    "en": "Tiếng Anh"
+    "en": "Tiếng Anh",
+    "fr": "Tiếng Pháp",
+    "de": "Tiếng Đức",
+    "it": "Tiếng Ý",
+    "pt": "Tiếng Bồ Đào Nha",
+    "nl": "Tiếng Hà Lan",
+    "pl": "Tiếng Ba Lan",
+    "vi": "Tiếng Việt",
+    "ar": "Tiếng Ả Rập"
   },
   "home": {
     "languagesTitle": "Ngôn ngữ hội thoại",
@@ -36,7 +44,13 @@
     "justReadHint": "Không cần micrô.",
     "speakToo": "Nói nữa",
     "speakTooHint": "Bật micrô của điện thoại này.",
-    "add": "Thêm"
+    "add": "Thêm",
+    "textOnly": "Chỉ có chữ",
+    "languagesWait": "Bạn có thể đổi ngôn ngữ lại sau vài giây.",
+    "languagesHintGuest": "Chủ phòng chọn các ngôn ngữ được nói. Bạn chọn ngôn ngữ mình đọc.",
+    "addALanguage": "Thêm ngôn ngữ",
+    "readAnotherLanguage": "Đọc bằng ngôn ngữ khác",
+    "read": "Đọc"
   },
   "outputModes": {
     "speaker": "Loa",

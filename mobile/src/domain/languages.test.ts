@@ -6,6 +6,8 @@ describe('normalizeLanguageCode', () => {
     expect(normalizeLanguageCode('Korean')).toBe('ko');
     expect(normalizeLanguageCode(' Japanese ')).toBe('ja');
     expect(normalizeLanguageCode('en-US')).toBe('en');
+    expect(normalizeLanguageCode('Portuguese')).toBe('pt');
+    expect(normalizeLanguageCode('Polish')).toBe('pl');
   });
 });
 

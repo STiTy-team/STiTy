@@ -1,16 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, Text, View } from 'react-native';
 
-import { SUPPORTED_LANGUAGES, type LanguageCode } from '@/domain/languages';
-import { UI_LANGUAGE_NAMES } from '@/i18n/device-language';
+import { NATIVE_LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from '@/domain/languages';
 import { usePreferencesStore } from '@/stores/preferences-store';
 import { makeStyles, radius, spacing, typography, useColors } from '@/theme';
-
-const choose = (code: LanguageCode) => {
-  const { addLanguage, setMyLanguage } = usePreferencesStore.getState();
-  addLanguage(code);
-  setMyLanguage(code);
-};
 
 export const LanguageChoice = ({ label }: { label: string }) => {
   const styles = useStyles();
@@ -24,13 +17,13 @@ export const LanguageChoice = ({ label }: { label: string }) => {
           <Pressable
             key={code}
             style={[styles.choice, chosen && styles.chosen]}
-            onPress={() => choose(code)}
+            onPress={() => usePreferencesStore.getState().readIn(code)}
             accessibilityRole="radio"
             accessibilityState={{ checked: chosen }}
-            accessibilityLabel={UI_LANGUAGE_NAMES[code]}
+            accessibilityLabel={NATIVE_LANGUAGE_NAMES[code]}
           >
             <Text style={[styles.name, chosen && styles.nameChosen]} numberOfLines={1}>
-              {UI_LANGUAGE_NAMES[code]}
+              {NATIVE_LANGUAGE_NAMES[code]}
             </Text>
             {chosen && <Ionicons name="checkmark" size={20} color={colors.accent} />}
           </Pressable>

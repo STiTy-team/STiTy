@@ -1,5 +1,7 @@
 import { getLocales } from 'expo-localization';
 
+import { NATIVE_LANGUAGE_NAMES } from '@/domain/languages';
+
 export const UI_LANGUAGES = ['en', 'ko', 'ja', 'zh', 'es', 'fr', 'id', 'vi', 'th', 'de'] as const;
 
 export type UiLanguage = (typeof UI_LANGUAGES)[number];
@@ -12,16 +14,4 @@ export const deviceLanguage = (): UiLanguage => {
   return isUiLanguage(code) ? code : 'en';
 };
 
-/** Each UI language named in itself, so people can find theirs whatever the app is showing. */
-export const UI_LANGUAGE_NAMES: Record<UiLanguage, string> = {
-  en: 'English',
-  ko: '한국어',
-  ja: '日本語',
-  zh: '中文',
-  es: 'Español',
-  fr: 'Français',
-  id: 'Bahasa Indonesia',
-  vi: 'Tiếng Việt',
-  th: 'ไทย',
-  de: 'Deutsch',
-};
+export const UI_LANGUAGE_NAMES: Record<UiLanguage, string> = NATIVE_LANGUAGE_NAMES;
