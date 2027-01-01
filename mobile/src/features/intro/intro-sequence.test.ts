@@ -1,4 +1,4 @@
-import { greetingSequence } from './intro-sequence';
+import { greetingSequence, opensWithoutGreeting } from './intro-sequence';
 
 describe('greetingSequence', () => {
   it('ends on the greeting in the app language and never repeats it', () => {
@@ -12,4 +12,9 @@ describe('greetingSequence', () => {
     expect(words.at(-1)).toBe('Bonjour');
     expect(words).toContain('Hello');
   });
+});
+
+it('goes straight to the screen an invitation opens', () => {
+  expect(opensWithoutGreeting('/join')).toBe(true);
+  expect(opensWithoutGreeting('/')).toBe(false);
 });

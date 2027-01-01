@@ -1,12 +1,22 @@
-import type { TextStyle } from 'react-native';
+import { Platform, type TextStyle } from 'react-native';
 
 /** Pretendard is embedded per weight (see app.config.ts), so weight is chosen by family. */
-export const fonts = {
+export const FONT_NAMES = {
   regular: 'Pretendard-Regular',
   medium: 'Pretendard-Medium',
   semibold: 'Pretendard-SemiBold',
   bold: 'Pretendard-Bold',
 } as const;
+
+const familyOf = (name: string): string =>
+  Platform.OS === 'web' ? `${name}, system-ui, sans-serif` : name;
+
+export const fonts = {
+  regular: familyOf(FONT_NAMES.regular),
+  medium: familyOf(FONT_NAMES.medium),
+  semibold: familyOf(FONT_NAMES.semibold),
+  bold: familyOf(FONT_NAMES.bold),
+};
 
 export const typography = {
   wordmark: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 24, letterSpacing: -0.6 },

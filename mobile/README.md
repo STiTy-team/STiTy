@@ -362,6 +362,10 @@ microphone into one stream, so a shared conversation has no speaker labels: line
 rather than "Me". Translations aren't spoken, because every phone is listening. A room closes when
 the last phone leaves.
 
+A guest's middle button is their own microphone instead of pause (`turnMicrophoneOn`, `turnMicrophoneOff`).
+Turning it off sends `finish`, so the room no longer waits for this phone's sound. A guest whose microphone is refused or
+breaks goes on reading, and a strip says so.
+
 The first phone is the host (방장). Everyone sees who is in the room in conversation settings
 (`room-section.tsx`), and the host can turn each mic on or off, turn all mics on or off, and remove
 someone. The server enforces this; the phone only reflects it, showing a notice and "Mic off" in
@@ -372,8 +376,9 @@ the room waits 45 s for them.
 A saved conversation has no code to share, because its `conversationId` is the id of its record, so
 Invite is hidden while saving.
 
-The link is `/join?room=<code>` on the web app, or on `STITY_WEB_URL` when shared from a phone. `src/app/join.tsx` shows the room and the languages and joins on a tap, so a link alone never
-starts the microphone. A phone with a server set in the app adds `&server=<url>`, and a development
+The link is `/join?room=<code>` on the web app, or on `STITY_WEB_URL` when shared from a phone. `src/app/join.tsx` asks which language the visitor reads, without the launch animation, and joins on a tap. **Just read** joins without a
+microphone: nothing is asked for and no sound is sent, and every line still arrives. **Speak too** asks for the
+microphone in the same press. A phone with a server set in the app adds `&server=<url>`, and a development
 build asks before it switches to that server. The installed app opens `stity://join?room=<code>`;
 opening the `https` link in the app would need universal links.
 
@@ -386,6 +391,13 @@ opening the `https` link in the app would need universal links.
 | Both     | Peer → my earphone; me → the loudspeaker for the peer               |
 
 The mode defaults to Earphone when a headset is connected at launch.
+
+## Fonts
+
+The phone apps embed the four full Pretendard files in `assets/fonts/`. The web build uses smaller files from
+`public/fonts/`: per weight one with the 2,350 common Hangul syllables and Latin (about 250 KB) and one with the rest
+(about 860 KB), which the browser loads only when a character needs it. The page never waits for a font.
+`python3 scripts/subset_fonts.py` makes them again after a font update; it needs `fonttools`.
 
 ## Web hosting
 

@@ -28,3 +28,5 @@ export const INTRO_TIMING = {
   fadeOutMs: 280,
   reducedMotionHoldMs: 350,
 } as const;
+
+export const opensWithoutGreeting = (pathname: string): boolean => pathname === '/join';
