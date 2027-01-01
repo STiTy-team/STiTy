@@ -20,6 +20,12 @@ class SpeechProcessor(Processor):
     async def finish(self) -> list:
         return await stages.finish(self.parts)
 
+    async def recover_echo_bargein(self, mic_audio, ref_audios, spoken_text):
+        tr = self.parts.get("transcription")
+        if tr is None or not hasattr(tr, "recover_echo_bargein"):
+            return None
+        return await tr.recover_echo_bargein(mic_audio, ref_audios, spoken_text)
+
 
 class TranslationProcessor(Processor):
     def start(self, *, languages: list[str], target_lang: str = "") -> None:

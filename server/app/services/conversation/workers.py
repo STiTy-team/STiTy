@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import replace
 from enum import StrEnum
 
+from core.components.overlap.separator import is_novel_overlap_text
 from core.components.registry import Partial, Transcribed, Translated
 from core.components.translation import usage
 from core.pipeline import Processor, stages
@@ -70,6 +71,7 @@ class TranscriptionWorker:
         self._voices = voices
         self._echo = echo
         self._partial_seq = 0
+        self._recent_kept: deque[str] = deque(maxlen=12)
         self._levels: SourceLevels | None = SourceLevels()
         self._chunks_heard = 0
         self._hearing_since: float | None = None
@@ -172,16 +174,85 @@ class TranscriptionWorker:
 
     async def _publish(self, records: list, heard_from: float) -> None:
         published = []
+        batch_overlaps = [
+            r.original for r in records if isinstance(r, Transcribed) and r.commit_reason == "overlap"
+        ]
         for record in records:
             event = self._conversation.stamp(record, heard_from, self._audio.seconds)
             if event is None:
                 continue
             if isinstance(record, Transcribed):
                 event = replace(event, sources=self._take_sources())
-                if self._echo is not None and await self._echo.drops(event):
-                    cleared = Partial(text="", language="", seq=self._partial_seq)
-                    self._conversation.publish(replace(event, record=cleared, dropped=True))
-                    continue
+                if self._echo is not None:
+                    if self._echo.recovers_bargein and hasattr(self._processor, "recover_echo_bargein"):
+                        check = await self._echo.inspect(event)
+                        if check is not None:
+                            if self._echo.wants_bargein_recovery(check, record):
+                                recovered = await self._processor.recover_echo_bargein(
+                                    check.mic_audio, check.ref_audios, check.spoken_text
+                                )
+                                pure_echo = (
+                                    recovered is not None and recovered.commit_reason == "pure_echo"
+                                )
+                                if pure_echo:
+                                    recovered = None
+                                known = " ".join(list(self._recent_kept) + batch_overlaps).strip()
+                                novel = recovered is not None and bool(recovered.original) and (
+                                    not known
+                                    or is_novel_overlap_text(
+                                        recovered.original,
+                                        known,
+                                        candidate_lang=recovered.language,
+                                        primary_lang=record.language,
+                                    )
+                                )
+                                if check.decision.is_echo:
+                                    if novel and recovered is not None:
+                                        record = recovered
+                                        event = replace(event, record=record)
+                                        METRICS.inc("stity_echo_bargein_recovered_total")
+                                    else:
+                                        self._echo.record_decision(event, check.decision)
+                                        cleared = Partial(text="", language="", seq=self._partial_seq)
+                                        self._conversation.publish(
+                                            replace(event, record=cleared, dropped=True)
+                                        )
+                                        continue
+                                elif (
+                                    pure_echo
+                                    and check.decision.covered >= 0.70
+                                    and record.confidence is not None
+                                    and record.confidence < -0.20
+                                ):
+                                    self._echo.record_decision(
+                                        event, replace(check.decision, is_echo=True, reason="echo")
+                                    )
+                                    cleared = Partial(text="", language="", seq=self._partial_seq)
+                                    self._conversation.publish(
+                                        replace(event, record=cleared, dropped=True)
+                                    )
+                                    continue
+                                elif novel and recovered is not None and (
+                                    record.confidence is None
+                                    or (recovered.confidence or -1.0) > record.confidence
+                                ):
+                                    record = recovered
+                                    event = replace(event, record=record)
+                                    METRICS.inc("stity_echo_bargein_recovered_total")
+                                else:
+                                    self._echo.record_decision(event, check.decision)
+                            elif self._echo.record_decision(event, check.decision):
+                                cleared = Partial(text="", language="", seq=self._partial_seq)
+                                self._conversation.publish(
+                                    replace(event, record=cleared, dropped=True)
+                                )
+                                continue
+                    elif await self._echo.drops(event):
+                        cleared = Partial(text="", language="", seq=self._partial_seq)
+                        self._conversation.publish(replace(event, record=cleared, dropped=True))
+                        continue
+                if record.original:
+                    self._recent_kept.append(record.original)
             elif isinstance(record, Partial):
                 self._partial_seq = record.seq
             self._conversation.publish(event)

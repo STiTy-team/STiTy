@@ -48,7 +48,7 @@ class RoomVoices:
         try:
             lines = [
                 e for e in events
-                if isinstance(e.record, Transcribed) and e.record.commit_reason != "overlap"
+                if isinstance(e.record, Transcribed) and e.record.commit_reason not in ("overlap", "bargein")
             ]
             speakers = {e.record.speaker for e in lines}
             if len(speakers) != 1 or "" in speakers:

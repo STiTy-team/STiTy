@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import re
 import struct
@@ -7,6 +8,8 @@ from collections import Counter, deque
 from difflib import SequenceMatcher
 from pathlib import Path
 from statistics import median
+
+import numpy as np
 
 from core.errors import ConfigError, ProcessError
 from core.utils import audio as audio_mod
@@ -575,6 +578,53 @@ class CohereTranscriber(Transcriber):
         if "error" in reply:
             raise ProcessError(f"cohere worker failed: {reply['error']}; see {WORKER_LOG}")
         return reply
+
+    async def recover_echo_bargein(
+        self,
+        mic_audio: np.ndarray,
+        ref_audios: list[np.ndarray],
+        spoken_text: str,
+    ) -> Transcribed | None:
+        if (
+            not self.streaming
+            or self.writer is None
+            or mic_audio.size < int(0.8 * audio_mod.SAMPLING_RATE)
+            or not ref_audios
+        ):
+            return None
+        try:
+            refs_b64 = [
+                base64.b64encode(
+                    (np.clip(np.asarray(r, dtype=np.float32), -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
+                ).decode()
+                for r in ref_audios
+            ]
+            meta = json.dumps({"spoken_text": spoken_text, "refs": refs_b64}, ensure_ascii=False).encode()
+            pcm = (np.clip(np.asarray(mic_audio, dtype=np.float32), -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
+            reply = await self._send(b"E", struct.pack(">I", len(meta)) + meta + pcm)
+        except Exception as exc:
+            log.warning("[BARGEIN] echo barge-in recovery skipped: %s", exc)
+            return None
+        text = (reply.get("text") or "").strip()
+        if not text:
+            if reply.get("pure_echo"):
+                return Transcribed(
+                    original="",
+                    language="",
+                    commit_reason="pure_echo",
+                    decision_audio_sec=round(self.fed_samples / audio_mod.SAMPLING_RATE, 3),
+                    committed_elapsed_sec=round(timing.elapsed() or 0.0, 4),
+                )
+            return None
+        return Transcribed(
+            original=turns.without_needless_spaces(text),
+            language=reply.get("language") or self.heard_language,
+            commit_reason="bargein",
+            decision_audio_sec=round(self.fed_samples / audio_mod.SAMPLING_RATE, 3),
+            committed_elapsed_sec=round(timing.elapsed() or 0.0, 4),
+            confidence=reply.get("confidence"),
+            speaker=reply.get("speaker") or "",
+        )
 
     def _take(self, reply: dict) -> None:
         self.heard_language = reply.get("language") or self.language

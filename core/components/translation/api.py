@@ -1,8 +1,11 @@
 import asyncio
+import gc
 import json
 import os
 import re
+import sys
 import time
+import traceback
 from pathlib import Path
 
 from core.errors import ConfigError
@@ -322,12 +325,19 @@ class ApiTranslation(Translator):
                 if self._room_topic is not None or self._room_glossary is not None:
                     local.start(topic=self._room_topic, glossary=self._room_glossary)
                 self._local = local
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
+                err_msg = str(e)
+                traceback.clear_frames(e.__traceback__)
+                local = None
                 self._fallback_disabled = True
                 self._breaker_open = False
                 if self._breaker_event is not None:
                     self._breaker_event.clear()
-                log.warning("[TRANS-FALLBACK-LOAD-ERROR] %s; disabling local fallback", e)
+                gc.collect()
+                torch_mod = sys.modules.get("torch")
+                if torch_mod is not None and torch_mod.cuda.is_available():
+                    torch_mod.cuda.empty_cache()
+                log.warning("[TRANS-FALLBACK-LOAD-ERROR] %s; disabling local fallback", err_msg)
                 return None
         return self._local
 

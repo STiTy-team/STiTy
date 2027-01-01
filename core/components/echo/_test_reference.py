@@ -2,7 +2,13 @@ import unittest
 
 import numpy as np
 
-from core.components.echo.reference import EchoDetector, heard_in, least_heard_stretch, to_rate
+from core.components.echo.reference import (
+    EchoDetector,
+    heard_in,
+    least_heard_stretch,
+    pick_non_echo_track,
+    to_rate,
+)
 
 SR = 16000
 TEXT = "The reservation is under Kim and there are five of us"
@@ -116,6 +122,31 @@ class HelperTests(unittest.TestCase):
         y = to_rate(x, 24000)
         self.assertEqual(y.size, 8000)
         self.assertAlmostEqual(float(np.std(y)), float(np.std(x)), places=2)
+
+    def test_pick_non_echo_track_selects_clean_human_and_rejects_pure_echo(self):
+        spoken = voice(1)
+        human = voice(5)
+        ref8 = [to_rate(spoken, SR)]
+        echo_tr = heard_in_room(spoken)
+        human_tr = heard_in_room(human, seed=3)
+        clean, echo_s, clean_s = pick_non_echo_track([echo_tr, human_tr], ref8, SR)
+        self.assertIsNotNone(clean)
+        self.assertTrue(np.array_equal(clean, human_tr))
+        self.assertGreater(echo_s, 15.0)
+        self.assertLess(clean_s, 18.0)
+        none_tr, _, _ = pick_non_echo_track([echo_tr, echo_tr * 0.8], ref8, SR)
+        self.assertIsNone(none_tr)
+        quiet_tr, _, _ = pick_non_echo_track([echo_tr, human_tr * 0.01], ref8, SR)
+        self.assertIsNone(quiet_tr)
+
+    def test_matching_references_returns_active_window_audio(self):
+        detector = EchoDetector()
+        spoken = voice(2)
+        detector.note_spoken(TEXT, spoken, SR, 10.0)
+        refs, text = detector.matching_references(11.0, 14.0)
+        self.assertEqual(len(refs), 1)
+        self.assertEqual(text, TEXT)
+        self.assertEqual(detector.matching_references(40.0, 44.0), ([], ""))
 
 
 if __name__ == "__main__":

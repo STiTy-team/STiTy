@@ -1,3 +1,4 @@
+import math
 import re
 from collections import deque
 from dataclasses import dataclass
@@ -89,6 +90,41 @@ def place(line: np.ndarray, spoken: np.ndarray, earliest: int, latest: int) -> t
     values = peaks[starts % size]
     at = int(np.argmax(values))
     return float(values[at]) / noise, int(starts[at])
+
+
+def pick_non_echo_track(
+    tracks: list[np.ndarray],
+    ref_audios: list[np.ndarray],
+    sample_rate: int = 16000,
+    *,
+    min_echo_match: float = 15.0,
+    max_clean_match: float = 18.0,
+    min_ratio_db: float = -18.0,
+) -> tuple[np.ndarray | None, float, float]:
+    if len(tracks) < 2 or not ref_audios:
+        return None, 0.0, 0.0
+    refs = [np.asarray(r, dtype=np.float32).reshape(-1) for r in ref_audios if np.asarray(r).size >= 800]
+    if not refs:
+        return None, 0.0, 0.0
+    strengths = []
+    for track in tracks:
+        t8 = to_rate(track, sample_rate)
+        if t8.size < 1600:
+            strengths.append(0.0)
+            continue
+        best = max(place(t8, ref, -RATE, t8.size)[0] for ref in refs)
+        strengths.append(float(best))
+    echo_idx = int(np.argmax(strengths))
+    clean_idx = int(np.argmin(strengths))
+    if echo_idx == clean_idx:
+        return None, 0.0, 0.0
+    echo_s, clean_s = strengths[echo_idx], strengths[clean_idx]
+    echo_rms = float(np.sqrt(np.mean(np.square(tracks[echo_idx])))) if tracks[echo_idx].size else 0.0
+    clean_rms = float(np.sqrt(np.mean(np.square(tracks[clean_idx])))) if tracks[clean_idx].size else 0.0
+    ratio_db = 20.0 * math.log10((clean_rms + 1e-9) / (echo_rms + 1e-9))
+    if echo_s < min_echo_match or clean_s >= max_clean_match or ratio_db < min_ratio_db:
+        return None, echo_s, clean_s
+    return tracks[clean_idx], echo_s, clean_s
 
 
 def speech_frames(x: np.ndarray) -> np.ndarray:
@@ -194,6 +230,14 @@ class EchoDetector:
         else:
             reason = "echo"
         return EchoDecision(reason == "echo", reason, strongest, share, words, best.text, best.speaker)
+
+    def matching_references(self, start_sec: float, end_sec: float) -> tuple[list[np.ndarray], str]:
+        candidates = [
+            u
+            for u in list(self._spoken)
+            if u.sent_sec <= end_sec and u.expected_end_sec + self.max_delay_sec >= start_sec
+        ]
+        return [u.audio for u in candidates], " ".join(u.text for u in candidates)
 
     def clear(self) -> None:
         self._spoken.clear()

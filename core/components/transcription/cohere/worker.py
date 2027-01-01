@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import base64
 import gc
 import json
 import os
@@ -1181,6 +1182,83 @@ class LocalAgreementStream:
         finally:
             self.lang, self.latin_language, self.speaker = saved_lang, saved_latin, saved_spk
 
+    def recover_echo_bargein(
+        self,
+        mic_audio: np.ndarray,
+        ref_audios: list[np.ndarray],
+        spoken_text: str,
+        *,
+        min_confidence: float = -0.28,
+    ) -> dict:
+        if self.overlap_separator is None or mic_audio.size < int(0.8 * SR) or not ref_audios:
+            return {"text": ""}
+        repo = str(Path(__file__).resolve().parents[4])
+        if repo not in sys.path:
+            sys.path.append(repo)
+        from core.components.echo.reference import heard_in, letters_of, pick_non_echo_track
+        from core.components.transcription.cohere.speaker import voiced_slice
+
+        clip = mic_audio[-int(6.0 * SR) :] if mic_audio.size > int(6.0 * SR) else mic_audio
+        sep = self.overlap_separator.separate(clip, sample_rate=SR)
+        if len(sep.tracks) < 2:
+            return {"text": "", "pure_echo": True}
+        clean_track, echo_s, clean_s = pick_non_echo_track(sep.tracks, ref_audios, SR)
+        if clean_track is None:
+            return {"text": "", "pure_echo": echo_s >= 15.0}
+        if len(voiced_slice(clean_track, sr=SR, rms_thresh=0.003)) < int(0.35 * SR):
+            return {"text": ""}
+        saved_lang, saved_latin, saved_spk = self.lang, self.latin_language, self.speaker
+        spk_kw = (
+            {
+                "speaker_tracker": self.speaker_tracker,
+                "speaker_lang_prior": self.speaker_lang_prior,
+                "speaker_diarization": self.speaker_diarization,
+                "speaker_learn": False,
+            }
+            if self.speaker_tracker is not None
+            and (self.speaker_diarization or self.speaker_lang_prior > 0.0)
+            else {}
+        )
+        try:
+            words, _, lang = self.model.hypothesis_in(
+                clean_track, self.languages, [], False, 0.0, self.num_beams, **spk_kw
+            )
+            if not words:
+                return {"text": ""}
+            scores = self.model.word_scores if words else []
+            tokens = sum(n for _, n in scores)
+            conf = sum(s for s, _ in scores) / tokens if tokens else -1.0
+            text = self._join(words).strip()
+            if conf < min_confidence or not is_real_speech(text, conf):
+                return {"text": ""}
+            if ends_in_loop([i for _, ids in words for i in ids]):
+                return {"text": ""}
+            if spoken_text and heard_in(letters_of(text), letters_of(spoken_text)) >= 0.5:
+                return {"text": ""}
+            cand_lang = self._script_language(text, lang or "")
+            spk = getattr(self.model, "speaker", "") or ""
+            if self.speaker_tracker is not None and self.speaker_diarization:
+                vec = getattr(self.model, "last_speaker_vec", None)
+                margin = float(getattr(self.model, "last_lang_margin", 0.0) or 0.0)
+                assigned = self.speaker_tracker.assign_vector(
+                    vec, lang=cand_lang, lang_margin=margin, learn=True
+                )
+                if assigned:
+                    spk = assigned
+            print(
+                f"[BARGEIN] {len(clip) / SR:.1f}s e={echo_s:.1f} c={clean_s:.1f} {cand_lang} {spk or '-'} {conf:.2f}: {said(text)}",
+                file=sys.stderr,
+                flush=True,
+            )
+            return {
+                "text": text,
+                "language": cand_lang,
+                "speaker": spk,
+                "confidence": round(conf, 3),
+            }
+        finally:
+            self.lang, self.latin_language, self.speaker = saved_lang, saved_latin, saved_spk
+
     def _drop_read_audio(self) -> None:
         unused = self.cut - self.offset
         if self._ov_start is not None:
@@ -1274,6 +1352,29 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         overlap_prob=stream.overlap_prob,
                         secondary=stream.pop_secondary(),
                     )
+                elif op == b"E":
+                    if stream is None or len(payload) < 4:
+                        await reply(text="")
+                        continue
+                    meta_len = struct.unpack(">I", payload[:4])[0]
+                    meta = json.loads(payload[4 : 4 + meta_len])
+                    pcm = np.frombuffer(payload[4 + meta_len :], np.int16).astype(np.float32) / 32768.0
+                    refs = [
+                        np.frombuffer(base64.b64decode(item), np.int16).astype(np.float32) / 32768.0
+                        for item in (meta.get("refs") or ())
+                    ]
+                    if stream.overlap_separator is None:
+                        if overlap_separator is None:
+                            overlap_separator = load_overlap_separator()
+                        stream.overlap_separator = overlap_separator
+                    result = await loop.run_in_executor(
+                        gpu,
+                        stream.recover_echo_bargein,
+                        pcm,
+                        refs,
+                        meta.get("spoken_text") or "",
+                    )
+                    await reply(**result)
                 elif op == b"F":
                     final = await loop.run_in_executor(gpu, stream.close)
                     await reply(

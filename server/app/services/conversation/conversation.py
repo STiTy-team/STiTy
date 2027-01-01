@@ -304,7 +304,11 @@ class ConversationService:
                 if self.speech.matches_speakers:
                     conversation.voices = RoomVoices(self.speech)
                 if self.config.tts.enabled and self.config.tts.drop_echo:
-                    conversation.echo = RoomEcho(conversation.audio, conversation.echo)
+                    conversation.echo = RoomEcho(
+                        conversation.audio,
+                        conversation.echo,
+                        recover_bargein=self.config.tts.recover_echo_bargein,
+                    )
                 conversation.transcription_worker = TranscriptionWorker(
                     conversation,
                     await build_processor(self.config, self._transcription_stage),

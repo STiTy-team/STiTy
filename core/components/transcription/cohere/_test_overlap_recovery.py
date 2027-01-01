@@ -194,6 +194,78 @@ class OverlapRecoveryStreamTests(unittest.TestCase):
         self.assertEqual(proc.controller.spoken_tokens, ["On", "Thursdays"])
         self.assertEqual(proc.controller.last_src, "목요일은 거의 항상")
 
+    def test_recover_echo_bargein_recovers_clean_human_and_rejects_echo_text(self):
+        from core.components.echo._test_reference import heard_in_room, voice
+        from core.components.echo.reference import to_rate
+
+        spoken = voice(1, seconds=2.0)
+        human = voice(5, seconds=2.0)
+        echo_tr = heard_in_room(spoken)
+        human_tr = heard_in_room(human, seed=3)
+
+        class _BargeSep:
+            def __init__(self, tracks):
+                self.tracks = tracks
+
+            def separate(self, audio, sample_rate=16000):
+                return SeparationResult(tracks=self.tracks, latency_ms=1.0)
+
+        class _BargeModel:
+            prompt = staticmethod(lambda lang: [])
+            starts_word = staticmethod(lambda i: True)
+
+            def __init__(self, reply_text):
+                self.reply_text = reply_text
+                self.word_scores = []
+                self.speaker = "Speaker 2"
+                self.latin_language = "en"
+                self.last_speaker_vec = None
+                self.last_lang_margin = 0.0
+
+            def hypothesis_in(self, audio, languages, prefix, *_, **__):
+                ws = [(w, [i + 1]) for i, w in enumerate(self.reply_text.split())]
+                self.word_scores = [(-0.05, 1)] * len(ws)
+                return ws, None, "en"
+
+        kw = dict(hop=0.5, poll=0.5, window=20.0, keep=6.0, agreement=3, endpoint_silence=0.0)
+        stream = LocalAgreementStream(
+            _BargeModel("Wait make it six people please."),
+            "ko",
+            languages=["ko", "en"],
+            overlap_separator=_BargeSep([echo_tr, human_tr]),
+            **kw,
+        )
+        res = stream.recover_echo_bargein(
+            echo_tr + human_tr, [to_rate(spoken, 16000)], "The reservation is under Kim Taeho."
+        )
+        self.assertEqual(res["text"], "Wait make it six people please.")
+        self.assertEqual(res["language"], "en")
+        self.assertEqual(stream.lang, "ko")
+
+        stream_echo = LocalAgreementStream(
+            _BargeModel("The reservation is under Kim Taeho."),
+            "ko",
+            languages=["ko", "en"],
+            overlap_separator=_BargeSep([echo_tr, human_tr]),
+            **kw,
+        )
+        res_echo = stream_echo.recover_echo_bargein(
+            echo_tr + human_tr, [to_rate(spoken, 16000)], "The reservation is under Kim Taeho."
+        )
+        self.assertEqual(res_echo["text"], "")
+
+        stream_pure = LocalAgreementStream(
+            _BargeModel("Wait make it six people please."),
+            "ko",
+            languages=["ko", "en"],
+            overlap_separator=_BargeSep([]),
+            **kw,
+        )
+        res_pure = stream_pure.recover_echo_bargein(
+            echo_tr, [to_rate(spoken, 16000)], "The reservation is under Kim Taeho."
+        )
+        self.assertEqual(res_pure["text"], "")
+
 
 if __name__ == "__main__":
     unittest.main()

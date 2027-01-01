@@ -65,8 +65,10 @@ class FakeTranslator:
 class ScriptedRecognizer:
     parts: dict = {}
 
-    def __init__(self, script):
+    def __init__(self, script, *, bargein_result=None):
         self.script = dict(script)
+        self.bargein_result = bargein_result
+        self.bargein_calls = 0
 
     def start(self, **_):
         pass
@@ -77,6 +79,10 @@ class ScriptedRecognizer:
 
     async def finish(self):
         return [r for at in sorted(self.script) for r in self.script.pop(at)]
+
+    async def recover_echo_bargein(self, mic_audio, ref_audios, spoken_text):
+        self.bargein_calls += 1
+        return self.bargein_result
 
     async def close(self):
         pass
@@ -130,19 +136,30 @@ class EchoDropTests(unittest.IsolatedAsyncioTestCase):
         rows = [r.split()[1] for r in self.metrics.render_prometheus().splitlines() if r.startswith(f"{name} ")]
         return int(rows[0]) if rows else 0
 
-    async def play(self, script, microphone, *, spoken=None, drop=True, settings=SETTINGS):
+    async def play(
+        self,
+        script,
+        microphone,
+        *,
+        spoken=None,
+        drop=True,
+        recover_bargein=False,
+        bargein_result=None,
+        settings=SETTINGS,
+    ):
         self.room = room = Conversation("ROOM", copilot=CopilotCollector())
         phone = Participant(id="p", inbox=Inbox(), lang="ko", target_lang="en")
         room.add(phone)
         room.audio = ConversationAudio()
         room.open_channel(phone)
         if drop:
-            room.echo = RoomEcho(room.audio)
+            room.echo = RoomEcho(room.audio, recover_bargein=recover_bargein)
         self.translator, self.voices = FakeTranslator(), Voices()
+        self.recognizer = ScriptedRecognizer(script, bargein_result=bargein_result)
         processor = RevisingTranslationProcessor({"translation": self.translator}, settings=settings)
         translation = workers.TranslationWorker(room, "en", processor, copilot=room.copilot)
         recognition = workers.TranscriptionWorker(
-            room, ScriptedRecognizer(script), lambda: None, voices=self.voices, echo=room.echo
+            room, self.recognizer, lambda: None, voices=self.voices, echo=room.echo
         )
         session = ConversationSession(SimpleNamespace(), phone)
         session.conversation = room
@@ -311,6 +328,56 @@ class EchoDropTests(unittest.IsolatedAsyncioTestCase):
         chunk = speech_chunk(voice(1), "one")
         phone.inbox.put_background(chunk)
         self.assertIs(await anext(session.events()), chunk)
+
+    async def test_echo_bargein_recovers_human_instead_of_dropping_turn(self):
+        ours = voice(1)
+        silence = np.zeros(SAMPLING_RATE // 2, np.float32)
+        both = heard_in_room(ours) + heard_in_room(voice(5), seed=3)
+        recovered = Transcribed(THEIRS, "ko", "bargein", 3.8, 0.0, confidence=-0.06, speaker="Speaker 2")
+        got = await self.play(
+            line(OURS, 0.6, 1),
+            np.concatenate([silence, both, silence]),
+            spoken=speech_chunk(ours, OURS),
+            recover_bargein=True,
+            bargein_result=recovered,
+        )
+        self.assertEqual(self.recognizer.bargein_calls, 1)
+        self.assertEqual(self.count("stity_echo_bargein_recovered_total"), 1)
+        self.assertEqual(self.count("stity_echo_dropped_total"), 0)
+        self.assertIn((THEIRS, THEIRS_EN), [(f.original, f.translation) for f in got if isinstance(f, FinalOutput)])
+
+    async def test_echo_bargein_drops_cleanly_when_pure_echo_returns_none(self):
+        script, microphone, spoken = self.conversation()
+        got = await self.play(
+            script,
+            microphone,
+            spoken=spoken,
+            recover_bargein=True,
+            bargein_result=None,
+        )
+        self.assertEqual(self.recognizer.bargein_calls, 1)
+        self.assertEqual(self.count("stity_echo_bargein_recovered_total"), 0)
+        self.assertEqual(self.count("stity_echo_dropped_total"), 1)
+        self.assertEqual(self.spoken_and_final(got), [("", THEIRS_EN), (THEIRS, "")])
+
+    async def test_echo_bargein_skips_duplicate_when_overlap_already_recovered_same_text(self):
+        ours = voice(1)
+        silence = np.zeros(SAMPLING_RATE // 2, np.float32)
+        both = heard_in_room(ours) + heard_in_room(voice(5), seed=3)
+        script = line(OURS, 0.6, 1)
+        script[max(script)].append(Transcribed(THEIRS, "ko", "overlap", 3.8, 0.0, confidence=-0.05, speaker="Speaker 2"))
+        recovered = Transcribed(THEIRS, "ko", "bargein", 3.8, 0.0, confidence=-0.06, speaker="Speaker 2")
+        got = await self.play(
+            script,
+            np.concatenate([silence, both, silence]),
+            spoken=speech_chunk(ours, OURS),
+            recover_bargein=True,
+            bargein_result=recovered,
+        )
+        finals = [f for f in got if isinstance(f, FinalOutput) and f.original == THEIRS]
+        self.assertEqual(len(finals), 1)
+        self.assertEqual(self.count("stity_echo_bargein_recovered_total"), 0)
+        self.assertEqual(self.count("stity_echo_dropped_total"), 1)
 
 
 class EchoSettingTests(unittest.IsolatedAsyncioTestCase):
