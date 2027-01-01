@@ -118,6 +118,20 @@ class OutageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.shown(self.old_app), [("a", "A"), ("b", "B"), ("c", "C")])
         self.assertEqual(self.worker.state, workers.WorkerState.OK)
 
+    async def test_a_line_said_before_its_language_goes_elsewhere_never_blocks_later_ones(self):
+        for person in (self.new_app, self.old_app):
+            person.set_languages("ko", "en", {"ko": ["en"], "ja": ["en"]})
+        self.translator.open.clear()
+        self.say("a", "b")
+        await asyncio.sleep(0)
+        for person in (self.new_app, self.old_app):
+            self.room.change_languages(person, None, None, {"ko": ["fr"], "ja": ["en"]})
+        self.translator.open.set()
+        self.room.publish(self.room.stamp(Transcribed("c", "ja", "dot", 1.0, 0.0), 0.0, 1.0))
+        await self.worker.settle()
+        for person in (self.new_app, self.old_app):
+            self.assertEqual(self.shown(person), [("a", "A"), ("b", "B"), ("c", "C")])
+
     async def test_too_many_lines_shed_the_oldest_and_translation_goes_on(self):
         self.translator.open.clear()
         self.say("a")

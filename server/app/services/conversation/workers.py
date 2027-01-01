@@ -342,6 +342,9 @@ class WaitingLines:
     def __len__(self) -> int:
         return len(self._lines)
 
+    def __contains__(self, event: ConversationEvent) -> bool:
+        return event.segment.number in self._lines
+
     @property
     def seconds(self) -> float:
         return max((clock.elapsed_since(since) for since, _ in self._lines.values()), default=0.0)
@@ -524,7 +527,10 @@ class TranslationWorker:
             self._waiting.add(event)
 
     def _is_wanted(self, event: ConversationEvent) -> bool:
-        return self._conversation.wants_translation(event.record.language, into=self._lang)
+        """A line wanted when it was said stays wanted, whatever languages are chosen after it."""
+        return event in self._waiting or self._conversation.wants_translation(
+            event.record.language, into=self._lang
+        )
 
     def _announce_late(self, event: ConversationEvent) -> None:
         METRICS.inc("stity_translations_late_total")
