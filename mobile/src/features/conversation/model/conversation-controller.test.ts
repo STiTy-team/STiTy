@@ -2426,6 +2426,23 @@ describe('a lost connection to a server that keeps seats', () => {
       expect(marks()).toEqual([{ kind: 'gap', from: 4, to: 6 }]);
     });
 
+    it('sends everything again when the connection drops right after the return', async () => {
+      const { lose, after, sendChunk, openSession, session } = await begin({}, newRoom());
+      const seconds = Array.from({ length: 15 }, (_, index) =>
+        new Int16Array(16_000).fill(12_000 + index),
+      ).map(({ buffer }) => buffer);
+      [0, 1, 2, 3].forEach(() => openSession.mockRejectedValueOnce(offline()));
+      lose();
+      for (const second of seconds) {
+        sendChunk(second);
+        await after(1_000);
+      }
+      expect(session().sendAudio).toHaveBeenCalledTimes(seconds.length);
+      lose();
+      await after(8_000);
+      expect(session().sendAudio.mock.calls.map(([pcm]) => pcm)).toEqual(seconds);
+    });
+
     it('does not reach the next conversation', async () => {
       const { controller, lose, after, sendChunk } = await begin();
       lose();

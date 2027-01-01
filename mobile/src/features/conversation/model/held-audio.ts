@@ -3,8 +3,11 @@ import { hasSpeechEnergy } from '@/services/audio/speech-energy';
 
 export const HELD_AUDIO_MS = 20_000;
 
-/** A dead connection is noticed after 8 s at the latest; the server lets 30 s wait in all. */
-const KEPT_SENT_MS = 9_000;
+/**
+ * A dead connection is noticed after 8 s at the latest, and up to 20 s of held sound may have been
+ * sent just before. The server lets 30 s wait in all.
+ */
+const KEPT_SENT_MS = HELD_AUDIO_MS + 9_000;
 
 const BYTES_PER_MS = (AUDIO_FORMAT.sampleRate * 2) / 1_000;
 
