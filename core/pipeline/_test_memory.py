@@ -35,6 +35,14 @@ class SpeakerMemoryTests(unittest.TestCase):
         memory.remember(spoken, spoken.original, gate)
         self.assertIn("ja", memory.met_languages)
 
+    def test_a_language_nobody_announced_needs_a_first_line_of_four_words(self):
+        gate = QualityGate(newcomer_confidence=-0.25)
+        home = frozenset({"ko", "en"})
+        for words, unproven in (("Xin chào bạn", True), ("Xin chào các bạn", False), ("ありがとう。", True)):
+            line = Transcribed(words, "vi", "dot", 1.0, 1.2, confidence=-0.05)
+            self.assertEqual(gate.is_unproven(line, home, home), unproven, words)
+        self.assertFalse(gate.is_unproven(line, home | {"vi"}, home))
+
 
 if __name__ == "__main__":
     unittest.main()
