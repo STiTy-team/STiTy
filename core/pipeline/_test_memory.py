@@ -22,6 +22,19 @@ class SpeakerMemoryTests(unittest.TestCase):
             ["[S1 (ko): 안녕하세요. => Hello.]", "[S2 (en): Hi, I'm Emma.]"],
         )
 
+    def test_a_sung_line_is_not_remembered_and_unlocks_no_language(self):
+        memory = ConversationMemory()
+        memory.reset(languages=["ko"], target_lang="en")
+        gate = QualityGate(min_confidence=-0.5, newcomer_confidence=-0.25, unclear_confidence=-0.25)
+        words = "きょうも あなたを まっています いつまでも"
+        sung = Transcribed(words, "ja", "dot", 1.0, 1.2, confidence=-0.05, singing=0.4)
+        memory.remember(sung, sung.original, gate)
+        self.assertEqual(memory.context_snapshot(), [])
+        self.assertNotIn("ja", memory.met_languages)
+        spoken = Transcribed(words, "ja", "dot", 1.0, 1.2, confidence=-0.05, singing=-0.9)
+        memory.remember(spoken, spoken.original, gate)
+        self.assertIn("ja", memory.met_languages)
+
 
 if __name__ == "__main__":
     unittest.main()
