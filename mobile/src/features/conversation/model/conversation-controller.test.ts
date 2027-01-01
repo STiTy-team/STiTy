@@ -2701,6 +2701,24 @@ describe('a lost connection to a server that keeps seats', () => {
     expect(openSession.mock.calls[2]![0].resume).toMatchObject({ token: 'token-1' });
   });
 
+  it('keeps the seat when the background comes while a try is opening', async () => {
+    const { controller, lose, after, openSession, sessions } = await begin();
+    const open = openSession.getMockImplementation()!;
+    const gate = deferred();
+    openSession.mockImplementationOnce(async (options) => {
+      await gate.promise;
+      return open(options);
+    });
+    lose();
+    await after(0);
+    controller.enterBackground();
+    gate.resolve();
+    await after(0);
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1]!.close).not.toHaveBeenCalled();
+    expect(sessions[1]!.stepAway).toHaveBeenCalled();
+  });
+
   it('resumes at once from the background, without waiting out the pause between tries', async () => {
     const { controller, lose, after, openSession } = await begin();
     openSession.mockRejectedValueOnce(offline()).mockRejectedValueOnce(offline());

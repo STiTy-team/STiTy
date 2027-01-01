@@ -680,7 +680,10 @@ export class ConversationController {
           onComplete: () => current() && this.handleComplete(),
         },
       });
-      if (attempt.stopped) void session.close();
+      if (attempt.stopped) {
+        if (this.seat && !this.seat.left) session.stepAway();
+        else void session.close();
+      }
       attempt.check();
       this.session = session;
       this.appliedLanguages = options.languages;
