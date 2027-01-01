@@ -132,18 +132,59 @@ class _UnicodeProcessor:
         return ids, _length_to_mask(lengths)
 
 
+def _physical_pcores() -> list[int]:
+    try:
+        freqs: list[tuple[int, int]] = []
+        cpu_root = Path("/sys/devices/system/cpu")
+        for p in sorted(cpu_root.glob("cpu[0-9]*/cpufreq/cpuinfo_max_freq")):
+            cpu_id = int(p.parent.parent.name[3:])
+            freqs.append((cpu_id, int(p.read_text().strip())))
+        if not freqs:
+            return []
+        top = max(f for _, f in freqs)
+        fast = sorted(cid for cid, f in freqs if f >= int(top * 0.9))
+        seen: set[tuple[int, ...]] = set()
+        physical: list[int] = []
+        for cid in fast:
+            sib = cpu_root / f"cpu{cid}/topology/thread_siblings_list"
+            key = (cid,)
+            if sib.exists():
+                raw = sib.read_text().strip()
+                ids = []
+                for part in raw.split(","):
+                    if "-" in part:
+                        lo, hi = map(int, part.split("-", 1))
+                        ids.extend(range(lo, hi + 1))
+                    else:
+                        ids.append(int(part))
+                key = tuple(sorted(ids))
+            if key not in seen:
+                seen.add(key)
+                physical.append(cid)
+        return physical
+    except OSError:
+        return []
+
+
+def default_tts_threads() -> int:
+    pcores = _physical_pcores()
+    if pcores:
+        return min(6, len(pcores))
+    return 4
+
+
 class SupertonicTts(TtsBackend):
     def __init__(
         self,
         model_dir: str | Path | None = None,
         *,
-        num_threads: int = 4,
+        num_threads: int = 0,
         default_voice: str = "F1",
         speed_scale: float = 1.05,
         silence_duration: float = 0.2,
     ):
         self.model_dir = Path(model_dir) if model_dir else DEFAULT_SUPERTONIC_DIR
-        self.num_threads = max(1, int(num_threads))
+        self.num_threads = max(1, int(num_threads)) if num_threads > 0 else default_tts_threads()
         self.default_voice = default_voice
         self.speed_scale = float(speed_scale)
         self.silence_duration = float(silence_duration)
@@ -178,9 +219,16 @@ class SupertonicTts(TtsBackend):
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = self.num_threads
         opts.inter_op_num_threads = 1
-        opts.enable_cpu_mem_arena = False
+        opts.enable_cpu_mem_arena = True
+        opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
         opts.add_session_config_entry("session.inter_op.allow_spinning", "0")
+        pcores = _physical_pcores()
+        if len(pcores) >= self.num_threads > 1:
+            opts.add_session_config_entry(
+                "session.intra_op_thread_affinities",
+                ";".join(str(c) for c in pcores[1 : self.num_threads]),
+            )
         providers = ["CPUExecutionProvider"]
         self._dp = ort.InferenceSession(str(onnx_dir / "duration_predictor.onnx"), opts, providers=providers)
         self._enc = ort.InferenceSession(str(onnx_dir / "text_encoder.onnx"), opts, providers=providers)
@@ -267,26 +315,35 @@ class SupertonicTts(TtsBackend):
         latent_mask: np.ndarray,
         is_full: bool,
     ) -> np.ndarray:
-        """Where the sound should move. A full step also asks without text and moves away from that answer."""
-        key = self._without["style_key"]
-        if is_full:
-            noisy, latent_mask, text_mask = (np.concatenate([x, x]) for x in (noisy, latent_mask, text_mask))
-            text = np.concatenate([text, np.broadcast_to(self._without["no_text"], text.shape)])
-            key = np.concatenate([key, self._without["no_style_key"]])
-            style = np.concatenate([style, self._without["no_style_value"]])
-        found = self._step.run(
+        """Where the sound should move. Runs conditional and 1-token unconditional passes at batch=1 to stay cache-resident."""
+        t_arr = np.full((len(noisy), 1, 1), time_done, dtype=np.float32)
+        cond = self._step.run(
             None,
             {
                 "noisy": noisy,
                 "latent_mask": latent_mask,
                 "text_mask": text_mask,
-                "time": np.full((len(noisy), 1, 1), time_done, dtype=np.float32),
+                "time": t_arr,
                 "text": text,
-                "style_key": key,
+                "style_key": self._without["style_key"],
                 "style_value": style,
             },
         )[0]
-        return TEXT_PULL * found[:1] - (TEXT_PULL - 1) * found[1:] if is_full else found
+        if not is_full:
+            return cond
+        uncond = self._step.run(
+            None,
+            {
+                "noisy": noisy,
+                "latent_mask": latent_mask,
+                "text_mask": np.ones((len(noisy), 1, 1), dtype=np.float32),
+                "time": t_arr,
+                "text": self._without["no_text"],
+                "style_key": self._without["no_style_key"],
+                "style_value": self._without["no_style_value"],
+            },
+        )[0]
+        return TEXT_PULL * cond - (TEXT_PULL - 1) * uncond
 
     @staticmethod
     def _voice_seed(voice_id: str, seed: int | None) -> int:

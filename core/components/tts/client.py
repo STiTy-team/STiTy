@@ -79,7 +79,7 @@ class SubprocessTtsClient:
     def __init__(
         self,
         *,
-        threads: int = 4,
+        threads: int = 0,
         python_bin: str | Path | None = None,
         timeout_sec: float = 15.0,
         start_timeout_sec: float = 60.0,
