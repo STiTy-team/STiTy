@@ -23,6 +23,7 @@ Ledger 219. One blind reader (Claude, no knowledge of the project) read all 682 
 - No important line was missing altogether.
 - Better translation can reach about 5 lines, better cutting about 5. The other 28 need better hearing.
 - Names: lists for the translator (ideas 6, 17) and for the recognizer (seq 190) were tried and not kept. Most of these names are in English lines, which an English reader gets without any translator.
+- Waiting when a line closes on an unfinished Korean ending ("하게 돼서.", "말고는.") was counted and not built. It happened in 20 of 318 Korean lines; about 5 went on, the other 15 were natural ends and would have come about 3 s later.
 - Limits: one reader; the line between "misleads" and "minor" is a judgement; a few reference lines look wrong themselves.
 
 Table of all 77 lines: `/mnt/T7/skkai/scratch/judge-v4/findings.tsv`.
