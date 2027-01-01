@@ -186,7 +186,7 @@ microphone or a socket open.
 4. The translation comes from the server and is spoken by `SpeechPlayer` on the route chosen by
    `planPlayback`. A `final` without a translation is shown as said and isn't spoken. The line being
    read has a speaker icon.
-   When the server's `ready` says `speech: true`, Conversation settings offers **Server voice** (off by default on
+   When the server's `ready` says `speech: true`, Conversation settings offers **AI voice** (off by default on
    phones). `ServerTtsEngine` then asks the server for the audio with `speak`, one sentence at a
    time and up to one line ahead of the one playing, and plays it through `stity-audio`. The phone's
    own voice takes over a line when the server fails, disconnects or sends no audio for 1500 ms, from
@@ -194,7 +194,7 @@ microphone or a socket open.
    A browser has only the server's voice: without it the translation stays on screen and the sound
    controls are hidden. The microphone stays open while the page speaks, and a loud person doesn't
    stop the voice as on a phone, because the browser's echo canceller takes it out of the
-   microphone. **Server voice** is therefore on by default in desktop Chromium browsers and Firefox,
+   microphone. **AI voice** is therefore on by default in desktop Chromium browsers and Firefox,
    where that was measured, and off in Safari and on phones (`src/config/open-microphone.ts`).
 5. Going to the background pauses and releases the socket and microphone, and cancels a start
    or resume in flight; returning resumes and resends the same `conversationId`, so the

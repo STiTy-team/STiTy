@@ -155,9 +155,9 @@
     "paused": "对话已暂停",
     "speak": "朗读翻译",
     "speakHint": "关闭后只显示字幕。",
-    "serverVoice": "使用服务器语音",
-    "serverVoiceHint": "用服务器的语音朗读翻译。如果速度慢或不可用，则改用本机语音。",
-    "serverVoiceHintWeb": "用服务器的语音朗读翻译，同时麦克风继续收听。如果不可用，翻译只显示在屏幕上。"
+    "serverVoice": "使用 AI 语音",
+    "serverVoiceHint": "用 AI 语音朗读翻译。如果速度慢或不可用，则改用本机语音。",
+    "serverVoiceHintWeb": "用 AI 语音朗读翻译，同时麦克风继续收听。如果不可用，翻译只显示在屏幕上。"
   },
   "glossary": {
     "title": "名称和术语",
