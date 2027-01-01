@@ -75,7 +75,7 @@ Endings are not cut: in 50 raw clips at least 0.47 s of silence followed the las
 
 ## Tried and rejected
 
-- **A better solver or uneven steps at the same cost:** 3 to 4 times more misheard words. The model only works with even steps.
+- **A second-order solver or uneven steps, both with 4 steps:** 3 to 4 times as many misheard words as today. The model only works with even steps.
 - **Shorter silence around the speech:** the speech itself gets squeezed.
 - **Language tags around English words in Korean lines:** whole phrases vanish. Reading such lines without a language looked better on 11 lines but not clearly.
 
