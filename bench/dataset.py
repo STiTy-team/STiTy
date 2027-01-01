@@ -1,4 +1,5 @@
 import hashlib
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from .config import DatasetConfig
 MANIFEST_NAME = "manifest.jsonl"
 ALIGNMENT_NAME = "alignment.jsonl"
 SPEC_NAME = "dataset.yml"
+MAIN_LANGUAGE_SHARE = 0.25
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,7 @@ class Item:
     src_lang: str
     group: str
     speaker: str
+    languages: tuple[str, ...] = ()
     offset: float | None = None
     partial: bool = False
     reference: str = ""
@@ -98,6 +101,12 @@ def _read_alignment(path: Path, items: list[Item]) -> list[Item]:
     return [replace(item, reference_alignment=words.get(item.id, ())) for item in items]
 
 
+def _main_languages(sentences: list[Item]) -> tuple[str, ...]:
+    """What the guests would have chosen in the app: not the language of a passer-by."""
+    counts = Counter(langs.norm_code(s.src_lang) or s.src_lang for s in sentences)
+    return tuple(code for code, n in counts.most_common() if n >= MAIN_LANGUAGE_SHARE * len(sentences))
+
+
 def _talks(items: list[Item]) -> list[Item]:
     by_group: dict[str, list[Item]] = {}
     for item in items:
@@ -120,6 +129,7 @@ def _talks(items: list[Item]) -> list[Item]:
                 src_lang="+".join(dict.fromkeys(s.src_lang for s in sentences)),
                 group=group,
                 speaker=sentences[0].speaker,
+                languages=_main_languages(sentences),
                 reference=" ".join(s.reference for s in sentences),
                 reference_translations={
                     lang: " ".join(s.reference_translations.get(lang, "") for s in sentences)

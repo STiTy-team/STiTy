@@ -65,6 +65,7 @@ class Transcribed(Record):
     confidence: float | None = None
     speaker: str = ""
     speaker_scores: tuple[float, ...] = ()
+    singing: float | None = None
 
 
 @dataclass(frozen=True)

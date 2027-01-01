@@ -159,7 +159,11 @@ def _certain(text: str) -> list[Reading]:
     return [r for r in readings if r.value >= 2]
 
 
+SHORT_MILLIONS = re.compile(r"\d+\s*억\s*\d\s*천(?!\s*(?:[\d만백십]|[일이삼사오육칠팔구][십백천만]))")
+
+
 def with_digits(text: str) -> str:
+    """`text` with its numbers written so that they can be read in one way only."""
     text = HALF_PAST.sub(lambda m: f"{ONES[m[1].lower()]}:30", text)
     for reading in reversed(_english(text)):
         if reading.certain and reading.value >= 2:
@@ -169,7 +173,7 @@ def with_digits(text: str) -> str:
         if reading.certain and reading.value >= 2:
             closing = re.search(r"\W*$", words[reading.end - 1])[0]
             words[reading.start : reading.end] = [reading.written + closing]
-    return " ".join(words)
+    return SHORT_MILLIONS.sub(r"\g<0>만", " ".join(words))
 
 
 def possible(text: str) -> set[float]:

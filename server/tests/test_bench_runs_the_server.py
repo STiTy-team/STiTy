@@ -1,6 +1,7 @@
 import asyncio
 import unittest
 
+from bench.dataset import Item, _main_languages
 from core.components.registry import Draft, Partial, Transcribed, Translated
 from core.pipeline.revise import RevisingCascadePipeline
 from core.pipeline.revising_processor import RevisingTranslationProcessor
@@ -169,6 +170,16 @@ class BenchRunsTheServerTest(unittest.TestCase):
                     self.assertGreater(len(server[0]), 1)
                     self.assertEqual(server[1], bench[1])
                     self.assertEqual(server[0], bench[0])
+
+
+class AnnouncedLanguagesTest(unittest.TestCase):
+    def test_only_the_main_languages_of_a_talk_are_announced(self):
+        def talk(*spoken):
+            return _main_languages([Item(str(i), None, 1.0, lang, "talk", "") for i, lang in enumerate(spoken)])
+
+        self.assertEqual(talk("ko", "ko", "en"), ("ko", "en"))
+        self.assertEqual(talk(*["ko"] * 9, "ja"), ("ko",))
+        self.assertEqual(talk(*["ja"] * 3, "ko"), ("ja", "ko"))
 
 
 if __name__ == "__main__":

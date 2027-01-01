@@ -88,6 +88,10 @@ class NumberCheckTests(unittest.TestCase):
             ("만 삼 년 됐어요", "만 삼 년 됐어요"),
             ("half seven people left", "half 7 people left"),
             ("숫자가 없어요.", "숫자가 없어요."),
+            ("전세 3억 5천이에요", "전세 3억 5천만이에요"),
+            ("전세 3억 5천. 와.", "전세 3억 5천만. 와."),
+            ("3억 5천만 원", "3억 5천만 원"),
+            ("3억 5천 500원", "3억 5천 500원"),
         ]:
             with self.subTest(text=text):
                 self.assertEqual(with_digits(text), written)

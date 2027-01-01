@@ -432,9 +432,14 @@ class FinalMessage(Message):
     sources: list[SourceMessage] = []
     confidence: float | None = Field(default=None, exclude=True)
     speaker_scores: list[float] = Field(default=[], exclude=True)
+    singing: float | None = Field(default=None, exclude=True)
 
     def facts(self) -> dict:
-        return {"confidence": self.confidence, "speakerScores": self.speaker_scores}
+        return {
+            "confidence": self.confidence,
+            "speakerScores": self.speaker_scores,
+            "singing": self.singing,
+        }
 
     def encode(self) -> dict:
         return self.model_dump(by_alias=True, exclude_none=True)
@@ -459,6 +464,7 @@ class FinalMessage(Message):
             ],
             confidence=transcript.confidence,
             speaker_scores=list(transcript.speaker_scores),
+            singing=transcript.singing,
         )
 
 

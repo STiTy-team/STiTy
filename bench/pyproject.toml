@@ -17,6 +17,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "qwen-asr[vllm]",
     "silero-vad>=6.2",
+    "onnxruntime",
     "sentencepiece",
     "python-dotenv",
     "PyYAML>=6.0",
