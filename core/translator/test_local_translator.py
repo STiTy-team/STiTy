@@ -16,9 +16,11 @@ from core.translator.local_translator import (
 class GivenUpTest(unittest.TestCase):
     def test_a_translation_nobody_waits_for_is_not_made(self):
         translator, free, made = HyMTTranslator(quant="cpu_q4"), threading.Event(), []
+        stopped = []
 
-        def generate(prompt_ids, *_, **__):
+        def generate(prompt_ids, *_, given_up, **__):
             made.append(prompt_ids)
+            stopped.append(given_up)
             free.wait(2)
             return prompt_ids
 
@@ -51,6 +53,7 @@ class GivenUpTest(unittest.TestCase):
         self.assertEqual(asyncio.run(run()), ("Last.", "en"))
         self.assertEqual(len(made), 2)
         self.assertEqual(made[-1], "Last.")
+        self.assertTrue(stopped[0].is_set())
 
 
 class LogTest(unittest.TestCase):

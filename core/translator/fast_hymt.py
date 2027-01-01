@@ -588,6 +588,7 @@ class FastHyMTEngine:
         max_new_tokens: int,
         eos_ids: set[int],
         on_token=None,
+        given_up: threading.Event | None = None,
     ) -> list[int]:
         if not prompt_ids or max_new_tokens <= 0:
             return []
@@ -617,6 +618,8 @@ class FastHyMTEngine:
                     pass
             pos = seq_len
             for _ in range(max_new - 1):
+                if given_up is not None and given_up.is_set():
+                    break
                 self.g_tok.fill_(next_tok)
                 self.g_pos.fill_(pos)
                 self._graph.replay()

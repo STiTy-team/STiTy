@@ -6,6 +6,7 @@ import re
 import sys
 import time
 import traceback
+from collections.abc import Coroutine
 from pathlib import Path
 
 from core.errors import ConfigError
@@ -501,20 +502,21 @@ class ApiTranslation(Translator):
                 )
                 if out:
                     return out, lang
-            started = time.monotonic()
+            listening = True
+            request = self._until_answered(
+                self._chat_stream(
+                    prompt,
+                    self.model,
+                    on_delta=lambda s: cloud_cb(s) if listening else None,
+                    allow_empty=bool(spoken),
+                )
+            )
             try:
-                coro = self._chat_stream(
-                    prompt, self.model, on_delta=cloud_cb, allow_empty=bool(spoken)
+                reply = await asyncio.wait_for(
+                    asyncio.shield(request), self._fallback_after_sec if has_fb else None
                 )
-                reply = await (
-                    asyncio.wait_for(coro, timeout=self._fallback_after_sec) if has_fb else coro
-                )
-            except asyncio.CancelledError:
-                log.warning("[USAGE-UNKNOWN] left 1 streamed call to %s unfinished", self.model)
-                if has_fb and time.monotonic() - started >= self._fallback_after_sec:
-                    self._record_api_failure("stream_cancelled_slow")
-                raise
             except Exception as e:
+                listening = False
                 self.failed += 1
                 self._record_api_failure(type(e).__name__)
                 log.warning("[TRANS-STREAM-ERROR] %s", e)
@@ -523,6 +525,8 @@ class ApiTranslation(Translator):
                         text.strip(), target_lang, source_lang, ctx, spoken, on_delta=on_delta
                     )
                 return "", ""
+            finally:
+                listening = False
             self._record_api_success()
             cleaned = without_reasoning(reply)
             if spoken:
@@ -762,7 +766,13 @@ class ApiTranslation(Translator):
     def _request(
         self, messages: list[dict], model: str, allow_empty: bool, elsewhere: bool = False
     ) -> asyncio.Task:
-        task = asyncio.create_task(self._chat(messages, model, allow_empty=allow_empty, elsewhere=elsewhere))
+        return self._until_answered(
+            self._chat(messages, model, allow_empty=allow_empty, elsewhere=elsewhere)
+        )
+
+    def _until_answered(self, call: Coroutine) -> asyncio.Task:
+        """Runs on when nobody waits any more, so that the cost is recorded and the connection kept."""
+        task = asyncio.create_task(call)
         self._requests.add(task)
         task.add_done_callback(self._requests.discard)
         task.add_done_callback(lambda t: t.cancelled() or t.exception())

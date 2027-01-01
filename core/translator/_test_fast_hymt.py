@@ -1,5 +1,8 @@
 import math
+import threading
 import unittest
+from contextlib import nullcontext
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import torch
@@ -56,6 +59,24 @@ class FastHyMTKernelTest(unittest.TestCase):
         eng.max_seq_len = 8
         self.assertEqual(eng.generate([], 10, {1}), [])
         self.assertEqual(eng.generate([1, 2], 0, {1}), [])
+
+    def test_it_stops_when_nobody_waits_for_the_reply(self):
+        eng = FastHyMTEngine.__new__(FastHyMTEngine)
+        eng.max_seq_len, eng._cached_prompt, eng._gen_lock = 64, [], threading.Lock()
+        eng.k_cache = torch.zeros(1)
+        eng._prefill = lambda inp, start_pos: torch.tensor(5)
+        eng.g_tok, eng.g_pos, eng.g_next = torch.zeros(1), torch.zeros(1), torch.tensor(5)
+        given_up, steps = threading.Event(), []
+
+        def replay():
+            steps.append(1)
+            if len(steps) == 3:
+                given_up.set()
+
+        eng._graph = SimpleNamespace(replay=replay)
+        with patch("torch.cuda.device", lambda _: nullcontext()):
+            self.assertEqual(len(eng.generate([1, 2], 32, {1}, given_up=given_up)), 4)
+            self.assertEqual(eng.generate([1, 2, 3], 4, {1}), [5] * 4)
 
     def test_hymt_cpu_fallback_does_not_deadlock(self):
         tr = HyMTTranslator("tencent/Hy-MT2-1.8B", device="cpu", quant="fast_fp8")

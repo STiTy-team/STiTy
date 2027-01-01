@@ -11,6 +11,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -94,7 +95,14 @@ class CpuHyMTEngine:
         finally:
             connection.close()
 
-    def generate(self, prompt_ids: list[int], max_new_tokens: int, eos_ids: set[int], on_token=None) -> list[int]:
+    def generate(
+        self,
+        prompt_ids: list[int],
+        max_new_tokens: int,
+        eos_ids: set[int],
+        on_token=None,
+        given_up: threading.Event | None = None,
+    ) -> list[int]:
         if self.process.poll() is not None:
             logger.warning("[local-translate] the CPU translator died (code %s); starting it again", self.process.returncode)
             self._start()
@@ -113,6 +121,8 @@ class CpuHyMTEngine:
             if response.status != 200:
                 raise ProcessError(f"llama-server answered {response.status}: {response.read()[:200]!r}")
             for line in response:
+                if given_up is not None and given_up.is_set():
+                    return []
                 if not line.startswith(b"data: "):
                     continue
                 piece = json.loads(line[6:])

@@ -1,6 +1,7 @@
 import json
 import threading
 import unittest
+from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -19,8 +20,9 @@ class CpuHyMTEngineTest(unittest.TestCase):
                 test.asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 self.send_response(test.status)
                 self.end_headers()
-                for piece in test.pieces:
-                    self.wfile.write(f"data: {json.dumps(piece)}\n\n".encode())
+                with suppress(BrokenPipeError, ConnectionResetError):
+                    for piece in test.pieces:
+                        self.wfile.write(f"data: {json.dumps(piece)}\n\n".encode())
 
             def log_message(self, *_):
                 pass
@@ -54,6 +56,17 @@ class CpuHyMTEngineTest(unittest.TestCase):
         self.pieces = [{"content": "half"}]
         with self.assertRaises(ProcessError):
             self.engine.generate([1], 96, {2})
+
+    def test_it_stops_when_nobody_waits_for_the_reply(self):
+        self.pieces = [{"content": "one"}, {"content": " two"}, {"content": " three"}, {"content": "", "stop": True}]
+        given_up, seen = threading.Event(), []
+
+        def on_token(ids):
+            seen.append("".join(map(chr, ids)))
+            given_up.set()
+
+        self.assertEqual(self.engine.generate([1], 96, {2}, on_token=on_token, given_up=given_up), [])
+        self.assertEqual(seen, ["one"])
 
     def test_a_refusal_is_an_error(self):
         self.pieces, self.status = [], 500

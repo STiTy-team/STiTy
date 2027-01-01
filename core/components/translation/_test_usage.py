@@ -129,6 +129,50 @@ class UsageOnAFullDiskTest(unittest.TestCase):
         asyncio.run(run())
         self.assertEqual(self.saved(), [0.001])
 
+    def test_a_draft_nobody_waits_for_is_still_paid_for_but_no_longer_heard(self):
+        arrived, left, heard = asyncio.Event(), asyncio.Event(), []
+        local_asked = []
+
+        class Reply:
+            def raise_for_status(self):
+                pass
+
+            async def aiter_lines(self):
+                yield 'data: {"choices":[{"delta":{"content":"Half"}}]}'
+                arrived.set()
+                await left.wait()
+                yield 'data: {"choices":[{"delta":{"content":" a line."}}]}'
+                yield f'data: {json.dumps({"usage": REPLY["usage"], "choices": [{"delta": {}, "finish_reason": "stop"}]})}'
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                return False
+
+        async def local(*_, **__):
+            local_asked.append(1)
+            return "local", "ko"
+
+        tr = self.translator
+        tr.stream_drafts, tr._fallback_cfg, tr._breaker_failures = True, {"model": "m"}, 1
+        tr._translate_local = local
+        tr.client = SimpleNamespace(stream=lambda *_, **__: Reply(), aclose=lambda: asyncio.sleep(0))
+
+        async def run():
+            draft = asyncio.create_task(tr.translate("안녕", "en", "ko", on_delta=heard.append))
+            await arrived.wait()
+            draft.cancel()
+            await asyncio.wait({draft})
+            self.assertTrue(draft.cancelled())
+            left.set()
+            await tr.close()
+            self.assertEqual(len(tr._requests), 0)
+
+        asyncio.run(run())
+        self.assertEqual((heard, self.saved()), (["Half"], [0.001]))
+        self.assertEqual((local_asked, tr.failed, tr.degraded, tr._consecutive_failures), ([], 0, False, 0))
+
 
 if __name__ == "__main__":
     unittest.main()
