@@ -40,7 +40,6 @@ The number in front of each change is its name on every tab. The order is the ra
 | 7 | **5** Speaker labels: re-measure today’s merge, then finish it | Edit | Wrong voice, wrong colour | 142 of 165 lines right before today; aim for at least 8 more | 1.5 | 0.44 |
 | 9 | **9** Audio-support score, then finish M48 with it | Add, edit | T3, T4 | Noisy chaos 0.6–1.3 points; table microphone 1.1–2.4 points | 7 | 0.34 |
 | 10 | **10** Second, different recognizer on the CPU: offline test first | Add | T1, T3, T5 | 0–1.8 points on ns, 0.8–1.5 on noisy chaos, if the test passes | 1.5 + 6 | 0.30 |
-| 11 | **17** Scene phrase sets the system opens by itself | Add | X6, X3 | 10–25% of the local translator’s term errors | 3.5 | 0.28 |
 | 14 | **15** Release when the meaning has settled: your SEG idea without SEG data | Edit | Delay on long speech, X4 | 0.1–0.3 s on average in the local and hybrid profiles; 0.5–1.5 s on the slowest tenth of long speech in all profiles | 7 | 0.22 |
 | 15 | **12** Noise self-distillation of the recognizer | Add | T1, T4 | 1.5–2 points on noisy chaos | 10 + rented GPU | 0.17 |
 | 16 | **20** Hybrid profile’s fallback translator on the CPU | Edit | Full GPU memory, late lines | Frees about 2 GB; late lines about 0.6 s sooner | 2 | 0.15 |
@@ -533,14 +532,6 @@ Changes are listed by number, which is their name. For the order, see the rankin
 - **Cost:** 3–8 ms on the CPU, 35–120 MB of ordinary memory, 4 days.
 - **Risk:** it learns the usual ending, and jokes and refusals are unusual.
 - **Wrong if** it beats word position and ending type by under .03 AUC. **Cheapest test:** saved transcripts plus 20,000 plain sentences per language, CPU only.
-
-## 17. Scene phrase sets
-
-- **How:** prepare about 20 scenes with about 100 phrase pairs each, written by a strong model that has not seen your failures, and checked by a bilingual person. The system picks the scene from the conversation every 30 s, and sends only phrases found in the current line, at most four.
-- **Evidence:** [term accuracy 66.2% → 87.7%](https://arxiv.org/pdf/2610.26865) in lectures without user setup. Your seq 144 kept a glossary for Hy-MT2 and rejected context; I have no score for the glossary alone.
-- **Cost:** no delay, kilobytes, about one cent an hour for picking scenes, 3.5 days plus half a day of a bilingual person.
-- **Risk:** the wrong scene. 이 차 in a restaurant may still be “this car”.
-- **Wrong if** a scene written by someone else gains under 3 lines in 100. **Cheapest test:** two unseen scenes on stored text.
 
 ## 19. Reuse the last draft in Hy-MT2
 
