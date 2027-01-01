@@ -26,6 +26,11 @@ class ConversationMemory:
         )
         self.met_languages = self.home_languages
 
+    def set_languages(self, languages: list[str], target_lang: str) -> None:
+        home = frozenset(langs.norm_code(code) for code in (*languages, target_lang) if code)
+        self.met_languages = (self.met_languages - self.home_languages) | home
+        self.home_languages = home
+
     def remember(self, item: Transcribed, original: str, gate: QualityGate) -> None:
         if (
             not original

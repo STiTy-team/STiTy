@@ -33,6 +33,10 @@ class Processor:
     def start(self, *, languages: list[str], target_lang: str = "") -> None:
         stages.start(self.parts, languages=languages, target_lang=target_lang)
 
+    def set_languages(self, languages: list[str]) -> None:
+        for part in self.parts.values():
+            part.set_languages(languages)
+
     def accepts(self, item) -> bool:
         return True
 

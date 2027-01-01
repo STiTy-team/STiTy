@@ -125,8 +125,11 @@ class Component:
     def start(self, **_) -> None:
         pass
 
+    def set_languages(self, languages: list[str]) -> None:
+        pass
 
-LIFECYCLE = frozenset({"load", "close", "start", "validate", "needs"})
+
+LIFECYCLE = frozenset({"load", "close", "start", "set_languages", "validate", "needs"})
 PER_CHUNK = frozenset({"detect", "hear", "transcribe"})
 
 

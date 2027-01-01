@@ -34,6 +34,10 @@ class TranslationProcessor(Processor):
         self.languages = set(languages)
         self.said_so_far: list[str] = []
 
+    def set_languages(self, languages: list[str]) -> None:
+        super().set_languages(languages)
+        self.languages = set(languages)
+
     def accepts(self, item) -> bool:
         return isinstance(item, Transcribed)
 

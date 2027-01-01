@@ -328,16 +328,8 @@ class CohereTranscriber(Transcriber):
         codes = [code for code in map(langs.norm_code, languages or ()) if code]
         self.home_languages = codes
         self.met_languages = set(codes)
-        if self.settings["open_languages"]:
-            codes = OPEN_LANGUAGES
-        unstreamable = sorted(set(codes) - set(OPEN_LANGUAGES if self.settings["open_languages"] else STREAMING_LANGUAGES))
-        if unstreamable:
-            raise ConfigError(
-                f"cohere streams {sorted(STREAMING_LANGUAGES)}, not {unstreamable}: "
-                f"it finalises whole words, so unspaced scripts (zh, ja) cannot stream"
-            )
-        self.language = codes[0] if len(codes) == 1 else ""
-        self.candidates = codes if self.settings["detect_language"] and len(codes) > 1 else []
+        self.dropped_languages: set[str] = set()
+        self._listen_for(codes)
         self.heard_language = self.language
         self.latin_language = ""
         self.current_speaker = ""
@@ -365,6 +357,31 @@ class CohereTranscriber(Transcriber):
         self._partial_key: tuple = ()
         self._telemetry = AcousticTelemetryBus() if self.settings["quiet_leveling"] else None
         self.out: list = []
+
+    def _listen_for(self, codes: list[str]) -> None:
+        streamable = STREAMING_LANGUAGES
+        if self.settings["open_languages"]:
+            codes, streamable = OPEN_LANGUAGES, frozenset(OPEN_LANGUAGES)
+        unstreamable = sorted(set(codes) - streamable)
+        if unstreamable:
+            raise ConfigError(
+                f"cohere streams {sorted(STREAMING_LANGUAGES)}, not {unstreamable}: "
+                f"it finalises whole words, so unspaced scripts (zh, ja) cannot stream"
+            )
+        self.language = codes[0] if len(codes) == 1 else ""
+        self.candidates = codes if self.settings["detect_language"] and len(codes) > 1 else []
+
+    def set_languages(self, languages: list[str]) -> None:
+        """Added languages count at once, dropped ones stay trusted until the open line ends."""
+        codes = [code for code in map(langs.norm_code, languages) if code]
+        try:
+            self._listen_for(codes)
+        except ConfigError as e:
+            log.warning("[ASR-LANGUAGES] kept %s: %s", self.home_languages, e)
+            return
+        self.dropped_languages = (self.dropped_languages | set(self.home_languages)) - set(codes)
+        self.home_languages = codes
+        self.met_languages |= set(codes)
 
     def _level_quiet_pcm(self, audio: bytes) -> bytes:
         if self._telemetry is None or not audio:
@@ -474,6 +491,7 @@ class CohereTranscriber(Transcriber):
         return await self._send(op, payload) if op == b"F" else {**reply, "final": "", "scores": []}
 
     async def _replay(self) -> dict:
+        self.streaming = False
         await self.close()
         await self._start_shared_worker()
         self.reader, self.writer, _ = await self._connect()
@@ -540,6 +558,8 @@ class CohereTranscriber(Transcriber):
         return reader, writer, hello
 
     async def _open_stream(self, audio: bytes) -> None:
+        self.met_languages -= self.dropped_languages
+        self.dropped_languages = set()
         self.stream_began = (self.fed_samples - len(audio) // 2) / audio_mod.SAMPLING_RATE
         policy = {key.removesuffix("_sec"): self.settings[key] for key in POLICY_DEFAULTS}
         policy["num_beams"] = self.settings["num_beams"]
@@ -569,6 +589,8 @@ class CohereTranscriber(Transcriber):
         self.streaming = True
 
     async def _send(self, op: bytes, payload: bytes) -> dict:
+        if self.writer is None:
+            raise ProcessError("no connection to the cohere worker")
         self.writer.write(HEADER.pack(op, len(payload)) + payload)
         await self.writer.drain()
         line = await asyncio.wait_for(self.reader.readline(), REPLY_TIMEOUT_SEC)

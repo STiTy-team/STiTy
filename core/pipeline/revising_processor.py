@@ -78,6 +78,10 @@ class RevisingTranslationProcessor(Processor):
         self.memory.reset(languages=languages, target_lang=target_lang)
         self.controller = CommitController(self.cfg_settings)
 
+    def set_languages(self, languages: list[str]) -> None:
+        super().set_languages(languages)
+        self.memory.set_languages(languages, self.target_lang)
+
     def set_emitter(self, emit) -> None:
         self._emit = emit
 

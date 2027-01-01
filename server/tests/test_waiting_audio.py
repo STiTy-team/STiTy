@@ -164,6 +164,50 @@ class RecognizerTests(unittest.IsolatedAsyncioTestCase):
         await room.transcription_worker.close()
         self.assertEqual((failed, recognizer.closed), ([1], True))
 
+    async def test_a_recognizer_that_fails_for_a_moment_keeps_the_room(self):
+        recognizer = Recognizer()
+        hear, tries = recognizer.process, iter([1, 1, 0, 0, 1])
+
+        async def process(chunk):
+            if next(tries, 0):
+                raise OSError("gone")
+            return await hear(chunk)
+
+        recognizer.process = process
+        with patch.object(workers, "RECOGNIZER_RETRY_SEC", 0.01):
+            room, person, failed = self.room(recognizer)
+            room.push_audio(person, tone(2, 1))
+            await room.transcription_worker.close()
+        self.assertEqual((failed, recognizer.heard), ([], 7))
+
+    async def test_a_recognizer_that_stays_broken_ends_the_room(self):
+        recognizer = Recognizer()
+
+        async def process(_):
+            raise OSError("gone")
+
+        recognizer.process = process
+        with (
+            patch.object(workers, "RECOGNIZER_RETRY_SEC", 0.01),
+            patch.object(workers, "RECOGNIZER_GIVE_UP_SEC", 0.05),
+        ):
+            room, person, failed = self.room(recognizer)
+            room.push_audio(person, tone(10, 1))
+            await asyncio.sleep(0.2)
+        self.assertEqual((failed, recognizer.closed), ([1], True))
+
+    async def test_the_recognizer_hears_about_new_languages_once(self):
+        recognizer, told = Recognizer(), []
+        recognizer.set_languages = told.append
+        room, person, _ = self.room(recognizer)
+        room.push_audio(person, tone(1, 1))
+        await asyncio.sleep(0.05)
+        room.change_languages(person, "fr", None, None)
+        room.push_audio(person, tone(1, 1))
+        await room.transcription_worker.close()
+        self.assertEqual(told, [room.speaks])
+        self.assertIn("fr", told[0])
+
 
 if __name__ == "__main__":
     unittest.main()

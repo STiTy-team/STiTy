@@ -31,6 +31,8 @@ log = logging.getLogger(__name__)
 
 RECOGNIZER_STALL_SEC = 3.0
 RECOGNIZER_BEHIND_SEC = 2.0
+RECOGNIZER_RETRY_SEC = 1.0
+RECOGNIZER_GIVE_UP_SEC = 60.0
 TRANSLATION_LATE_SEC = 2.5
 TRANSLATION_CLOSE_SEC = 2.0
 LAST_CHANCE_SEC = 0.2
@@ -75,6 +77,7 @@ class TranscriptionWorker:
         self._levels: SourceLevels | None = SourceLevels()
         self._chunks_heard = 0
         self._hearing_since: float | None = None
+        self._failing_since: float | None = None
         self._audio.on_drop = self._count_dropped
         self._dropped_sec = 0.0
         self._task = asyncio.create_task(self._run(), name=f"transcription:{conversation.id}")
@@ -127,9 +130,13 @@ class TranscriptionWorker:
             async for chunk in self._audio.chunks():
                 stream.audio_position(chunk.start)
                 self._observe(chunk)
+                if self._conversation.speaks != languages:
+                    languages = self._conversation.speaks
+                    self._processor.set_languages(languages)
+                    log.info("Conversation %s now speaks %s", conversation_id, languages or "any")
                 started = time.perf_counter()
                 self._hearing_since = clock.monotonic()
-                records = await self._processor.process(chunk)
+                records = await self._hear(chunk)
                 self._hearing_since = None
                 self._chunks_heard += 1
                 METRICS.observe_ms("asr_chunk", (time.perf_counter() - started) * 1000.0)
@@ -146,6 +153,21 @@ class TranscriptionWorker:
                 self._room_recorder.close()
             await self._processor.close()
             log.info("Stopped transcription worker for conversation %s", conversation_id)
+
+    async def _hear(self, chunk: MultiChannelAudio) -> list:
+        """One failure loses at most this chunk; a recognizer that stays broken ends the room."""
+        try:
+            records = await self._processor.process(chunk)
+        except Exception:
+            self._failing_since = self._failing_since or clock.monotonic()
+            if clock.elapsed_since(self._failing_since) >= RECOGNIZER_GIVE_UP_SEC:
+                raise
+            METRICS.inc("stity_recognizer_failures_total")
+            log.exception("Recognizer failed in conversation %s", self._conversation.id)
+            await asyncio.sleep(RECOGNIZER_RETRY_SEC)
+            return []
+        self._failing_since = None
+        return records
 
     def _observe(self, chunk: MultiChannelAudio) -> None:
         """What's kept about each client is optional: a failure here never reaches transcription."""
@@ -343,6 +365,7 @@ class TranslationWorker:
         self._waiting = WaitingLines(on_late=self._announce_late)
         self._unseen: deque[ConversationEvent] = deque(maxlen=MAX_WAITING_LINES)
         self._started = False
+        self._speaks: list[str] = []
         self._failures = 0
         self._paused_until: float | None = None
         self._drained = False
@@ -433,9 +456,14 @@ class TranslationWorker:
                 self._waiting.remove(event)
 
     def _start_processor(self) -> None:
+        speaks = self._conversation.speaks
         if self._started:
+            if speaks != self._speaks:
+                self._speaks = speaks
+                self._processor.set_languages(speaks)
             return
-        self._processor.start(languages=self._conversation.speaks, target_lang=self._lang)
+        self._speaks = speaks
+        self._processor.start(languages=speaks, target_lang=self._lang)
         self.update_context(topic=self._conversation.topic, glossary=self._conversation.glossary)
         self._started = True
 

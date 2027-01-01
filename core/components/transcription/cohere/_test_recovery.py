@@ -84,6 +84,29 @@ class RecoveryTest(unittest.TestCase):
         with self.assertRaises((ProcessError, OSError)):
             self.lines([3, 3, 3])
 
+    def test_a_worker_that_comes_back_later_is_found_again(self):
+        async def run():
+            words = self.whole[0].split()
+            worker = FakeWorker(words, [2, 2, 3, 3])
+            server = await asyncio.start_server(worker.session, "127.0.0.1", 0)
+            port = server.sockets[0].getsockname()[1]
+            cfg = SimpleNamespace(stity=SimpleNamespace(commit=SimpleNamespace(enable_dot_commit=True)))
+            t = CohereTranscriber(CohereTranscriber.validate({"model": "m", "port": port}), cfg=cfg)
+            await t.load()
+            t.start(languages=["en"])
+            out, failures = [], 0
+            for worker.clock in range(1, len(words) + 1):
+                try:
+                    out += await t.transcribe(SECOND)
+                except (ProcessError, OSError):
+                    failures += 1
+            out += await t.finish()
+            await t.close()
+            server.close()
+            return [x.original for x in out if x.type == "transcribed"], failures
+
+        self.assertEqual(asyncio.run(run()), (self.whole[:1], 3))
+
     def test_words_already_said_are_found_even_when_the_end_is_heard_differently(self):
         self.assertEqual(count_already_said("we met at noon.".split(), "met at noon Then we".split()), 3)
         self.assertEqual(count_already_said("we met at noon.".split(), "we met at moon. Then".split()), 4)
