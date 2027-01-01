@@ -7,7 +7,7 @@ from unicodedata import normalize
 import numpy as np
 
 from .base import SynthesisResult, TtsBackend
-from .numbers import spell_numbers
+from .spoken_text import spoken_text
 from .voice_profile import (
     SpeakerAcousticProfile,
     blend_style_vectors,
@@ -97,7 +97,7 @@ class _UnicodeProcessor:
 
     def preprocess(self, text: str, lang: str) -> str:
         code = (lang or "en").lower().split("-")[0]
-        out = normalize("NFKD", spell_numbers(text, code))
+        out = normalize("NFKD", spoken_text(text, code))
         out = _EMOJI_RE.sub("", out)
         for src, dst in _REPL.items():
             out = out.replace(src, dst)
@@ -130,7 +130,7 @@ class SupertonicTts(TtsBackend):
         self,
         model_dir: str | Path | None = None,
         *,
-        total_step: int = 5,
+        total_step: int = 4,
         num_threads: int = 4,
         default_voice: str = "F1",
         speed_scale: float = 1.05,
