@@ -15,3 +15,5 @@
 - One phone passes through untouched, so nothing changes for a talk on one phone.
 - Phones in different places are added up, not chosen between. Only unit tests cover that.
 - The room is simulated with a simple echo, and no real phones were used. That remains the test to do with the team.
+- On the real server, at real speed, four simulated phones gave 77 wrong words of 475 and one phone 83: no real difference, one shared transcript, no line twice (ledger 274).
+- A review then found that a short gap in one phone's sound let a worse phone take over for up to 68 s. It is repaired (ledger 270).
