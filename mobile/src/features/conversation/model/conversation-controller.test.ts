@@ -1785,6 +1785,14 @@ describe('ConversationController', () => {
       expect(shown()).toEqual([['어제 갔어요.', 'Yesterday I went.']]);
     });
 
+    it('asks for the end of the open line on pause, or its final would wait for more sound', async () => {
+      const { controller, handlers, session } = setup();
+      await controller.start();
+      handlers().onPartial(partial('어제 갔'));
+      controller.pause();
+      expect(session().endLine).toHaveBeenCalledTimes(1);
+    });
+
     it('adds one that comes after its line was already shown as late', async () => {
       const { controller, handlers } = setup();
       await controller.start();

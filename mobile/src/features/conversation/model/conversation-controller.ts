@@ -365,6 +365,7 @@ export class ConversationController {
   pause(): void {
     if (!this.transition('pause')) return;
     this.pausedByBackground = false;
+    this.endLine();
     this.stopCapture({ keepLines: !this.isDemo });
     // A script keeps playing while its session is open, so a paused demo closes it.
     if (this.isDemo) this.closeSession();
@@ -437,9 +438,13 @@ export class ConversationController {
     } else if (released) {
       this.talkTail = setTimeout(() => {
         this.talkTail = null;
-        if (this.session?.endsLines) this.session.endLine();
+        this.endLine();
       }, TALK_TAIL_MS);
     }
+  }
+
+  private endLine(): void {
+    if (this.session?.endsLines) this.session.endLine();
   }
 
   private cancelTalkTail(): void {

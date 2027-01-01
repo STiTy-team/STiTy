@@ -17,7 +17,7 @@ The contract between the conversation server (`server/`, message models in
 | `speak` | `utteranceId`, `text`, `language`, `rate`?, `speaker`? | Ask the server to say `text` (at most 400 characters). `rate` is held between 0.7 and 1.5 |
 | `shorten` | `lineId`, `text`, `language` | Ask for a shorter way to say a line that waits for the voice. See [Speech](#speech) |
 | `hurried` | `utteranceId`, `seq`, `step`, `starts`, `end` | This `speech` chunk was played faster. See [Speech](#speech) |
-| `end_line` | — | The talk button was released: the open line is finished with silence, unless someone else is being heard. Only if `ready` had `endsLines` |
+| `end_line` | — | The talk button was released or the talk paused: the open line is finished with silence, unless someone else is being heard. Only if `ready` had `endsLines` |
 | `stop_speaking` | — | Drop everything this client asked to hear, waiting or in progress |
 | `ping` | — | Answered at once with `pong`, even while an earlier message is still being handled |
 | `log` / `tts_log` | — | Client-side telemetry appended to server logs |
