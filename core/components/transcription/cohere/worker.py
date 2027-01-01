@@ -752,7 +752,11 @@ class LocalAgreementStream:
             self.overlap = False
             self.overlap_prob = 0.0
         if self.overlap_recovery and self.overlap_separator is not None and self.languages:
-            self._track_overlap(t, last)
+            try:
+                self._track_overlap(t, last)
+            except Exception as e:
+                print(f"[OVERLAP-ERR] {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+                self._ov_start = None
         if (
             confirmed
             and self.speaker_tracker is not None

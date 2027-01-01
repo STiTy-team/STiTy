@@ -77,7 +77,7 @@ class TigerSeparator:
         model_dir: str | Path | None = None,
         *,
         repo_id: str = DEFAULT_TIGER_REPO,
-        device: str = "auto",
+        device: str = "cpu",
         num_threads: int = 6,
     ):
         self.model_dir = Path(model_dir) if model_dir else DEFAULT_TIGER_DIR
@@ -127,8 +127,6 @@ class TigerSeparator:
                     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
                 else:
                     dev = torch.device(self.device_pref)
-                if dev.type == "cpu":
-                    torch.set_num_threads(self.num_threads)
                 net = TigerNet(**cfg)
                 net.load_state_dict(load_file(str(weights_path)), strict=True)
                 net.to(dev).eval()

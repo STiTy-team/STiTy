@@ -17,6 +17,7 @@ from .. import transcribers
 from ... import needs
 from ...overlap.powerset import DEFAULT_OVERLAP_MODEL, OVERLAP_MODEL_URL
 from ...registry import Partial, Speech, Transcribed
+from ...telemetry.acoustic import AcousticTelemetryBus, vad_gated_quiet_level
 from ..base import Transcriber
 from .speaker import DEFAULT_SPEAKER_MODEL, SPEAKER_MODEL_URL
 
@@ -227,6 +228,8 @@ class CohereTranscriber(Transcriber):
         "speaker_lang_prior": ("speaker_lang_prior", float),
         "speaker_match_threshold": ("speaker_match_threshold", float),
         "overlap_detection": ("overlap_detection", bool),
+        "overlap_recovery": ("overlap_recovery", bool),
+        "quiet_leveling": ("quiet_leveling", bool),
         "min_voiced_sec": ("min_voiced_sec", float),
     }
 
@@ -268,6 +271,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("speaker_match_threshold", 0.38)
         out.setdefault("overlap_detection", False)
         out.setdefault("overlap_recovery", False)
+        out.setdefault("quiet_leveling", False)
         out.setdefault("min_voiced_sec", 0.0)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
@@ -356,13 +360,25 @@ class CohereTranscriber(Transcriber):
         self.partial_seq = 0
         self.partial_text = ""
         self._partial_key: tuple = ()
+        self._telemetry = AcousticTelemetryBus() if self.settings["quiet_leveling"] else None
         self.out: list = []
+
+    def _level_quiet_pcm(self, audio: bytes) -> bytes:
+        if self._telemetry is None or not audio:
+            return audio
+        samples = audio_mod.from_pcm_bytes(audio)
+        tel = self._telemetry.observe(samples, vad_active=True)
+        leveled = vad_gated_quiet_level(samples, vad_active=True, voiced_rms_db=tel.voiced_rms_db)
+        if leveled is samples:
+            return audio
+        return audio_mod.to_pcm_bytes(leveled)
 
     async def transcribe(self, audio: bytes) -> list:
         began = self.fed_samples / audio_mod.SAMPLING_RATE
         self.fed_samples += len(audio) // 2
         if self.over_own_voice:
             self.own_voice.append((began, self.fed_samples / audio_mod.SAMPLING_RATE))
+        audio = self._level_quiet_pcm(audio)
         self.unsettled = (self.unsettled + audio)[-seconds(REPLAY_MAX_SEC) :]
         self._take(await self._heard(b"A", audio))
         if self.cfg.stity.commit.enable_dot_commit:
@@ -586,9 +602,11 @@ class CohereTranscriber(Transcriber):
                 continue
             self.out.append(
                 Transcribed(
-                    original=text,
+                    original=turns.without_needless_spaces(text),
                     language=sec.get("language") or self.heard_language,
                     commit_reason="overlap",
+                    decision_audio_sec=round(self.fed_samples / audio_mod.SAMPLING_RATE, 3),
+                    committed_elapsed_sec=round(timing.elapsed() or 0.0, 4),
                     confidence=sec.get("confidence"),
                     speaker=sec.get("speaker") or "",
                 )

@@ -112,6 +112,44 @@ class OverlapRecoveryStreamTests(unittest.TestCase):
         self.assertIn("packed", sec[0]["text"])
         self.assertEqual(stream.lang, "ko")
 
+    def test_transcriber_take_emits_valid_transcribed_record_for_secondary(self):
+        from core.components.registry import Transcribed
+        from core.components.transcription.cohere.transcriber import CohereTranscriber
+
+        tr = object.__new__(CohereTranscriber)
+        tr.language = "ko"
+        tr.heard_language = "ko"
+        tr.latin_language = "en"
+        tr.current_speaker = "S1"
+        tr.confirmed = ""
+        tr.confirmed_languages = []
+        tr.confirmed_speakers = []
+        tr.confirmed_scores = []
+        tr.confirmed_spans = []
+        tr.stream_began = 0.0
+        tr.fed_samples = 32000
+        tr.decode_step = 0
+        tr.out = []
+        tr.settings = {"open_languages": True}
+        tr._take(
+            {
+                "final": "",
+                "pending": "",
+                "language": "ko",
+                "secondary": [
+                    {"text": "Hello from overlap.", "language": "en", "speaker": "S2", "confidence": -0.05}
+                ],
+            }
+        )
+        self.assertEqual(len(tr.out), 1)
+        rec = tr.out[0]
+        self.assertIsInstance(rec, Transcribed)
+        self.assertEqual(rec.original, "Hello from overlap.")
+        self.assertEqual(rec.language, "en")
+        self.assertEqual(rec.speaker, "S2")
+        self.assertEqual(rec.commit_reason, "overlap")
+        self.assertAlmostEqual(rec.decision_audio_sec, 2.0, places=2)
+
 
 if __name__ == "__main__":
     unittest.main()

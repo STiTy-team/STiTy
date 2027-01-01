@@ -1,0 +1,19 @@
+server:
+  host: 0.0.0.0
+  port: 8765
+
+tts:
+  enabled: true
+  mode: supertonic
+  steps: 3
+  match_speaker: true
+  drop_echo: true
+
+audio_hints:
+  enabled: true
+
+copilot:
+  enabled: true
+
+stity:
+  pipeline: asr.cohere-2b+mt.deepseek-v4.1-flash_prod_alpha_single_channel
