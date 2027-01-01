@@ -12,7 +12,6 @@ class SynthesisResult:
     sample_rate: int
     duration_sec: float
     voice_id: str
-    cloned: bool
     rtf: float
     synth_ms: float
 
@@ -26,8 +25,6 @@ class TtsBackend(ABC):
         lang: str = "en",
         speed: float = 1.0,
         profile: SpeakerAcousticProfile | None = None,
-        ref_audio: np.ndarray | None = None,
-        ref_sr: int = 16000,
         speaker_id: str = "",
     ) -> SynthesisResult:
         raise NotImplementedError

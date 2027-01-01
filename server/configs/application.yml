@@ -8,8 +8,6 @@ server:
 
 tts:
   enabled: true
-  mode: supertonic
-  steps: 3
   match_speaker: true
   drop_echo: true
   recover_echo_bargein: true

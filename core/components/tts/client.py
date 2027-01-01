@@ -12,7 +12,6 @@ from pathlib import Path
 
 from core.components import needs as checks
 
-from .openvoice import DEFAULT_OPENVOICE_DIR, OPENVOICE_FILES, OPENVOICE_REPO
 from .supertonic import DEFAULT_SUPERTONIC_DIR, SUPERTONIC_FILES, SUPERTONIC_REPO
 
 DEFAULT_TTS_PYTHON = (
@@ -28,23 +27,18 @@ def choose_python(python_bin: str | Path | None) -> Path:
     return DEFAULT_TTS_PYTHON if DEFAULT_TTS_PYTHON.is_file() else Path(sys.executable)
 
 
-def needs(*, mode: str, python_bin: str | Path | None = None) -> list[checks.Missing]:
+def needs(*, python_bin: str | Path | None = None) -> list[checks.Missing]:
     off = "Speech would be off."
-    models = [(DEFAULT_SUPERTONIC_DIR, SUPERTONIC_FILES, SUPERTONIC_REPO, off)]
-    if mode == "openvoice":
-        lost = "Lines spoken in a speaker's own voice would fail."
-        models.append((DEFAULT_OPENVOICE_DIR, OPENVOICE_FILES, OPENVOICE_REPO, lost))
     missing = []
-    for folder, files, repo, lost in models:
-        absent = [name for name in files if checks.file(folder / name, lost, "")]
-        if absent:
-            missing.append(
-                checks.Missing(
-                    checks.Level.WARN,
-                    f"The voice model in {folder} lacks {', '.join(absent)}. {lost}",
-                    f"uvx hf download {repo} --local-dir {folder}",
-                )
+    absent = [name for name in SUPERTONIC_FILES if checks.file(DEFAULT_SUPERTONIC_DIR / name, off, "")]
+    if absent:
+        missing.append(
+            checks.Missing(
+                checks.Level.WARN,
+                f"The voice model in {DEFAULT_SUPERTONIC_DIR} lacks {', '.join(absent)}. {off}",
+                f"uvx hf download {SUPERTONIC_REPO} --local-dir {DEFAULT_SUPERTONIC_DIR}",
             )
+        )
     python = choose_python(python_bin)
     lacks = "onnxruntime and numpy"
     try:
@@ -77,22 +71,16 @@ class SubprocessTtsClient:
     def __init__(
         self,
         *,
-        mode: str = "supertonic",
-        threads: int | None = None,
+        threads: int = 4,
         steps: int = 3,
-        tau: float = 0.3,
-        pin_ecores: bool | None = None,
         python_bin: str | Path | None = None,
         timeout_sec: float = 15.0,
         start_timeout_sec: float = 60.0,
         auto_start: bool = True,
         command: list[str] | None = None,
     ):
-        self.mode = mode
-        self.threads = int(threads if threads is not None else (6 if mode == "openvoice" else 4))
+        self.threads = int(threads)
         self.steps = int(steps)
-        self.tau = float(tau)
-        self.pin_ecores = (mode == "supertonic") if pin_ecores is None else bool(pin_ecores)
         self.python_bin = choose_python(python_bin)
         self.timeout_sec = float(timeout_sec)
         self.start_timeout_sec = float(start_timeout_sec)
@@ -156,15 +144,11 @@ class SubprocessTtsClient:
             str(self.python_bin),
             "-m",
             "core.components.tts.worker_proc",
-            "--mode",
-            self.mode,
             "--threads",
             str(self.threads),
             "--steps",
             str(self.steps),
-            "--tau",
-            str(self.tau),
-        ] + ([] if self.pin_ecores else ["--no-pin"])
+        ]
 
     @staticmethod
     def _read_replies(proc: subprocess.Popen, replies: queue.Queue) -> None:

@@ -6,7 +6,7 @@ from unicodedata import normalize
 
 import numpy as np
 
-from .base import SynthesisResult, TtsBackend, trim_silence
+from .base import SynthesisResult, TtsBackend
 from .numbers import spell_numbers
 from .voice_profile import (
     SpeakerAcousticProfile,
@@ -30,7 +30,6 @@ AVAILABLE_LANGS = {
     "fr", "hi", "hr", "hu", "id", "it", "lt", "lv", "nl", "pl", "pt", "ro",
     "ru", "sk", "sl", "sv", "tr", "uk", "vi", "na",
 }
-CONVERTED_TAIL_SEC = 0.04
 EDGE_SILENCE_SEC = 1.0
 SPEECH_MARGIN_SEC = 0.3
 SHORTEST_SPEECH_SEC = 0.15
@@ -136,7 +135,6 @@ class SupertonicTts(TtsBackend):
         default_voice: str = "F1",
         speed_scale: float = 1.05,
         silence_duration: float = 0.2,
-        converter=None,
     ):
         self.model_dir = Path(model_dir) if model_dir else DEFAULT_SUPERTONIC_DIR
         self.total_step = max(2, int(total_step))
@@ -144,7 +142,6 @@ class SupertonicTts(TtsBackend):
         self.default_voice = default_voice
         self.speed_scale = float(speed_scale)
         self.silence_duration = float(silence_duration)
-        self.converter = converter
         self._loaded = False
         self._styles: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         self.sample_rate = 44100
@@ -156,7 +153,6 @@ class SupertonicTts(TtsBackend):
         self._enc = None
         self._vec = None
         self._voc = None
-        self._src_tone_cache: dict[str, np.ndarray] = {}
         self._speaker_weights: dict[str, dict[str, float]] = {}
         self._chosen_from_sec: dict[str, float] = {}
 
@@ -299,8 +295,6 @@ class SupertonicTts(TtsBackend):
         lang: str = "en",
         speed: float = 1.0,
         profile: SpeakerAcousticProfile | None = None,
-        ref_audio: np.ndarray | None = None,
-        ref_sr: int = 16000,
         speaker_id: str = "",
         override_voice: str = "",
     ) -> SynthesisResult:
@@ -320,33 +314,11 @@ class SupertonicTts(TtsBackend):
                 parts.append(sil)
             parts.append(self._infer_chunk(ch, code, ttl, dp, eff_speed))
         wav = np.concatenate(parts).astype(np.float32, copy=False)
-        out_sr = self.sample_rate
-        cloned = False
-
-        if self.converter is not None and ref_audio is not None and ref_audio.size >= int(ref_sr * 1.0):
-            wav = trim_silence(wav, self.sample_rate, tail_sec=CONVERTED_TAIL_SEC)
-            base_key = voice_id
-            src_emb = self._src_tone_cache.get(base_key)
-            if src_emb is None:
-                src_emb = self.converter.extract_embedding(wav, self.sample_rate)
-                if wav.size >= int(self.sample_rate * 2.0):
-                    if len(self._src_tone_cache) >= 16:
-                        self._src_tone_cache.pop(next(iter(self._src_tone_cache)))
-                    self._src_tone_cache[base_key] = src_emb
-            wav, out_sr = self.converter.convert(
-                wav,
-                self.sample_rate,
-                src_emb=src_emb,
-                ref_audio=ref_audio,
-                ref_sr=ref_sr,
-                speaker_id=speaker_id,
-            )
-            cloned = True
 
         ms = (time.perf_counter() - t0) * 1000.0
-        dur = float(wav.size / max(1, out_sr))
+        dur = float(wav.size / max(1, self.sample_rate))
         rtf = (ms / 1000.0) / max(dur, 1e-4)
-        return SynthesisResult(wav, out_sr, round(dur, 3), voice_id, cloned, round(rtf, 4), round(ms, 1))
+        return SynthesisResult(wav, self.sample_rate, round(dur, 3), voice_id, round(rtf, 4), round(ms, 1))
 
     def close(self) -> None:
         self._dp = None
@@ -354,5 +326,4 @@ class SupertonicTts(TtsBackend):
         self._vec = None
         self._voc = None
         self._loaded = False
-        self._src_tone_cache.clear()
         self._speaker_weights.clear()

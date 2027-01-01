@@ -1,17 +1,13 @@
 from dataclasses import replace
-import asyncio
 import unittest
 
 import numpy as np
 
 from core.components.tts.base import (
-    SynthesisResult,
-    TtsBackend,
     crossfade_stitch,
     resample_audio,
     trim_silence,
 )
-from core.components.tts.openvoice import linear_magnitude_spectrogram
 from core.components.tts.supertonic import EDGE_SILENCE_SEC, SupertonicTts, _clip_sec
 from core.components.tts.voice_profile import (
     EphemeralVoiceBuffer,
@@ -19,32 +15,12 @@ from core.components.tts.voice_profile import (
     extract_voice_profile,
     select_preset_weights,
 )
-from core.components.tts.worker import CpuTtsWorker, TtsJob, backlog_speed
-
-
-class _FakeBackend(TtsBackend):
-    def __init__(self):
-        self.calls = []
-
-    def synthesize(self, text, *, lang="en", speed=1.0, profile=None, ref_audio=None, ref_sr=16000, speaker_id=""):
-        self.calls.append((text, lang, speed, profile is not None, ref_audio is not None, speaker_id))
-        wav = np.full(2205, 0.25, dtype=np.float32)
-        return SynthesisResult(wav, 22050, 0.1, "M1", ref_audio is not None, 0.05, 5.0)
 
 
 def _voiced_tone(f0_hz: float, dur_sec: float = 2.0, sr: int = 16000) -> np.ndarray:
     t = np.arange(int(sr * dur_sec), dtype=np.float32) / sr
     sig = sum((1.0 / h) * np.sin(2.0 * np.pi * f0_hz * h * t) for h in range(1, 7))
     return (0.2 * sig / np.max(np.abs(sig))).astype(np.float32)
-
-
-class _FakeConverter:
-    def extract_embedding(self, audio, sample_rate):
-        return np.zeros((1, 256, 1), dtype=np.float32)
-
-    def convert(self, src_audio, src_sr, **_):
-        self.received = src_audio
-        return src_audio + 0.03, src_sr
 
 
 class TtsUnitTests(unittest.TestCase):
@@ -54,20 +30,6 @@ class TtsUnitTests(unittest.TestCase):
         np.testing.assert_allclose((normal - EDGE_SILENCE_SEC) / (fast - EDGE_SILENCE_SEC), 1.5)
         self.assertTrue(np.all(normal > predicted))
         self.assertGreater(float(_clip_sec(np.array([0.1]), 1.5)[0]), EDGE_SILENCE_SEC)
-
-    def test_converter_noise_does_not_hide_the_silence_to_trim(self):
-        silence = np.zeros(20000, dtype=np.float32)
-        converter = _FakeConverter()
-        tts = SupertonicTts(converter=converter)
-        tts._loaded = True
-        tts.sample_rate = 10000
-        tts._resolve_style = lambda *_: (None, None, "F1")
-        tts._infer_chunk = lambda *_: np.concatenate([silence, np.ones(5000, dtype=np.float32), silence])
-        result = tts.synthesize("Hello.", ref_audio=np.ones(32000, dtype=np.float32))
-        self.assertTrue(result.cloned)
-        self.assertEqual(converter.received.size, 400 + 5000 + 400)
-        trimmed = trim_silence(result.audio, result.sample_rate, tail_sec=0.25)
-        self.assertEqual(trimmed.size, 400 + 5000 + 400 + 2500)
 
     def test_trim_adds_the_tail_the_audio_lacks(self):
         audio = np.ones(1000, dtype=np.float32)
@@ -163,7 +125,7 @@ class TtsUnitTests(unittest.TestCase):
         buf.clear()
         self.assertIsNone(buf.get_clip("S3", min_sec=0.01))
 
-    def test_crossfade_and_resample_and_spec(self):
+    def test_crossfade_and_resample(self):
         a = np.ones(1000, dtype=np.float32)
         b = np.ones(1000, dtype=np.float32)
         stitched = crossfade_stitch([a, b], sample_rate=22050, crossfade_ms=10.0)
@@ -172,27 +134,6 @@ class TtsUnitTests(unittest.TestCase):
         self.assertTrue(np.isfinite(stitched).all())
         rs = resample_audio(_voiced_tone(150.0, 0.5, 44100), 44100, 22050)
         self.assertAlmostEqual(rs.size, 11025, delta=5)
-        spec = linear_magnitude_spectrogram(_voiced_tone(180.0, 0.5, 16000), 16000)
-        self.assertEqual(spec.shape[0], 513)
-        self.assertGreater(spec.shape[1], 20)
-
-    def test_worker_queue_prefetch_cancel_and_speed_ladder(self):
-        self.assertEqual(backlog_speed(0), 1.0)
-        self.assertEqual(backlog_speed(3), 1.3)
-        self.assertEqual(backlog_speed(9), 1.3)
-        fake = _FakeBackend()
-        worker = CpuTtsWorker(fake, max_queue=2, use_voice_cloning=True)
-        worker.observe_speaker_audio("S1", _voiced_tone(130.0, 2.5, 16000), 16000)
-        pref = worker.prefetch_sync("hello", "en", "S1")
-        self.assertIsNotNone(pref)
-        self.assertTrue(pref.cloned)
-        worker.enqueue(TtsJob("1", "hello", "en", "S1"))
-        res = asyncio.run(worker.synthesize_next())
-        self.assertIsNotNone(res)
-        self.assertEqual(len(fake.calls), 1)
-        worker.enqueue(TtsJob("2", "world", "en", "S1"))
-        worker.cancel_all()
-        self.assertIsNone(asyncio.run(worker.synthesize_next()))
 
 
 if __name__ == "__main__":

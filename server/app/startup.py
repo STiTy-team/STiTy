@@ -16,7 +16,7 @@ def missing(config: ServerConfig) -> list[Missing]:
 def _speech(config: ServerConfig) -> list[Missing]:
     if not config.tts.enabled:
         return []
-    found = tts.needs(mode=config.tts.mode, python_bin=config.tts.python_bin)
+    found = tts.needs(python_bin=config.tts.python_bin)
     recognizer = config.stity.resolved["parts"].get("transcription", {}).get("kwargs", {})
     if config.tts.match_speaker and not recognizer.get("speaker_diarization"):
         found.append(

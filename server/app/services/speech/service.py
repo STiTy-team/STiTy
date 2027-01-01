@@ -79,10 +79,6 @@ class Listener:
 
 def subprocess_engine(settings: TtsSettings) -> TtsEngine:
     return SubprocessTtsClient(
-        mode=settings.mode,
-        threads=settings.threads,
-        steps=settings.steps,
-        pin_ecores=settings.slow_cores_only,
         python_bin=settings.python_bin,
         timeout_sec=settings.timeout_sec,
         start_timeout_sec=settings.start_timeout_sec,
@@ -148,7 +144,7 @@ class SpeechService:
             return
         self._up = True
         self._task = asyncio.create_task(self._run(), name="speech")
-        log.info("Started %s TTS in %.1fs", self._settings.mode, time.monotonic() - started)
+        log.info("Started the voice in %.1fs", time.monotonic() - started)
 
     async def close(self) -> None:
         self._up = False
