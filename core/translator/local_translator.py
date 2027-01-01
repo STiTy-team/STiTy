@@ -27,9 +27,12 @@ import asyncio
 import logging
 import re
 import threading
+from contextvars import ContextVar
 from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+_given_up: ContextVar[threading.Event | None] = ContextVar("given_up", default=None)
 
 DEFAULT_MODEL = "facebook/nllb-200-distilled-600M"
 
@@ -595,6 +598,8 @@ class LLMTranslator:
         if on_delta is not None:
             loop = asyncio.get_running_loop()
             delta_cb = lambda s: loop.call_soon_threadsafe(on_delta, s)
+        given_up = threading.Event()
+        _given_up.set(given_up)
         try:
             extra_kw: dict = {}
             if prefix:
@@ -634,6 +639,8 @@ class LLMTranslator:
         except Exception as e:
             logger.warning(f"[local-translate] failed: {e!r}")
             return "", src
+        finally:
+            given_up.set()
         return translated, src
 
 
@@ -800,7 +807,10 @@ class HyMTTranslator(LLMTranslator):
             if prefix:
                 return text[len(prefix) :].lstrip() if text.startswith(prefix) else ""
             return text
+        given_up = _given_up.get()
         with self._lock:
+            if given_up is not None and given_up.is_set():
+                return ""
             tok = self._tokenizer
             prompt = self._build_prompt(
                 text, target_code, source_code, context, topic=topic, glossary=glossary
