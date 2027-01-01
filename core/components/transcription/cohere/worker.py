@@ -825,6 +825,7 @@ class LocalAgreementStream:
         if spans is None:
             return words[:n], scores, [None] * n
         gaps = {k - known: (start, end) for k, start, end in find_gaps(spans[: known + n], known, self.recover_gap)}
+        voice = getattr(self.model, "last_speaker_vec", None)
         latin, filled, filled_scores, filled_spans = self.latin_language, [], [], []
         for k, word in enumerate(words[:n]):
             if k in gaps:
@@ -838,7 +839,7 @@ class LocalAgreementStream:
             filled.append(word)
             filled_scores.append(scores[k])
             filled_spans.append(spans[known + k])
-        self.latin_language = latin
+        self.latin_language, self.model.last_speaker_vec = latin, voice
         return filled, filled_scores, filled_spans
 
     def _add_final(self, words: list, scores: list, spans: list | None = None) -> None:

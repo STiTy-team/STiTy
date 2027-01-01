@@ -1,5 +1,6 @@
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -107,6 +108,30 @@ class OnlineSpeakerTrackerTest(unittest.TestCase):
         self.assertIsNotNone(v)
         self.assertEqual(v.shape, (192,))
         self.assertAlmostEqual(float(np.linalg.norm(v)), 1.0, places=4)
+
+
+class GapTest(unittest.TestCase):
+    def test_hearing_a_gap_again_keeps_the_voice_of_the_words_around_it(self):
+        from core.components.transcription.cohere.worker import LocalAgreementStream
+
+        voice, other = np.ones(4, np.float32), np.zeros(4, np.float32)
+        model = SimpleNamespace(last_speaker_vec=voice, word_scores=[])
+
+        def hear(*_):
+            model.last_speaker_vec = other
+            return [], "", "en"
+
+        model.hypothesis_in = hear
+        session = object.__new__(LocalAgreementStream)
+        session.model, session.in_window, session.recover_gap = model, [], 1.5
+        session.latin_language, session.languages, session.num_beams = "en", ["en"], 1
+        session._join = lambda words: " ".join(text for text, _ in words)
+        words = [(" hello", [1])]
+        filled, _, _ = session._fill_gaps(
+            np.zeros(48000, np.float32), words, 1, [(-0.1, 1)], None, [(2.0, 2.5)]
+        )
+        self.assertEqual(filled, words)
+        self.assertIs(model.last_speaker_vec, voice)
 
 
 if __name__ == "__main__":
