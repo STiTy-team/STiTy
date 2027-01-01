@@ -842,7 +842,7 @@ class CohereTranscriber(Transcriber):
             return 0.0
         consumed = getattr(vad, "consumed", 0)
         voiced_until = getattr(vad, "voiced_until", 0.0)
-        if consumed <= 0 or voiced_until <= 0.0:
+        if consumed <= 0 or not voiced_until:
             return 0.0
         return max(0.0, consumed / audio_mod.SAMPLING_RATE - voiced_until)
 

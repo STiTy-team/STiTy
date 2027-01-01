@@ -397,3 +397,23 @@ describe('corrected words', () => {
     expect(correctedWords(shown, final)).toEqual(marked);
   });
 });
+
+describe('a sentence whose translation was given early', () => {
+  const early = 'The English came out through the voice, but it is not being written';
+
+  it.each([
+    ['out right now.', `${early} out right now.`],
+    ['', early],
+  ])('keeps it when the live line is emptied before the final "%s"', (rest, whole) => {
+    const begun = hear(heard('이게 그 음성으로 영어는 나왔는데', { seq: 1 }));
+    const spoken = piece(begun, early, '1').state;
+    const emptied = hearPartial(spoken, heard('', { seq: 2 }));
+    expect(newest(emptied).translation).toBe(early);
+    const closed = closeLine(emptied, {
+      original: '이게 그 음성으로 영어는 나왔는데 지금 안 받아 적어졌어요.',
+      translation: rest,
+      segmentId: '1',
+    });
+    expect(closed.translation).toBe(whole);
+  });
+});
