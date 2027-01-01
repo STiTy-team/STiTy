@@ -156,6 +156,7 @@ class SupertonicTts(TtsBackend):
         self._vec = None
         self._voc = None
         self._src_tone_cache: dict[str, np.ndarray] = {}
+        self._speaker_weights: dict[str, dict[str, float]] = {}
 
     def load(self) -> None:
         if self._loaded:
@@ -190,10 +191,28 @@ class SupertonicTts(TtsBackend):
             self._styles[p.stem] = (ttl, dp)
         self._loaded = True
 
+    def clear_speakers(self, speaker_id: str = "") -> None:
+        if speaker_id:
+            self._speaker_weights.pop(speaker_id, None)
+        else:
+            self._speaker_weights.clear()
+
+    def _taken_presets(self, speaker_id: str) -> set[str]:
+        room = speaker_id.split("|", 1)[0] if "|" in speaker_id else ""
+        taken: set[str] = set()
+        for key, weights in self._speaker_weights.items():
+            if key == speaker_id:
+                continue
+            key_room = key.split("|", 1)[0] if "|" in key else ""
+            if key_room == room and weights:
+                taken.add(max(weights, key=weights.__getitem__))
+        return taken
+
     def _resolve_style(
         self,
         profile: SpeakerAcousticProfile | None,
         override_voice: str = "",
+        speaker_id: str = "",
     ) -> tuple[np.ndarray, np.ndarray, str]:
         if override_voice and override_voice in self._styles:
             ttl, dp = self._styles[override_voice]
@@ -201,7 +220,14 @@ class SupertonicTts(TtsBackend):
         if profile is not None and profile.voiced_sec >= 0.4:
             males = [v for v in MALE_PRESETS if v in self._styles]
             females = [v for v in FEMALE_PRESETS if v in self._styles]
-            weights = select_preset_weights(profile, males, females)
+            weights = self._speaker_weights.get(speaker_id) if speaker_id else None
+            if weights is None:
+                taken = self._taken_presets(speaker_id) if speaker_id else set()
+                weights = select_preset_weights(profile, males, females, taken=taken)
+                if speaker_id and weights:
+                    if len(self._speaker_weights) >= 64:
+                        self._speaker_weights.pop(next(iter(self._speaker_weights)))
+                    self._speaker_weights[speaker_id] = weights
             if weights:
                 ttl, dp = blend_style_vectors(self._styles, weights)
                 vid = "+".join(f"{k}:{w:.2f}" for k, w in weights.items())
@@ -268,7 +294,7 @@ class SupertonicTts(TtsBackend):
         chunks = _chunk_text(text, max_len=max_len)
         if not chunks:
             return SynthesisResult(np.zeros(0, dtype=np.float32), self.sample_rate, 0.0, "", False, 0.0, 0.0)
-        ttl, dp, voice_id = self._resolve_style(profile, override_voice)
+        ttl, dp, voice_id = self._resolve_style(profile, override_voice, speaker_id)
         eff_speed = self.speed_scale * max(0.7, min(1.5, float(speed)))
         parts = []
         sil = np.zeros(int(self.silence_duration * self.sample_rate), dtype=np.float32)
@@ -312,3 +338,4 @@ class SupertonicTts(TtsBackend):
         self._voc = None
         self._loaded = False
         self._src_tone_cache.clear()
+        self._speaker_weights.clear()

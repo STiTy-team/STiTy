@@ -85,6 +85,22 @@ class TtsUnitTests(unittest.TestCase):
         self.assertAlmostEqual(sum(mw.values()), 1.0, places=3)
         self.assertAlmostEqual(sum(fw.values()), 1.0, places=3)
 
+    def test_distinct_room_voices_avoid_preset_collisions(self):
+        prof = extract_voice_profile(_voiced_tone(125.0), 16000)
+        tts = SupertonicTts()
+        tts._styles = {
+            name: (np.zeros((1, 2, 2), dtype=np.float32), np.zeros((1, 1, 2), dtype=np.float32))
+            for name in ("M1", "M2", "M3", "M4", "M5", "F1", "F2")
+        }
+        _, _, v1 = tts._resolve_style(prof, speaker_id="room1|S1")
+        _, _, v2 = tts._resolve_style(prof, speaker_id="room1|S2")
+        _, _, v3 = tts._resolve_style(prof, speaker_id="room1|S3")
+        primaries = [v.split("+")[0].split(":")[0] for v in (v1, v2, v3)]
+        self.assertEqual(len(set(primaries)), 3)
+        tts.clear_speakers("room1|S2")
+        _, _, v2_again = tts._resolve_style(prof, speaker_id="room1|S2")
+        self.assertEqual(v2_again.split("+")[0].split(":")[0], primaries[1])
+
     def test_blend_style_vectors(self):
         styles = {
             "M1": (np.zeros((1, 2, 2), dtype=np.float32), np.zeros((1, 1, 2), dtype=np.float32)),

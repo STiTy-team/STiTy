@@ -86,6 +86,7 @@ def serve_stdio(*, mode: str, num_threads: int, total_step: int, tau: float, pin
                     profiles.pop(req["speaker_id"], None)
                 else:
                     profiles.clear()
+                tts.clear_speakers(str(req.get("speaker_id") or ""))
                 if conv is not None:
                     conv.clear_speakers(str(req.get("speaker_id") or ""))
                 resp = {"id": req_id, "ok": True}

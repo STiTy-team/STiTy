@@ -172,6 +172,7 @@ def select_preset_weights(
     female_names: list[str],
     *,
     temperature: float = 0.35,
+    taken: set[str] | None = None,
 ) -> dict[str, float]:
     if not male_names and not female_names:
         return {}
@@ -191,6 +192,14 @@ def select_preset_weights(
     anchors = [i / (len(pool) - 1) for i in range(len(pool))]
     temp = max(0.08, float(temperature))
     logits = [-((target_pos - a) ** 2) / (2.0 * temp * temp) for a in anchors]
+    if taken:
+        free = [i for i, name in enumerate(pool) if name not in taken]
+        if free:
+            primary_idx = max(free, key=lambda i: logits[i])
+            primary = pool[primary_idx]
+            others = [i for i in range(len(pool)) if i != primary_idx]
+            secondary_idx = max(others, key=lambda i: logits[i])
+            return {primary: 0.78, pool[secondary_idx]: 0.22}
     max_l = max(logits)
     exps = [math.exp(l - max_l) for l in logits]
     denom = sum(exps)
