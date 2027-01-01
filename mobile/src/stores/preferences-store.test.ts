@@ -1,7 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { getLocales } from 'expo-localization';
+
 import { canRemoveLanguage, peerLanguageOf, usePreferencesStore } from './preferences-store';
 import { LEGACY_PREFERENCES_KEY, persistedStorage } from './persisted-storage';
+
+jest.mock('expo-localization', () => ({
+  getLocales: jest.fn(() => [{ languageCode: 'en' }]),
+}));
 
 const store = usePreferencesStore;
 
@@ -69,6 +75,27 @@ describe('saved preferences', () => {
     expect(
       Object.keys(store.persist.getOptions().partialize!(store.getState()) as object).sort(),
     ).toEqual(['languages', 'myLanguage', 'theme', 'uiLanguage']);
+  });
+});
+
+describe('the first start', () => {
+  const startsWith = (languageCode: string) => {
+    jest
+      .mocked(getLocales)
+      .mockReturnValue([{ languageCode }] as unknown as ReturnType<typeof getLocales>);
+    store.getState().reset();
+    const { languages, myLanguage } = store.getState();
+    return { languages, myLanguage };
+  };
+  afterAll(() => startsWith('en'));
+
+  it.each([
+    ['ja', ['ja', 'ko']],
+    ['it', ['it', 'ko']],
+    ['ko', ['ko', 'en']],
+    ['th', ['en', 'ko']],
+  ])('on a phone in %s', (phone, languages) => {
+    expect(startsWith(phone)).toEqual({ languages, myLanguage: languages[0] });
   });
 });
 

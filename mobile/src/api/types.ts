@@ -117,7 +117,7 @@ export type LiveSession = {
   /** The seat was taken back: same room, same speaker numbers. */
   resumed: boolean;
   /** Bytes of sound that arrived on this seat so far; the phone can send the rest again. */
-  audioReceived: number;
+  audioReceived: number | null;
   readonly isOpen: boolean;
   sendAudio(pcm: ArrayBuffer): void;
   /** This phone sends no more sound for now, so the room need not wait for it. */

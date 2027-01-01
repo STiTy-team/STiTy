@@ -4,6 +4,7 @@ import { useConversationPreferences } from '@/features/conversation/model/conver
 import { typography } from '@/theme';
 
 const WIDE_MIN_WIDTH = 1_000;
+const LIVE_SHARE = 0.35;
 
 export const TALK_MAX_WIDTH = 820;
 
@@ -48,9 +49,15 @@ const WIDE_LARGER: LineLayout = {
 
 export const useWideScreen = (): boolean => useWindowDimensions().width >= WIDE_MIN_WIDTH;
 
-export const useLineLayout = (): LineLayout => {
-  const wide = useWideScreen();
-  const larger = useConversationPreferences((state) => state.largerText);
+const layoutFor = (wide: boolean, larger: boolean): LineLayout => {
   if (larger) return wide ? WIDE_LARGER : PHONE_LARGER;
   return wide ? WIDE : PHONE;
+};
+
+/** On a low window, as a phone on its side, the live space shrinks so the newest line fits. */
+export const useLineLayout = (): LineLayout => {
+  const { height } = useWindowDimensions();
+  const larger = useConversationPreferences((state) => state.largerText);
+  const layout = layoutFor(useWideScreen(), larger);
+  return { ...layout, liveHeight: Math.min(layout.liveHeight, Math.round(height * LIVE_SHARE)) };
 };

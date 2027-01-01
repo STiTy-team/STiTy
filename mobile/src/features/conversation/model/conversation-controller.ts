@@ -103,7 +103,9 @@ export const TALK_TAIL_MS = 200;
 
 const RECONNECT_TIMEOUT_MS = 8_000;
 /** A connection that lasted this long makes the next loss a new one, with all its tries. */
-export const STABLE_CONNECTION_MS = 10_000;
+export const STABLE_CONNECTION_MS = 5_000;
+/** Two phones on one seat take turns with pauses of up to 8 s; that is no stable connection. */
+const STABLE_SEAT_MS = 10_000;
 
 const log = createLogger('conversation');
 
@@ -207,7 +209,7 @@ export class ConversationController {
   private linesBeforeChange = new Set<string>();
   private lines: LiveLines = NO_LIVE_LINES;
   private gap: Gap | null = null;
-  private gapTimer: ReturnType<typeof setTimeout> | null = null;
+  private gapTimers: ReturnType<typeof setTimeout>[] = [];
   private lastSpokeAt = 0;
   private lastHeardAt = 0;
   private closingTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -363,6 +365,7 @@ export class ConversationController {
   pause(): void {
     if (!this.transition('pause')) return;
     this.pausedByBackground = false;
+    this.endLine();
     this.stopCapture({ keepLines: !this.isDemo });
     // A script keeps playing while its session is open, so a paused demo closes it.
     if (this.isDemo) this.closeSession();
@@ -435,9 +438,13 @@ export class ConversationController {
     } else if (released) {
       this.talkTail = setTimeout(() => {
         this.talkTail = null;
-        if (this.session?.endsLines) this.session.endLine();
+        this.endLine();
       }, TALK_TAIL_MS);
     }
+  }
+
+  private endLine(): void {
+    if (this.session?.endsLines) this.session.endLine();
   }
 
   private cancelTalkTail(): void {
@@ -680,7 +687,10 @@ export class ConversationController {
           onComplete: () => current() && this.handleComplete(),
         },
       });
-      if (attempt.stopped) void session.close();
+      if (attempt.stopped) {
+        if (this.seat && !this.seat.left) session.stepAway();
+        else void session.close();
+      }
       attempt.check();
       this.session = session;
       this.appliedLanguages = options.languages;
@@ -892,6 +902,7 @@ export class ConversationController {
 
   private stopCapture({ keepLines = false } = {}): void {
     this.cancelTalkTail();
+    if (this.gap && this.heldAudio.hasSpeech) this.gap.spoke = true;
     this.heldAudio.clear();
     this.closeGap();
     this.clearHints();
@@ -966,7 +977,9 @@ export class ConversationController {
     this.gap = null;
     if (!gap) return;
     const isSentAgain =
-      this.session?.resumed && this.sendsMissedAudio(useConversationStore.getState());
+      this.session?.resumed &&
+      this.session.audioReceived !== null &&
+      this.sendsMissedAudio(useConversationStore.getState());
     const unansweredSince = isSentAgain ? null : gap.unansweredSince;
     if (!gap.spoke && unansweredSince === null) return;
     const startedAt = unansweredSince ?? gap.lostAt;
@@ -975,15 +988,15 @@ export class ConversationController {
     const to = elapsedMsOf(useConversationStore.getState(), now) - heldMs;
     const from = Math.max(0, to - Math.max(0, now - heldMs - startedAt));
     const change = { kind: 'gap' as const, from: toSeconds(from), to: toSeconds(to) };
-    this.gapTimer = setTimeout(() => actions.recordChange(change), GAP_MARK_DELAY_MS);
+    this.gapTimers.push(setTimeout(() => actions.recordChange(change), GAP_MARK_DELAY_MS));
   }
 
   private forgetGap(): void {
     this.gap = null;
     this.lastSpokeAt = 0;
     this.lastHeardAt = 0;
-    if (this.gapTimer) clearTimeout(this.gapTimer);
-    this.gapTimer = null;
+    this.gapTimers.forEach(clearTimeout);
+    this.gapTimers = [];
   }
 
   private handleAudio(pcm: ArrayBuffer): void {
@@ -1203,7 +1216,8 @@ export class ConversationController {
   private noticeLanguage(entryId: string): void {
     const state = useConversationStore.getState();
     const entry = state.entries.find(({ id }) => id === entryId);
-    if (!entry?.translation || this.isDemo || !selectChoosesLanguages(state)) return;
+    if (!entry?.translation || entry.pending || this.isDemo || !selectChoosesLanguages(state))
+      return;
     const { language, text, unclear = false } = entry;
     const line = { language, text, unclear, at: Date.now() };
     this.suggester.hear(line, this.deps.preferences().languages);
@@ -1298,7 +1312,8 @@ export class ConversationController {
     }
     this.pausedByBackground = false;
     if (this.seat) {
-      if (Date.now() - this.connectedAt >= STABLE_CONNECTION_MS) this.reconnectTries = 0;
+      const stableMs = reason === SEAT_TAKEN ? STABLE_SEAT_MS : STABLE_CONNECTION_MS;
+      if (Date.now() - this.connectedAt >= stableMs) this.reconnectTries = 0;
       if (this.transition('reconnect')) this.openGap();
       actions.stopWaitingForSpeech();
       this.clearHints();
@@ -1377,6 +1392,7 @@ const livePartialOf = (line: LiveLine): LivePartial => {
 
 const ROOM_NOT_FOUND = 'conversation_not_found';
 const SERVER_FULL = 'server_full';
+const SEAT_TAKEN = 'session_replaced';
 
 /** The server's reasons for ending a room for this phone. */
 const CLOSED_ROOM_ERRORS: Record<string, ConversationErrorCode> = {

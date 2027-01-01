@@ -132,6 +132,7 @@
     "noTranslationOriginalBelow": "Es kam keine Übersetzung. Das Original steht darunter.",
     "connectionLost": "Verbindung verloren. Wird neu verbunden.",
     "connectionLostDetail": "Was jetzt gesagt wird, wird nicht übersetzt.",
+    "connectionLostKept": "Bis zu 20 Sekunden Gesprochenes werden behalten und danach übersetzt.",
     "connectionRestored": "Wieder verbunden.",
     "gap": "{{from}}–{{to}} Verbindung verloren, das Gesagte fehlt",
     "newSentence": "{{count}} neuer Satz",

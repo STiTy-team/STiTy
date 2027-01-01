@@ -132,6 +132,7 @@
     "noTranslationOriginalBelow": "No translation came. The original is below.",
     "connectionLost": "Connection lost. Reconnecting now.",
     "connectionLostDetail": "What is said now won’t be translated.",
+    "connectionLostKept": "Up to 20 seconds of speech are kept and translated afterwards.",
     "connectionRestored": "Connected again.",
     "gap": "{{from}}–{{to}} Connection lost, so what was said then is missing",
     "newSentence": "{{count}} new sentence",

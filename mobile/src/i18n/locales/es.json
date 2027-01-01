@@ -132,6 +132,7 @@
     "noTranslationOriginalBelow": "No llegó la traducción. El original está abajo.",
     "connectionLost": "Se perdió la conexión. Reconectando.",
     "connectionLostDetail": "Lo que se diga ahora no se traducirá.",
+    "connectionLostKept": "Se guardan hasta 20 segundos de lo que se diga y se traducen después.",
     "connectionRestored": "Conexión restablecida.",
     "gap": "{{from}}–{{to}} Sin conexión: falta lo que se dijo entonces",
     "newSentence": "{{count}} frase nueva",

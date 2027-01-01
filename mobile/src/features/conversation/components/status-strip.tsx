@@ -3,7 +3,9 @@ import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 
+import { useConversationPreferences } from '@/features/conversation/model/conversation-preferences';
 import {
+  selectInRoom,
   selectMicOff,
   useConversationStore,
 } from '@/features/conversation/model/conversation-store';
@@ -12,6 +14,8 @@ import { makeStyles, spacing, typography, useColors, type Colors } from '@/theme
 export const StatusStrip = () => {
   const { t } = useTranslation();
   const reconnecting = useConversationStore((state) => state.phase === 'reconnecting');
+  const inRoom = useConversationStore(selectInRoom);
+  const holdToTalk = useConversationPreferences((state) => state.holdToTalk);
   const error = useConversationStore((state) => state.error);
   const micOff = useConversationStore(selectMicOff);
   const reading = useConversationStore((state) => state.reading);
@@ -23,7 +27,11 @@ export const StatusStrip = () => {
         icon="cloud-offline-outline"
         tone="warning"
         title={t('conversation.connectionLost')}
-        text={t('conversation.connectionLostDetail')}
+        text={t(
+          inRoom || holdToTalk
+            ? 'conversation.connectionLostDetail'
+            : 'conversation.connectionLostKept',
+        )}
       />
     );
   }

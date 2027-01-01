@@ -812,6 +812,20 @@ describe('ConversationController', () => {
       expect(suggested()).toBeNull();
     });
 
+    it('counts a line once whose translation comes in two parts', async () => {
+      const { controller, handlers } = setup({ preferences: korean });
+      await controller.start();
+      const line = { language: 'fr', targetLang: 'ko', segmentId: '1' };
+      const original = 'Je voudrais un café';
+      handlers().onFinal(
+        final({ ...line, original: '', translation: '커피', commitReason: 'early' }),
+      );
+      handlers().onFinal(final({ ...line, original, translation: '', pending: true }));
+      handlers().onFinal(final({ ...line, original, translation: '한 잔 주세요' }));
+      expect(useConversationStore.getState().entries).toHaveLength(1);
+      expect(useConversationStore.getState().suggestedLanguage).toBeNull();
+    });
+
     it('marks a line in a language outside the list, and keeps the mark', async () => {
       const { controller, handlers, preferences } = setup({ preferences: korean });
       await controller.start();
@@ -1771,6 +1785,14 @@ describe('ConversationController', () => {
       expect(shown()).toEqual([['어제 갔어요.', 'Yesterday I went.']]);
     });
 
+    it('asks for the end of the open line on pause, or its final would wait for more sound', async () => {
+      const { controller, handlers, session } = setup();
+      await controller.start();
+      handlers().onPartial(partial('어제 갔'));
+      controller.pause();
+      expect(session().endLine).toHaveBeenCalledTimes(1);
+    });
+
     it('adds one that comes after its line was already shown as late', async () => {
       const { controller, handlers } = setup();
       await controller.start();
@@ -2407,6 +2429,70 @@ describe('a lost connection to a server that keeps seats', () => {
       expect(marks()).toEqual([expect.objectContaining({ kind: 'gap', from: 5 })]);
     });
 
+    it('sends nothing twice to an older server, which does not say what arrived', async () => {
+      const { handlers, lose, after, sendChunk, openSession, session } = await begin({}, newRoom());
+      const open = openSession.getMockImplementation()!;
+      const meanwhile = new Int16Array(160).fill(13_000).buffer;
+      openSession.mockImplementationOnce(async (options) =>
+        Object.assign(await open(options), { audioReceived: null }),
+      );
+      await after(4_000);
+      handlers().onPartial({ type: 'partial', text: 'so', language: 'en' });
+      await after(3_000);
+      sendChunk(loud);
+      lose();
+      sendChunk(meanwhile);
+      await after(0);
+      expect(session().sendAudio.mock.calls).toEqual([[meanwhile]]);
+      await after(GAP_MARK_DELAY_MS);
+      expect(marks()).toEqual([{ kind: 'gap', from: 4, to: 6 }]);
+    });
+
+    it('sends everything again when the connection drops right after the return', async () => {
+      const { lose, after, sendChunk, openSession, session } = await begin({}, newRoom());
+      const seconds = Array.from({ length: 15 }, (_, index) =>
+        new Int16Array(16_000).fill(12_000 + index),
+      ).map(({ buffer }) => buffer);
+      [0, 1, 2, 3].forEach(() => openSession.mockRejectedValueOnce(offline()));
+      lose();
+      for (const second of seconds) {
+        sendChunk(second);
+        await after(1_000);
+      }
+      expect(session().sendAudio).toHaveBeenCalledTimes(seconds.length);
+      lose();
+      await after(8_000);
+      expect(session().sendAudio.mock.calls.map(([pcm]) => pcm)).toEqual(seconds);
+    });
+
+    it.each([
+      ['Pause', (app: ConversationController) => app.pause()],
+      ['the background', (app: ConversationController) => app.enterBackground()],
+    ])('says what was kept for later and then dropped by %s', async (_, stop) => {
+      const { controller, lose, after, sendChunk, openSession } = await begin({}, newRoom());
+      openSession.mockRejectedValue(offline());
+      await after(5_000);
+      lose();
+      sendChunk(loud);
+      await after(2_000);
+      stop(controller);
+      await after(GAP_MARK_DELAY_MS);
+      expect(marks()).toEqual([{ kind: 'gap', from: 5, to: 7 }]);
+    });
+
+    it('does not reach the next conversation after two losses in a row', async () => {
+      const { controller, lose, after, sendChunk } = await begin();
+      lose();
+      sendChunk(loud);
+      await after(0);
+      lose();
+      sendChunk(loud);
+      controller.pause();
+      controller.end();
+      await after(GAP_MARK_DELAY_MS);
+      expect(useConversationStore.getState().events).toEqual([]);
+    });
+
     it('does not reach the next conversation', async () => {
       const { controller, lose, after, sendChunk } = await begin();
       lose();
@@ -2527,6 +2613,18 @@ describe('a lost connection to a server that keeps seats', () => {
     expect(openSession).toHaveBeenCalledTimes(2 + RECONNECT_PAUSES_MS.length);
   });
 
+  it('goes on listening on a bad network that drops every few seconds', async () => {
+    const { lose, after, openSession, microphone } = await begin({}, newRoom());
+    for (let drops = 0; drops < 6; drops += 1) {
+      await after(6_000);
+      openSession.mockRejectedValueOnce(offline());
+      lose();
+      await after(1_000);
+      expect(phase()).toBe('recording');
+    }
+    expect(microphone.stop).not.toHaveBeenCalled();
+  });
+
   it('End while reconnecting leaves the microphone off and tells the server once', async () => {
     const { controller, lose, after, openSession, microphone, sessions } = await begin();
     openSession.mockRejectedValueOnce(offline());
@@ -2635,6 +2733,24 @@ describe('a lost connection to a server that keeps seats', () => {
     await after(0);
     expect(phase()).toBe('recording');
     expect(openSession.mock.calls[2]![0].resume).toMatchObject({ token: 'token-1' });
+  });
+
+  it('keeps the seat when the background comes while a try is opening', async () => {
+    const { controller, lose, after, openSession, sessions } = await begin();
+    const open = openSession.getMockImplementation()!;
+    const gate = deferred();
+    openSession.mockImplementationOnce(async (options) => {
+      await gate.promise;
+      return open(options);
+    });
+    lose();
+    await after(0);
+    controller.enterBackground();
+    gate.resolve();
+    await after(0);
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1]!.close).not.toHaveBeenCalled();
+    expect(sessions[1]!.stepAway).toHaveBeenCalled();
   });
 
   it('resumes at once from the background, without waiting out the pause between tries', async () => {

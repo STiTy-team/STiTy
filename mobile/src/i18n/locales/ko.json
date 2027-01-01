@@ -132,6 +132,7 @@
     "noTranslationOriginalBelow": "번역이 오지 않았어요. 원문은 아래에 있어요.",
     "connectionLost": "연결이 끊겼어요. 다시 연결하고 있어요.",
     "connectionLostDetail": "지금 나오는 말은 번역되지 않아요.",
+    "connectionLostKept": "지금 하는 말은 20초까지 담아 두었다가 다시 연결되면 번역해요.",
     "connectionRestored": "다시 연결됐어요.",
     "gap": "{{from}}–{{to}} 연결이 끊겨 이 사이의 말은 빠졌어요",
     "newSentence": "새 문장 {{count}}개",

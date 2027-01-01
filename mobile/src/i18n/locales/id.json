@@ -132,6 +132,7 @@
     "noTranslationOriginalBelow": "Terjemahan tidak diterima. Teks asli ada di bawah.",
     "connectionLost": "Koneksi terputus. Sedang menghubungkan ulang.",
     "connectionLostDetail": "Yang diucapkan sekarang tidak akan diterjemahkan.",
+    "connectionLostKept": "Ucapan hingga 20 detik disimpan dan diterjemahkan setelah tersambung.",
     "connectionRestored": "Terhubung kembali.",
     "gap": "{{from}}–{{to}} Koneksi terputus, ucapan saat itu tidak ada",
     "newSentence": "{{count}} kalimat baru",

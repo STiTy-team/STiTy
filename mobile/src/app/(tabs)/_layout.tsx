@@ -2,14 +2,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { typography, useColors } from '@/theme';
+
+const TAB_BAR_HEIGHT = 58;
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
 export default function TabsLayout() {
   const { t } = useTranslation();
   const colors = useColors();
+  const { bottom } = useSafeAreaInsets();
   const icon = (active: IconName, inactive: IconName) =>
     function TabIcon({ focused, size }: { focused: boolean; size: number }) {
       return (
@@ -28,6 +32,7 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: colors.textTertiary,
         tabBarLabelStyle: typography.small,
         tabBarStyle: {
+          height: TAB_BAR_HEIGHT + bottom,
           backgroundColor: colors.background,
           borderTopColor: colors.border,
           elevation: 0,

@@ -58,7 +58,7 @@ type SessionReady = {
   endsLines: boolean;
   resumeToken: string | null;
   resumed: boolean;
-  audioReceived: number;
+  audioReceived: number | null;
 };
 
 export class SessionOpenError extends Error {}
