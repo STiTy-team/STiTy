@@ -148,7 +148,7 @@ class TranscriptionWorker:
                 METRICS.observe_ms("asr_chunk", (time.perf_counter() - started) * 1000.0)
                 await self._publish(records, chunk.start)
             self._hearing_since = clock.monotonic()
-            await self._publish(await self._processor.finish(), self._audio.seconds)
+            await self._publish(await self._finish(), self._audio.seconds)
         except Exception:
             log.exception("Transcription worker failed for conversation %s", conversation_id)
             self._audio.end()
@@ -174,6 +174,20 @@ class TranscriptionWorker:
             return []
         self._failing_since = None
         return records
+
+    async def _finish(self) -> list:
+        """A recognizer that fails here is asked once more: it can still give the words it has."""
+        try:
+            return await self._processor.finish()
+        except Exception:
+            METRICS.inc("stity_recognizer_failures_total")
+            log.exception("Recognizer failed at the end of conversation %s", self._conversation.id)
+        await asyncio.sleep(RECOGNIZER_RETRY_SEC)
+        try:
+            return await self._processor.finish()
+        except Exception:
+            log.exception("The last words of conversation %s are lost", self._conversation.id)
+            return []
 
     def _observe(self, chunk: MultiChannelAudio) -> None:
         """What's kept about each client is optional: a failure here never reaches transcription."""

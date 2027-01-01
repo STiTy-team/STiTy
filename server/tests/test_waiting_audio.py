@@ -180,6 +180,24 @@ class RecognizerTests(unittest.IsolatedAsyncioTestCase):
             await room.transcription_worker.close()
         self.assertEqual((failed, recognizer.heard), ([], 7))
 
+    async def test_a_recognizer_that_fails_at_the_end_is_asked_again_and_keeps_the_room(self):
+        for failures, asked in ((1, 2), (9, 2)):
+            recognizer, answers = Recognizer(), iter([1] * failures)
+            calls = []
+
+            async def finish():
+                calls.append(1)
+                if next(answers, 0):
+                    raise OSError("gone")
+                return []
+
+            recognizer.finish = finish
+            with patch.object(workers, "RECOGNIZER_RETRY_SEC", 0.01):
+                room, person, failed = self.room(recognizer)
+                room.push_audio(person, tone(1, 1))
+                await room.transcription_worker.close()
+            self.assertEqual((failed, len(calls), recognizer.closed), ([], asked, True))
+
     async def test_a_recognizer_that_stays_broken_ends_the_room(self):
         recognizer = Recognizer()
 
