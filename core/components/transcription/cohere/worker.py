@@ -14,9 +14,9 @@ from pathlib import Path
 import numpy as np
 
 try:
-    from .speaker import CamPlusEmbedder, OnlineSpeakerTracker, logprob_margin
+    from .speaker import MATCH_LIKENESS, CamPlusEmbedder, OnlineSpeakerTracker, logprob_margin
 except ImportError:
-    from speaker import CamPlusEmbedder, OnlineSpeakerTracker, logprob_margin
+    from speaker import MATCH_LIKENESS, CamPlusEmbedder, OnlineSpeakerTracker, logprob_margin
 
 SR = 16000
 WORD_START = "▁"
@@ -579,7 +579,7 @@ class LocalAgreementStream:
         early_speak: bool = False,
         speaker_diarization: bool = False,
         speaker_lang_prior: float = 0.0,
-        speaker_match_threshold: float = 0.38,
+        speaker_match_threshold: float = MATCH_LIKENESS,
         speaker_tracker=None,
         overlap_detection: bool = False,
         overlap_detector=None,
@@ -600,7 +600,7 @@ class LocalAgreementStream:
         self.early_speak = early_speak
         self.speaker_diarization = bool(speaker_diarization)
         self.speaker_lang_prior = max(0.0, float(speaker_lang_prior or 0.0))
-        self.speaker_match_threshold = float(0.38 if speaker_match_threshold is None else speaker_match_threshold)
+        self.speaker_match_threshold = float(MATCH_LIKENESS if speaker_match_threshold is None else speaker_match_threshold)
         self.speaker_tracker = speaker_tracker
         self.overlap_detection = bool(overlap_detection or overlap_recovery)
         self.overlap_detector = overlap_detector
@@ -1322,7 +1322,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         overlap_separator = load_overlap_separator()
                     if start.get("reset_speakers"):
                         speaker_tracker.reset(
-                            threshold=policy.get("speaker_match_threshold", 0.38)
+                            threshold=policy.get("speaker_match_threshold", MATCH_LIKENESS)
                         )
                     stream = LocalAgreementStream(
                         model,

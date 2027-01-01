@@ -48,6 +48,22 @@ class OnlineSpeakerTrackerTest(unittest.TestCase):
         tracker.assign_vector(None)
         self.assertEqual(tracker.last_scores, [])
 
+    def test_a_half_sure_match_gets_the_label_but_teaches_the_voice_nothing(self):
+        tracker = OnlineSpeakerTracker()
+        known = np.array([1.0, 0.0], np.float32)
+
+        def voice(likeness):
+            return np.array([likeness, np.sqrt(1 - likeness**2)], np.float32)
+
+        self.assertEqual(tracker.assign_vector(known), "Speaker 1")
+        self.assertEqual(tracker.assign_vector(voice(0.50)), "Speaker 1")
+        tracker.assign_vector(known, learn=False)
+        self.assertEqual(tracker.last_scores, [1.0])
+        self.assertEqual(tracker.assign_vector(voice(0.60)), "Speaker 1")
+        tracker.assign_vector(known, learn=False)
+        self.assertLess(tracker.last_scores[0], 1.0)
+        self.assertEqual(tracker.assign_vector(np.array([0.0, -1.0], np.float32)), "Speaker 2")
+
     def test_bounded_prior_capacity_guard_and_non_finite_safety(self):
         bounded = apply_language_prior({"ko": -8.0, "en": -0.2}, {"ko": 500}, weight=1.0)
         self.assertGreater(bounded["en"], bounded["ko"])
@@ -89,7 +105,7 @@ class OnlineSpeakerTrackerTest(unittest.TestCase):
         rng = np.random.default_rng(0)
         v = emb.embed((rng.standard_normal(32000) * 0.1).astype(np.float32))
         self.assertIsNotNone(v)
-        self.assertEqual(v.shape, (512,))
+        self.assertEqual(v.shape, (192,))
         self.assertAlmostEqual(float(np.linalg.norm(v)), 1.0, places=4)
 
 

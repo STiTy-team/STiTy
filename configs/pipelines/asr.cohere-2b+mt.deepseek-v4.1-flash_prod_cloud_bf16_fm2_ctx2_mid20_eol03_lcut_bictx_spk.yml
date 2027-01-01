@@ -1,6 +1,6 @@
 meta:
-  version: 1
-  description: "Exp 140: Online Single-Mic CPU CAM++ Speaker Diarization + Speaker-to-Language Prior (weight=1.0, threshold=0.38) on top of Exp 135 Cloud Flagship"
+  version: 2
+  description: "Exp 140: Online Single-Mic CPU CAM++ Speaker Diarization + Speaker-to-Language Prior (weight=1.0) on top of Exp 135 Cloud Flagship"
   tags: [cascade, revise, lcp, clause-snap, clause-emit, step1, force-prefix, tail-mask, max-wait, async-revise, async-commit, fast-harvest, sentence-slot, early-speak, cohere-2b, fast-bf16, spec-decode, beam2, deepseek, wafer, register, smart-commit, alignatt-eol, mid-margin, fm2, ctx2, lcut, bictx, diarization, speaker-prior, agent]
 pipeline:
   name: cascade:revise
@@ -58,7 +58,6 @@ pipeline:
     early_speak: true
     speaker_diarization: true
     speaker_lang_prior: 1.0
-    speaker_match_threshold: 0.38
   translation:
     name: api
     url: https://openrouter.ai/api/v1
