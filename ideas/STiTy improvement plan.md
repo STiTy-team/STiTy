@@ -33,13 +33,11 @@ The number in front of each change is its name on every tab. The order is the ra
 
 | Rank | Change | Type | Failures it targets | Expected effect | Days | Score |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | **2** Spoken-line lane: a short spoken version while a line queues, plus a queue planner | Add, edit | Voice backlog, X2–X5 | 39 skipped lines → about 10–20 | 9 | 1.10 |
 | 4 | **4** Microphone-path check on phones | Edit | T1, T4 in noise | 3 points in Chrome; phones not measured | 1 | 0.70 |
 | 5 | **7** “Move the phone closer” hint: switch on what is built | Edit | T4, T1 in noise | Avoids the worst sessions | 0.75 | 0.46 |
 | 6 | **8** Echo: switch on the built check, then a gentle canceller and ducking | Edit, add | Echo, T3 during playback | At equal loudness, 17 → about 7 of 40 lines lost | 4.5 | 0.45 |
 | 7 | **5** Speaker labels: re-measure today’s merge, then finish it | Edit | Wrong voice, wrong colour | 142 of 165 lines right before today; aim for at least 8 more | 1.5 | 0.44 |
 | 9 | **9** Audio-support score, then finish M48 with it | Add, edit | T3, T4 | Noisy chaos 0.6–1.3 points; table microphone 1.1–2.4 points | 7 | 0.34 |
-| 10 | **10** Second, different recognizer on the CPU: offline test first | Add | T1, T3, T5 | 0–1.8 points on ns, 0.8–1.5 on noisy chaos, if the test passes | 1.5 + 6 | 0.30 |
 | 14 | **15** Release when the meaning has settled: your SEG idea without SEG data | Edit | Delay on long speech, X4 | 0.1–0.3 s on average in the local and hybrid profiles; 0.5–1.5 s on the slowest tenth of long speech in all profiles | 7 | 0.22 |
 | 15 | **12** Noise self-distillation of the recognizer | Add | T1, T4 | 1.5–2 points on noisy chaos | 10 + rented GPU | 0.17 |
 | 16 | **20** Hybrid profile’s fallback translator on the CPU | Edit | Full GPU memory, late lines | Frees about 2 GB; late lines about 0.6 s sooner | 2 | 0.15 |
@@ -352,6 +350,12 @@ Settled is not the same as correct. This idea buys time and avoids early cuts. I
 
 **Not worth it:** a SEG token in Cohere (10+ days and a rented GPU), synthetic speech for SEG (your earlier model partly learned to hear silence), change-point statistics inside a sentence (a clause gives about five decodes, too few), and the paper’s prompted scorer live (seconds per call).
 
+## 2. Tighter voice queue
+
+- **How:** trim silent edges from the finished audio, leave 120 ms between lines, and stretch audio by up to 1.15× when lines wait. Skipping stays as the last resort, and a skipped line is marked on screen.
+- **Arithmetic:** 7.2% of Korean lines are still skipped with the shorter wording (`agent/idea_results/02_spoken_line.md`). Trimming is worth about 1.08×. Check the voice’s live speed setting first, and keep the total near 1.3× so that speech stays easy to follow.
+- **Cheapest test:** the same queue replay with trimmed clip lengths.
+
 ## 3. A memory that grows by itself
 
 ### Repeats are weaker than they look
@@ -434,16 +438,6 @@ Each change below lists what it adds, what it costs, and what would prove it wro
 
 Changes are listed by number, which is their name. For the order, see the ranking on the **Plan** tab.
 
-## 2. Spoken-line lane
-
-- **How:** when a line has waited about 1.5 s in the voice queue, one background call returns a better full translation and a short spoken form that keeps every number, name, negation and question. The queue then trims silent edges, leaves 120 ms between lines, and stretches finished audio by up to 1.15×. Skipping stays as the last resort, and a skipped line is marked on screen.
-- **Evidence:** prompt-only shortening cut spoken length [from 1.32× to 1.13× of the time budget](https://arxiv.org/pdf/2601.10187) in Chinese→English. [Seed LiveInterpret](https://arxiv.org/html/2507.17527v3) got 14–15% shorter with almost no measured loss, by training for it. In the first study, the plain prompt also lowered human ratings from about 4.97 to 4.66 of 5. So check short forms carefully, and expect less than 15%.
-- **Arithmetic:** skipping 13% of lines equals a 1.15× speed-up. Trimming (about 1.08×), 7% shorter text (1.07×) and stretching (1.10–1.15×) multiply to about 1.3×. Check the voice’s live speed setting first, and keep the total near 1.3× so that speech stays easy to follow.
-- **Close to earlier tries?** Seq 177 and 179 changed model speed and skipping. Seq 27 removed fillers before translation. Seq 188–189 and 192 re-translated finished lines but changed released text. Here the caption never changes.
-- **Cost:** no added caption delay, no GPU memory, one extra call per queued line. Send it to a separate provider, because parallel drafts once pushed delay to 7.3 s (seq 122). 9 days, including one politeness rule so that “you can” does not become 넌 할 수.
-- **Needs:** the number check, so the short form can’t drop a quantity. Cloud only: Hy-MT2 has no tested length control.
-- **Wrong if** over 3% of short forms lose a fact, or skips stay above 25 of 299. **Cheapest test:** replay the 299 stored lines through a queue simulation, and have a person check 60 short forms.
-
 ## 4. Microphone-path check on phones
 
 - **How:** record the same minute on an Android phone and an iPhone with the call-mode microphone and with the plain one, next to a computer playing the conversation.
@@ -485,15 +479,6 @@ Changes are listed by number, which is their name. For the order, see the rankin
 - **Cost:** about 40–50 MB of GPU memory, about 60 ms per hole, 7 days. Your compiled engine may drop the heads, so check first.
 - **Risk:** the heads were built for timing, not for reading. The CTC head sits early in the encoder and I found no score for it as a recognizer. Timing was [evaluated on English, French and Dutch only](https://huggingface.co/CohereLabs/cohere-transcribe-2.0). That they can judge words is my inference.
 - **Wrong if** the heads are blank on the 18 skipped turns too. **Cheapest test:** run them offline on 18 skipped turns, 18 clean ones and the 300 s noise file. Half a day.
-
-## 10. Second recognizer on the CPU
-
-- **Test first (1.5 days):** Qwen3-ASR-0.6B, SenseVoice-Small, Nemotron 3.5, a Korean Zipformer, and Cohere Nano as the control. Run them on the 45 failed noisy turns, 100 good ones and the 102 ns substitutions.
-- **Build only if** one reads at least 6 of the 38 turns that Cohere cannot read alone, or has the right word for a quarter of the ns substitutions. It then runs inside the existing wait, and the cloud translator sees both hearings only where they differ in meaning.
-- **Why not the same model again?** Your N-best test found little headroom (seq 83), and a hint about the source cost .006 with the local translator (seq 26). [Five samples of one model](https://arxiv.org/html/2603.16411) gave nothing either. Five different recognizers cut name errors from 13.7% to 7.4%, though that used GPT-4o, a name list and English calls.
-- **Speed:** an independent table puts Qwen3-ASR-0.6B at [5.3× real time and SenseVoice at 19.7×](https://models.handy.computer/languages/ko) on an old laptop chip.
-- **Two-thirds of this score rests on quiet speech,** where I planned with 0.8 points of a possible 0–1.8. It may be zero.
-- **Cost:** no GPU memory, 0.1–0.3 s of CPU per line, 6 more days. **Risk:** small models do badly with corrections, so the local profile should only mark doubt.
 
 ## 12. Noise self-distillation (last resort)
 
