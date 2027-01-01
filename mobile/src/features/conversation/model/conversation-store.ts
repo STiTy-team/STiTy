@@ -250,7 +250,13 @@ export const conversationActions = {
     speaker?: string,
     details: Pick<
       TranscriptEntry,
-      'translationLanguage' | 'pending' | 'otherTranslations' | 'lineId' | 'corrected' | 'mine'
+      | 'translationLanguage'
+      | 'pending'
+      | 'otherTranslations'
+      | 'lineId'
+      | 'corrected'
+      | 'mine'
+      | 'unexpected'
     > = {},
   ): string => {
     nextEntryId += 1;

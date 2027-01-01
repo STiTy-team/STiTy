@@ -189,6 +189,18 @@ describe('reading back', () => {
   });
 });
 
+describe('a line in a language outside the list', () => {
+  it('names the language under it, also when it may be misheard', async () => {
+    conversationActions.commit('ja', 'はい', '네', false, 'Speaker 1', { unexpected: true });
+    conversationActions.commit('ja', 'ええ', '네', true, 'Speaker 1', { unexpected: true });
+    conversationActions.commit('en', 'Yes', '네', false, 'Speaker 1');
+    await render(<TranscriptFeed />);
+    expect(screen.getByText('languages.ja')).toBeTruthy();
+    expect(screen.getByText('languages.ja · conversation.unclear')).toBeTruthy();
+    expect(screen.queryByText('languages.en')).toBeNull();
+  });
+});
+
 describe('unclear lines', () => {
   it('says so in words', async () => {
     say('분명한 말');

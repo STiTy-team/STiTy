@@ -810,6 +810,26 @@ describe('ConversationController', () => {
       expect(suggested()).toBeNull();
     });
 
+    it('marks a line in a language outside the list, and keeps the mark', async () => {
+      const { controller, handlers, preferences } = setup({ preferences: korean });
+      await controller.start();
+      const say = (language: string) =>
+        handlers().onFinal(final({ original: language, translation: '말', language }));
+      say('ja');
+      say('en');
+      say('auto');
+      preferences.languages = ['ko', 'en', 'ja'];
+      controller.applyLanguages();
+      say('ja');
+      const { entries } = useConversationStore.getState();
+      expect(entries.map(({ unexpected }) => Boolean(unexpected))).toEqual([
+        true,
+        false,
+        false,
+        false,
+      ]);
+    });
+
     it('marks the lines this phone heard best, in a room with others', async () => {
       const { controller, handlers } = setup();
       await controller.start();

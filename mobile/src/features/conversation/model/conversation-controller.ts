@@ -1132,6 +1132,7 @@ export class ConversationController {
           ...(closed.lineId && { lineId: closed.lineId }),
           ...(corrected.length > 0 && { corrected }),
           ...(this.isMine(message) && { mine: true }),
+          ...(this.isUnexpected(message.language, language) && { unexpected: true }),
         },
       ),
     };
@@ -1175,6 +1176,11 @@ export class ConversationController {
       if (target === targetLang) continue;
       this.awaitTranslation(pendingKeyOf({ ...message, targetLang: target }), entryId, target);
     }
+  }
+
+  private isUnexpected(reported: string, language: string): boolean {
+    if (this.isDemo || !reported || reported === 'auto') return false;
+    return !this.deps.preferences().languages.some((code) => code === language);
   }
 
   private isMine({ sources }: FinalMessage): boolean {

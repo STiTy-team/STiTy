@@ -27,6 +27,8 @@ export type TranscriptEntry = {
   formerSpeaker?: { name?: string };
   lineId?: string;
   corrected?: string[];
+  /** Said in a language that wasn't in the list at the time. */
+  unexpected?: boolean;
   /** In a room: this phone heard it best. */
   mine?: boolean;
 };

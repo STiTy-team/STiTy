@@ -271,6 +271,9 @@ characters count as one. After "Not now", after 20 s without an answer, or when 
 takes five more such lines. Only the host is asked. A line counts once its translation is there, because only then is it known
 whether it may be misheard. The rule is `hearLine` in `model/language-suggestion.ts`; the server takes no part in it.
 
+A line in a language that wasn't in the list when it was said has the language's name under it. In the shared table, face
+to face and with one sentence at a time the name is already in the line's header.
+
 **Nothing moves while someone talks.** The newest line has its own space at the bottom (`TalkList`) and grows
 down into it. It stays there when it is finished, and steps up once when the next line begins. `useFollow` makes that
 step (220 ms, or at once with reduced motion) and only while the reader is within 60 px of the end. Further back
