@@ -47,7 +47,7 @@ RANGES = {
 SPOKEN_DIGITS = {**SINO, "공": 0, "영": 0}
 GLUED_ORDER = re.compile(rf"[가-힣]{{2,}}?(셋|다섯|여섯|일곱|여덟|아홉|둘){ENDING}")
 GLUED_COUNT = re.compile(
-    rf"[가-힣]{{2,}}?(두|세|네|다섯|여섯|일곱|여덟|아홉|열)({'|'.join(GLUED_ORDER_COUNTERS)}){ENDING}"
+    rf"[가-힣]{{2,}}?(두|세|다섯|여섯|일곱|여덟|아홉|열)({'|'.join(GLUED_ORDER_COUNTERS)}){ENDING}"
 )
 LOANWORDS_IN_SET = re.compile(r"(리|프|에|드|카|칩|마인드|오프|트윈)셋")
 
@@ -97,17 +97,17 @@ DIGITS = re.compile(
     r"(?<![\d.,A-Za-z])(\d+(?:\.\d+)?)(?:\s*(hundred|thousand|million|billion|trillion)\b|([kKmMbB])(?![A-Za-z]))?"
 )
 NOT_A_QUANTITY = re.compile(
-    r"\b0\d{1,2}[-. ]\d{3,4}[-. ]\d{4,5}\b|\b\d{5,}-\d+\b|\b24/7\b|\b[A-Za-z]+-?\d+\b|\b0\d+\b|\b\d+(?:\.\d+){2,}\b|(?<!\d)[12] ?차(?![가-힣]*로)"
+    r"\b0\d{1,2}[-. ]\d{3,4}[-. ]\d{4,5}\b|\b\d{5,}-\d+\b|\b24/7\b|\b[A-Za-z]+-?\d+\b|\b0\d+\b|\b\d+(?:\.\d+){2,}\b|\d+박\b|(?<!\d)[12] ?차(?![가-힣]*로)"
 )
 HALF_PAST = re.compile(
     r"\bhalf (?:past )?(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b"
-    r"(?=\s*(?:$|[.,?!]|tomorrow|today|tonight|on|at|or|then|works|this|next|in the))",
+    r"(?=\s*(?:$|[.,?!]|tomorrow|today|tonight|at|or|then|works|this|next|in the))",
     re.IGNORECASE,
 )
 TO_HOUR = re.compile(r"\b([a-z]+) to ([a-z]+|\d{1,2})\b")
 AND_A_HALF = re.compile(r"\b([a-z]+|\d+) and a half(?: (hundred|thousand|million|billion))?")
 LIMITED_COUNTERS = {"시": 24, "월": 12, "일": 31}
-FOUR_NOT_YES = ("명", "시", "살", "마리", "개월")
+FOUR_NOT_YES = ("명", "시", "마리", "개월")
 CLOCK = re.compile(r"(?<!\d)(\d{1,2}):(\d{2})(?!\d)")
 HOUR_24 = re.compile(r"(?<!\d)(1[3-9]|2[0-3]) ?시(?!간)")
 
@@ -184,7 +184,7 @@ def possible(text: str) -> set[float]:
     values += [r.value for r in _korean(rest)]
     values += [r.value for r in _english(rest)]
     for minutes, hour in TO_HOUR.findall(text.lower()):
-        after = ONES.get(hour) or int(hour) if hour in ONES or hour.isdigit() else 0
+        after = int(hour) if hour.isdigit() else ONES.get(hour, 0)
         before = {"quarter": 15, "half": 30}.get(minutes) or ONES.get(minutes) or TENS.get(minutes) or 0
         values += [after - 1, 60 - before]
     for whole, scale in AND_A_HALF.findall(text.lower()):
@@ -347,7 +347,9 @@ def _native(tokens: list[tuple[str, bool]], at: int, found: list[Reading]) -> No
         if joined and (joined[2] or re.match(rf"{COUNTER}{ENDING}$", later)):
             value = NATIVE_TENS[word] + NATIVE_ONES[joined[1]]
             tokens[at + 1] = ("", True)
-            found.append(Reading(float(value), True, at, at + 2, f"{value}{after[len(joined[1]) :]}"))
+            after_hundreds = at > 0 and tokens[at - 1][0].endswith(("백", "천", "만"))
+            certain = not after_hundreds and (word, joined[1]) != ("열", "한")
+            found.append(Reading(float(value), certain, at, at + 2, f"{value}{after[len(joined[1]) :]}"))
             return
     value = _native_value(word)
     if value is not None:

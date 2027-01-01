@@ -399,6 +399,14 @@ class RevisingTranslationProcessor(Processor):
         )
         return out
 
+    @staticmethod
+    def _missing_numbers(source: str, translation: str) -> tuple[float, ...]:
+        try:
+            return check_numbers(source, translation).missing
+        except Exception:
+            log.exception("[NUMBER-CHECK] skipped a line")
+            return ()
+
     async def _keep_numbers(
         self,
         source: str,
@@ -415,7 +423,7 @@ class RevisingTranslationProcessor(Processor):
             or not draft.strip()
         ):
             return draft, True
-        missing = check_numbers(source, f"{already} {draft}").missing
+        missing = self._missing_numbers(source, f"{already} {draft}")
         given_up = [source in tried.get(v, ()) or len(tried.get(v, ())) >= NUMBER_TRIES for v in missing]
         if all(given_up):
             return draft, True
@@ -433,9 +441,8 @@ class RevisingTranslationProcessor(Processor):
             log.warning("[NUMBER-CHECK] second try failed: %r", e)
             reply = ""
         reply = reply.strip()
-        if spoken and not self.cfg_settings["force_prefix"]:
-            reply = " ".join(align_unspoken_suffix(spoken, reply.split()))
-        if reply and check_numbers(source, f"{already} {reply}").ok:
+        unspoken = reply if self.cfg_settings["force_prefix"] else " ".join(align_unspoken_suffix(spoken, reply.split()))
+        if unspoken and not self._missing_numbers(source, f"{already} {unspoken}"):
             log.info("[NUMBER-CHECK] repaired a %s line", language)
             return reply, True
         log.info("[NUMBER-CHECK] could not repair a %s line", language)
@@ -454,6 +461,8 @@ class RevisingTranslationProcessor(Processor):
         )
         if text == translated.translation:
             return translated
+        if spoken and not self.cfg_settings["force_prefix"]:
+            text = " ".join(align_unspoken_suffix(spoken, text.split()))
         return dataclasses.replace(translated, translation=text, translated_elapsed_sec=timing.elapsed())
 
     async def _process_transcribed(self, item: Transcribed) -> Translated:

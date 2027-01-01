@@ -1,5 +1,6 @@
 import asyncio
 import unittest
+from unittest import mock
 
 from core.components.registry import Partial, Transcribed, Translated
 from core.pipeline.revising_processor import RevisingTranslationProcessor
@@ -83,9 +84,22 @@ class NumberHoldTests(unittest.TestCase):
             {"translation": translator}, settings={"number_check": True, "force_prefix": False}
         )
         processor.start(languages=["ko", "en"], target_lang="en")
-        processor.controller.spoken_tokens = ["Then", "I", "would", "like", "cold", "noodles,"]
-        out = asyncio.run(processor.process(_final()))
-        self.assertTrue(out[0].translation)
+        spoken = ["Then", "I", "would", "like", "cold", "noodles,"]
+        for second in ("Three and two.", "Then I would like cold noodles, three broth and two spicy."):
+            for items in ([_final()], [_ready(), _final()]):
+                with self.subTest(second=second, items=len(items)):
+                    translator.second = second
+                    processor.controller.reset()
+                    processor.controller.spoken_tokens = list(spoken)
+                    said = []
+                    for item in items:
+                        for got in asyncio.run(processor.process(item)):
+                            said += [got.translation] if isinstance(got, Translated) else []
+                    self.assertTrue("".join(said).strip())
+
+    def test_a_bug_in_the_check_never_blocks_a_line(self):
+        with mock.patch("core.pipeline.revising_processor.check_numbers", side_effect=ValueError("bug")):
+            self.assertEqual(_run(RIGHT, _final()), ([SOURCE], [WRONG]))
 
     def test_the_check_is_off_by_default(self):
         asked, said = _run(RIGHT, _final(), number_check=False)

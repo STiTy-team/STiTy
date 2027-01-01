@@ -48,6 +48,12 @@ KEPT = [
     ("two and a half million", "250만이요"),
     ("five or six hundred", "오륙백이요"),
     ("Thanks a million!", "정말 고마워요!"),
+    ("우리가 2대 0으로 이겼어요.", "We won two to zero."),
+    ("저 열 한 번 재 주세요.", "Check my fever once, please."),
+    ("내가 네 살 빼 줄게.", "I'll help you lose weight."),
+    ("우리동네판이에요.", "It's our neighbourhood edition."),
+    ("we ate half six on the plate", "접시에 있던 여섯 개 중 절반을 먹었어요"),
+    ("백 열 두 명이요.", "112 people."),
     ("네, 010 1234 56780.", "Yes, 010 1234 5678."),
 ]
 LOST = [
