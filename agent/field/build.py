@@ -14,6 +14,7 @@ import yaml
 from make_review import alike
 
 HERE = Path(__file__).resolve().parent
+MIN_ITEMS = 4
 MIN_ALIKE, MAX_WORDS_PER_SEC, MAX_CHARS_PER_SEC = 0.85, 7.0, 16.0
 SPACED = {"ko", "en", "es", "fr", "vi"}
 LANGUAGES = ["ko", "en", "ja", "zh", "es", "fr", "vi"]
@@ -120,9 +121,13 @@ def main():
         part = "sealed" if video_id in parts["sealed"] else "dev"
         rows, gone = rows_of(contract, data, video_id, setting, stress)
         dropped += gone
-        if rows:
-            kept[part] += rows
-            sources[part].append(source(data, video_id, setting, stress, part))
+        if len(rows) < MIN_ITEMS:
+            print("left out, too little usable speech:", video_id)
+            continue
+        kept[part] += rows
+        spoken = [r["src_lang"] for r in rows]
+        sources[part].append({**source(data, video_id, setting, stress, part), "languages": dict(Counter(spoken)),
+                              "language_changes": sum(a != b for a, b in zip(spoken, spoken[1:]))})
     targets = {"dev": out / "northstar-field", "sealed": out / "northstar-field-sealed", "silent": out / "northstar-field-silent"}
     for part, target in targets.items():
         link_audio(data, target, [s["id"] for s in sources[part]])

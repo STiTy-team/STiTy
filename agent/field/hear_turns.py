@@ -43,7 +43,7 @@ def qwen(model_dir):
     small = {}
     if DEVICE != "cpu":
         from transformers import BitsAndBytesConfig
-        small = {"quantization_config": BitsAndBytesConfig(load_in_8bit=True)}
+        small = {"quantization_config": BitsAndBytesConfig(load_in_8bit=True, llm_int8_skip_modules=["audio_tower", "lm_head"])}
     model = Qwen3ASRModel.from_pretrained(model_dir, dtype=DTYPE, device_map=DEVICE, **small,
                                           max_inference_batch_size=BATCH, max_new_tokens=200)
     loop = asyncio.new_event_loop()

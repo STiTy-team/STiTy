@@ -20,7 +20,7 @@ def main():
             continue
         done = subprocess.run(
             ["yt-dlp", "-q", "--no-warnings", "--no-playlist", "-f", "ba[format_note*=original]/ba", "--write-info-json",
-             "--write-subs", "--sub-langs", "ko.*,en.*,ja.*,zh.*,es.*,fr.*,vi.*", "--sub-format", "vtt", "--max-filesize", "90M",
+             "--write-subs", "--sub-langs", "ko.*,en.*,ja.*,zh.*,es.*,fr.*,vi.*", "--sub-format", "vtt", "--max-filesize", "150M",
              "--match-filters", "license~='Creative Commons' & age_limit<18 & availability=public & !is_live",
              "-o", f"{RAW}/%(id)s.%(ext)s", f"https://www.youtube.com/watch?v={video_id}"],
             capture_output=True, text=True, timeout=240)
