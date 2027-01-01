@@ -155,9 +155,9 @@
     "paused": "La conversation est en pause",
     "speak": "Lire les traductions à voix haute",
     "speakHint": "Désactivez pour n'afficher que les sous-titres.",
-    "serverVoice": "Voix du serveur",
-    "serverVoiceHint": "Lit les traductions avec la voix du serveur. Si elle est lente ou indisponible, la voix de ce téléphone prend le relais.",
-    "serverVoiceHintWeb": "Lit les traductions avec la voix du serveur pendant que le micro continue d'écouter. Si elle est indisponible, la traduction reste seulement à l'écran."
+    "serverVoice": "Voix IA",
+    "serverVoiceHint": "Lit les traductions avec une voix générée par IA. Si elle est lente ou indisponible, la voix de ce téléphone prend le relais.",
+    "serverVoiceHintWeb": "Lit les traductions avec une voix générée par IA pendant que le micro continue d'écouter. Si elle est indisponible, la traduction reste seulement à l'écran."
   },
   "glossary": {
     "title": "Noms et termes",

@@ -155,9 +155,9 @@
     "paused": "Percakapan dijeda",
     "speak": "Bacakan terjemahan",
     "speakHint": "Matikan untuk melihat subtitle saja.",
-    "serverVoice": "Suara server",
-    "serverVoiceHint": "Membacakan terjemahan dengan suara server. Jika lambat atau tidak tersedia, suara ponsel ini yang dipakai.",
-    "serverVoiceHintWeb": "Membacakan terjemahan dengan suara server sementara mikrofon tetap mendengarkan. Jika tidak tersedia, terjemahan hanya tampil di layar."
+    "serverVoice": "Suara AI",
+    "serverVoiceHint": "Membacakan terjemahan dengan suara AI. Jika lambat atau tidak tersedia, suara ponsel ini yang dipakai.",
+    "serverVoiceHintWeb": "Membacakan terjemahan dengan suara AI sementara mikrofon tetap mendengarkan. Jika tidak tersedia, terjemahan hanya tampil di layar."
   },
   "glossary": {
     "title": "Nama dan istilah",
