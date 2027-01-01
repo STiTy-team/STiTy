@@ -60,6 +60,7 @@ DEFAULTS = {
     "number_check": False,
 }
 NUMBER_RETRY_SEC = 1.5
+NUMBER_TRIES = 2
 
 
 class RevisingTranslationProcessor(Processor):
@@ -405,7 +406,7 @@ class RevisingTranslationProcessor(Processor):
         language: str,
         spoken: list[str],
         context: list[str],
-        tried: set[float],
+        tried: dict[float, set[str]],
     ) -> tuple[str, bool]:
         already = " ".join(spoken)
         if (
@@ -414,10 +415,12 @@ class RevisingTranslationProcessor(Processor):
             or not draft.strip()
         ):
             return draft, True
-        missing = set(check_numbers(source, f"{already} {draft}").missing)
-        if missing <= tried:
+        missing = check_numbers(source, f"{already} {draft}").missing
+        given_up = [source in tried.get(v, ()) or len(tried.get(v, ())) >= NUMBER_TRIES for v in missing]
+        if all(given_up):
             return draft, True
-        tried |= missing
+        for value in missing:
+            tried.setdefault(value, set()).add(source)
         kw = {"prefix": already} if self.cfg_settings["force_prefix"] and already else {}
         try:
             reply, _ = await asyncio.wait_for(
@@ -444,7 +447,7 @@ class RevisingTranslationProcessor(Processor):
         translated: Translated,
         spoken: list[str],
         context: list[str],
-        tried: set[float],
+        tried: dict[float, set[str]],
     ) -> Translated:
         text, _ = await self._keep_numbers(
             item.original, translated.translation, item.language, spoken, context, tried
@@ -465,11 +468,11 @@ class RevisingTranslationProcessor(Processor):
             translated = await stages.translate(
                 self.parts, item, target_lang=self.target_lang, context=context
             )
-            translated = await self._final_numbers(item, translated, [], context, set())
+            translated = await self._final_numbers(item, translated, [], context, {})
             self.memory.record_translation(item.original, translated.translation)
             return translated
         spoken = list(self.controller.spoken_tokens)
-        tried = set(self.controller.tried_numbers)
+        tried = dict(self.controller.tried_numbers)
         action = self.controller.reconcile_early_commit(item.original)
         last_src = self.controller.last_src
         last_draft = self.controller.last_draft_text
