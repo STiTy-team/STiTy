@@ -38,11 +38,9 @@ The number in front of each change is its name on every tab. The order is the ra
 | 5 | **7** “Move the phone closer” hint: switch on what is built | Edit | T4, T1 in noise | Avoids the worst sessions | 0.75 | 0.46 |
 | 6 | **8** Echo: switch on the built check, then a gentle canceller and ducking | Edit, add | Echo, T3 during playback | At equal loudness, 17 → about 7 of 40 lines lost | 4.5 | 0.45 |
 | 7 | **5** Speaker labels: re-measure today’s merge, then finish it | Edit | Wrong voice, wrong colour | 142 of 165 lines right before today; aim for at least 8 more | 1.5 | 0.44 |
-| 8 | **6** Growing memory of names and terms | Add | T1 names, X1 “who is who” | 0.4–0.55 WER points on ns; one spelling per name | 6.5 | 0.43 |
 | 9 | **9** Audio-support score, then finish M48 with it | Add, edit | T3, T4 | Noisy chaos 0.6–1.3 points; table microphone 1.1–2.4 points | 7 | 0.34 |
 | 10 | **10** Second, different recognizer on the CPU: offline test first | Add | T1, T3, T5 | 0–1.8 points on ns, 0.8–1.5 on noisy chaos, if the test passes | 1.5 + 6 | 0.30 |
 | 11 | **17** Scene phrase sets the system opens by itself | Add | X6, X3 | 10–25% of the local translator’s term errors | 3.5 | 0.28 |
-| 12 | **11** Korean subject cue, with who asked whom | Add | X2 | 40–60% of wrong-person errors; their number is not counted yet | 3 | 0.28 |
 | 14 | **15** Release when the meaning has settled: your SEG idea without SEG data | Edit | Delay on long speech, X4 | 0.1–0.3 s on average in the local and hybrid profiles; 0.5–1.5 s on the slowest tenth of long speech in all profiles | 7 | 0.22 |
 | 15 | **12** Noise self-distillation of the recognizer | Add | T1, T4 | 1.5–2 points on noisy chaos | 10 + rented GPU | 0.17 |
 | 16 | **20** Hybrid profile’s fallback translator on the CPU | Edit | Full GPU memory, late lines | Frees about 2 GB; late lines about 0.6 s sooner | 2 | 0.15 |
@@ -462,15 +460,6 @@ Changes are listed by number, which is their name. For the order, see the rankin
 - **Risk:** two people with similar voices become one. That is worse than one person split in two.
 - **Wrong if** it ever merges two real people. Pass needs at least 8 more right lines with at most 2 broken, because 165 lines can’t show less. **Cheapest test:** the 165 stored lines, half a day.
 
-## 6. Growing memory of names and terms
-
-- **How:** the system collects names, terms and who is who during the talk. An entry counts only with two different kinds of evidence, or one tap. Remembered terms are tried on the audio without any boost, against made-up sound-alikes. The full design is on the **Your three ideas** tab.
-- **Build in this order:** count recurring terms (half a day) → one spelling per name, with a tap to confirm → collect evidence silently → let it correct spelling → only then let it help recognition.
-- **Why not seq 190 again?** A fixed bonus pays whatever the audio says: 4 good raises and 7 harmful ones. Even a [verified word spotter](https://arxiv.org/pdf/2605.18222) costs about 3 points of precision.
-- **Cost:** 5–10 ms on lines with a candidate, no GPU memory, 6.5 days.
-- **Risk:** a wrong name that is now wrong everywhere. Suspension after two contradictions limits it.
-- **Wrong if** the audio check separates right from wrong raises at under .90 AUC, or decoys exceed 1 per 100 lines. Let it change recognition only near .956; between the two, use it for spelling in the translation. It does nothing for 지세요 / 드세요.
-
 ## 7. “Move the phone closer” hint
 
 - **How:** switch on the quiet and clipping hints (right on 12 of 12 in seq 166). Leave the noise hint off; it was right on 0 of 8.
@@ -506,13 +495,6 @@ Changes are listed by number, which is their name. For the order, see the rankin
 - **Speed:** an independent table puts Qwen3-ASR-0.6B at [5.3× real time and SenseVoice at 19.7×](https://models.handy.computer/languages/ko) on an old laptop chip.
 - **Two-thirds of this score rests on quiet speech,** where I planned with 0.8 points of a possible 0–1.8. It may be zero.
 - **Cost:** no GPU memory, 0.1–0.3 s of CPU per line, 6 more days. **Risk:** small models do badly with corrections, so the local profile should only mark doubt.
-
-## 11. Korean subject cue
-
-- **How:** when a Korean sentence has no subject, guess it from the ending. Past or feeling endings mean the speaker, questions and requests mean the listener, and suggestions mean “we”. If the line before was a question from the other person, the answer is probably about the speaker. Tell the cloud model with one tag. For Hy-MT2, write (저는) into the source, because extra context makes it worse (seq 130, 144).
-- **Evidence:** a context-aware prompt moved human scores on dropped subjects [from 2.37 to 2.68 of 3](https://aclanthology.org/2025.coling-main.110.pdf), and COMET did not notice. That used GPT-4o in several steps, so expect only part of it.
-- **Cost:** under 5 ms, 3 days. **Risk:** the question rule needs two right speaker labels, so use language as the identity when two people speak different languages.
-- **Wrong if** the cue is right less than 85% of the time. **Cheapest test:** 100 subjectless lines labelled by hand. That also counts the errors, which nobody has done.
 
 ## 12. Noise self-distillation (last resort)
 

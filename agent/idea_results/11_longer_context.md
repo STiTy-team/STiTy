@@ -25,5 +25,6 @@ All rounds: same saved source lines, DeepSeek, blind judges, order shuffled, pas
 - Rounds 1 to 3 translate finished lines. Round 4 is the alpha bench run: lines spoken early 17 : 8, whole lines 18 : 6, word errors and delay unchanged, COMET .7900 to .7957 (ns) and .7892 to .7957 (v3).
 - **Wrong-person errors are not solved.** They fell from 14 to 5 in round 1, but rose from 4 to 8 in the live run. The gain is in translation quality overall.
 - A first live sheet was thrown away: the script that built it dropped pieces marked `early`, so some lines looked empty.
-- The Korean note was one fixed paragraph in the instructions. A cue per line (who asked whom) has not been tried.
+- The Korean note was one fixed paragraph in the instructions.
+- The cue per line (who the left-out subject is, guessed from the ending and the turn before) is rejected: right on 24 of 35 lines where it speaks (69%, needed 85%), and it speaks on 23% of the 152 lines without a subject (needed a third).
 - No other number of turns was tried on held-out.
