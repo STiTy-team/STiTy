@@ -104,7 +104,14 @@
     "audioHints": {
       "move_closer": "Suara Anda pelan. Dekatkan diri sedikit ke ponsel.",
       "audio_clipping": "Suaranya terlalu keras. Menjauhlah sedikit dari ponsel."
-    }
+    },
+    "connectingServer": "Menghubungkan ke server",
+    "serverConnected": "Server terhubung",
+    "startingMicrophone": "Menyalakan mikrofon",
+    "microphoneOn": "Mikrofon menyala",
+    "startListening": "Mulai mendengarkan",
+    "serverSlow": "Server belum merespons. Masih mencoba.",
+    "hearing": "Mendengar ucapan"
   },
   "conversationSettings": {
     "running": "Percakapan masih berlangsung",

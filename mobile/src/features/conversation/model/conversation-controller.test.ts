@@ -424,6 +424,23 @@ describe('ConversationController', () => {
     expect(phase()).toBe('recording');
   });
 
+  it('says what of the start is done, and counts the microphone from its first sound', async () => {
+    const { controller, microphone, sendChunk } = setup();
+    const readiness = () => useConversationStore.getState().readiness;
+    const started = controller.start();
+    expect(phase()).toBe('starting');
+    expect(readiness()).toEqual({ server: false, microphone: false });
+    microphone.start.mockImplementationOnce(async () => {
+      expect(readiness()).toEqual({ server: true, microphone: false });
+    });
+    await started;
+    expect(readiness().microphone).toBe(false);
+    sendChunk(new ArrayBuffer(8));
+    expect(readiness().microphone).toBe(true);
+    controller.pause();
+    expect(readiness()).toEqual({ server: true, microphone: false });
+  });
+
   it('starts once when Start is pressed twice', async () => {
     const { controller, openSession } = setup();
     await Promise.all([controller.start(), controller.start()]);

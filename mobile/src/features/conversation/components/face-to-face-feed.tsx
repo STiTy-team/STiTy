@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { useEntrance, type ItemEntrance } from '@/features/conversation/hooks/use-entrance';
@@ -20,6 +20,7 @@ import { peerLanguageOf } from '@/stores/preferences-store';
 import { makeStyles, spacing, typography } from '@/theme';
 
 import { LineHeader } from './line-header';
+import { LiveSpace } from './live-space';
 import { CellText } from './table-cells';
 
 /**
@@ -76,9 +77,9 @@ const Half = ({
         <CellText {...liveCell} live size={size} />
       </HalfLine>
     ) : speechPending ? (
-      <Text style={styles.pending} accessibilityLabel={t('conversation.transcribing')}>
-        …
-      </Text>
+      <View style={styles.pending}>
+        <LiveSpace hasLine t={t} />
+      </View>
     ) : null;
 
   return (
@@ -107,7 +108,11 @@ const Half = ({
           listRef.current?.scrollToOffset({ offset: height, animated: true })
         }
         ListEmptyComponent={
-          live ? undefined : <Text style={styles.empty}>{t('conversation.emptyTitle')}</Text>
+          live ? undefined : (
+            <View style={styles.empty}>
+              <LiveSpace t={t} />
+            </View>
+          )
         }
         ListFooterComponent={live ?? undefined}
       />
@@ -135,16 +140,6 @@ const useStyles = makeStyles((colors) => ({
   fold: { height: 1, backgroundColor: colors.border },
   content: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: spacing.lg },
   item: { marginHorizontal: spacing.lg, marginBottom: spacing.xl },
-  pending: {
-    ...typography.translation,
-    color: colors.textTertiary,
-    marginHorizontal: spacing.lg,
-    marginBottom: spacing.xl,
-  },
-  empty: {
-    ...typography.title,
-    color: colors.textTertiary,
-    textAlign: 'center',
-    margin: 'auto',
-  },
+  pending: { marginHorizontal: spacing.lg, marginBottom: spacing.xl },
+  empty: { margin: 'auto' },
 }));

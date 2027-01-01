@@ -104,7 +104,14 @@
     "audioHints": {
       "move_closer": "목소리가 작게 들려요. 휴대폰에 조금 더 가까이 와 주세요.",
       "audio_clipping": "소리가 너무 커요. 휴대폰에서 조금 떨어져 주세요."
-    }
+    },
+    "connectingServer": "서버에 연결하는 중",
+    "serverConnected": "서버 연결됨",
+    "startingMicrophone": "마이크 켜는 중",
+    "microphoneOn": "마이크 켜짐",
+    "startListening": "듣기 시작",
+    "serverSlow": "서버가 아직 답하지 않아요. 계속 시도하고 있어요.",
+    "hearing": "말소리를 듣고 있어요"
   },
   "conversationSettings": {
     "running": "대화는 계속 이어지고 있어요",

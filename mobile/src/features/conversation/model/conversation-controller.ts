@@ -57,6 +57,7 @@ import {
   type LiveLine,
   type LiveLines,
 } from './live-lines';
+import { NOT_READY } from './live-space';
 import { planPlayback, sessionRoute } from './playback-policy';
 import { RecordNames } from './record-names';
 import {
@@ -238,6 +239,7 @@ export class ConversationController {
       return;
     }
 
+    actions.setReady(NOT_READY);
     const attempt = this.beginAttempt();
     try {
       if (!demo) {
@@ -275,6 +277,7 @@ export class ConversationController {
     actions.fail(null);
     if (this.reconnecting) return this.captureWhileReconnecting();
     this.reconnectTries = 0;
+    actions.setReady({ server: this.session?.isOpen === true });
     const attempt = this.beginAttempt();
     try {
       await this.connectAndCapture(attempt);
@@ -447,6 +450,7 @@ export class ConversationController {
 
   private async connectAndCapture(attempt: Attempt): Promise<void> {
     await this.connect(attempt);
+    actions.setReady({ server: true });
     if (this.isDemo) return;
     await this.microphone.start();
     attempt.check();
@@ -683,6 +687,7 @@ export class ConversationController {
     this.echoGuard.reset();
     this.speech.stop();
     this.microphone.stop();
+    actions.setReady({ microphone: false });
     this.setLines(keepLines ? closeAllLines(this.lines) : clearLines(this.lines));
     actions.setTalking(false);
   }
@@ -707,7 +712,8 @@ export class ConversationController {
 
   private handleAudio(pcm: ArrayBuffer): void {
     const store = useConversationStore.getState();
-    const { phase, partial, speechPending, talking } = store;
+    const { phase, partial, speechPending, talking, readiness } = store;
+    if (!readiness.microphone) actions.setReady({ microphone: true });
     if (phase !== 'recording' || selectMicOff(store)) return;
     // A presenter talks freely: nobody can hold a button on a phone mirrored to a big screen.
     const { presenting } = usePresentingStore.getState();

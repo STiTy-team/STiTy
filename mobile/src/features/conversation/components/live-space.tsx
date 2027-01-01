@@ -1,0 +1,116 @@
+import { Ionicons } from '@expo/vector-icons';
+import type { TFunction } from 'i18next';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Text, View } from 'react-native';
+
+import { PrimaryButton } from '@/components/button';
+import { getServerMonitor } from '@/features/conversation/conversation-runtime';
+import { useLiveSpace } from '@/features/conversation/hooks/use-live-space';
+import { useConversationStore } from '@/features/conversation/model/conversation-store';
+import { makeStyles, spacing, typography, useColors } from '@/theme';
+
+import { LevelBars } from './level-bars';
+
+const SLOW_SERVER_MS = 5_000;
+
+type Props = {
+  hasLine?: boolean;
+  t?: TFunction;
+};
+
+export const LiveSpace = ({ hasLine = false, t: readerT }: Props) => {
+  const { t: appT } = useTranslation();
+  const t = readerT ?? appT;
+  const styles = useStyles();
+  const space = useLiveSpace();
+
+  if (space === 'hearing') {
+    return (
+      <View style={styles.row}>
+        <LevelBars />
+        <Text style={styles.hint}>{t('conversation.hearing')}</Text>
+      </View>
+    );
+  }
+  if (hasLine || space === 'empty') return null;
+  if (space === 'connecting' || space === 'startingMicrophone') return <ConnectingSteps t={t} />;
+  if (space === 'ready') {
+    return (
+      <View>
+        <Text style={styles.title}>{t('conversation.emptyTitle')}</Text>
+        <Text style={styles.hint}>{t('conversation.emptyHint')}</Text>
+      </View>
+    );
+  }
+  return <Text style={styles.title}>{t(`conversation.${space}`)}</Text>;
+};
+
+const ConnectingSteps = ({ t }: { t: TFunction }) => {
+  const styles = useStyles();
+  const { server, microphone } = useConversationStore((state) => state.readiness);
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    if (server) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_SERVER_MS);
+    return () => clearTimeout(timer);
+  }, [server]);
+
+  return (
+    <View style={styles.steps} accessibilityState={{ busy: true }}>
+      <Step
+        state={server ? 'done' : 'now'}
+        label={t(server ? 'conversation.serverConnected' : 'conversation.connectingServer')}
+      />
+      <Step
+        state={microphone ? 'done' : server ? 'now' : 'next'}
+        label={t(microphone ? 'conversation.microphoneOn' : 'conversation.startingMicrophone')}
+      />
+      <Step state="next" label={t('conversation.startListening')} />
+      {slow && !server && (
+        <View style={styles.slow}>
+          <Text style={styles.hint} accessibilityLiveRegion="polite">
+            {t('conversation.serverSlow')}
+          </Text>
+          <PrimaryButton
+            variant="secondary"
+            label={t('conversation.retry')}
+            onPress={() => getServerMonitor().retryNow()}
+          />
+        </View>
+      )}
+    </View>
+  );
+};
+
+const STEP_ICONS = {
+  done: 'checkmark-circle',
+  now: 'ellipse',
+  next: 'ellipse-outline',
+} as const;
+
+const Step = ({ state, label }: { state: keyof typeof STEP_ICONS; label: string }) => {
+  const styles = useStyles();
+  const colors = useColors();
+  return (
+    <View style={styles.row}>
+      <Ionicons
+        name={STEP_ICONS[state]}
+        size={16}
+        color={state === 'next' ? colors.textTertiary : colors.accent}
+      />
+      <Text style={[styles.step, state === 'now' && styles.stepNow]}>{label}</Text>
+    </View>
+  );
+};
+
+const useStyles = makeStyles((colors) => ({
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  title: { ...typography.title, color: colors.text },
+  hint: { ...typography.body, color: colors.textTertiary, flexShrink: 1 },
+  steps: { gap: spacing.sm },
+  step: { ...typography.body, color: colors.textTertiary },
+  stepNow: { ...typography.bodyStrong, color: colors.text },
+  slow: { gap: spacing.md, marginTop: spacing.sm, alignItems: 'flex-start' },
+}));

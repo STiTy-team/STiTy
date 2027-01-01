@@ -50,6 +50,7 @@ const look = (text: string) => {
 beforeEach(() => {
   width(390);
   conversationActions.reset();
+  conversationActions.setPhase('idle');
   useConversationPreferences.getState().reset();
   usePreferencesStore.setState({ languages: ['ko', 'en'], myLanguage: 'ko' });
 });
@@ -132,6 +133,8 @@ describe('face to face', () => {
   it('leaves out a folded line on the side that already has its words', async () => {
     const id = conversationActions.commit('ko', '하나 둘', 'one two');
     conversationActions.rewriteEntry(id, 'two', 'two');
+    conversationActions.setReady({ server: true, microphone: true });
+    conversationActions.setPhase('recording');
     await render(<FaceToFaceFeed large={false} />);
     expect(screen.getAllByText('two')).toHaveLength(1);
     expect(screen.getAllByText('conversation.emptyTitle')).toHaveLength(1);

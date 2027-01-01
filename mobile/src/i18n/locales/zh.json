@@ -104,7 +104,14 @@
     "audioHints": {
       "move_closer": "声音较小，请离手机近一点。",
       "audio_clipping": "声音太大，请离手机远一点。"
-    }
+    },
+    "connectingServer": "正在连接服务器",
+    "serverConnected": "服务器已连接",
+    "startingMicrophone": "正在打开麦克风",
+    "microphoneOn": "麦克风已打开",
+    "startListening": "开始收听",
+    "serverSlow": "服务器还没有响应。仍在尝试。",
+    "hearing": "正在听到说话声"
   },
   "conversationSettings": {
     "running": "对话仍在进行",

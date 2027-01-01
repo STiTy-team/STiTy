@@ -104,7 +104,14 @@
     "audioHints": {
       "move_closer": "Your voice is quiet. Move a little closer to the phone.",
       "audio_clipping": "The sound is too loud. Move a little away from the phone."
-    }
+    },
+    "connectingServer": "Connecting to the server",
+    "serverConnected": "Server connected",
+    "startingMicrophone": "Turning on the microphone",
+    "microphoneOn": "Microphone on",
+    "startListening": "Start listening",
+    "serverSlow": "The server isn’t answering yet. Still trying.",
+    "hearing": "Hearing speech"
   },
   "conversationSettings": {
     "running": "The conversation is still running",

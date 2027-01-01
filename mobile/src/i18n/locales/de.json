@@ -104,7 +104,14 @@
     "audioHints": {
       "move_closer": "Deine Stimme ist leise. Geh etwas näher ans Telefon.",
       "audio_clipping": "Der Ton ist zu laut. Geh etwas weiter vom Telefon weg."
-    }
+    },
+    "connectingServer": "Verbindung zum Server wird hergestellt",
+    "serverConnected": "Server verbunden",
+    "startingMicrophone": "Mikrofon wird eingeschaltet",
+    "microphoneOn": "Mikrofon an",
+    "startListening": "Zuhören beginnen",
+    "serverSlow": "Der Server antwortet noch nicht. Es wird weiter versucht.",
+    "hearing": "Sprache wird gehört"
   },
   "conversationSettings": {
     "running": "Das Gespräch läuft weiter",

@@ -104,7 +104,14 @@
     "audioHints": {
       "move_closer": "Giọng bạn hơi nhỏ. Hãy lại gần điện thoại hơn một chút.",
       "audio_clipping": "Âm thanh quá lớn. Hãy lùi xa điện thoại một chút."
-    }
+    },
+    "connectingServer": "Đang kết nối máy chủ",
+    "serverConnected": "Đã kết nối máy chủ",
+    "startingMicrophone": "Đang bật micrô",
+    "microphoneOn": "Micrô đã bật",
+    "startListening": "Bắt đầu nghe",
+    "serverSlow": "Máy chủ chưa trả lời. Vẫn đang thử.",
+    "hearing": "Đang nghe tiếng nói"
   },
   "conversationSettings": {
     "running": "Hội thoại vẫn đang tiếp tục",

@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import { FlatList, Text, View, type ListRenderItem } from 'react-native';
 
 import { useNameSpeaker } from '@/features/conversation/hooks/use-name-speaker';
@@ -22,12 +21,12 @@ import { makeStyles, spacing, typography } from '@/theme';
 
 import { AddTermSheet } from './add-term-sheet';
 import { FeedEventRow } from './feed-event';
+import { LiveSpace } from './live-space';
 import { LiveTableItem, TableItem } from './table-item';
 import { TranscriptItem } from './transcript-item';
 
 /** Every line so far. `table` gives both languages the same size and a fixed place. */
 export const TranscriptFeed = ({ table = false }: { table?: boolean }) => {
-  const { t } = useTranslation();
   const styles = useStyles();
   const listRef = useRef<FlatList<FeedItem>>(null);
   const entries = useConversationStore((state) => state.entries);
@@ -89,8 +88,8 @@ export const TranscriptFeed = ({ table = false }: { table?: boolean }) => {
         entrance="partial"
       />
     ) : speechPending ? (
-      <View style={styles.pending} accessibilityLabel={t('conversation.transcribing')}>
-        <Text style={styles.pendingText}>…</Text>
+      <View style={styles.pending}>
+        <LiveSpace hasLine />
       </View>
     ) : null;
 
@@ -116,8 +115,7 @@ export const TranscriptFeed = ({ table = false }: { table?: boolean }) => {
         ListEmptyComponent={
           live ? undefined : (
             <View style={styles.empty}>
-              <Text style={styles.emptyTitle}>{t('conversation.emptyTitle')}</Text>
-              <Text style={styles.emptyHint}>{t('conversation.emptyHint')}</Text>
+              <LiveSpace />
             </View>
           )
         }
@@ -155,13 +153,5 @@ const useStyles = makeStyles((colors) => ({
   list: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: spacing.lg },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xxxl },
-  emptyTitle: { ...typography.title, color: colors.text, textAlign: 'center' },
-  emptyHint: {
-    ...typography.caption,
-    color: colors.textTertiary,
-    textAlign: 'center',
-    marginTop: spacing.xs,
-  },
   pending: { marginHorizontal: spacing.lg, marginBottom: spacing.xl },
-  pendingText: { ...typography.translation, color: colors.textTertiary },
 }));

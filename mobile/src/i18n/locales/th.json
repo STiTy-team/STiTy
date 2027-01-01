@@ -104,7 +104,14 @@
     "audioHints": {
       "move_closer": "เสียงของคุณเบา ขยับเข้าใกล้โทรศัพท์อีกนิด",
       "audio_clipping": "เสียงดังเกินไป ขยับออกห่างจากโทรศัพท์อีกนิด"
-    }
+    },
+    "connectingServer": "กำลังเชื่อมต่อเซิร์ฟเวอร์",
+    "serverConnected": "เชื่อมต่อเซิร์ฟเวอร์แล้ว",
+    "startingMicrophone": "กำลังเปิดไมโครโฟน",
+    "microphoneOn": "ไมโครโฟนเปิดแล้ว",
+    "startListening": "เริ่มฟัง",
+    "serverSlow": "เซิร์ฟเวอร์ยังไม่ตอบ กำลังลองต่อไป",
+    "hearing": "กำลังได้ยินเสียงพูด"
   },
   "conversationSettings": {
     "running": "การสนทนายังดำเนินต่อ",

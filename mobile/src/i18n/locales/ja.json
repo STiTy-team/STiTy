@@ -104,7 +104,14 @@
     "audioHints": {
       "move_closer": "声が小さいです。スマートフォンに少し近づいてください。",
       "audio_clipping": "音が大きすぎます。スマートフォンから少し離れてください。"
-    }
+    },
+    "connectingServer": "サーバーに接続中",
+    "serverConnected": "サーバーに接続済み",
+    "startingMicrophone": "マイクをオンにしています",
+    "microphoneOn": "マイクはオンです",
+    "startListening": "聞き取り開始",
+    "serverSlow": "サーバーからまだ応答がありません。再試行を続けています。",
+    "hearing": "声を聞き取っています"
   },
   "conversationSettings": {
     "running": "会話は続いています",

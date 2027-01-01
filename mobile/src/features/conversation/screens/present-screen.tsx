@@ -10,6 +10,7 @@ import { goBack } from '@/components/go-back';
 import { Logo } from '@/components/logo';
 import { TableCells } from '@/features/conversation/components/table-cells';
 import { SessionControls } from '@/features/conversation/components/session-controls';
+import { useLiveSpace } from '@/features/conversation/hooks/use-live-space';
 import { useLanguageSettings } from '@/features/conversation/hooks/use-table-settings';
 import { useConversationPreferences } from '@/features/conversation/model/conversation-preferences';
 import {
@@ -56,6 +57,7 @@ export const PresentScreen = () => {
   const partial = useConversationStore((state) => state.partial);
   const settings = useLanguageSettings();
   const table = useConversationPreferences((state) => state.screenLayout !== 'reader');
+  const space = useLiveSpace();
   const phase = useConversationStore((state) => state.phase);
   const error = useConversationStore((state) => state.error);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -135,7 +137,7 @@ export const PresentScreen = () => {
           style={styles.sentences}
           onLayout={(event) => setSentencesHeight(event.nativeEvent.layout.height)}
         >
-          {shown.length === 0 && !partial && (
+          {shown.length === 0 && !partial && space === 'ready' && (
             <Text style={[styles.prompt, { fontSize: size * 0.7, lineHeight: size * 0.9 }]}>
               {t('conversation.emptyTitle')}
             </Text>

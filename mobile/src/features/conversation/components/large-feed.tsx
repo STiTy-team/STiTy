@@ -6,7 +6,6 @@ import {
   useLanguageSettings,
   useTableColumns,
 } from '@/features/conversation/hooks/use-table-settings';
-import { useConversationPreferences } from '@/features/conversation/model/conversation-preferences';
 import {
   selectInRoom,
   useConversationStore,
@@ -16,6 +15,7 @@ import { speakerNameOf } from '@/features/conversation/model/transcript';
 import { speakerLabel } from '@/features/conversation/speaker-label';
 import { makeStyles, spacing, typography } from '@/theme';
 
+import { LiveSpace } from './live-space';
 import { TableCells } from './table-cells';
 
 /**
@@ -28,13 +28,11 @@ export const LargeFeed = ({ table = false }: { table?: boolean }) => {
   const styles = useStyles();
   const last = useConversationStore((state) => state.entries[state.entries.length - 1]);
   const partial = useConversationStore((state) => state.partial);
-  const talking = useConversationStore((state) => state.talking);
   const settings = useLanguageSettings();
   const { myLanguage } = settings;
   const columns = useTableColumns();
   const speakerNames = useConversationStore((state) => state.speakerNames);
   const inRoom = useConversationStore(selectInRoom);
-  const holdToTalk = useConversationPreferences((state) => state.holdToTalk);
 
   if (partial && table) {
     return (
@@ -86,15 +84,7 @@ export const LargeFeed = ({ table = false }: { table?: boolean }) => {
   if (!last) {
     return (
       <View style={styles.stage}>
-        <Text style={styles.prompt}>
-          {t(
-            talking
-              ? 'conversation.talking'
-              : holdToTalk
-                ? 'conversation.holdPrompt'
-                : 'conversation.emptyTitle',
-          )}
-        </Text>
+        <LiveSpace />
       </View>
     );
   }
@@ -146,11 +136,4 @@ const useStyles = makeStyles((colors) => ({
   unclear: { color: colors.warning },
   live: { color: colors.textSecondary },
   secondary: { ...typography.body, fontSize: 17, lineHeight: 25, color: colors.textSecondary },
-  prompt: {
-    ...typography.title,
-    fontSize: 22,
-    lineHeight: 30,
-    color: colors.textTertiary,
-    textAlign: 'center',
-  },
 }));

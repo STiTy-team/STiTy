@@ -172,6 +172,9 @@ microphone or a socket open.
    signed-in `start` carries the access token and `save`; `ready` answers with the
    `conversationId` of the record the server writes. `Microphone` then streams 100 ms PCM chunks
    (only while held, with the hold-to-talk add-on), and the output route is set from the mode.
+   Until someone speaks, the live space says what is true (`model/live-space.ts`): the steps of
+   connecting, that the microphone is starting, or "Start speaking" once its first sound has
+   arrived. A server that hasn't answered after 5 s is named, with a button to try again.
 3. `partial` messages update a dimmed live line (typed out by `useTypewriter`); a `final` takes
    over that line in place. `model/live-lines.ts` holds the rules, with no drawing in it: a `final`
    without an `original` is an early piece that is kept until the line closes, an empty `partial`

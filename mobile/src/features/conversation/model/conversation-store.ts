@@ -6,6 +6,7 @@ import { numberSpeaker, type SpeakerNames, type SpeakerNumbers } from '@/domain/
 
 import type { ConversationErrorCode } from './conversation-error';
 import type { ConversationPhase } from './conversation-machine';
+import { NOT_READY, type Readiness } from './live-space';
 import { pinGlossaryTerm, renameSpeaker, sanitizeTopic } from './speaker-glossary';
 import {
   speakerNameOf,
@@ -25,6 +26,8 @@ type ConversationState = {
   closingLines: LivePartial[];
   /** Speech was heard but the server has not answered yet. */
   speechPending: boolean;
+  /** What of this start is done; the microphone counts once its first sound arrives. */
+  readiness: Readiness;
   error: ConversationErrorCode | null;
   /** A scripted demo is playing instead of a real conversation. */
   demo: boolean;
@@ -62,6 +65,7 @@ const INITIAL_STATE: ConversationState = {
   partial: null,
   closingLines: [],
   speechPending: false,
+  readiness: NOT_READY,
   error: null,
   demo: false,
   recordedMs: 0,
@@ -120,6 +124,8 @@ export const conversationActions = {
         recordingSince: phase === 'recording' ? (recordingSince ?? now) : null,
       };
     }),
+  setReady: (ready: Partial<Readiness>) =>
+    set(({ readiness }) => ({ readiness: { ...readiness, ...ready } })),
   setDemo: (demo: boolean) => set({ demo }),
   fail: (error: ConversationErrorCode | null) => set({ error }),
   setConversationId: (conversationId: string | null) => set({ conversationId }),
