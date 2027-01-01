@@ -1,0 +1,28 @@
+# Alpha profile checked against hybrid
+
+**Result: two features switched off in alpha (version 4): overlap recovery and quiet leveling.** The code stays; `overlap_recovery: true` or `quiet_leveling: true` under `transcription` switches them on.
+
+Alpha failed its pass mark: it was to be no worse than hybrid. Word errors / translation score (COMET), one run each:
+
+| Data | Hybrid | Alpha | Alpha without overlap recovery | Alpha without quiet leveling |
+|---|---|---|---|---|
+| Northstar dev | .1149 / .7958 | .1178 / .7900 | | |
+| V3 dev | .1383 / .7933 | .1410 / .7892 | | |
+| Chaos dev | .2200 / .8114 | .2296 / .8099 | .2261 / .8118 | .2268 / .7943 |
+
+These ran before the change to 10 context turns.
+
+**Overlap recovery.** On chaos it added 15 lines: 5 real, 1 repeat, 9 wrong or invented. Computing time per second of audio falls from .41 to .28 without it. Its own test (ledger 195) still stands: on Korean and English mixed at the same loudness it raised recovered words from 49% to 88%. It is worth switching on only where people really talk over each other for whole sentences. Interrupting the app's own voice uses the same separator, loads it when first needed (0.06 s) and still works.
+
+**Quiet leveling.** Northstar dev made 18 dB softer, with pink noise at -60 dBFS, alpha without overlap recovery, 10 context turns:
+
+| | Word errors | Letter errors | COMET |
+|---|---|---|---|
+| On | .1264 | .0745 | .7965 |
+| Off | .1331 | .0809 | .7768 |
+
+The mark was 1 point fewer word errors and the gain is 0.7, over four scenes, so it is off. This is a near miss in its favour, not evidence of harm: test it again on real quiet recordings before removing any code.
+
+Not measured: version 4 itself as a whole on northstar and V3. Its settings on the chaos clips were only tested one at a time; both off together ran on the softened clips only.
+
+Runs: `agent/logs/alpha_recheck*`, `agent/logs/alpha_ablation.runs`, `agent/logs/quiet.runs`.
