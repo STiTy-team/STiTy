@@ -70,6 +70,26 @@ class LateAudioTests(unittest.TestCase):
         self.assertEqual(spoken, [round(i / 10, 2) for i in range(80)])
         self.assertAlmostEqual(room.seconds, 14, delta=0.5)
 
+    def test_the_silence_that_ends_a_line_is_heard_in_full(self):
+        now = 0.0
+        room, chunks = ConversationAudio(), []
+        with patch.object(module.clock, "monotonic", lambda: now):
+            room.open_channel("a")
+            room.open_channel("b")
+            for _ in range(20):
+                now += 0.1
+                room.push("b", self.sound(1000))
+                while room._seconds_until_due() == 0:
+                    chunks.append(room._next_chunk())
+            now += 2
+            room.push("a", self.sound(1000) * 20)
+            room.finish_line("a", bytes(RATE * 3))
+            chunks.clear()
+            now += 1
+            while room._seconds_until_due() == 0:
+                chunks.append(room._next_chunk())
+        self.assertEqual(sum(not chunk.samples.any() for chunk in chunks), 7)
+
 
 if __name__ == "__main__":
     unittest.main()

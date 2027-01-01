@@ -211,7 +211,7 @@ class Conversation:
         if participant.channel is None or self.audio is None:
             return
         if not any(p.channel is not None and p.heard_at > recently for p in others):
-            self.audio.push(participant.channel, LINE_END)
+            self.audio.finish_line(participant.channel, LINE_END)
 
     def close_channel(self, participant: Participant) -> Worker | None:
         if participant.channel is None:

@@ -130,6 +130,12 @@ class ConversationAudio:
             self.on_drop(dropped / SAMPLING_RATE)
         self._pushed.set()
 
+    def finish_line(self, channel_id: str, silence: bytes) -> None:
+        """This silence ends the line, so catching up must not skip it as a quiet part."""
+        if channel_id in self._buffers:
+            self._buffers[channel_id].missed = 0
+        self.push(channel_id, silence)
+
     def discard(self) -> None:
         for buffer in self._buffers.values():
             buffer.drop_oldest(buffer.size)
