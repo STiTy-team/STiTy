@@ -5,10 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 
 import { PrimaryButton } from '@/components/button';
-import {
-  getConversationController,
-  getServerMonitor,
-} from '@/features/conversation/conversation-runtime';
+import { getConversationController } from '@/features/conversation/conversation-runtime';
 import { useLiveSpace } from '@/features/conversation/hooks/use-live-space';
 import { useConversationStore } from '@/features/conversation/model/conversation-store';
 import { makeStyles, spacing, typography, useColors } from '@/theme';
@@ -64,13 +61,15 @@ const ConnectingSteps = ({ t }: { t: TFunction }) => {
   const styles = useStyles();
   const { server, microphone } = useConversationStore((state) => state.readiness);
   const reading = useConversationStore((state) => state.reading);
-  const [slow, setSlow] = useState(false);
+  const [tries, setTries] = useState(0);
+  const [slowTry, setSlowTry] = useState(-1);
+  const slow = slowTry === tries;
 
   useEffect(() => {
     if (server) return;
-    const timer = setTimeout(() => setSlow(true), SLOW_SERVER_MS);
+    const timer = setTimeout(() => setSlowTry(tries), SLOW_SERVER_MS);
     return () => clearTimeout(timer);
-  }, [server]);
+  }, [server, tries]);
 
   return (
     <View style={styles.steps} accessibilityState={{ busy: true }}>
@@ -83,7 +82,7 @@ const ConnectingSteps = ({ t }: { t: TFunction }) => {
       ) : (
         <>
           <Step
-            state={microphone ? 'done' : server ? 'now' : 'next'}
+            state={microphone ? 'done' : 'now'}
             label={t(microphone ? 'conversation.microphoneOn' : 'conversation.startingMicrophone')}
           />
           <Step state="next" label={t('conversation.startListening')} />
@@ -97,7 +96,10 @@ const ConnectingSteps = ({ t }: { t: TFunction }) => {
           <PrimaryButton
             variant="secondary"
             label={t('conversation.retry')}
-            onPress={() => getServerMonitor().tryAgain()}
+            onPress={() => {
+              setTries((count) => count + 1);
+              getConversationController().tryAgain();
+            }}
           />
         </View>
       )}

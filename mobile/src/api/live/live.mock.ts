@@ -35,7 +35,6 @@ const createMockMonitor = (): LiveMonitor => {
     start: () => {},
     stop: () => {},
     retryNow: () => {},
-    tryAgain: () => {},
     waitUntilReady: async () => true,
   };
 };

@@ -527,15 +527,108 @@ describe('ConversationController', () => {
     const started = controller.start();
     expect(phase()).toBe('starting');
     expect(readiness()).toEqual({ server: false, microphone: false });
-    microphone.start.mockImplementationOnce(async () => {
-      expect(readiness()).toEqual({ server: true, microphone: false });
-    });
+    expect(microphone.start).toHaveBeenCalledTimes(1);
     await started;
-    expect(readiness().microphone).toBe(false);
+    expect(readiness()).toEqual({ server: true, microphone: false });
     sendChunk(new ArrayBuffer(8));
     expect(readiness().microphone).toBe(true);
     controller.pause();
     expect(readiness()).toEqual({ server: true, microphone: false });
+  });
+
+  describe('sound from before the server is ready', () => {
+    const chunk = (id: number, bytes = 3_200) => {
+      const pcm = new ArrayBuffer(bytes);
+      new Uint8Array(pcm)[0] = id;
+      return pcm;
+    };
+    const waiting = async (overrides: Overrides = {}) => {
+      const test = setup(overrides);
+      const ready = deferred<boolean>();
+      test.monitor.waitUntilReady.mockReturnValueOnce(ready.promise);
+      return { ...test, ready };
+    };
+    const sentTo = (session: FakeSession) =>
+      session.sendAudio.mock.calls.map(([pcm]) => new Uint8Array(pcm as ArrayBuffer)[0]);
+
+    it('is held, and sent in order once it is', async () => {
+      const { controller, microphone, ready, sendChunk, session } = await waiting();
+      const starting = controller.start();
+      expect(microphone.start).toHaveBeenCalledTimes(1);
+      [1, 2, 3].forEach((id) => sendChunk(chunk(id)));
+      ready.resolve(true);
+      await starting;
+      sendChunk(chunk(4));
+      expect(sentTo(session())).toEqual([1, 2, 3, 4]);
+    });
+
+    it('keeps only the last 10 seconds', async () => {
+      const { controller, ready, sendChunk, session } = await waiting();
+      const starting = controller.start();
+      for (let id = 1; id <= 130; id += 1) sendChunk(chunk(id));
+      ready.resolve(true);
+      await starting;
+      expect(sentTo(session())).toEqual(Array.from({ length: 100 }, (_, index) => index + 31));
+    });
+
+    it('is not sent into someone else’s room, or without the button held', async () => {
+      const guest = await waiting();
+      const joining = guest.controller.start({ room: joinRoom('ABC234') });
+      guest.sendChunk(chunk(1));
+      guest.ready.resolve(true);
+      await joining;
+      expect(guest.session().sendAudio).not.toHaveBeenCalled();
+      guest.controller.end();
+
+      const holding = await waiting({ preferences: { holdToTalk: true } });
+      const starting = holding.controller.start();
+      holding.sendChunk(chunk(1));
+      holding.ready.resolve(true);
+      await starting;
+      expect(holding.session().sendAudio).not.toHaveBeenCalled();
+    });
+
+    it('is forgotten when the start fails', async () => {
+      const { controller, ready, sendChunk, session } = await waiting();
+      const failing = controller.start();
+      sendChunk(chunk(1));
+      ready.resolve(false);
+      await failing;
+      expect(phase()).toBe('failed');
+      await controller.start();
+      expect(session().sendAudio).not.toHaveBeenCalled();
+    });
+
+    it('survives trying again, which drops the connection that hangs', async () => {
+      const { controller, openSession, microphone, sendChunk, sessions } = setup();
+      const hanging = deferred<LiveSession>();
+      openSession.mockImplementationOnce(() => hanging.promise);
+      void controller.start();
+      await flush();
+      sendChunk(chunk(1));
+      controller.tryAgain();
+      await flush();
+      const late = fakeSession(null, null);
+      hanging.resolve(late);
+      await flush();
+      expect(late.close).toHaveBeenCalled();
+      expect(phase()).toBe('recording');
+      expect(sentTo(sessions[0]!)).toEqual([1]);
+      expect(microphone.stop).not.toHaveBeenCalled();
+    });
+
+    it('a refused microphone fails at once, without waiting for the server', async () => {
+      const { controller, microphone, ready, openSession } = await waiting();
+      microphone.start.mockRejectedValueOnce(new MicrophonePermissionError('denied'));
+      await controller.start();
+      expect(useConversationStore.getState()).toMatchObject({
+        phase: 'failed',
+        error: 'microphoneDenied',
+      });
+      ready.resolve(true);
+      await flush();
+      expect(openSession).not.toHaveBeenCalled();
+    });
   });
 
   it('starts once when Start is pressed twice', async () => {
@@ -799,11 +892,11 @@ describe('ConversationController', () => {
       await starting;
 
       expect(openSession).not.toHaveBeenCalled();
-      expect(microphone.start).not.toHaveBeenCalled();
+      expect(microphone.stop).toHaveBeenCalled();
       expect(phase()).toBe('idle');
     });
 
-    it('End while the socket opens closes it when it arrives and never starts the mic', async () => {
+    it('End while the socket opens closes it when it arrives and stops the mic', async () => {
       const { controller, openSession, microphone, sessions } = setup();
       const opened = deferred<LiveSession>();
       openSession.mockImplementationOnce(() => opened.promise);
@@ -816,7 +909,7 @@ describe('ConversationController', () => {
       await starting;
 
       expect(late.close).toHaveBeenCalled();
-      expect(microphone.start).not.toHaveBeenCalled();
+      expect(microphone.stop).toHaveBeenCalled();
       expect(sessions).toHaveLength(0);
       expect(useConversationStore.getState()).toMatchObject({ phase: 'idle', error: null });
     });

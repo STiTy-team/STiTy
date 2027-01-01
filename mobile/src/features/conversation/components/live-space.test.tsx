@@ -11,8 +11,7 @@ import { LiveSpace } from './live-space';
 const mockTryAgain = jest.fn();
 const mockStart = jest.fn();
 jest.mock('@/features/conversation/conversation-runtime', () => ({
-  getServerMonitor: () => ({ tryAgain: mockTryAgain }),
-  getConversationController: () => ({ start: mockStart }),
+  getConversationController: () => ({ start: mockStart, tryAgain: mockTryAgain }),
 }));
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
@@ -65,6 +64,10 @@ it('says when the server is slow to answer, and lets the reader try again', asyn
   expect(screen.getByText('conversation.serverSlow')).toBeTruthy();
   await fireEvent.press(screen.getByText('conversation.retry'));
   expect(mockTryAgain).toHaveBeenCalledTimes(1);
+
+  expect(screen.queryByText('conversation.serverSlow')).toBeNull();
+  await act(() => jest.advanceTimersByTime(5_000));
+  expect(screen.getByText('conversation.serverSlow')).toBeTruthy();
 });
 
 it('offers to start again after a failure', async () => {

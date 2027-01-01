@@ -73,7 +73,7 @@ export type ConversationsApi = {
 
 export type LiveMonitor = Pick<
   ServerMonitor,
-  'current' | 'subscribe' | 'start' | 'stop' | 'retryNow' | 'tryAgain' | 'waitUntilReady'
+  'current' | 'subscribe' | 'start' | 'stop' | 'retryNow' | 'waitUntilReady'
 >;
 
 export type LiveOpenOptions = {

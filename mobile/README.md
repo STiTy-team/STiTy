@@ -250,6 +250,10 @@ language shows one sentence at a time. The demo always plays in Standard.
 **From 1000 px** a side panel (`SessionPanel`, 296 px) holds the sound source, the languages, the voice, the people
 in the room and the QR code, beside the talk and never over it.
 
+**Start** asks for the microphone in the press itself while the server is still connecting. What is said meanwhile is held on
+the phone, at most the last 10 seconds (`model/held-audio.ts`), and sent in order once the server is ready. Nothing is held when
+joining someone else's room, because late sound would cut into what the others say, or with hold-to-talk.
+
 **Nothing moves while someone talks.** The newest line has its own space at the bottom (`TalkList`) and grows
 down into it. It stays there when it is finished, and steps up once when the next line begins. `useFollow` makes that
 step (220 ms, or at once with reduced motion) and only while the reader is within 60 px of the end. Further back

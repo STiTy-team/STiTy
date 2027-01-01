@@ -58,6 +58,7 @@ import {
   type LiveLine,
   type LiveLines,
 } from './live-lines';
+import { HeldAudio } from './held-audio';
 import { NOT_READY } from './live-space';
 import { planPlayback, sessionRoute } from './playback-policy';
 import { RecordNames } from './record-names';
@@ -149,8 +150,8 @@ class Attempt {
   }
 
   /** The attempt's own catch handles this one, as a failed start or resume. */
-  fail(error: ConversationError): void {
-    this.reason ??= error;
+  fail(error: unknown): void {
+    this.reason ??= error instanceof Error ? error : new Error(String(error));
   }
 
   check(): void {
@@ -196,6 +197,7 @@ export class ConversationController {
   private lastSpokeAt = 0;
   private lastHeardAt = 0;
   private closingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly heldAudio = new HeldAudio();
   private readonly audioHint = new AudioHintDisplay(actions.setAudioHint);
   /** The topic and terms the server last got from this conversation. */
   private sentContext: ConversationContext = EMPTY_CONTEXT;
@@ -260,20 +262,34 @@ export class ConversationController {
     }
 
     actions.setReady(NOT_READY);
+    this.heldAudio.clear();
+    await this.runStart(this.beginAttempt());
+  }
+
+  tryAgain(): void {
+    const { phase } = this;
+    if (phase !== 'starting' && phase !== 'resuming') return;
     const attempt = this.beginAttempt();
+    if (phase === 'resuming') {
+      void this.runResume(attempt);
+      return;
+    }
+    this.deps.monitor.stop();
+    this.deps.monitor.start();
+    void this.runStart(attempt);
+  }
+
+  /** The microphone is asked for in the press itself, while the server is still connecting. */
+  private async runStart(attempt: Attempt): Promise<void> {
     try {
-      if (!demo) {
-        const ready = await this.deps.monitor.waitUntilReady(SERVER_READY_TIMEOUT_MS);
-        attempt.check();
-        if (!ready) throw new ConversationError('serverUnreachable');
-        this.deps.monitor.stop();
-      }
-      await this.connectAndCapture(attempt);
+      await Promise.all([this.capture(attempt), this.reachServer(attempt)]);
       this.finishAttempt(attempt);
       this.transition('started');
+      this.sendHeldAudio();
       this.markStarted();
     } catch (error) {
       if (attempt.cancelled) return;
+      attempt.fail(error);
       this.finishAttempt(attempt);
       this.releaseTransport();
       this.deps.output.release();
@@ -281,6 +297,22 @@ export class ConversationController {
       this.transition('startFailed');
       this.fail(errorCode(error));
     }
+  }
+
+  private async reachServer(attempt: Attempt): Promise<void> {
+    if (!this.isDemo) {
+      const ready = await this.deps.monitor.waitUntilReady(SERVER_READY_TIMEOUT_MS);
+      attempt.check();
+      if (!ready) throw new ConversationError('serverUnreachable');
+      this.deps.monitor.stop();
+    }
+    await this.connect(attempt);
+    actions.setReady({ server: true });
+  }
+
+  private sendHeldAudio(): void {
+    if (this.heldAudio.hasSpeech) actions.markSpeechPending();
+    this.heldAudio.release((pcm) => this.session?.sendAudio(pcm));
   }
 
   pause(): void {
@@ -298,7 +330,10 @@ export class ConversationController {
     if (this.reconnecting) return this.captureWhileReconnecting();
     this.reconnectTries = 0;
     actions.setReady({ server: this.session?.isOpen === true });
-    const attempt = this.beginAttempt();
+    await this.runResume(this.beginAttempt());
+  }
+
+  private async runResume(attempt: Attempt): Promise<void> {
     try {
       await this.connectAndCapture(attempt);
       this.finishAttempt(attempt);
@@ -501,6 +536,10 @@ export class ConversationController {
   private async connectAndCapture(attempt: Attempt): Promise<void> {
     await this.connect(attempt);
     actions.setReady({ server: true });
+    await this.capture(attempt);
+  }
+
+  private async capture(attempt: Attempt): Promise<void> {
     if (this.isDemo || this.isReading) return;
     await this.openMicrophone();
     attempt.check();
@@ -761,6 +800,7 @@ export class ConversationController {
   }
 
   private stopCapture({ keepLines = false } = {}): void {
+    this.heldAudio.clear();
     this.closeGap();
     this.audioHint.clear();
     this.echoGuard.reset();
@@ -772,6 +812,7 @@ export class ConversationController {
   }
 
   private releaseTransport(): void {
+    this.heldAudio.clear();
     this.echoGuard.reset();
     this.speech.stop();
     this.microphone.stop();
@@ -834,6 +875,9 @@ export class ConversationController {
     const { phase, partial, speechPending, talking, readiness } = store;
     if (!readiness.microphone) actions.setReady({ microphone: true });
     this.noteSpeech(pcm);
+    if (phase === 'starting' && !store.guest && !this.deps.preferences().holdToTalk) {
+      this.heldAudio.hold(pcm);
+    }
     if (phase !== 'recording' || selectMicOff(store)) return;
     // A presenter talks freely: nobody can hold a button on a phone mirrored to a big screen.
     const { presenting } = usePresentingStore.getState();
