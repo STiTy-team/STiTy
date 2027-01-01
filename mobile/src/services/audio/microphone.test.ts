@@ -45,6 +45,29 @@ describe('Microphone', () => {
     expect(onFailure.mock.calls[0]![0]).toBeInstanceOf(MicrophoneUnavailableError);
   });
 
+  it('restarts when the sound stops later, and goes on watching', async () => {
+    const { microphone, onFailure } = setup();
+    await microphone.start();
+    const hear = () =>
+      native.addListener.mock.calls
+        .filter(([name]) => name === 'onAudioChunk')
+        .forEach(([, listener]) => (listener as (event: object) => void)({ data: 'AAA=' }));
+    for (let second = 0; second < 20; second += 1) {
+      hear();
+      await jest.advanceTimersByTimeAsync(1_000);
+    }
+    expect(native.startCaptureAsync).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(6_000);
+    expect(native.startCaptureAsync).toHaveBeenCalledTimes(2);
+    hear();
+    await jest.advanceTimersByTimeAsync(4_000);
+    expect(onFailure).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(20_000);
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    microphone.stop();
+  });
+
   it('throws from start without reporting a failure when the first capture is rejected', async () => {
     const { microphone, onFailure } = setup();
     native.startCaptureAsync.mockRejectedValueOnce(new Error('busy'));

@@ -104,7 +104,8 @@
     "noTranslation": "Terjemahan tidak diterima.",
     "audioHints": {
       "move_closer": "Suara Anda pelan. Dekatkan diri sedikit ke ponsel.",
-      "audio_clipping": "Suaranya terlalu keras. Menjauhlah sedikit dari ponsel."
+      "audio_clipping": "Suaranya terlalu keras. Menjauhlah sedikit dari ponsel.",
+      "mic_silent": "Tidak ada suara dari mikrofon. Mungkin sedang dipakai aplikasi lain."
     },
     "connectingServer": "Menghubungkan ke server",
     "serverConnected": "Server terhubung",

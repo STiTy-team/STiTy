@@ -41,10 +41,15 @@ export const hasBargeInEnergy = (pcm: ArrayBuffer): boolean => {
   return count > 0 && rms >= BARGE_IN_RMS_THRESHOLD && peak >= BARGE_IN_PEAK_THRESHOLD;
 };
 
+/** Every sample is exactly zero: no real microphone is that quiet. */
+export const isDigitalSilence = (pcm: ArrayBuffer): boolean =>
+  pcm.byteLength > 0 && new Uint8Array(pcm).every((byte) => byte === 0);
+
 /** Zero-filled PCM frame matching an input chunk's byte length so server VAD timing stays intact. */
 export const silenceFrame = (byteLength: number): ArrayBuffer => new ArrayBuffer(byteLength);
 
-export type EchoDecision = { action: 'pass' } | { action: 'suppress' } | { action: 'barge_in' };
+/** `wait`: loud enough to be a person, and the next chunk decides; it belongs to them on `barge_in`. */
+export type EchoDecision = { action: 'pass' | 'suppress' | 'wait' | 'barge_in' };
 
 /**
  * Adaptive single-mic half-duplex loudspeaker echo guard.
@@ -103,7 +108,7 @@ export class AdaptiveEchoGuard {
 
     if (loud) {
       this.loudStreak += 1;
-      return { action: 'suppress' };
+      return { action: 'wait' };
     }
 
     this.loudStreak = 0;

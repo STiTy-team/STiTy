@@ -21,8 +21,8 @@ type Options = {
 };
 
 /**
- * Streams PCM from the native module. A watchdog restarts capture once when no audio arrives —
- * call apps such as Zoom can hold the microphone for a moment — and reports failure after that.
+ * Streams PCM from the native module. A watchdog restarts capture whenever no audio arrives for a
+ * while — call apps such as Zoom can hold the microphone — and reports failure if that doesn't help.
  */
 export class Microphone {
   private subscriptions: EventSubscription[] = [];
@@ -127,7 +127,10 @@ export class Microphone {
   private armWatchdog(onSilence: () => void): void {
     this.clearWatchdog();
     this.watchdog = setTimeout(() => {
-      if (this.active && !this.receivedAudio) onSilence();
+      if (!this.active) return;
+      if (!this.receivedAudio) return onSilence();
+      this.receivedAudio = false;
+      this.armWatchdog(() => void this.restart());
     }, WATCHDOG_MS);
   }
 

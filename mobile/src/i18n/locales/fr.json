@@ -104,7 +104,8 @@
     "noTranslation": "Aucune traduction reçue.",
     "audioHints": {
       "move_closer": "Votre voix est faible. Rapprochez-vous un peu du téléphone.",
-      "audio_clipping": "Le son est trop fort. Éloignez-vous un peu du téléphone."
+      "audio_clipping": "Le son est trop fort. Éloignez-vous un peu du téléphone.",
+      "mic_silent": "Aucun son du micro. Une autre application l’utilise peut-être."
     },
     "connectingServer": "Connexion au serveur",
     "serverConnected": "Serveur connecté",

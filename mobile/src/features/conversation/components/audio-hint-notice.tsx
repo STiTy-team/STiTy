@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import type { AudioHint } from '@/api';
 import { Notice } from '@/components/notice';
+import type { AudioHint } from '@/features/conversation/model/audio-hint';
 import {
   selectMicOff,
   useConversationStore,
@@ -14,6 +14,7 @@ import { spacing } from '@/theme';
 const ICONS: Record<Exclude<AudioHint, ''>, ComponentProps<typeof Notice>['icon']> = {
   move_closer: 'mic-outline',
   audio_clipping: 'warning-outline',
+  mic_silent: 'mic-off-outline',
 };
 
 /** How to be heard better. It floats over the oldest lines, so the transcript never moves. */

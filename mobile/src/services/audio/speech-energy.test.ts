@@ -2,6 +2,7 @@ import {
   AdaptiveEchoGuard,
   hasBargeInEnergy,
   hasSpeechEnergy,
+  isDigitalSilence,
   silenceFrame,
 } from './speech-energy';
 
@@ -42,6 +43,14 @@ describe('hasBargeInEnergy and silenceFrame', () => {
   });
 });
 
+describe('isDigitalSilence', () => {
+  it('is true only when every sample is zero', () => {
+    expect(isDigitalSilence(silenceFrame(64))).toBe(true);
+    expect(isDigitalSilence(pcm(0.0001))).toBe(false);
+    expect(isDigitalSilence(new ArrayBuffer(0))).toBe(false);
+  });
+});
+
 describe('AdaptiveEchoGuard', () => {
   it('adapts to louder loudspeaker echo floor and still triggers on strong human barge-in', () => {
     const guard = new AdaptiveEchoGuard(3);
@@ -57,9 +66,9 @@ describe('AdaptiveEchoGuard', () => {
   it('rejects a single-chunk medium transient click while confirming sustained 2-chunk barge-in', () => {
     const guard = new AdaptiveEchoGuard(3);
     // amp=0.18 (~0.127 RMS < 0.14 instant threshold, > 0.065 adaptive threshold, peak >= 0.16) requires 2 chunks.
-    expect(guard.process(pcm(0.18), true)).toEqual({ action: 'suppress' });
+    expect(guard.process(pcm(0.18), true)).toEqual({ action: 'wait' });
     expect(guard.process(pcm(0.03), true)).toEqual({ action: 'suppress' });
-    expect(guard.process(pcm(0.18), true)).toEqual({ action: 'suppress' });
+    expect(guard.process(pcm(0.18), true)).toEqual({ action: 'wait' });
     expect(guard.process(pcm(0.18), true)).toEqual({ action: 'barge_in' });
   });
 

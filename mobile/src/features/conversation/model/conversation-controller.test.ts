@@ -1841,6 +1841,51 @@ describe('ConversationController', () => {
       expect(session().sendAudio.mock.calls[5][0]).toBe(bargeInChunk);
     });
 
+    it.each([
+      ['keeps the start of an interruption', 0.18, 0.18, true],
+      ['silences a single loud knock', 0.18, 0.03, false],
+    ])('%s while the loudspeaker plays', async (_, first, second, spoken) => {
+      const tone = (amplitude: number) =>
+        new Int16Array(1_600).map((_, i) => Math.sin(i / 4) * amplitude * 32767).buffer;
+      const { controller, speech, sendChunk, session } = setup();
+      Object.assign(speech, { activeRoute: 'speaker' });
+      await controller.start();
+      const chunks = [tone(first), tone(second)];
+      sendChunk(chunks[0]!);
+      expect(session().sendAudio).not.toHaveBeenCalled();
+      sendChunk(chunks[1]!);
+      const sent = session().sendAudio.mock.calls.map(([pcm]) => pcm as ArrayBuffer);
+      expect(sent.map((pcm) => pcm.byteLength)).toEqual([3200, 3200]);
+      expect(sent.map((pcm) => new Int16Array(pcm).some((value) => value !== 0))).toEqual([
+        spoken,
+        spoken,
+      ]);
+    });
+
+    it('says so when another app holds the microphone, and not while our own voice plays', async () => {
+      const { controller, speech, sendChunk } = setup();
+      await controller.start();
+      const now = jest.spyOn(Date, 'now');
+      const start = Date.now();
+      const zeros = (at: number) => {
+        now.mockReturnValue(start + at);
+        sendChunk(new ArrayBuffer(3200));
+      };
+      zeros(0);
+      zeros(4_900);
+      expect(useConversationStore.getState().audioHint).toBe('');
+      zeros(5_100);
+      expect(useConversationStore.getState().audioHint).toBe('mic_silent');
+      now.mockReturnValue(start + 9_000);
+      sendChunk(new Int16Array(1_600).fill(5).buffer);
+      expect(useConversationStore.getState().audioHint).toBe('');
+      Object.assign(speech, { activeRoute: 'speaker' });
+      zeros(10_000);
+      zeros(20_000);
+      expect(useConversationStore.getState().audioHint).toBe('');
+      now.mockRestore();
+    });
+
     it('keeps the microphone open and the translation playing when our own speech is cancelled', async () => {
       const { controller, speech, output, sendChunk, session } = setup();
       Object.assign(output, { cancelsOwnSpeech: () => true });

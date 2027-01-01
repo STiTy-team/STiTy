@@ -104,7 +104,8 @@
     "noTranslation": "翻訳が届きませんでした。",
     "audioHints": {
       "move_closer": "声が小さいです。スマートフォンに少し近づいてください。",
-      "audio_clipping": "音が大きすぎます。スマートフォンから少し離れてください。"
+      "audio_clipping": "音が大きすぎます。スマートフォンから少し離れてください。",
+      "mic_silent": "マイクの音が入っていません。ほかのアプリが使っている可能性があります。"
     },
     "connectingServer": "サーバーに接続中",
     "serverConnected": "サーバーに接続済み",

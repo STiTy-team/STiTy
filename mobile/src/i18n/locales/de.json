@@ -104,7 +104,8 @@
     "noTranslation": "Es kam keine Übersetzung.",
     "audioHints": {
       "move_closer": "Deine Stimme ist leise. Geh etwas näher ans Telefon.",
-      "audio_clipping": "Der Ton ist zu laut. Geh etwas weiter vom Telefon weg."
+      "audio_clipping": "Der Ton ist zu laut. Geh etwas weiter vom Telefon weg.",
+      "mic_silent": "Vom Mikrofon kommt kein Ton. Vielleicht nutzt es eine andere App."
     },
     "connectingServer": "Verbindung zum Server wird hergestellt",
     "serverConnected": "Server verbunden",

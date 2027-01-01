@@ -1,6 +1,10 @@
-import type { AudioHint } from '@/api';
+import type { AudioHint as ServerHint } from '@/api';
+import { isDigitalSilence } from '@/services/audio/speech-energy';
+
+export type AudioHint = ServerHint | 'mic_silent';
 
 export const AUDIO_HINT_MIN_MS = 3_000;
+export const MIC_SILENT_MS = 5_000;
 
 /** Keeps each hint up long enough to read, so a wavering sound level doesn't make it flicker. */
 export class AudioHintDisplay {
@@ -32,5 +36,31 @@ export class AudioHintDisplay {
   private cancelPending(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+  }
+}
+
+/** Another app can take the microphone: the phone then goes on sending sound that is all zeros. */
+export class SilentMicrophone {
+  private since: number | null = null;
+  private reported = false;
+
+  constructor(private readonly onChange: (silent: boolean) => void) {}
+
+  hear(pcm: ArrayBuffer): void {
+    if (!isDigitalSilence(pcm)) {
+      this.reset();
+      return;
+    }
+    this.since ??= Date.now();
+    if (this.reported || Date.now() - this.since < MIC_SILENT_MS) return;
+    this.reported = true;
+    this.onChange(true);
+  }
+
+  reset(): void {
+    this.since = null;
+    if (!this.reported) return;
+    this.reported = false;
+    this.onChange(false);
   }
 }

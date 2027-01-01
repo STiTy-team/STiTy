@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 
-import type { AudioHint } from '@/api';
 import type { Room, Roster } from '@/domain/rooms';
 import { numberSpeaker, type SpeakerNames, type SpeakerNumbers } from '@/domain/speakers';
 
+import type { AudioHint } from './audio-hint';
 import type { ConversationErrorCode } from './conversation-error';
 import type { ConversationPhase } from './conversation-machine';
 import { NOT_READY, type Readiness } from './live-space';

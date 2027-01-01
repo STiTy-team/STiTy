@@ -28,7 +28,7 @@ import type { ServerSpeechPort } from '@/services/speech/server-tts-engine';
 import type { SpokenUtterance, Utterance } from '@/services/speech/speech-player';
 import type { TelemetryEvent } from '@/services/telemetry';
 
-import { AudioHintDisplay } from './audio-hint';
+import { AudioHintDisplay, SilentMicrophone } from './audio-hint';
 import { ConversationError, type ConversationErrorCode } from './conversation-error';
 import {
   canStart,
@@ -204,6 +204,11 @@ export class ConversationController {
   private lastHeardAt = 0;
   private closingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly heldAudio = new HeldAudio();
+  private readonly silentMicrophone = new SilentMicrophone((silent) =>
+    this.audioHint.receive(silent ? 'mic_silent' : ''),
+  );
+  /** A loud chunk over our own voice; the next one says whether a person is speaking. */
+  private undecided: ArrayBuffer | null = null;
   private readonly audioHint = new AudioHintDisplay(actions.setAudioHint);
   /** The topic and terms the server last got from this conversation. */
   private sentContext: ConversationContext = EMPTY_CONTEXT;
@@ -392,6 +397,7 @@ export class ConversationController {
     const released = !talking && useConversationStore.getState().talking;
     actions.setTalking(talking);
     this.cancelTalkTail();
+    this.undecided = null;
     if (talking) {
       this.echoGuard.clearTail();
       this.speech.stop();
@@ -582,8 +588,8 @@ export class ConversationController {
 
   private readOnly({ refused = false } = {}): void {
     this.microphone.stop();
-    this.echoGuard.reset();
-    this.audioHint.clear();
+    this.resetEchoGuard();
+    this.clearHints();
     this.lastSpokeAt = 0;
     actions.setReading(true, refused);
     actions.setReady({ microphone: false });
@@ -819,7 +825,7 @@ export class ConversationController {
       return;
     }
     actions.setApplyingLanguages(false);
-    this.audioHint.clear();
+    this.clearHints();
     this.generation += 1;
     this.session = null;
     this.draining = null;
@@ -828,7 +834,7 @@ export class ConversationController {
 
   private closeSession({ keepFinals = false } = {}): void {
     actions.setApplyingLanguages(false);
-    this.audioHint.clear();
+    this.clearHints();
     const closing = this.session;
     const closingGeneration = this.generation;
     this.generation += 1;
@@ -846,8 +852,8 @@ export class ConversationController {
     this.cancelTalkTail();
     this.heldAudio.clear();
     this.closeGap();
-    this.audioHint.clear();
-    this.echoGuard.reset();
+    this.clearHints();
+    this.resetEchoGuard();
     this.speech.stop();
     this.microphone.stop();
     actions.setReady({ microphone: false });
@@ -857,7 +863,7 @@ export class ConversationController {
 
   private releaseTransport(): void {
     this.heldAudio.clear();
-    this.echoGuard.reset();
+    this.resetEchoGuard();
     this.speech.stop();
     this.microphone.stop();
     this.closeSession();
@@ -928,16 +934,38 @@ export class ConversationController {
     if (this.deps.preferences().holdToTalk && !presenting && !talking && !this.talkTail) return;
     const playingOnSpeaker =
       this.speech.activeRoute === 'speaker' && !this.deps.output.cancelsOwnSpeech?.();
-    const decision = this.echoGuard.process(pcm, playingOnSpeaker);
-    if (decision.action === 'barge_in') {
-      if (playingOnSpeaker) this.speech.stop();
-    } else if (decision.action === 'suppress') {
+    if (this.speech.activeRoute) this.silentMicrophone.reset();
+    else this.silentMicrophone.hear(pcm);
+    const { action } = this.echoGuard.process(pcm, playingOnSpeaker);
+    this.sendUndecided(action === 'barge_in');
+    if (action === 'wait') {
+      this.undecided = pcm;
+      return;
+    }
+    if (action === 'suppress') {
       this.session?.sendAudio(silenceFrame(pcm.byteLength));
       return;
     }
+    if (action === 'barge_in' && playingOnSpeaker) this.speech.stop();
     const expectsWords = !partial || partial.closing;
     if (expectsWords && !speechPending && hasSpeechEnergy(pcm)) actions.markSpeechPending();
     this.session?.sendAudio(pcm);
+  }
+
+  private clearHints(): void {
+    this.silentMicrophone.reset();
+    this.audioHint.clear();
+  }
+
+  private resetEchoGuard(): void {
+    this.undecided = null;
+    this.echoGuard.reset();
+  }
+
+  private sendUndecided(spoken: boolean): void {
+    const pcm = this.undecided;
+    this.undecided = null;
+    if (pcm) this.session?.sendAudio(spoken ? pcm : silenceFrame(pcm.byteLength));
   }
 
   private languagesWanted(): SessionLanguages {
@@ -1180,8 +1208,8 @@ export class ConversationController {
       if (Date.now() - this.connectedAt >= STABLE_CONNECTION_MS) this.reconnectTries = 0;
       if (this.transition('reconnect')) this.openGap();
       actions.stopWaitingForSpeech();
-      this.audioHint.clear();
-      this.echoGuard.reset();
+      this.clearHints();
+      this.resetEchoGuard();
       actions.setTalking(false);
       void this.reconnect();
     } else {

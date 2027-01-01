@@ -104,7 +104,8 @@
     "noTranslation": "Không nhận được bản dịch.",
     "audioHints": {
       "move_closer": "Giọng bạn hơi nhỏ. Hãy lại gần điện thoại hơn một chút.",
-      "audio_clipping": "Âm thanh quá lớn. Hãy lùi xa điện thoại một chút."
+      "audio_clipping": "Âm thanh quá lớn. Hãy lùi xa điện thoại một chút.",
+      "mic_silent": "Micrô không có âm thanh. Có thể ứng dụng khác đang dùng."
     },
     "connectingServer": "Đang kết nối máy chủ",
     "serverConnected": "Đã kết nối máy chủ",
