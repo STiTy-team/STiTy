@@ -114,3 +114,7 @@ Endings are not cut: in 50 raw clips at least 0.47 s of silence followed the las
 - Live speed on the fast cores and a real phone were not tested.
 
 Material: `/mnt/T7/skkai/scratch/voice-quality/` (pass mark, scripts, `final.txt`).
+
+## Measured after the merge (normal cores, a benchmark running beside it)
+
+60 first clauses of northstar translations: 3 steps 236 ms, 4 steps 299 ms at the median; the extra time is 62 ms at the median and 90 ms for the slowest 5%. **The 50 ms mark is missed.** 6 or 8 threads save about 10 ms and threads that stay awake are slower. The fourth step stays, because it removes most misheard words.
