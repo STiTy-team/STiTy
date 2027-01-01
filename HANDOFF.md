@@ -13,7 +13,7 @@ Written 2 January 2027, 08:02, for the next AI agent. This one file is enough to
 | 7 | 1,118 lines with all 1,190 ideas that are not finished |
 | 8 | Where everything is, first hour |
 
-**Where we stand.** All work is merged into the local branch `codeep` (the new voice is commit `04e386b9`; this file comes after it), nothing is pushed. Tests on it: 355 core, 195 server, 571 app. The old state is the tag `before-merge-2027-01-02`. The server was started from it once and translated half a minute of talk. No run is active. **First open duty: the release check (section 6, step 1).**
+**Where we stand.** All work is merged into the local branch `codeep` (the new voice is commit `04e386b9`; this file comes after it), nothing is pushed. Tests on it: 355 core, 195 server, 571 app. The old state is the tag `before-merge-2027-01-02`. `make server` was started from it and translated half a minute of talk (2 January, 08:13). No run is active. **First open duty: the release check (section 6, step 1).**
 
 ## 1. Goal and rules
 
@@ -84,7 +84,7 @@ make server              # port 8765, all network interfaces, no public address
 curl localhost:8765/api/v1/healthz
 ```
 
-`STAGE=dev make server` also opens a public Cloudflare address without a password: don't. To record talks: `STITY_RECORDING__ALLOWED=true`, and "Record on server" in a development build of the app; `server/logs/recordings/<day>/<time>-<id>/lines.jsonl` then has one row per line with the speaker, the scores, the pieces and the voices. Start-up takes about a minute, and about 5.6 GB of GPU memory were in use with the local translator loaded (267). The server runs from its own environment (`uv run --project server`); the recognizer and the voice use `core/components/transcription/cohere/.venv`.
+`STAGE=dev make server` also opens a public Cloudflare address without a password: don't. To record talks: `STITY_RECORDING__ALLOWED=true`, and "Record on server" in a development build of the app; `server/logs/recordings/<day>/<time>-<id>/lines.jsonl` then has one row per line with the speaker, the scores, the pieces and the voices. Start-up takes about a minute, and about 5.6 GB of GPU memory were in use with the local translator loaded (267). The server runs from its own environment (`uv run --project server`), installed here on 2 January. On a new computer the first `make server-check` downloads several GB for it and shows nothing for minutes: let it finish; the recognizer and the voice use `core/components/transcription/cohere/.venv`.
 
 **Model files:** Hugging Face cache `~/.cache/huggingface/hub`: `CohereLabs/cohere-transcribe-2.0`, `tencent/Hy-MT2-1.8B`, `tencent/Hy-MT2-1.8B-GGUF` (CPU copy, needs the program `llama-server`), `Unbabel/wmt22-comet-da` (scoring only). In `~/.cache/stity_models/`: `campplus_zh_en_16k.onnx` (voice prints), `ced_tiny_int8.onnx` (songs), `tts/supertonic-3/`. The voice model has to be cut once per computer (279); `make server-check` shows the command.
 
@@ -126,7 +126,7 @@ ln -s $M/core/components/transcription/cohere/.venv $W/core/components/transcrip
 
 - Without the first two links, logs and runs stay in the worktree and vanish with it.
 - **Never link `node_modules`** between worktrees: pnpm then breaks the original. Run `pnpm install --frozen-lockfile` in the worktree.
-- All core and server tests in about 12 s, without the GPU: `cd $W && bash /mnt/T7/skkai/scratch/field/check.sh`. The official ones are `make test-core`, `make test-server` and `make test-mobile`.
+- All core and server tests in about 12 s, without the GPU (the server tests run with the packages of `bench`; `make test-server` is the official way): `cd $W && bash /mnt/T7/skkai/scratch/field/check.sh`. The official ones are `make test-core`, `make test-server` and `make test-mobile`.
 - App: `cd $W/mobile && pnpm exec jest --ci && pnpm exec tsc --noEmit`.
 
 ### 3.3 Data
