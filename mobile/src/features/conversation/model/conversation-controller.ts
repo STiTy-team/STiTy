@@ -1209,7 +1209,8 @@ export class ConversationController {
   private noticeLanguage(entryId: string): void {
     const state = useConversationStore.getState();
     const entry = state.entries.find(({ id }) => id === entryId);
-    if (!entry?.translation || this.isDemo || !selectChoosesLanguages(state)) return;
+    if (!entry?.translation || entry.pending || this.isDemo || !selectChoosesLanguages(state))
+      return;
     const { language, text, unclear = false } = entry;
     const line = { language, text, unclear, at: Date.now() };
     this.suggester.hear(line, this.deps.preferences().languages);

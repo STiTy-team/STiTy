@@ -812,6 +812,20 @@ describe('ConversationController', () => {
       expect(suggested()).toBeNull();
     });
 
+    it('counts a line once whose translation comes in two parts', async () => {
+      const { controller, handlers } = setup({ preferences: korean });
+      await controller.start();
+      const line = { language: 'fr', targetLang: 'ko', segmentId: '1' };
+      const original = 'Je voudrais un café';
+      handlers().onFinal(
+        final({ ...line, original: '', translation: '커피', commitReason: 'early' }),
+      );
+      handlers().onFinal(final({ ...line, original, translation: '', pending: true }));
+      handlers().onFinal(final({ ...line, original, translation: '한 잔 주세요' }));
+      expect(useConversationStore.getState().entries).toHaveLength(1);
+      expect(useConversationStore.getState().suggestedLanguage).toBeNull();
+    });
+
     it('marks a line in a language outside the list, and keeps the mark', async () => {
       const { controller, handlers, preferences } = setup({ preferences: korean });
       await controller.start();
