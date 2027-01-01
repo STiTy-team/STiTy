@@ -53,6 +53,16 @@ class GivenUpTest(unittest.TestCase):
         self.assertEqual(made[-1], "Last.")
 
 
+class LogTest(unittest.TestCase):
+    def test_what_was_said_stays_out_of_the_log(self):
+        translator = HyMTTranslator()
+        translator._translate_sync = lambda *_, **__: "secret"
+        said = "This line is long enough to be tried a second time."
+        with self.assertLogs("core.translator.local_translator", "INFO") as logs:
+            asyncio.run(translator.translate(said, "ko", "en", ["Before."]))
+        self.assertNotIn("secret", "".join(logs.output))
+
+
 class GuessLangTest(unittest.TestCase):
     def test_majority_script_handles_code_switching(self):
         self.assertEqual(guess_lang_code("Okay, uh, 감사합니다, everyone. Did I say that right?"), "en")

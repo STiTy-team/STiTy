@@ -24,11 +24,12 @@ MADLAD 를 쓰려면 ASR 쪽 ``--gpu-memory-utilization`` 을 낮춰 자리를 �
 from __future__ import annotations
 
 import asyncio
-import logging
 import re
 import threading
 from contextvars import ContextVar
 from typing import Optional
+
+from core.utils import logging
 
 logger = logging.getLogger(__name__)
 
@@ -560,7 +561,7 @@ class LLMTranslator:
         # 한 줄 더 붙이는 일이 있어 그 인사만 남았다.
         raw_lines = [ln for ln in s.split("\n") if ln.strip()]
         if len(raw_lines) > 1:
-            logger.info(f"[local-translate] multi-line output: {s[:200]!r}")
+            logger.info("[local-translate] multi-line output: %r", logging.said(s))
         lines = [
             ln.strip(" -")
             for ln in raw_lines
@@ -620,8 +621,9 @@ class LLMTranslator:
                 )
             if not prefix and ctx and len(text) > 30 and len(translated) < 0.3 * len(text):
                 logger.info(
-                    f"[local-translate] suspiciously short with context "
-                    f"({translated[:40]!r} for {len(text)} chars); retrying without"
+                    "[local-translate] suspiciously short with context (%r for %d chars); retrying without",
+                    logging.said(translated),
+                    len(text),
                 )
                 retry_kw: dict = {}
                 if topic:
