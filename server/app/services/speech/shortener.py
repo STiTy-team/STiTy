@@ -26,7 +26,7 @@ class Form(Protocol):
 
 def spoken_form(config: ServerConfig) -> Form | None:
     translation = config.stity.pipeline.options.get("translation")
-    if not config.tts.shorten_waiting_lines or not isinstance(translation, dict):
+    if not config.tts.enabled or not isinstance(translation, dict):
         return None
     settings = {k: v for k, v in translation.items() if k != "name"}
     if translation.get("name") != "api":

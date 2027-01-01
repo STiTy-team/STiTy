@@ -362,7 +362,7 @@ class RoomVoiceTests(SpeechTestCase):
         return room, participant
 
     async def test_line_audio_teaches_the_speaker_in_that_room_only(self):
-        service = await self.open(match_speaker=True)
+        service = await self.open()
         records = {0.4: [Partial("hel", "en", 1)], 2.4: [line("Speaker 1")]}
         room, _ = await self.hear_room(service, records)
         other, _ = await self.hear_room(service, records)
@@ -377,7 +377,7 @@ class RoomVoiceTests(SpeechTestCase):
         self.assertNotEqual(other.voices.key("Speaker 1"), "")
 
     async def test_a_new_speaker_is_learned_before_their_first_line_ends(self):
-        service = await self.open(match_speaker=True)
+        service = await self.open()
         records = {
             0.4: [Partial("so", "en", 1, speaker="Speaker 1")],
             1.0: [Partial("so if", "en", 2, speaker="Speaker 1")],
@@ -391,7 +391,7 @@ class RoomVoiceTests(SpeechTestCase):
         self.assertGreaterEqual(self.engine.observed[0][1], SAMPLING_RATE * 2)
 
     async def test_an_open_line_teaches_nothing_about_a_known_or_unknown_speaker(self):
-        service = await self.open(match_speaker=True)
+        service = await self.open()
         records = {
             0.2: [Partial("a", "en", 1)],
             1.6: [line("Speaker 1")],
@@ -405,7 +405,7 @@ class RoomVoiceTests(SpeechTestCase):
         self.assertEqual(len(self.engine.observed), 1)
 
     async def test_mixed_short_and_unlabelled_lines_teach_nothing(self):
-        service = await self.open(match_speaker=True)
+        service = await self.open()
         records = {
             0.2: [Partial("a", "en", 1)],
             0.6: [line("Speaker 1")],
@@ -419,7 +419,7 @@ class RoomVoiceTests(SpeechTestCase):
         self.assertEqual(self.engine.observed, [])
 
     async def test_broken_voice_matching_never_stops_transcription(self):
-        service = await self.open(match_speaker=True)
+        service = await self.open()
         with patch.object(service, "observe", side_effect=RuntimeError("broken")):
             room, participant = await self.hear_room(
                 service, {0.2: [Partial("a", "en", 1)], 2.0: [line("Speaker 1")], 3.0: [line("Speaker 1")]}
@@ -428,7 +428,7 @@ class RoomVoiceTests(SpeechTestCase):
         self.assertEqual(len(finals), 2)
 
     async def test_audio_kept_is_bounded(self):
-        voices = RoomVoices(await self.open(match_speaker=True))
+        voices = RoomVoices(await self.open())
         for index in range(300):
             voices.hear(MultiChannelAudio(("a",), np.zeros((1, 3200), np.float32), index * 0.2))
         self.assertLessEqual(len(voices._recent), 62)

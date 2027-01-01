@@ -86,11 +86,11 @@ class LineShortenerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(form.closed)
         self.assertEqual(len(inbox), 0)
 
-    def test_needs_the_setting_and_a_cloud_translator(self):
+    def test_needs_speech_and_a_cloud_translator(self):
         def config(on, translation):
             options = {"translation": translation}
             return SimpleNamespace(
-                tts=SimpleNamespace(shorten_waiting_lines=on),
+                tts=SimpleNamespace(enabled=on),
                 stity=SimpleNamespace(pipeline=SimpleNamespace(options=options)),
             )
 

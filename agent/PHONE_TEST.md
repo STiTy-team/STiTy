@@ -35,7 +35,7 @@ with simulated echo at -20 dB it read -15 dB, so it may show the echo about 5 dB
 | Echo against the person | What to do |
 |---|---|
 | 20 dB quieter or more, or not above the noise | Speaker mode is fine as it is |
-| 10 to 20 dB quieter | Turn on `STITY_TTS__DROP_ECHO` and repeat step 2 |
+| 10 to 20 dB quieter | The server drops its own voice by itself. Repeat step 2 and count the lines that still come back |
 | Less than 10 dB quieter | Subtract our speech before recognition (ledger 174), or require earphones |
 
 The limits come from simulated rooms (`agent/m27_echo_live.py`), so check them against how many

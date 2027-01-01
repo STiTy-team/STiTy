@@ -121,7 +121,7 @@ class SpeechService:
 
     @property
     def matches_speakers(self) -> bool:
-        return self._settings.match_speaker and self._task is not None
+        return self._task is not None
 
     def stats(self) -> dict:
         if not self._settings.enabled:

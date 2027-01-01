@@ -341,7 +341,7 @@ class SimultaneousServerProtocolTest(unittest.TestCase):
 
         cfg = load_config()
         self.assertEqual(cfg.server.host, "0.0.0.0")
-        self.assertTrue(cfg.tts.enabled and cfg.tts.match_speaker)
+        self.assertTrue(cfg.tts.enabled and cfg.copilot.enabled)
         self.assertTrue(cfg.stity.pipeline.options["translation"]["local_fallback"]["cpu_backup"])
         cls = pipelines.get(cfg.stity.pipeline.name)
         self.assertIs(cls.STAGES[1].processor, RevisingTranslationProcessor)

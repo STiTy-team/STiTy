@@ -144,7 +144,6 @@ class EchoDropTests(unittest.IsolatedAsyncioTestCase):
         *,
         spoken=None,
         drop=True,
-        recover_bargein=False,
         bargein_result=None,
         settings=SETTINGS,
     ):
@@ -154,7 +153,7 @@ class EchoDropTests(unittest.IsolatedAsyncioTestCase):
         room.audio = ConversationAudio()
         room.open_channel(phone)
         if drop:
-            room.echo = RoomEcho(room.audio, recover_bargein=recover_bargein)
+            room.echo = RoomEcho(room.audio)
         self.translator, self.voices = FakeTranslator(), Voices()
         self.recognizer = ScriptedRecognizer(script, bargein_result=bargein_result)
         processor = RevisingTranslationProcessor({"translation": self.translator}, settings=settings)
@@ -353,7 +352,6 @@ class EchoDropTests(unittest.IsolatedAsyncioTestCase):
             line(OURS, 0.6, 1),
             np.concatenate([silence, both, silence]),
             spoken=speech_chunk(ours, OURS),
-            recover_bargein=True,
             bargein_result=recovered,
         )
         self.assertEqual(self.recognizer.bargein_calls, 1)
@@ -367,7 +365,6 @@ class EchoDropTests(unittest.IsolatedAsyncioTestCase):
             script,
             microphone,
             spoken=spoken,
-            recover_bargein=True,
             bargein_result=None,
         )
         self.assertEqual(self.recognizer.bargein_calls, 1)
@@ -386,7 +383,6 @@ class EchoDropTests(unittest.IsolatedAsyncioTestCase):
             script,
             np.concatenate([silence, both, silence]),
             spoken=speech_chunk(ours, OURS),
-            recover_bargein=True,
             bargein_result=recovered,
         )
         finals = [f for f in got if isinstance(f, FinalOutput) and f.original == THEIRS]
@@ -413,11 +409,9 @@ class EchoSettingTests(unittest.IsolatedAsyncioTestCase):
         await room.transcription_worker.close()
         return room
 
-    async def test_needs_both_settings(self):
-        self.assertFalse(TtsSettings().drop_echo)
-        self.assertIsNone((await self.open_room(enabled=True)).echo)
-        self.assertIsNone((await self.open_room(drop_echo=True)).echo)
-        self.assertIsInstance((await self.open_room(enabled=True, drop_echo=True)).echo, RoomEcho)
+    async def test_listens_for_its_own_voice_whenever_it_speaks(self):
+        self.assertIsNone((await self.open_room(enabled=False)).echo)
+        self.assertIsInstance((await self.open_room(enabled=True)).echo, RoomEcho)
 
 
 if __name__ == "__main__":

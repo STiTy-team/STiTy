@@ -37,14 +37,11 @@ class RoomEcho:
         self,
         audio: ConversationAudio,
         before: "RoomEcho | None" = None,
-        *,
-        recover_bargein: bool = False,
     ) -> None:
         self._audio = audio
         self._lock = threading.Lock()
         self._dropped: deque[int] = deque(before._dropped if before else (), REMEMBERED_DROPS)
         self._broken = False
-        self._recover_bargein = bool(recover_bargein)
         self._detector = EchoDetector()
         self._sent: deque[tuple[SpeechChunk, float, str]] = deque()
         self._hurried: deque[tuple[SpeechHurried, str]] = deque()
@@ -55,7 +52,7 @@ class RoomEcho:
 
     @property
     def recovers_bargein(self) -> bool:
-        return self._recover_bargein and not self._broken
+        return not self._broken
 
     def note_sent(self, chunk: SpeechChunk, listener: str = "") -> None:
         if self._broken:
@@ -120,7 +117,7 @@ class RoomEcho:
             METRICS.observe_ms("echo_check", (time.perf_counter() - began) * 1000.0)
 
     def wants_bargein_recovery(self, check: EchoCheck, record: Transcribed) -> bool:
-        if not self._recover_bargein or not check.ref_audios:
+        if not check.ref_audios:
             return False
         if record.commit_reason in ("overlap", "bargein"):
             return False

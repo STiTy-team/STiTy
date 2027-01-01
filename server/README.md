@@ -136,7 +136,7 @@ comparing its finals with the `out` messages here is the intended test use.
 
 ## Meeting notes
 
-Off by default; `STITY_COPILOT__ENABLED=true` turns it on. The server then keeps the last 500 lines
+On by default; `STITY_COPILOT__ENABLED=false` turns them off. The server keeps the last 500 lines
 of each open room in memory, with dates, numbers and to-do sentences picked out by keyword rules (no
 model, nothing sent anywhere). Anyone in the room can read them while it is open, including lines
 from before they joined:
@@ -179,7 +179,7 @@ seats run out. There is no limit on people per room or on connections.
 
 ## Microphone hints
 
-On by default; `STITY_AUDIO_HINTS__ENABLED=false` turns them off. The server tells a phone whose speech
+The server tells a phone whose speech
 has been too quiet or clipped for most of the last 5 s, and tells it again when that ends, after 10 s at
 the earliest. Each of the two hints is given once per person and conversation, so people keep reading them.
 Loud background noise is not reported: the level meter cannot tell it from speech.
@@ -194,8 +194,6 @@ everything else works. If it dies later, it is restarted after 1 s, then 2 s, 4 
 
 | Setting (`STITY_TTS__…`) | Default | What |
 |---|---|---|
-| `MATCH_SPEAKER` | `true` | Speak each line in a voice like its speaker's. Needs a pipeline that labels speakers |
-| `DROP_ECHO` | `true` | Drop lines in which the microphone only heard our own speech. Does nothing without `ENABLED` |
 | `MAX_QUEUE` | 8 | Utterances one client may have waiting |
 | `MAX_WAIT_MS` | 1500 | An utterance whose first audio takes longer is dropped, not counting time behind the same client's earlier utterances; 0 turns this off |
 | `TIMEOUT_SEC` | 8 | A clause that takes longer counts as a dead process |
@@ -207,11 +205,11 @@ The models are read from `~/.cache/stity_models/tts/`. They are not downloaded b
 turns clause by clause, so one long text does not block another phone. The voice process runs at low
 CPU priority: on a machine whose CPU is fully busy, speech is the first thing to fall behind.
 
-With `MATCH_SPEAKER`, the last 12 seconds of each room are kept in memory. When a line with a speaker
+Each line is spoken in a voice like its speaker's. For that, the last 12 seconds of each room are kept in memory. When a line with a speaker
 label is finished, up to 6 seconds of it go to the voice process as that speaker's sample. Nothing is
 written to disk, and the samples are deleted when the room closes or all its mics go off and on again.
 
-With `DROP_ECHO`, the last 30 seconds of each room and the speech sent to its phones are kept in memory.
+The server drops lines in which the microphone only heard our own speech. For that, the last 30 seconds of each room and the speech sent to its phones are kept in memory.
 A finished line is dropped when its audio matches speech we sent, that speech covers most of the line,
 and the line has no words of its own. A dropped line is not sent, translated, spoken, noted or used as a
 voice sample. Its live text can show on screen until then. Translations spoken before a line is
@@ -257,7 +255,7 @@ wait behind earlier utterances),
 `stity_speech_dropped_total` (stopped, too late or queue full) count utterances.
 `stity_speech_default_voice_total` counts utterances of a known speaker that got the default voice,
 `stity_speech_voice_failed_total` samples that could not be learned, and `stity_tts_restarts_total` and
-`stity_tts_start_failed_total` process trouble. With `DROP_ECHO`, `stity_echo_dropped_total` counts dropped
+`stity_tts_start_failed_total` process trouble. `stity_echo_dropped_total` counts dropped
 lines, `stity_echo_kept_other_words_total` and `stity_echo_kept_someone_else_speaks_total` lines kept
 although our speech was in them, `stity_echo_early_held_total` early pieces that had to wait,
 `stity_echo_check_failed_total` rooms where the check broke, and `echo_check` is the time per check. `stity_outdated_drafts_skipped_total` counts drafts

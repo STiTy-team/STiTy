@@ -8,13 +8,6 @@ server:
 
 tts:
   enabled: true
-  match_speaker: true
-  drop_echo: true
-  recover_echo_bargein: true
-  shorten_waiting_lines: true
-
-audio_hints:
-  enabled: true
 
 copilot:
   enabled: true

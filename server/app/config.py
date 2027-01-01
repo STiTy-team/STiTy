@@ -40,16 +40,8 @@ class CopilotSettings(BaseModel):
     enabled: bool = False
 
 
-class AudioHintSettings(BaseModel):
-    enabled: bool = True
-
-
 class TtsSettings(BaseModel):
     enabled: bool = False
-    match_speaker: bool = False
-    drop_echo: bool = False
-    recover_echo_bargein: bool = False
-    shorten_waiting_lines: bool = False
     max_queue: int = Field(default=8, ge=1)
     max_wait_ms: int = Field(default=1500, ge=0)
     timeout_sec: float = Field(default=8.0, gt=0)
@@ -75,7 +67,6 @@ class AppSettings(BaseSettings):
     server: ServerSettings = ServerSettings()
     recording: RecordingSettings = RecordingSettings()
     copilot: CopilotSettings = CopilotSettings()
-    audio_hints: AudioHintSettings = AudioHintSettings()
     tts: TtsSettings = TtsSettings()
     resume: ResumeSettings = ResumeSettings()
     rooms: RoomSettings = RoomSettings()
@@ -104,7 +95,6 @@ class ServerConfig(ConfigBody):
     server: ServerSettings
     recording: RecordingSettings
     copilot: CopilotSettings = CopilotSettings()
-    audio_hints: AudioHintSettings = AudioHintSettings()
     tts: TtsSettings = TtsSettings()
     resume: ResumeSettings = ResumeSettings()
     rooms: RoomSettings = RoomSettings()
@@ -119,7 +109,6 @@ def load_config() -> ServerConfig:
             "server": settings.server.model_dump(),
             "recording": settings.recording.model_dump(),
             "copilot": settings.copilot.model_dump(),
-            "audio_hints": settings.audio_hints.model_dump(),
             "tts": settings.tts.model_dump(),
             "resume": settings.resume.model_dump(),
             "rooms": settings.rooms.model_dump(),

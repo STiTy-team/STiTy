@@ -18,13 +18,13 @@ def _speech(config: ServerConfig) -> list[Missing]:
         return []
     found = tts.needs(python_bin=config.tts.python_bin)
     recognizer = config.stity.resolved["parts"].get("transcription", {}).get("kwargs", {})
-    if config.tts.match_speaker and not recognizer.get("speaker_diarization"):
+    if not recognizer.get("speaker_diarization"):
         found.append(
             Missing(
                 Level.WARN,
-                "STITY_TTS__MATCH_SPEAKER is on, but this pipeline does not label speakers. "
+                "This pipeline does not label speakers. "
                 "Every line would be spoken in the default voice.",
-                "use a pipeline with speaker_diarization, or turn MATCH_SPEAKER off",
+                "use a pipeline with speaker_diarization",
             )
         )
     return found

@@ -67,12 +67,12 @@ class StartupTests(unittest.TestCase):
         with patch("core.components.tts.client.DEFAULT_SUPERTONIC_DIR", absent):
             self.assertEqual(startup.missing(self.config()), [])
             found = startup.missing(self.config(enabled=True, python_bin="/nowhere/python"))
-        self.assertEqual([m.level for m in found], [Level.WARN, Level.WARN])
+        self.assertEqual({m.level for m in found}, {Level.WARN})
         self.assertIn("Speech would be off", found[0].what)
         self.assertIn("/nowhere/python", found[1].what)
 
     def test_matching_voices_needs_a_pipeline_that_labels_speakers(self):
-        found = startup.missing(self.config(enabled=True, match_speaker=True))
+        found = startup.missing(self.config(enabled=True))
         self.assertTrue(any("does not label speakers" in m.what for m in found))
 
 

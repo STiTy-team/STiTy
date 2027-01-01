@@ -79,7 +79,7 @@ class ConversationService:
             inbox=Inbox(droppable=is_partial),
             expects_translations=self._translation_stage is not None,
         )
-        coach = MicCoach() if self.config.audio_hints.enabled else None
+        coach = MicCoach()
         session = ConversationSession(self, participant, coach)
         self._waiting.add(session)
         if self.capacity is not None:
@@ -312,12 +312,8 @@ class ConversationService:
                 self._forget_voices(conversation)
                 if self.speech.matches_speakers:
                     conversation.voices = RoomVoices(self.speech)
-                if self.config.tts.enabled and self.config.tts.drop_echo:
-                    conversation.echo = RoomEcho(
-                        conversation.audio,
-                        conversation.echo,
-                        recover_bargein=self.config.tts.recover_echo_bargein,
-                    )
+                if self.config.tts.enabled:
+                    conversation.echo = RoomEcho(conversation.audio, conversation.echo)
                 conversation.transcription_worker = TranscriptionWorker(
                     conversation,
                     await build_processor(self.config, self._transcription_stage),
