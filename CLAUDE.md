@@ -41,6 +41,7 @@ describes.
 | `server/` | The conversation server — one pipeline for many clients, shared conversations. [server/README.md](server/README.md) |
 | `mobile/` | The mobile app. [mobile/README.md](mobile/README.md) |
 | `bench/` | Config-driven benchmark of the same pipeline, no WebSocket. Run experiments from the manager website (`bench/manager/`, `make bench-manager`), which queues them on a GPU machine's worker; `make bench`·`make bench-batch` run on this machine and are allowed but not preferred. [bench/README.md](bench/README.md), naming rules in [configs/README.md](configs/README.md) |
+| `agent/` | The experiment loop. Which datasets to use and how: [agent/DATASETS.md](agent/DATASETS.md); working through the main one, `northstar-field`, by situation: [agent/FIELD_LOOP.md](agent/FIELD_LOOP.md) |
 | `core/` | Pipeline components, the local translator and segmentation research — [core/CLAUDE.md](core/CLAUDE.md). Which local model to load and how much context it can use: [core/translator/LOCAL_TRANSLATION.md](core/translator/LOCAL_TRANSLATION.md) |
 | `Qwen3-ASR/` | Vendored upstream ASR (QwenLM/Qwen3-ASR), tracked directly — **not** a submodule. Finetuning lives in `finetuning/`. [Qwen3-ASR/CLAUDE.md](Qwen3-ASR/CLAUDE.md) |
 | `models/` | Finetuned weights: `Qwen3-ASR-1.7B-{ko-silence-v4c900,en-silence-c80}-merged/` and `Qwen3-ASR-1.7B-en-dailytalk-seg/` |

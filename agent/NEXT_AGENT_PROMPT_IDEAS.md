@@ -12,6 +12,7 @@ You are taking over an autonomous improvement loop on **STiTy**, a real-time sin
 - **Don't drop an idea because a first experiment was miscalibrated or had buggy code.** Check the parser, thresholds and test harness before you call something negative.
 - Write the code, then have it verified. Kernel-level work (Triton/CUDA) needs extra care and its own correctness tests.
 - Once an idea is **fully explored**, **remove its entry from `ideas/STiTy improvement plan.md`** and write the result to `agent/idea_results/NN_<name>.md`. Cover what was built, the measured numbers, why it was kept or rejected, and the follow-up experiments that come from real research or from what this run showed.
+- **Use `northstar-field` to decide what to work on** (user, 2027-01-01): run the pipeline on it, find failures and regressions by situation, test ideas against them, think of new approaches, fix, recheck. Follow `agent/FIELD_LOOP.md`.
 - Keep going without a human in the loop. Pick the next highest-ROI idea yourself.
 
 ## 2. Hard rules (user mandates)

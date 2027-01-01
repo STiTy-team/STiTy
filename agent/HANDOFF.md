@@ -49,7 +49,7 @@
   - **VAD**: `silero` (`min_silence_ms: 800`)
   - **ASR**: `CohereLabs/cohere-transcribe-2.0` (2B, FP16 `quant: none`), `hop_sec: 1.0`, `window_sec: 20.0`, `keep_sec: 6.0`, `agreement: 2`, `endpoint_silence_sec: 0.0`, `detect_language: true`, `language_tail_sec: 3.0`, `min_commit_words: 4`, `script_language_guard: true`, **`num_beams: 2`** (`ASR-2B-BEAM`)
   - **MT**: `api` (`deepseek/deepseek-v4.1-flash` via OpenRouter `OPENROUTER_API_TOKEN`), `reasoning_effort: ""`, `context_turns: 1`, **`context_on_fragments: true`**, **`spoken_register: true`** (`DS-CTX-REG`)
-- **Datasets location**: `/home/hyoungjoojin/Desktop/projects/skkai/datasets` (updated in `.env` and `agent/SETTINGS.md`; includes `northstar-260928` and YouTube `northstar-v3`).
+- **Datasets location**: `/home/hyoungjoojin/Desktop/projects/skkai/datasets` (updated in `.env` and `agent/SETTINGS.md`; includes `northstar-260928`, YouTube `northstar-v3` and the main failure-finding set `northstar-field`, see `agent/FIELD_LOOP.md`).
 
 ---
 
