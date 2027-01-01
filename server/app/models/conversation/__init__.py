@@ -14,6 +14,7 @@ from app.models.conversation.events import (
     LineShortened,
     SpeechChunk,
     SpeechFailed,
+    SpeechHurried,
     TranslationLate,
     is_partial,
 )
@@ -39,6 +40,7 @@ __all__ = [
     "SpeechChunk",
     "LineShortened",
     "SpeechFailed",
+    "SpeechHurried",
     "TranslationLate",
     "Worker",
     "is_partial",

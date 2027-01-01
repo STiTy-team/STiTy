@@ -2,14 +2,15 @@ import StityAudio, { type OutputRoute } from '@modules/stity-audio';
 
 import { toLanguageTag } from '@/domain/languages';
 
-const RATE_LADDER = [1.15, 1.25, 1.35, 1.45] as const;
+export const NORMAL_RATE = 1.15;
+const RATE_LADDER = [NORMAL_RATE, 1.25, 1.35, 1.45] as const;
 const MAX_QUEUED_UTTERANCES = 6;
 const MAX_COALESCED_CHARS = 240;
 const MAX_WAIT_MS = 6_000;
 const SHORTENING_TIMEOUT_MS = 800;
 
-export function computeSpeechRate(queuedCount: number): number {
-  const index = Math.max(0, Math.min(queuedCount, RATE_LADDER.length - 1));
+export function computeSpeechRate(waitingLines: number): number {
+  const index = Math.max(0, Math.min(waitingLines, RATE_LADDER.length - 1));
   return RATE_LADDER[index] ?? 1.45;
 }
 
@@ -77,6 +78,9 @@ const separatorFor = (language: string): string => (/^(zh|ja)\b/i.test(language)
 
 const textOf = ({ language, lines }: QueuedUtterance): string =>
   lines.map(({ text }) => text).join(separatorFor(language));
+
+const countLines = (queue: readonly QueuedUtterance[]): number =>
+  queue.reduce((sum, { lines }) => sum + lines.length, 0);
 
 const join = (first: QueuedUtterance, second: QueuedUtterance): QueuedUtterance => ({
   ...first,
@@ -231,7 +235,7 @@ export class SpeechPlayer {
       this.engine.prefetch(
         textOf(settled),
         toLanguageTag(head.language),
-        computeSpeechRate(this.queue.length - 1),
+        computeSpeechRate(countLines(this.queue) - 1),
         ...speakerArgument(head),
       );
     } catch {
@@ -252,7 +256,7 @@ export class SpeechPlayer {
     const next: Utterance = { text: textOf(queued), language, route, ...(speaker && { speaker }) };
     this.nextId += 1;
     const id = String(this.nextId);
-    const rate = computeSpeechRate(this.queue.length);
+    const rate = computeSpeechRate(countLines([queued, ...this.queue]) - 1);
     this.current = { id, utterance: next, startedAt: new Date().toISOString() };
     try {
       this.engine.setOutputRoute(next.route);

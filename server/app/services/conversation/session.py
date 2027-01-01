@@ -10,6 +10,7 @@ from app.models.conversation import (
     Participant,
     Pong,
     SpeechChunk,
+    SpeechHurried,
     is_partial,
 )
 from app.services.coach import MicCoach
@@ -180,6 +181,11 @@ class ConversationSession:
             language=language,
         )
 
+    def note_hurried(self, hurried: SpeechHurried) -> None:
+        echo = self._started().echo
+        if echo is not None:
+            echo.note_hurried(hurried, self.participant.id)
+
     def stop_speaking(self) -> None:
         self._service.speech.stop_speaking(self.participant.id)
 
@@ -240,7 +246,7 @@ class ConversationSession:
                     if self.conversation.audio is not None:
                         self.conversation.audio.note_voice(self.participant.id, item.seconds)
                     if self.conversation.echo is not None:
-                        self.conversation.echo.note_sent(item)
+                        self.conversation.echo.note_sent(item, self.participant.id)
                 events = self.participant.delivery.accept(item)
                 if self.seat is not None:
                     self.participant.remember(events)

@@ -21,6 +21,7 @@ from app.models.conversation import (
     Participant,
     PartialTranscript,
     SpeechChunk,
+    SpeechHurried,
 )
 from app.services import echo as echo_module
 from app.services.conversation import workers
@@ -213,6 +214,20 @@ class EchoDropTests(unittest.IsolatedAsyncioTestCase):
         ours_last = max(i for i, p in enumerate(shown) if p.text == OURS)
         self.assertEqual((shown[ours_last + 1].text, shown[ours_last + 1].translation), ("", ""))
 
+    def test_speech_the_phone_played_faster_is_still_recognised(self):
+        ours, step = voice(1), SAMPLING_RATE // 50
+        starts = [round(i * step * 1.26) for i in range(int(2.9 * 50 / 1.26))]
+        played = np.concatenate([*(ours[s : s + step] for s in starts), ours[starts[-1] + step :]])
+        heard = heard_in_room(played)
+        decisions = []
+        for listener in ("someone else", "p"):
+            room = RoomEcho(ConversationAudio())
+            room.note_sent(speech_chunk(ours, OURS), "p")
+            room.note_hurried(SpeechHurried("1", 0, step, starts, ours.size), listener)
+            decisions.append(room._decide([(0.0, heard)], OURS, 0.0, heard.size / SAMPLING_RATE))
+        self.assertTrue(decisions[1].is_echo)
+        self.assertGreater(decisions[1].audio_match, 2 * decisions[0].audio_match)
+
     async def test_next_line_is_whole_even_if_an_early_piece_got_out(self):
         script, microphone, spoken = self.conversation()
 
@@ -315,7 +330,7 @@ class EchoDropTests(unittest.IsolatedAsyncioTestCase):
         phone.inbox.discard_background()
         phone.inbox.end()
         self.assertEqual([e async for e in events], [])
-        self.assertEqual([chunk for chunk, _ in room.echo._sent], [kept])
+        self.assertEqual([chunk for chunk, *_ in room.echo._sent], [kept])
         room.audio.open_channel("p")
         room.audio.push("p", bytes(int(SAMPLING_RATE * 0.2) * 2))
         room.audio.end()

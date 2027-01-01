@@ -61,6 +61,28 @@ class EchoDetectorTests(unittest.TestCase):
         heard = heard_in_room(np.interp(np.arange(3 * SR) * 1.5, np.arange(tone.size), tone))
         self.assertTrue(detector.is_echo(TEXT, heard, 10.5, 14.0).is_echo)
 
+    def test_speech_played_faster_is_echo_once_the_detector_knows_what_was_left_out(self):
+        step = SR // 50
+        jumps = np.random.default_rng(4).integers(-80, 80, 400)
+        starts = [max(0, int(i * step * 1.26 + jumps[i])) for i in range(int(2.9 * SR / step / 1.26))]
+        played = np.concatenate([*(self.spoken[s : s + step] for s in starts), self.spoken[starts[-1] + step :]])
+        detector = EchoDetector()
+        detector.note_spoken(TEXT, self.spoken, SR, 10.0, key=("phone", "7", 0))
+        heard = heard_in_room(played)
+        unaware = detector.is_echo(TEXT, heard, 11.0, 14.0)
+        cuts = (step / SR, [s / SR for s in starts], self.spoken.size / SR)
+        detector.note_played_faster(("another phone", "7", 0), *cuts)
+        self.assertEqual(detector.is_echo(TEXT, heard, 11.0, 14.0), unaware)
+        detector.note_played_faster(("phone", "7", 0), *cuts)
+        aware = detector.is_echo(TEXT, heard, 11.0, 14.0)
+        self.assertTrue(aware.is_echo)
+        self.assertGreater(aware.audio_match, 2 * unaware.audio_match)
+
+    def test_cuts_longer_than_the_speech_are_ignored(self):
+        self.detector.note_spoken(TEXT, self.spoken, SR, 10.0, key=("p", "1", 0))
+        self.detector.note_played_faster(("p", "1", 0), 1.0, [0.0] * 5000, 3.0)
+        self.assertEqual(self.detector._spoken[-1].audio.size, 24000)
+
     def test_person_repeating_the_same_words_is_kept(self):
         d = self.judge(TEXT, heard_in_room(voice(3)))
         self.assertFalse(d.is_echo)

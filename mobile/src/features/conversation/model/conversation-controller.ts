@@ -231,6 +231,8 @@ export class ConversationController {
           this.session.speech &&
           this.deps.preferences().serverVoice,
         canShorten: () => this.session?.isOpen === true && this.session.shortens,
+        canHurry: () => this.session?.isOpen === true && this.session.hurries,
+        hurried: (speech) => this.session?.hurried(speech),
         speak: (request) => this.session?.speak(request),
         shorten: (request) => this.session?.shorten(request),
         stopSpeaking: () => this.session?.stopSpeaking(),

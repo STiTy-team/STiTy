@@ -1,7 +1,7 @@
 import math
 import re
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -32,6 +32,7 @@ class SpokenUtterance:
     audio: np.ndarray
     sent_sec: float
     expected_end_sec: float
+    key: tuple = ()
 
     @property
     def seconds(self) -> float:
@@ -48,6 +49,13 @@ def to_rate(audio: np.ndarray, sample_rate: int) -> np.ndarray:
     n = min(kept.size, spectrum.size)
     kept[:n] = spectrum[:n]
     return (np.fft.irfft(kept, size) * (size / x.size)).astype(np.float32)
+
+
+def play_faster(audio: np.ndarray, step_sec: float, starts_sec: list[float], end_sec: float) -> np.ndarray:
+    """What a client played when it left out parts: `step_sec` from each start, and the rest up to `end_sec`."""
+    step = round(step_sec * RATE)
+    starts = [round(s * RATE) for s in starts_sec]
+    return np.concatenate([*(audio[s : s + step] for s in starts), audio[starts[-1] + step : round(end_sec * RATE)]])
 
 
 def letters_of(text: str) -> str:
@@ -173,7 +181,13 @@ class EchoDetector:
         self._spoken: deque[SpokenUtterance] = deque(maxlen=max(1, int(max_utterances)))
 
     def note_spoken(
-        self, text: str, audio: np.ndarray, sample_rate: int, at_sec: float, speaker: str = ""
+        self,
+        text: str,
+        audio: np.ndarray,
+        sample_rate: int,
+        at_sec: float,
+        speaker: str = "",
+        key: tuple = (),
     ) -> None:
         """`at_sec`: position of the microphone stream when this audio was handed to the client."""
         samples = to_rate(audio, sample_rate)
@@ -181,8 +195,17 @@ class EchoDetector:
             return
         begins = max(float(at_sec), self._spoken[-1].expected_end_sec if self._spoken else 0.0)
         self._spoken.append(
-            SpokenUtterance(text, speaker, samples, float(at_sec), begins + samples.size / RATE)
+            SpokenUtterance(text, speaker, samples, float(at_sec), begins + samples.size / RATE, key)
         )
+
+    def note_played_faster(
+        self, key: tuple, step_sec: float, starts_sec: list[float], end_sec: float
+    ) -> None:
+        for i, spoken in enumerate(self._spoken):
+            kept = round(step_sec * RATE) * len(starts_sec)
+            if key and spoken.key == key and 0 < kept <= spoken.audio.size:
+                audio = play_faster(spoken.audio, step_sec, starts_sec, end_sec)
+                self._spoken[i] = replace(spoken, audio=audio)
 
     def is_echo(
         self,

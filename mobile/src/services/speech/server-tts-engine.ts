@@ -2,8 +2,9 @@ import type { OutputRoute } from '@modules/stity-audio';
 
 import { createLogger } from '@/lib/logger';
 
+import { hurryAudio, type Cuts } from './hurry-audio';
 import { continuationOf, joinTexts, splitRequests, textAfterClauses } from './speech-text';
-import type { TtsEngine, TtsSubscription } from './speech-player';
+import { NORMAL_RATE, type TtsEngine, type TtsSubscription } from './speech-player';
 
 const CHUNK_TIMEOUT_MS = 1_500;
 const PLAYBACK_GRACE_MS = 4_000;
@@ -35,11 +36,17 @@ export type SpeechChunk = {
   text?: string;
 };
 
+/** Which samples of a chunk were played, so the server still knows the sound if a microphone hears it. */
+export type HurriedSpeech = Cuts & { utteranceId: string; seq: number };
+
 export type ServerSpeechPort = {
   /** The session is open, its server synthesizes speech and the user wants it. */
   isAvailable(): boolean;
   /** The server can word a waiting line shorter. */
   canShorten(): boolean;
+  /** The server can be told that a chunk was played faster. */
+  canHurry(): boolean;
+  hurried(speech: HurriedSpeech): void;
   speak(request: SpeechRequest): void;
   shorten(request: { lineId: string; text: string; language: string }): void;
   /** Drops every request, the current one included. */
@@ -325,7 +332,7 @@ export class ServerTtsEngine implements TtsEngine, ServerSpeechEvents {
       const chunk = request.chunks[active.chunk];
       if (chunk) {
         const ends = chunk.last && active.request === requests.length - 1;
-        if (!this.play(active, chunk, ends)) return;
+        if (!this.play(active, this.hurried(chunk, request.rate, active.rate), ends)) return;
         if (ends) return;
       } else if (request.complete) {
         active.request += 1;
@@ -340,6 +347,14 @@ export class ServerTtsEngine implements TtsEngine, ServerSpeechEvents {
         });
       }
     }
+  }
+
+  /** Audio made before lines piled up is played faster, without a change of pitch. */
+  private hurried(chunk: SpeechChunk, madeFor: number, wanted: number): SpeechChunk {
+    if (wanted <= NORMAL_RATE || !chunk.audio || !this.server.canHurry()) return chunk;
+    const { audio, cuts } = hurryAudio(chunk.audio, chunk.sampleRate, wanted / madeFor);
+    this.server.hurried({ utteranceId: chunk.utteranceId, seq: chunk.seq, ...cuts });
+    return { ...chunk, audio };
   }
 
   /** False when playback failed at once, which has already moved the utterance on. */

@@ -18,6 +18,7 @@ from app.api.v1.schema.conversation import (
     FinishMessage,
     FoldMessage,
     HelloMessage,
+    HurriedMessage,
     Message,
     PartialMessage,
     PingMessage,
@@ -52,6 +53,7 @@ from app.models.conversation import (
     LineShortened,
     SpeechChunk,
     SpeechFailed,
+    SpeechHurried,
 )
 from app.services.conversation import (
     ConversationError,
@@ -252,6 +254,16 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
             case ShortenMessage():
                 self.session.shorten(
                     line_id=message.line_id, text=message.text, language=message.language
+                )
+            case HurriedMessage():
+                self.session.note_hurried(
+                    SpeechHurried(
+                        utterance_id=message.utterance_id,
+                        seq=message.seq,
+                        step=message.step,
+                        starts=message.starts,
+                        end=message.end,
+                    )
                 )
             case StopSpeakingMessage():
                 self.session.stop_speaking()

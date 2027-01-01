@@ -215,6 +215,17 @@ class ShortenMessage(Message):
     language: str
 
 
+class HurriedMessage(Message):
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+
+    type: Literal["hurried"]
+    utterance_id: str
+    seq: int = Field(ge=0)
+    step: int = Field(gt=0, le=48_000)
+    starts: list[Annotated[int, Field(ge=0)]] = Field(min_length=1, max_length=5_000)
+    end: int = Field(ge=0)
+
+
 class StopSpeakingMessage(Message):
     type: Literal["stop_speaking"]
 
@@ -230,6 +241,7 @@ ClientMessage = Annotated[
     | RemoveParticipantMessage
     | SpeakMessage
     | ShortenMessage
+    | HurriedMessage
     | StopSpeakingMessage,
     Field(discriminator="type"),
 ]
@@ -251,6 +263,7 @@ class ReadyMessage(Message):
     recording: bool
     speech: bool = False
     shortens: bool = False
+    hurries: bool = True
     resume_token: str | None = Field(default=None, repr=False)
     resumed: bool = False
 

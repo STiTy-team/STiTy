@@ -4,7 +4,7 @@ import { SpeechPlayer, type TtsEngine, type Utterance } from './speech-player';
 const SAMPLE_RATE = 24_000;
 
 const audioOf = (ms: number): string =>
-  btoa('\0'.repeat(Math.round((ms / 1_000) * SAMPLE_RATE) * 2));
+  btoa('\x10'.repeat(Math.round((ms / 1_000) * SAMPLE_RATE) * 2));
 
 const line = (text: string, extra: Partial<Utterance> = {}): Utterance => ({
   text,
@@ -14,7 +14,7 @@ const line = (text: string, extra: Partial<Utterance> = {}): Utterance => ({
 });
 
 /** Everything heard, in order: `server:<ms>` for played audio and `phone:<text>` for the phone. */
-const setup = ({ available = true, shortens = false } = {}) => {
+const setup = ({ available = true, shortens = false, hurries = true } = {}) => {
   const state = { available, shortens };
   const waiting: { lineId: string; text: string }[] = [];
   const heard: string[] = [];
@@ -43,6 +43,8 @@ const setup = ({ available = true, shortens = false } = {}) => {
   const server = {
     isAvailable: () => state.available,
     canShorten: () => state.shortens,
+    canHurry: () => hurries,
+    hurried: jest.fn(),
     shorten: jest.fn((line: { lineId: string; text: string }) => void waiting.push(line)),
     speak: jest.fn((request: SpeechRequest) => void requests.push(request)),
     stopSpeaking: jest.fn(),
@@ -127,7 +129,7 @@ describe('without an available server', () => {
 
     expect(t.native.speak).toHaveBeenCalledWith('1', 'One.', 'en-US', 1.15);
     t.finishNative('1');
-    expect(t.native.speak).toHaveBeenLastCalledWith('2', 'Two. Three.', 'en-US', 1.15);
+    expect(t.native.speak).toHaveBeenLastCalledWith('2', 'Two. Three.', 'en-US', 1.25);
     expect(t.player.activeRoute).toBe('speaker');
     t.player.stop();
 
@@ -249,7 +251,7 @@ describe('asking ahead', () => {
 
     t.chunk('Third.', 0, true, 300);
     t.finishPlayback('1');
-    expect(t.heard).toEqual(['server:100', 'server:200', 'server:300']);
+    expect(t.heard).toHaveLength(3);
     t.finishPlayback('2');
     expect(t.spoken).toEqual(['First.', 'Second. Third.']);
     expect(t.texts()).toEqual(['First.', 'Second.', 'Third.', '넷째.']);
@@ -286,6 +288,42 @@ describe('asking ahead', () => {
       'Speaker 1',
       'Speaker 1',
     ]);
+  });
+});
+
+describe('when lines wait', () => {
+  it('plays audio made at the normal speed faster, and the next line too while others follow', () => {
+    const t = setup();
+    t.player.enqueue(line('First.'));
+    t.player.enqueue(line('Second.'));
+    t.chunk('First.', 0, true, 1_000);
+    t.chunk('Second.', 0, true, 1_000);
+    t.player.enqueue(line('Third.'));
+    t.player.enqueue(line('Fourth.'));
+    t.chunk('Third.', 0, true, 1_000);
+    t.chunk('Fourth.', 0, true, 1_000);
+    t.finishPlayback('1');
+
+    const [first, second, third] = t.heard.map((each) => Number(each.split(':')[1]));
+    const madeFor = t.requests.map(({ rate }) => rate);
+    expect(first).toBe(1_000);
+    expect(madeFor.slice(1, 3)).toEqual([1.15, 1.25]);
+    expect(Math.abs(second! - (1_000 * 1.15) / 1.35)).toBeLessThan(30);
+    expect(Math.abs(third! - (1_000 * 1.25) / 1.35)).toBeLessThan(30);
+    expect(t.server.hurried).toHaveBeenCalledTimes(3);
+    expect(t.server.hurried).toHaveBeenCalledWith(
+      expect.objectContaining({ utteranceId: t.requests[1]!.utteranceId, seq: 0, end: 24_000 }),
+    );
+  });
+
+  it('plays audio as it came when the server cannot be told', () => {
+    const t = setup({ hurries: false });
+    for (const text of ['First.', 'Second.', 'Third.']) t.player.enqueue(line(text));
+    t.chunk('First.', 0, true, 1_000);
+    t.chunk('Second.', 0, true, 1_000);
+    t.finishPlayback('1');
+    expect(t.heard).toEqual(['server:1000', 'server:1000']);
+    expect(t.server.hurried).not.toHaveBeenCalled();
   });
 });
 

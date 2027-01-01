@@ -241,6 +241,15 @@ class SpeechChunk:
 
 
 @dataclass(frozen=True)
+class SpeechHurried:
+    utterance_id: str
+    seq: int
+    step: int
+    starts: list[int]
+    end: int
+
+
+@dataclass(frozen=True)
 class SpeechFailed:
     utterance_id: str
     reason: str

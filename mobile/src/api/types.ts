@@ -6,6 +6,7 @@ import type { AsrSessionHandlers, SessionLanguages, StartOptions } from '@/api/l
 import type {
   ConversationContext,
   DeviceInfo,
+  HurriedReport,
   ShortenRequest,
   SpeakRequest,
 } from '@/api/live/ws/protocol';
@@ -107,6 +108,8 @@ export type LiveSession = {
   speech: boolean;
   /** The server offered shorter wordings for lines that wait; answers arrive in `onShortened`. */
   shortens: boolean;
+  /** The server wants to know when its speech is played faster. */
+  hurries: boolean;
   /** Takes this seat back after a lost connection; null when the server can't keep one. */
   resumeToken: string | null;
   /** The seat was taken back: same room, same speaker numbers. */
@@ -125,6 +128,7 @@ export type LiveSession = {
   removeParticipant(participantId: string): void;
   speak(request: SpeakRequest): void;
   shorten(request: ShortenRequest): void;
+  hurried(report: HurriedReport): void;
   /** Drops everything this phone asked the server to speak. */
   stopSpeaking(): void;
   logSpeech(entry: { text: string; lang: string; start: string; end: string }): void;

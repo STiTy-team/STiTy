@@ -13,7 +13,7 @@ from core.utils import logging
 from core.utils.audio import SAMPLING_RATE, MultiChannelAudio, from_pcm_bytes
 
 from app.models.audio import ConversationAudio
-from app.models.conversation import ConversationEvent, SpeechChunk
+from app.models.conversation import ConversationEvent, SpeechChunk, SpeechHurried
 from app.services.metrics import METRICS
 
 log = logging.getLogger(__name__)
@@ -46,7 +46,9 @@ class RoomEcho:
         self._broken = False
         self._recover_bargein = bool(recover_bargein)
         self._detector = EchoDetector()
-        self._sent: deque[tuple[SpeechChunk, float]] = deque()
+        self._sent: deque[tuple[SpeechChunk, float, str]] = deque()
+        self._hurried: deque[tuple[SpeechHurried, str]] = deque()
+        self._sample_rate = 0
         self._recent: deque[tuple[float, np.ndarray]] = deque()
         self._audible_until = float("-inf")
         self._previous_end = 0.0
@@ -55,12 +57,16 @@ class RoomEcho:
     def recovers_bargein(self) -> bool:
         return self._recover_bargein and not self._broken
 
-    def note_sent(self, chunk: SpeechChunk) -> None:
+    def note_sent(self, chunk: SpeechChunk, listener: str = "") -> None:
         if self._broken:
             return
         now = self._audio.seconds
         self._audible_until = max(now, self._audible_until) + chunk.seconds
-        self._sent.append((chunk, now))
+        self._sent.append((chunk, now, listener))
+
+    def note_hurried(self, hurried: SpeechHurried, listener: str = "") -> None:
+        if not self._broken:
+            self._hurried.append((hurried, listener))
 
     def hear(self, chunk: MultiChannelAudio) -> None:
         if self._broken:
@@ -151,9 +157,20 @@ class RoomEcho:
         end: float,
     ) -> tuple[float, np.ndarray]:
         while self._sent:
-            chunk, at_sec = self._sent.popleft()
+            chunk, at_sec, listener = self._sent.popleft()
             samples = from_pcm_bytes(base64.b64decode(chunk.audio))
-            self._detector.note_spoken(chunk.text, samples, chunk.sample_rate, at_sec)
+            self._sample_rate = chunk.sample_rate
+            self._detector.note_spoken(
+                chunk.text, samples, chunk.sample_rate, at_sec, key=(listener, chunk.utterance_id, chunk.seq)
+            )
+        while self._hurried and self._sample_rate:
+            hurried, listener = self._hurried.popleft()
+            self._detector.note_played_faster(
+                (listener, hurried.utterance_id, hurried.seq),
+                hurried.step / self._sample_rate,
+                [start / self._sample_rate for start in hurried.starts],
+                hurried.end / self._sample_rate,
+            )
         start = max(start, recent[0][0]) if recent else start
         pieces = [np.zeros(0, dtype=np.float32)]
         for at, samples in recent:
@@ -192,5 +209,6 @@ class RoomEcho:
         self._broken = True
         self._recent.clear()
         self._sent.clear()
+        self._hurried.clear()
         METRICS.inc("stity_echo_check_failed_total")
         log.exception("Stopped looking for our own speech in this room")

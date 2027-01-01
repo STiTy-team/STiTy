@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.api.v1.schema.conversation import SpeakMessage, SpeechMessage, client_message
-from app.models.conversation import Conversation, Inbox, Participant
+from app.models.conversation import Conversation, Inbox, Participant, SpeechHurried
 from app.services.conversation.session import ConversationSession
 
 from app.services.speech import LineShortener
@@ -82,6 +82,23 @@ class SpeechProtocolTests(SpeechTestCase):
             await stream.aclose()
         self.assertIs(sent["ready"]["shortens"], True)
         self.assertEqual(sent["shortened"], {"type": "shortened", "lineId": "3", "text": "A lo"})
+
+    async def test_a_phone_tells_what_it_played_faster(self):
+        handler = await self.handler(await self.open())
+        noted = []
+        handler.session.conversation = SimpleNamespace(
+            echo=SimpleNamespace(note_hurried=lambda hurried, listener: noted.append((hurried, listener)))
+        )
+        report = '{"type":"hurried","utteranceId":17,"seq":2,"step":480,"starts":[0,610],"end":1500}'
+        await handler.handle_message(client_message.validate_json(report))
+        self.assertEqual(
+            noted, [(SpeechHurried("17", 2, 480, [0, 610], 1500), handler.session.participant.id)]
+        )
+        handler.session.conversation = SimpleNamespace(echo=None)
+        await handler.handle_message(client_message.validate_json(report))
+        for bad in ('"step":0', '"starts":[]', '"starts":[-1]'):
+            with self.assertRaises(ValueError):
+                client_message.validate_json(f'{{"type":"hurried","utteranceId":1,"seq":0,"step":1,"starts":[0],"end":1,{bad}}}')
 
     async def test_recording_keeps_the_length_of_speech_but_not_its_audio(self):
         handler = await self.handler(await self.open())

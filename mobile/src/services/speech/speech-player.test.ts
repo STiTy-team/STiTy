@@ -83,7 +83,7 @@ describe('SpeechPlayer', () => {
       '2',
       'If we leave now, we will make the train.',
       'en-US',
-      1.15,
+      1.25,
     );
 
     player.dispose();
@@ -203,7 +203,7 @@ describe('SpeechPlayer', () => {
     p2.enqueue({ text: '你好', language: 'zh', route: 'speaker' });
     p2.enqueue({ text: '世界', language: 'zh', route: 'speaker' });
     mockAudio.__emit('onSpeechFailed', { utteranceId: '1' });
-    expect(mockAudio.speak).toHaveBeenLastCalledWith('2', '你好世界', 'zh-CN', 1.15);
+    expect(mockAudio.speak).toHaveBeenLastCalledWith('2', '你好世界', 'zh-CN', 1.25);
     mockAudio.__emit('onSpeechFailed', { utteranceId: '2' });
     expect(p2.isSpeaking).toBe(false);
     expect(failStates).toEqual([true, false]);

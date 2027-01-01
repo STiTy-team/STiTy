@@ -23,6 +23,8 @@ const readySchema = z.object({
   speech: z.boolean().default(false),
   /** The server can say a waiting line shorter on `shorten`. */
   shortens: z.boolean().default(false),
+  /** The server wants to know with `hurried` when its speech is played faster. */
+  hurries: z.boolean().default(false),
   /** Takes this seat back on a new connection. Private: it goes nowhere but into `start`. */
   resumeToken: z.string().nullable().default(null),
   /** This connection took the seat back, so the room and its speaker numbers went on. */
@@ -230,6 +232,15 @@ export type SpeakRequest = {
 
 export type ShortenRequest = { lineId: string; text: string; language: string };
 
+/** The samples of a speech chunk that were played: `step` from each start, then the rest up to `end`. */
+export type HurriedReport = {
+  utteranceId: string;
+  seq: number;
+  step: number;
+  starts: number[];
+  end: number;
+};
+
 export type ClientMessage =
   | StartMessage
   | ({
@@ -247,6 +258,7 @@ export type ClientMessage =
   | { type: 'remove_participant'; participantId: string }
   | ({ type: 'speak' } & SpeakRequest)
   | ({ type: 'shorten' } & ShortenRequest)
+  | ({ type: 'hurried' } & HurriedReport)
   | { type: 'stop_speaking' }
   | { type: 'tts_log'; text: string; lang: string; start: string; end: string };
 

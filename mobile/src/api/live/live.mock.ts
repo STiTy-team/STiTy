@@ -63,6 +63,7 @@ const createScriptedLive = ({ script, timing, mocked }: ScriptedOptions): LiveAp
         participantId: null,
         speech: false,
         shortens: false,
+        hurries: false,
         resumeToken: null,
         resumed: true,
         get isOpen() {
@@ -78,6 +79,7 @@ const createScriptedLive = ({ script, timing, mocked }: ScriptedOptions): LiveAp
         setAllMics: () => {},
         removeParticipant: () => {},
         speak: () => {},
+        hurried: () => {},
         shorten: () => {},
         stopSpeaking: () => {},
         logSpeech: () => {},

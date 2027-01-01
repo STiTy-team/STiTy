@@ -8,6 +8,7 @@ import type {
   PartialMessage,
   RoomMessage,
   ShortenedMessage,
+  HurriedReport,
   ShortenRequest,
   SpeakRequest,
   SpeechFailedMessage,
@@ -53,6 +54,7 @@ type SessionReady = {
   participantId: string | null;
   speech: boolean;
   shortens: boolean;
+  hurries: boolean;
   resumeToken: string | null;
   resumed: boolean;
 };
@@ -113,6 +115,7 @@ export class AsrSession {
                 participantId: message.participantId,
                 speech: message.speech,
                 shortens: message.shortens,
+                hurries: message.hurries,
                 resumeToken: message.resumeToken,
                 resumed: message.resumed,
               });
@@ -217,6 +220,10 @@ export class AsrSession {
 
   shorten(request: ShortenRequest): void {
     this.connection?.send({ type: 'shorten', ...request });
+  }
+
+  hurried(report: HurriedReport): void {
+    this.connection?.send({ type: 'hurried', ...report });
   }
 
   stopSpeaking(): void {
