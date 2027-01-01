@@ -241,6 +241,7 @@ class CohereTranscriber(Transcriber):
     heard_language = ""
     latin_language = ""
     current_speaker = ""
+    speaker_scores: tuple[float, ...] = ()
 
     @classmethod
     def validate(cls, options: dict, *, kind: str = "transcription") -> dict:
@@ -333,6 +334,7 @@ class CohereTranscriber(Transcriber):
         self.heard_language = self.language
         self.latin_language = ""
         self.current_speaker = ""
+        self.speaker_scores = ()
         self._reset_speakers = True
         self.streaming = False
         self.confirmed = ""
@@ -586,6 +588,7 @@ class CohereTranscriber(Transcriber):
         self._take(await self._send(b"S", json.dumps(start).encode()))
         self._reset_speakers = False
         self.current_speaker = ""
+        self.speaker_scores = ()
         self.streaming = True
 
     async def _send(self, op: bytes, payload: bytes) -> dict:
@@ -660,6 +663,7 @@ class CohereTranscriber(Transcriber):
         self.latin_language = reply.get("latin") or self.latin_language
         if "speaker" in reply:
             self.current_speaker = reply.get("speaker") or ""
+            self.speaker_scores = tuple(reply.get("speaker_scores") or ())
         self.confirmed_languages += [self.word_language_heard()] * len(added)
         self.confirmed_speakers += [self.current_speaker] * len(added)
         self.confirmed_scores += scores
@@ -801,6 +805,7 @@ class CohereTranscriber(Transcriber):
                 decision_audio_sec=round(self.fed_samples / audio_mod.SAMPLING_RATE, 3),
                 committed_elapsed_sec=round(timing.elapsed() or 0.0, 4),
                 speaker=speaker,
+                speaker_scores=self.speaker_scores if speaker else (),
             )
         )
 

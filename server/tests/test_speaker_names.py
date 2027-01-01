@@ -90,7 +90,7 @@ class SpeakerNamesInRecordingsTests(unittest.IsolatedAsyncioTestCase):
         handler.session = ConversationSession(service, participant)
         handler.session.conversation = room
         recorded = []
-        handler.recording = SimpleNamespace(message=lambda _, message: recorded.append(message))
+        handler.recording = SimpleNamespace(message=lambda _, message, facts=None: recorded.append(message))
         for text in (
             '{"type":"config","speakerNames":{"Speaker 1":"Minji"},"glossary":["Minji","Euljiro"]}',
             '{"type":"config","glossary":["Minji","Euljiro","Lease"]}',

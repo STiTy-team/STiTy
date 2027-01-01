@@ -219,6 +219,7 @@
     "version": "v{{version}}"
   },
   "developer": {
+    "build": "应用 {{app}} · 服务器 {{server}}",
     "section": "开发者",
     "serverRecording": "在服务器上录音",
     "serverRecordingHint": "为便于调试，服务器会保存此手机的音频和所有消息。只有允许录音的服务器才会录音。",

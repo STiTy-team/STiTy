@@ -219,6 +219,7 @@
     "version": "v{{version}}"
   },
   "developer": {
+    "build": "Aplikasi {{app}} · Server {{server}}",
     "section": "Pengembang",
     "serverRecording": "Rekam di server",
     "serverRecordingHint": "Server menyimpan audio ponsel ini dan semua pesan untuk debugging. Hanya server yang mengizinkannya yang merekam.",

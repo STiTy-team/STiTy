@@ -19,6 +19,8 @@ export const parseWebUrl = (value: unknown): string =>
 
 export const appInfo = {
   version: Constants.expoConfig?.version ?? '0.0.0',
+  /** The commit this app was built from. */
+  build: z.string().catch('unknown').parse(Constants.expoConfig?.extra?.build),
   variant: parseVariant(Constants.expoConfig?.extra?.appVariant),
   /** The hosted web app: `STITY_WEB_URL` at build time. */
   webUrl: parseWebUrl(Constants.expoConfig?.extra?.webUrl),

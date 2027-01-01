@@ -219,6 +219,7 @@
     "version": "v{{version}}"
   },
   "developer": {
+    "build": "Application {{app}} · Serveur {{server}}",
     "section": "Développeur",
     "serverRecording": "Enregistrer sur le serveur",
     "serverRecordingHint": "Le serveur enregistre l'audio de ce téléphone et tous les messages pour le débogage. Seuls les serveurs qui l'autorisent enregistrent.",

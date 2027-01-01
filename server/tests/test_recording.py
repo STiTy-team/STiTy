@@ -27,6 +27,20 @@ class RecordingOnAFullDiskTests(unittest.TestCase):
         self.assertEqual((event["message"], event["audioSeconds"]), ({"type": "start"}, 1.0))
         self.assertEqual(json.loads((self.folder / "meta.json").read_text())["audioSeconds"], 1.0)
 
+    def test_closing_writes_one_row_per_line(self):
+        session = SessionRecording(self.folder, {})
+        final = {
+            "type": "final", "segmentId": 1, "targetLang": "en", "start": "00:00", "end": "00:02",
+            "original": "안녕하세요", "translation": "Hello", "language": "ko",
+            "commitReason": "dot", "unclear": False, "speaker": "Speaker 1",
+        }
+        session.message("out", final, {"confidence": -0.1, "speakerScores": [0.8, 0.2]})
+        session.close()
+        rows = [json.loads(line) for line in (self.folder / "lines.jsonl").read_text().splitlines()]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["translation"], rows[0]["confidence"]), ("Hello", -0.1))
+        self.assertEqual(rows[0]["voiceScores"], [0.8, 0.2])
+
     def test_a_full_disk_ends_the_recording_without_an_error(self):
         session = SessionRecording(self.folder, {})
         with (

@@ -19,6 +19,7 @@ describe('deviceInfo', () => {
       platform: 'android',
       version: '35',
       model: 'Pixel 9',
+      build: expect.any(String),
       headset: true,
     });
   });

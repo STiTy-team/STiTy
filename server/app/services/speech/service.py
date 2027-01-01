@@ -412,6 +412,10 @@ class SpeechService:
                 text=clause.text,
                 sample_rate=reply["sample_rate"],
                 audio=reply["pcm16_b64"],
+                voice=reply.get("voice_id") or "",
+                matched=bool(reply.get("matched")),
+                fallback=reply.get("fallback") or "",
+                sample_sec=reply.get("sample_sec") or 0.0,
             )
         )
         utterance.seq += 1

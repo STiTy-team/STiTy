@@ -219,6 +219,7 @@
     "version": "v{{version}}"
   },
   "developer": {
+    "build": "Aplicación {{app}} · Servidor {{server}}",
     "section": "Desarrollador",
     "serverRecording": "Grabar en el servidor",
     "serverRecordingHint": "El servidor guarda el audio de este teléfono y todos los mensajes para depuración. Solo graban los servidores que lo permiten.",

@@ -275,6 +275,9 @@ class EphemeralVoiceBuffer:
             return None
         return np.concatenate(list(q)).astype(np.float32, copy=False)
 
+    def seconds(self, speaker_id: str) -> float:
+        return self._totals.get(speaker_id, 0) / self.sample_rate
+
     def clear(self, speaker_id: str | None = None) -> None:
         if speaker_id is None:
             self._clips.clear()

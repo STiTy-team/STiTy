@@ -11,7 +11,12 @@ export const AUDIO_FORMAT = {
   chunkSamples: 1_600,
 } as const;
 
-const helloSchema = z.object({ type: z.literal('hello'), message: z.string().optional() });
+const helloSchema = z.object({
+  type: z.literal('hello'),
+  message: z.string().optional(),
+  /** The commit the server runs. */
+  build: z.string().optional(),
+});
 const readySchema = z.object({
   type: z.literal('ready'),
   message: z.string().optional(),
@@ -183,6 +188,8 @@ export type DeviceInfo = {
   platform: string;
   version?: string;
   model?: string;
+  /** The commit this app was built from. */
+  build?: string;
   headset?: boolean;
 };
 

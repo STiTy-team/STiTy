@@ -318,7 +318,7 @@ const AboutFooter = () => {
     <View style={styles.footer}>
       <Text style={styles.disclaimer}>{t('settings.disclaimer')}</Text>
       <Text style={styles.version}>
-        STiTy {t('settings.version', { version: appInfo.version })}
+        STiTy {t('settings.version', { version: appInfo.version })} ({appInfo.build})
       </Text>
       <Text style={styles.version}>{t('about.copyright')}</Text>
     </View>

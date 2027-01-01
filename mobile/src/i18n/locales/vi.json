@@ -219,6 +219,7 @@
     "version": "v{{version}}"
   },
   "developer": {
+    "build": "Ứng dụng {{app}} · Máy chủ {{server}}",
     "section": "Nhà phát triển",
     "serverRecording": "Ghi âm trên máy chủ",
     "serverRecordingHint": "Máy chủ lưu âm thanh của điện thoại này và mọi tin nhắn để gỡ lỗi. Chỉ những máy chủ cho phép mới ghi âm.",

@@ -109,6 +109,14 @@ def serve_stdio(*, mode: str, num_threads: int, total_step: int, tau: float, pin
                     override_voice=override,
                 )
                 audio = res.audio
+                if not spk:
+                    fallback = "no speaker"
+                elif profile is None or profile.voiced_sec < MIN_VOICED_SEC:
+                    fallback = "no speech sample"
+                elif conv is not None and not res.cloned:
+                    fallback = "sample too short to clone"
+                else:
+                    fallback = ""
                 if req.get("tail_sec") is not None:
                     audio = trim_silence(audio, res.sample_rate, tail_sec=float(req["tail_sec"]))
                 out_sr = int(req.get("sample_rate") or res.sample_rate)
@@ -122,6 +130,8 @@ def serve_stdio(*, mode: str, num_threads: int, total_step: int, tau: float, pin
                     or (profile is not None and profile.voiced_sec >= MIN_VOICED_SEC),
                     "voice_id": res.voice_id,
                     "cloned": res.cloned,
+                    "fallback": fallback,
+                    "sample_sec": round(vbuf.seconds(spk), 1),
                     "rtf": res.rtf,
                     "synth_ms": res.synth_ms,
                     "pcm16_b64": _encode_pcm16_b64(audio),

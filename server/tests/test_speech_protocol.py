@@ -103,7 +103,7 @@ class SpeechProtocolTests(SpeechTestCase):
     async def test_recording_keeps_the_length_of_speech_but_not_its_audio(self):
         handler = await self.handler(await self.open())
         recorded = []
-        handler.recording = SimpleNamespace(message=lambda direction, message: recorded.append(message))
+        handler.recording = SimpleNamespace(message=lambda direction, message, facts=None: recorded.append(message))
         audio = base64.b64encode(bytes(24000)).decode()
 
         async def messages():

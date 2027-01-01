@@ -16,3 +16,10 @@ describe('parseWebUrl', () => {
     expect(parseWebUrl(exp.extra?.webUrl)).toMatch(/^https?:\/\//);
   });
 });
+
+describe('the build number', () => {
+  it('is the commit the real app config is built from', () => {
+    const { exp } = getConfig(process.cwd(), { skipSDKVersionRequirement: true });
+    expect(exp.extra?.build).toMatch(/^([0-9a-f]{8,}\+?|unknown)$/);
+  });
+});

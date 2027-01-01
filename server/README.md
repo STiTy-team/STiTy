@@ -134,8 +134,9 @@ Each time recording turns on it writes a new folder,
 | File | What |
 |---|---|
 | `audio.wav` | Every PCM frame the client sent while recording, 16 kHz mono s16le |
-| `events.jsonl` | Every JSON message in both directions except `ping` and `pong` (`speech` without its audio, but with its length as `audioSeconds`; `start` and `config` without the names given to speakers; `start` and `ready` without `resumeToken`): `{"t", "audioSeconds", "direction": "in"\|"out", "message"}`. `t` is seconds since the connection opened, `audioSeconds` how much audio had arrived by then |
-| `meta.json` | Participant id, the `device` from `start`, pipeline file name, the `serverConfig` the client got in `hello`, start time; end time and audio length are added when recording stops |
+| `events.jsonl` | Every JSON message in both directions except `ping` and `pong` (`speech` without its audio, but with its length as `audioSeconds`; `start` and `config` without the names given to speakers; `start` and `ready` without `resumeToken`): `{"t", "audioSeconds", "direction": "in"\|"out", "message"}`. `t` is seconds since the connection opened, `audioSeconds` how much audio had arrived by then. `facts` is kept on some `out` messages and never sent: a line's `confidence` and the voice scores of its two nearest speakers, and for each piece of speech the `voice` it used, whether it `matched` the speaker, the reason for a `fallback` and the seconds of speech the voice was learned from |
+| `lines.jsonl` | One row per line and language, written when recording stops: first and last speaker label, scores, when it was shown and translated, the parts of its translation, why a translation is `missing`, and every spoken clip with its voices. A clip that fits no line gets a row with `line: null`. After a crash: `cd server && PYTHONPATH=.:.. uv run python -m app.services.line_log <folder>` |
+| `meta.json` | Participant id, the `device` from `start` (with the app's build), pipeline file name, the server's `build`, the `serverConfig` the client got in `hello`, start time; end time and audio length are added when recording stops |
 
 While any client records, the transcription worker also writes the whole room to a sibling
 `<time>-room-<conversation id>/` folder: `tracks/<participant id>.wav` for each client, padded with
@@ -247,7 +248,8 @@ in the room stage (`zero`, `brig`) are not covered, nor is the voice of the phon
 
 ## Health
 
-`GET /api/v1/healthz` always answers 200. `status` is `ok` or `degraded`; `runtime` counts rooms and
+`GET /api/v1/healthz` always answers 200. `build` is the commit the server runs, with `+` if its
+files were edited since (`STITY_BUILD` sets it where there is no git). `status` is `ok` or `degraded`; `runtime` counts rooms and
 workers; `workers` says what is wrong: `recognizer` (`ok`, `behind`, `stalled`), `translation` (`ok`,
 `behind`, `paused`), how many seconds each is behind, lines waiting for a translation, and usage lines
 not on disk yet (`usage_unsaved`). It describes open rooms, so `ok` with no rooms open says nothing

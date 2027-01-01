@@ -62,6 +62,7 @@ from app.services.conversation import (
     ConversationSession,
     SessionReplaced,
 )
+from app.services.build import server_build
 from app.services.recording import RecordingService, SessionRecording
 from app.config import ServerConfig
 
@@ -153,11 +154,11 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
                     pcm_bytes = len(message.audio) * 3 // 4 - message.audio.count("=")
                     encoded["audioSeconds"] = round(pcm_bytes / 2 / message.sample_rate, 3)
                     encoded["audio"] = ""
-                self.recording.message("out", encoded)
+                self.recording.message("out", encoded, message.facts())
             yield message
 
     async def _messages(self) -> AsyncIterator[Message]:
-        yield HelloMessage(server_config=describe(self.config))
+        yield HelloMessage(server_config=describe(self.config), build=server_build())
 
         async for event in self.session.events():
             match event:

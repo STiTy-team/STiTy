@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Response
 
 from app.api.v1.schema.health import HealthResult
 from app.containers import Container
+from app.services.build import server_build
 from app.services.conversation import ConversationService
 from app.services.health import HealthService
 from app.services.metrics import METRICS
@@ -18,6 +19,7 @@ async def healthz(
 ):
     return HealthResult(
         status=service.check(conversations),
+        build=server_build(),
         pipeline=service.pipeline(),
         runtime=service.runtime(conversations),
         workers=conversations.worker_health(),

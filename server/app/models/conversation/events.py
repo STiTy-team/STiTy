@@ -24,6 +24,8 @@ class ConversationEvent:
     ended_at: float
     sources: tuple[SegmentSource, ...] = ()
     dropped: bool = False
+    confidence: float | None = None
+    speaker_scores: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -67,7 +69,12 @@ class SegmentTimeline:
         if isinstance(record, Transcribed):
             self._started_at, self._last_ended_at = None, heard_to
         return ConversationEvent(
-            SegmentId(self._conversation_id, number), record, started_at, heard_to
+            SegmentId(self._conversation_id, number),
+            record,
+            started_at,
+            heard_to,
+            confidence=getattr(record, "confidence", None),
+            speaker_scores=getattr(record, "speaker_scores", ()),
         )
 
     def _stamp_stream(
@@ -135,6 +142,8 @@ class FinalOutput:
     speaker: str = ""
     pending: bool = False
     """The translation is still coming, as another final of this segment and target."""
+    confidence: float | None = None
+    speaker_scores: tuple[float, ...] = ()
 
     @classmethod
     def untranslated(cls, event: ConversationEvent, target_lang: str, *, pending: bool) -> Self:
@@ -155,6 +164,8 @@ class FinalOutput:
             sources=event.sources,
             unclear=bool(getattr(record, "unclear", False)),
             speaker=str(getattr(record, "speaker", "") or ""),
+            confidence=event.confidence,
+            speaker_scores=event.speaker_scores,
         )
 
 
@@ -239,6 +250,10 @@ class SpeechChunk:
     text: str
     sample_rate: int
     audio: str
+    voice: str = ""
+    matched: bool = False
+    fallback: str = ""
+    sample_sec: float = 0.0
 
     @property
     def seconds(self) -> float:

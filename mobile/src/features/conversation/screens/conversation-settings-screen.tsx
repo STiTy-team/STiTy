@@ -26,6 +26,7 @@ import {
   type AddOns,
 } from '@/features/conversation/model/conversation-preferences';
 import { useConversationStore } from '@/features/conversation/model/conversation-store';
+import { useServerStore } from '@/stores/server-store';
 import { makeStyles, radius, spacing, typography } from '@/theme';
 
 /** Settings of the running conversation. Every change applies at once; nothing pauses. */
@@ -40,6 +41,7 @@ export const ConversationSettingsScreen = () => {
   const serverVoice = useConversationPreferences((state) => state.serverVoice);
   const serverSpeech = useConversationStore((state) => state.serverSpeech);
   const serverRecording = useConversationPreferences((state) => state.serverRecording);
+  const serverBuild = useServerStore((state) => state.build);
   const addOns = useConversationPreferences(
     useShallow((state): AddOns => ({
       holdToTalk: state.holdToTalk,
@@ -136,7 +138,9 @@ export const ConversationSettingsScreen = () => {
         <ListSection footer={t('present.hint')}>
           <ListRow title={t('present.start')} chevron onPress={() => router.replace('/present')} />
         </ListSection>
-        <ListSection>
+        <ListSection
+          footer={t('developer.build', { app: appInfo.build, server: serverBuild ?? '?' })}
+        >
           <ListRow
             title={t('conversation.end')}
             tone="destructive"

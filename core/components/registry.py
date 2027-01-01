@@ -64,6 +64,7 @@ class Transcribed(Record):
     committed_elapsed_sec: float
     confidence: float | None = None
     speaker: str = ""
+    speaker_scores: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)

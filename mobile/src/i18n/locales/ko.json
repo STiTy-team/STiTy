@@ -219,6 +219,7 @@
     "version": "v{{version}}"
   },
   "developer": {
+    "build": "앱 {{app}} · 서버 {{server}}",
     "section": "개발자",
     "serverRecording": "서버에 녹음",
     "serverRecordingHint": "디버깅을 위해 서버가 이 휴대폰의 오디오와 모든 메시지를 저장해요. 녹음을 허용한 서버에서만 저장돼요.",

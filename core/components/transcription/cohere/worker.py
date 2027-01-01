@@ -1348,6 +1348,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         ready_end_eol=stream.ready_end_eol_text,
                         step=stream.step_count,
                         speaker=stream.speaker,
+                        speaker_scores=speaker_tracker.last_scores,
                         overlap=stream.overlap,
                         overlap_prob=stream.overlap_prob,
                         secondary=stream.pop_secondary(),
@@ -1384,6 +1385,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         latin=stream.latin_language,
                         **stream.new_words(),
                         speaker=stream.speaker,
+                        speaker_scores=speaker_tracker.last_scores,
                         secondary=stream.pop_secondary(),
                     )
                     stream = None

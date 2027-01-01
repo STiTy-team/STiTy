@@ -26,7 +26,7 @@ The contract between the conversation server (`server/`, message models in
 
 | `type` | Key fields | Purpose |
 |---|---|---|
-| `hello` | `message`, `serverConfig` | Connected |
+| `hello` | `message`, `serverConfig`, `build` | Connected. `build` is the commit the server runs, with `+` if its files were edited since |
 | `ready` | `message`, `conversationId`, `participantId`, `speech`, `shortens`, `hurries`, `endsLines`, `resumeToken`, `resumed` | Streaming initialized. `speech` is true when the server can answer `speak`, `shortens` when it can answer `shorten`, `hurries` when it takes `hurried`, `endsLines` when it takes `end_line`; for the last two see [Reconnecting](#reconnecting) |
 | `pong` | — | Answer to `ping` |
 | `capacity` | `active`, `max` | Rooms open now and the most this server opens (`STITY_ROOMS__MAX_OPEN`). Sent only with a limit, and only to a connection that has not sent `start`: once after `hello`, then whenever the server becomes full or stops being full. On a full server a `start` that would open a room is refused with 4429 `server_full`; joining an open room and taking a seat back still work |

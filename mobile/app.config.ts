@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -32,6 +33,23 @@ const webUrl = (projectRoot: string): string => {
     ? readFileSync(repositoryEnv, 'utf8').match(/^STITY_WEB_URL=(.+)$/m)?.[1]
     : undefined;
   return (process.env.STITY_WEB_URL ?? saved ?? HOSTED_WEB_URL).trim().replace(/\/+$/, '');
+};
+
+/** The commit this app was built from, `+` when its files were edited since. */
+const buildNumber = (projectRoot: string): string => {
+  const given = (process.env.STITY_BUILD ?? process.env.EAS_BUILD_GIT_COMMIT_HASH ?? '').trim();
+  if (given) return given.slice(0, 8);
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-C', projectRoot, ...args], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  try {
+    const edited = git('status', '--porcelain', '--untracked-files=no', '--', '.');
+    return git('rev-parse', '--short=8', 'HEAD') + (edited ? '+' : '');
+  } catch {
+    return 'unknown';
+  }
 };
 
 export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
@@ -113,6 +131,7 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
     },
     extra: {
       appVariant: VARIANT,
+      build: buildNumber(projectRoot),
       features: application.features,
       webUrl: webUrl(projectRoot),
       eas: { projectId: EAS_PROJECT_ID },

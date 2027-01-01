@@ -27,7 +27,7 @@ from app.models.conversation import (
 ConversationId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]+$", max_length=64)]
 
 
-DEVICE_FIELDS = ("platform", "version", "model", "headset")
+DEVICE_FIELDS = ("platform", "version", "model", "headset", "build")
 DEVICE_VALUE_LENGTH = 64
 MAX_TOPIC_LENGTH = 120
 MAX_GLOSSARY_TERMS = 32
@@ -80,6 +80,10 @@ class Message(BaseModel):
 
     def encode(self) -> dict:
         return self.model_dump(by_alias=True)
+
+    def facts(self) -> dict:
+        """What only a recording keeps: how the server came to this message."""
+        return {}
 
 
 class LanguageMessage(Message):
@@ -258,6 +262,7 @@ class HelloMessage(Message):
     type: Literal["hello"] = "hello"
     message: str = "STiTy Server"
     server_config: dict
+    build: str = ""
 
 
 class ReadyMessage(Message):
@@ -292,6 +297,18 @@ class SpeechMessage(Message):
     text: str
     sample_rate: int
     audio: str
+    voice: str = Field(default="", exclude=True)
+    matched: bool = Field(default=False, exclude=True)
+    fallback: str = Field(default="", exclude=True)
+    sample_sec: float = Field(default=0.0, exclude=True)
+
+    def facts(self) -> dict:
+        return {
+            "voice": self.voice,
+            "matched": self.matched,
+            "fallback": self.fallback,
+            "sampleSec": self.sample_sec,
+        }
 
     @classmethod
     def of(cls, chunk: SpeechChunk) -> Self:
@@ -302,6 +319,10 @@ class SpeechMessage(Message):
             text=chunk.text,
             sample_rate=chunk.sample_rate,
             audio=chunk.audio,
+            voice=chunk.voice,
+            matched=chunk.matched,
+            fallback=chunk.fallback,
+            sample_sec=chunk.sample_sec,
         )
 
 
@@ -408,6 +429,11 @@ class FinalMessage(Message):
     pending: bool | None = None
     speaker: str | None = None
     sources: list[SourceMessage] = []
+    confidence: float | None = Field(default=None, exclude=True)
+    speaker_scores: list[float] = Field(default=[], exclude=True)
+
+    def facts(self) -> dict:
+        return {"confidence": self.confidence, "speakerScores": self.speaker_scores}
 
     def encode(self) -> dict:
         return self.model_dump(by_alias=True, exclude_none=True)
@@ -430,6 +456,8 @@ class FinalMessage(Message):
                 SourceMessage(participant_id=s.participant_id, share=s.share)
                 for s in transcript.sources
             ],
+            confidence=transcript.confidence,
+            speaker_scores=list(transcript.speaker_scores),
         )
 
 

@@ -450,7 +450,7 @@ class ReconnectTests(ReconnectBase):
         recorded, logged = [], []
         recorder = SimpleNamespace(
             open=lambda *_: SimpleNamespace(
-                message=lambda _, m: recorded.append(m), audio=lambda _: None, close=lambda: None
+                message=lambda _, m, facts=None: recorded.append(m), audio=lambda _: None, close=lambda: None
             ),
             for_room=lambda _: None,
         )

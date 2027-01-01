@@ -219,6 +219,7 @@
     "version": "v{{version}}"
   },
   "developer": {
+    "build": "アプリ {{app}} · サーバー {{server}}",
     "section": "開発者",
     "serverRecording": "サーバーに録音",
     "serverRecordingHint": "デバッグのため、サーバーがこのスマートフォンの音声とすべてのメッセージを保存します。録音を許可したサーバーでのみ保存されます。",

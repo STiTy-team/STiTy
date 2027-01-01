@@ -193,6 +193,7 @@ class OnlineSpeakerTracker:
         self.max_speakers = max(1, int(max_speakers))
         self.learn_margin = float(learn_margin)
         self._entries: list[_SpeakerEntry] = []
+        self.last_scores: list[float] = []
 
     def reset(
         self,
@@ -208,6 +209,7 @@ class OnlineSpeakerTracker:
         if learn_margin is not None:
             self.learn_margin = float(learn_margin)
         self._entries = []
+        self.last_scores = []
 
     @property
     def speaker_count(self) -> int:
@@ -224,6 +226,10 @@ class OnlineSpeakerTracker:
                 best_sim = sim
                 best_entry = entry
         return best_entry, best_sim
+
+    def _two_best_scores(self, vec: np.ndarray) -> list[float]:
+        scores = sorted((float(np.dot(e.unit, vec)) for e in self._entries), reverse=True)
+        return [round(score, 3) for score in scores[:2]]
 
     def match_vector(self, vec: np.ndarray | None) -> tuple[str, dict[str, int]]:
         unit = _normalize_vector(vec)
@@ -244,7 +250,9 @@ class OnlineSpeakerTracker:
     ) -> str:
         unit = _normalize_vector(vec)
         if unit is None:
+            self.last_scores = []
             return ""
+        self.last_scores = self._two_best_scores(unit)
         entry, sim = self._best_match(unit)
         matched = False
         if entry is not None and sim >= self.threshold:

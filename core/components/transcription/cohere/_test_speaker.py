@@ -36,6 +36,18 @@ class OnlineSpeakerTrackerTest(unittest.TestCase):
         adj_sw, _ = tracker.score_logprobs(v1b, clear_switch_lp, weight=1.0)
         self.assertGreater(adj_sw["en"], adj_sw["ko"])
 
+    def test_it_tells_how_well_the_two_nearest_voices_matched(self):
+        tracker = OnlineSpeakerTracker(threshold=0.5)
+        one, two = np.array([1.0, 0.0], np.float32), np.array([0.0, 1.0], np.float32)
+        tracker.assign_vector(one)
+        self.assertEqual(tracker.last_scores, [])
+        tracker.assign_vector(two)
+        self.assertEqual(tracker.last_scores, [0.0])
+        tracker.assign_vector(np.array([0.8, 0.6], np.float32), learn=False)
+        self.assertEqual(tracker.last_scores, [0.8, 0.6])
+        tracker.assign_vector(None)
+        self.assertEqual(tracker.last_scores, [])
+
     def test_bounded_prior_capacity_guard_and_non_finite_safety(self):
         bounded = apply_language_prior({"ko": -8.0, "en": -0.2}, {"ko": 500}, weight=1.0)
         self.assertGreater(bounded["en"], bounded["ko"])

@@ -9,6 +9,8 @@ export type ServerStatus = 'idle' | 'connecting' | 'ready' | 'unreachable';
 export type ServerSnapshot = {
   status: ServerStatus;
   capacity: { active: number; max: number } | null;
+  /** The commit the server last said it runs. */
+  build?: string;
 };
 
 const HELLO_TIMEOUT_MS = 5_000;
@@ -90,7 +92,7 @@ export class ServerMonitor {
         if (message.type === 'hello') {
           this.clearHelloTimer();
           this.attempt = 0;
-          this.update({ status: 'ready' });
+          this.update({ status: 'ready', build: message.build });
         } else if (message.type === 'capacity') {
           this.updateCapacity(message);
         }
@@ -130,7 +132,8 @@ export class ServerMonitor {
 
   private update(patch: Partial<ServerSnapshot>): void {
     const next = { ...this.snapshot, ...patch };
-    if (next.status === this.snapshot.status && next.capacity === this.snapshot.capacity) return;
+    const { status, capacity, build } = this.snapshot;
+    if (next.status === status && next.capacity === capacity && next.build === build) return;
     this.snapshot = next;
     this.listeners.forEach((listener) => listener(next));
   }

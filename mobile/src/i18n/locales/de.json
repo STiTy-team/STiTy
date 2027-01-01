@@ -219,6 +219,7 @@
     "version": "v{{version}}"
   },
   "developer": {
+    "build": "App {{app}} · Server {{server}}",
     "section": "Entwickler",
     "serverRecording": "Auf dem Server aufzeichnen",
     "serverRecordingHint": "Der Server speichert zur Fehlersuche das Audio dieses Telefons und alle Nachrichten. Nur Server, die es erlauben, zeichnen auf.",

@@ -15,6 +15,8 @@ from core.pipeline import describe
 
 from app.config import ServerConfig
 from app.models.conversation import Conversation, Participant
+from app.services.build import server_build
+from app.services.line_log import write_line_log
 
 log = logging.getLogger(__name__)
 
@@ -52,20 +54,23 @@ class SessionRecording:
         self._attempt(lambda: self._audio.writeframes(pcm))
         self._frames += len(pcm) // SAMPLE_WIDTH
 
-    def message(self, direction: Literal["in", "out"], message: dict) -> None:
+    def message(
+        self, direction: Literal["in", "out"], message: dict, facts: dict | None = None
+    ) -> None:
         event = {
             "t": round(time.monotonic() - self._started, 3),
             "audioSeconds": round(self.audio_seconds, 3),
             "direction": direction,
             "message": message,
+            **({"facts": facts} if facts else {}),
         }
         self._attempt(lambda: print(dumps(event), file=self._events, flush=True))
 
     def close(self) -> None:
-        for finish in (self._audio.close, self._events.close, self._write_meta):
+        for finish in (self._audio.close, self._events.close, self._write_meta, self._write_lines):
             try:
                 finish()
-            except OSError:
+            except Exception:
                 log.exception("Failed to finish recording %s", self.directory)
 
     def _attempt(self, write: Callable[[], None]) -> None:
@@ -76,6 +81,9 @@ class SessionRecording:
         except OSError:
             log.exception("Stopped recording to %s", self.directory)
             self._failed = True
+
+    def _write_lines(self) -> None:
+        write_line_log(self.directory)
 
     def _write_meta(self) -> None:
         write_json(
@@ -194,6 +202,7 @@ class RecordingService:
             {
                 "conversationId": conversation_id,
                 "pipeline": self._pipeline,
+                "build": server_build(),
                 "sampleRate": SAMPLING_RATE,
                 "startedAt": now.isoformat(timespec="seconds"),
             },
@@ -211,6 +220,7 @@ class RecordingService:
             "participantId": participant_id,
             "device": device,
             "pipeline": self._pipeline,
+            "build": server_build(),
             "serverConfig": self._server_config,
             "sampleRate": SAMPLING_RATE,
             "startedAt": now.isoformat(timespec="seconds"),
