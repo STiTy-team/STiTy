@@ -31,9 +31,9 @@ The contract between the conversation server (`server/`, message models in
 | `speech` | `utteranceId`, `seq`, `last`, `text`, `sampleRate`, `audio` | One spoken clause: base64 mono s16le at `sampleRate` (24000). Sent only to the client that asked |
 | `speech_failed` | `utteranceId`, `reason` | That utterance will get no more audio |
 | `shortened` | `lineId`, `text` | The shorter line. Sent only to the client that asked |
-| `config_ok` | `lang`, `targetLang`, `langMap` | Echo of the applied `config` |
-| `partial` | `text`, `language`, `seq` | Uncommitted text so far; the next `partial` or `final` replaces it. An empty one with no `final` before it means the line was dropped |
-| `final` | `segmentId`, `start`, `end`, `original`, `translation`, `language`, `targetLang`, `commitReason`, `pending`? | Committed segment, one per requested target |
+| `config_ok` | `lang`, `targetLang`, `langMap`, `recording` | Echo of the applied `config`. `recording` says whether the server is saving debug audio |
+| `partial` | `text`, `language`, `seq`, `translation`?, `committedTranslation`?, `targetLang`? | Uncommitted text so far; the next `partial` or `final` replaces it. An empty one with no `final` before it means the line was dropped. The last three come together, see [Translation of an open line](#translation-of-an-open-line) |
+| `final` | `segmentId`, `start`, `end`, `original`, `translation`, `language`, `targetLang`, `commitReason`, `unclear`, `pending`?, `speaker`?, `sources` | Committed segment, one per requested target. `unclear` marks a line that may be misheard. `speaker` is the server's label when it separates speakers. `sources` is `[{"participantId", "share"}]`: how much of the sound each phone carried, loudest first |
 | `fold` | `segmentId`, `targetLang`, `original`, `replacement` | A brig pipeline retracts a duplicate: the `final` with that `segmentId` shrinks to `replacement`, or disappears when `replacement` is empty |
 | `audio_hint` | `hint` | This phone's microphone: `move_closer`, `audio_clipping`, or `""` when it is fine again. Each hint is sent once per conversation, and only if the server has hints on |
 
@@ -135,11 +135,23 @@ translation is there. When translation fails, or more than 32 lines wait for it,
 empty `translation` and without `pending`: nothing follows. The same goes for lines still waiting when
 the client leaves.
 
+### Translation of an open line
+
+A pipeline that translates before the sentence ends shows its work in two ways, always with a `targetLang`:
+
+- A `partial` with `committedTranslation` (words that will stay) and `translation` (the rest, which may still change).
+- A `final` with an empty `original` and `commitReason` `lcp` or `early`: one piece of the translation, ready to be
+  shown and spoken. It has the `segmentId` of the line it belongs to. Pieces add up, and the `final` that
+  closes the line carries only what the pieces did not say, which can be nothing.
+
+The same words can arrive both as a piece and inside `committedTranslation`, so don't add one to the other. With
+several targets, match by `segmentId` **and** `targetLang`.
+
 The `brig` pipeline (one ASR for the transcription pane, one direct-translation adapter for every
 target) sends its translation streams as self-contained `final`s — no transcribed/translated pairing —
 and may later send `fold` for a `final` whose text turned out to be a verbatim duplicate of the
 transcript (the transcript usually lands about a second after the adapter). The client edits that
 one committed line and nothing else; the same text stays visible as the transcription-pane `final`.
 
-`commitReason`: `seg` (SEG token), `vad` (silence), `dot` (sentence-ending punctuation), `always` (every chunk), `finish` (stream ended) — the pipeline's commit triggers decide which appear.
+`commitReason`: `seg` (SEG token), `vad` (silence), `dot` (sentence-ending punctuation), `always` (every chunk), `finish` (stream ended), `lcp` and `early` (a piece of an open line's translation), `overlap` (a second person talking at the same time, as a line of its own) — the pipeline's commit triggers decide which appear.
 
