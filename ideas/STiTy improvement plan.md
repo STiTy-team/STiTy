@@ -40,7 +40,6 @@ The number in front of each change is its name on every tab. The order is the ra
 | 17 | **14** Gates for the overlap separation merged today | Edit | Overlap | Fewer duplicates and wrong labels; 0.4–1.6 points at the table | 3 | 0.14 |
 | 18 | **22** 30B translator in ordinary memory, for finished lines | Add | X3, X6 | Unknown in Korean; test decides | 4 | 0.12 |
 | 19 | **21** Decode when a word ends, not every 0.5 s | Edit | Delay | 0.08–0.15 s of hearing delay | 4 | 0.12 |
-| 20 | **19** Reuse the last draft as a guess in Hy-MT2 | Edit | Delay, local profile | 50–90 ms per local draft, same output | 2 | 0.09 |
 | 21 | **13** Re-listen from where the second speaker starts | Add | Overlap | 0.2–0.7 points at the table | 2 | 0.07 |
 
 The gains overlap, so don’t add them up. The codes (T1, X1 and so on) are the failure groups from the digest. Each change has its delay, compute, risk, failure condition and cheapest test on the **Detail by stage** tab.
@@ -62,7 +61,7 @@ The gains overlap, so don’t add them up. The codes (T1, X1 and so on) are the 
 + Language and speaker labels · CAM++ and the language slot (shaded)
 + Translator and release rule · DeepSeek V4.1 Flash or Hy-MT2 (shaded)
 + 11 Korean subject cue
-+ 17 Scene phrase sets · 19, 20, 22 Local models
++ 17 Scene phrase sets · 20, 22 Local models
 + Voice queue and voice · Supertonic-3, optional cloning (shaded)
 + 2 Spoken-line lane
 + Loudspeaker · echo returns to the microphone
@@ -107,7 +106,6 @@ All these weights are my guesses about use, so I scored six situations. Changes 
 | 14 Gated separation | 0.7 | .35 | 0.14 | 0.28 | 0.04 | 0.14 | 0.14 | 0.14 |
 | 22 30B translator in RAM | 1.0 | .25 | 0.12 | 0.12 | 0.12 | 0.12 | 0.12 | 0.30 |
 | 21 Decode at word ends | 0.77 | .30 | 0.12 | 0.12 | 0.12 | 0.12 | 0.12 | 0.12 |
-| 19 Reuse last draft | 0.18 | .70 | 0.09 | 0.09 | 0.09 | 0.09 | 0.09 | 0.23 |
 | 13 Re-listen, second speaker | 0.3 | .35 | 0.07 | 0.15 | 0.02 | 0.07 | 0.07 | 0.07 |
 
 Usual mix means 40% quiet, 40% noisy and 20% table microphone, half of the sessions on a loudspeaker, 30% using the local translator, and **voice on in every session**. The server’s voice is off by default, so if most people only read captions, go by that column.
@@ -226,7 +224,7 @@ All pure speed work together is worth about 65–90 ms on ns and 170–220 ms on
 1. **Wake on the result instead of waiting for the next check** (change 18). Picking up a finished decode still takes 44.6 ms on average (seq 108), almost as long as the decode. An event should bring it under 5 ms on every release.
 2. **Give the CPU models fixed cores** (also 18). ONNX Runtime [starts one busy-waiting thread per core for each model](https://onnxruntime.ai/docs/performance/tune-performance/threading.html) by default. Four or five models can then starve the thread that feeds the GPU. This helps the slowest cases, not the average.
 3. **Move the hybrid profile’s fallback translator to the CPU** (change 20). It speaks only when the cloud stalls, yet I calculate it holds about 2 GB of GPU memory. In 4-bit on the CPU it should take about 0.4–0.55 s per line. Seq 19 saw 5 s on the CPU, very likely without quantization.
-4. **Use the last draft as a guess for the next one** (change 19). The model checks the old words in one pass, so the output stays the same. [A published version](https://arxiv.org/html/2509.21740v2) was 1.26 times faster with no quality change, without Korean. Seq 49 was different: it showed the model its draft, and the model copied itself.
+4. **Use the last draft as a guess for the next one.** Tested: 12.6% faster, but 19% of the outputs changed (`agent/idea_results/19_reuse_last_draft.md`).
 5. **Test a 30B translator in ordinary memory** (change 22), for finished lines only. More below.
 
 ### Your Triton kernels
@@ -397,14 +395,6 @@ Changes are listed by number, which is their name. For the order, see the rankin
 - **Close to an earlier try?** Seq 76 used overlap as a gate on false lines and dropped it. Here it only decides when separation runs.
 - **Cost:** 3 days, CPU only, after the overlap ends. **Risk:** real mixtures stay hard; 2026 systems still leave [47–64% errors](https://arxiv.org/pdf/2607.08111).
 - **Wrong if** duplicates and wrong labels don’t halve at equal recall. **Cheapest test:** the overlaps of the merged check, with and without gates. Compare [a speaker-aware Cohere fine-tune](https://huggingface.co/syvai/cohere-transcribe-diarize) on the same clips.
-
-## 19. Reuse the last draft in Hy-MT2
-
-- **How:** give the last draft as a guess, check it in one pass, and keep the longest part the model would have written anyway. Output stays the same apart from rounding.
-- **Evidence:** [1.26 times faster with unchanged quality](https://arxiv.org/html/2509.21740v2), without Korean. Cohere already does this (seq 115); the translator doesn’t.
-- **Cost:** 2 days, a few MB. Worth 6–12 ms end to end on ns dev and 40–90 ms on held-out v3, local profile only.
-- **Risk:** Korean→English reorders more than the tested pairs, so fewer words survive.
-- **Wrong if** under 30% of a draft is accepted. **Cheapest test:** count matching words between stored consecutive drafts.
 
 ## 20. Fallback translator on the CPU
 
@@ -834,7 +824,7 @@ All 92 seed ideas, the five you marked out of scope, the next-steps report and t
 | TR-07 | Glossary built from earlier turns | Seq 141, −.0015 | Ranked #6 | Retry with proof rules. −.0015 is far below the noise, so it showed nothing. |
 | TR-08 | Return speak, hold or confidence | Not tried | Test first | Ask for one marker after the safe part, in the lab only. |
 | TR-09 | Hard prefix forcing or prompt only | Partly | Already in | Seq 47–49. |
-| TR-10 | Reuse the last draft as a guess | Prompt cache only | Ranked #19 | Same output, fewer steps. Local profile only. |
+| TR-10 | Reuse the last draft as a guess | Prompt cache only | Tested, missed its mark | fewer steps. Local profile only. |
 
 ## Your seed list: interpreter techniques and repair
 
@@ -957,7 +947,7 @@ How to read the verdicts is explained on the **Every idea** tab.
 | Idea | Verdict | Why | From |
 | --- | --- | --- | --- |
 | Pick up finished results by signal instead of checking on a timer | Ranked #18 | Pickup still takes 44.6 ms on average; a signal could bring it under 5 ms (estimate). | 31; seq 108 |
-| Reuse the last translation draft as a guess that the local translator checks | Ranked #19 | Same output, 50–145 ms less per call; on short lines most of that is already hidden (estimates). | 31, 32, 33, 35 |
+| Reuse the last translation draft as a guess that the local translator checks | Tested, missed its mark | 50–145 ms less per call; on short lines most of that is already hidden (estimates). | 31, 32, 33, 35 |
 | Decode when a word ends, spotted from an early recognizer layer | Ranked #21 | 80–150 ms less hearing delay with equally many decodes (estimate); Korean quality of that layer is unknown. | 31 |
 | Profile one decode step by step before writing more kernels | Do | Nobody knows where the 60 ms per decode goes; about one day decides most rows below. | 31, 32 |
 | Check the 8-bit kernels for a known Triton rounding bug | Do | A ten-minute check. The hand-written kernels probably avoid it; only compiler-generated ones need a look. | 31, second pass |
@@ -1108,14 +1098,14 @@ How to read the verdicts is explained on the **Every idea** tab.
 | Agreement between loops as a release signal | Later | Weaker than plain certainty on a toy task, .80–.87 against .98–1.00. | 33 |
 | One looped base with a small add-on per language pair | Later | Reached 76 COMET for English–Chinese; pays only with many pairs on one card. | 33 |
 | Looped model small enough to stay in the CPU's cache | Later | Unpublished idea: about 50 million shared weights would fit in 36 MB. No such model exists. | 32 |
-| Redo only the doubtful words of the last draft | Later | Suits repeated translation, but no small Korean model exists; change #19 covers most of it. | 33 |
+| Redo only the doubtful words of the last draft | Later | Suits repeated translation, but no small Korean model exists. | 33 |
 | Korean general models: Kanana, EXAONE, SEED, Mi:dm | Later | No translation scores were found, and licences vary. | 33 |
 | Cut a large expert-mix model down to Korean only | Later | Seen by title only; could let a model like change #22 fit the GPU. | 33 |
 | On-device recurrent recognizer from NeurIPS 2026 | Later | Seen by title only; read it first if Cohere is ever replaced. | 33 |
 | Train Dory for Korean translation | Needs training | Untrained looped models scored near zero at translation, and the speed problem would remain. | 33 |
 | Tiny looped recognizer as the CPU witness | Needs training | 7.7 million weights and 4.6% English error; needs Korean training data. | 33 |
 | Cut the local translator to 24 layers and retrain | Needs training | 8–74 ms less live delay (estimate). | 33 |
-| 16-layer translator that drafts for the full one | Needs training | Same output and faster, but change #19 does this without training. | 33 |
+| 16-layer translator that drafts for the full one | Needs training | Same output and faster. | 33 |
 | Teach the local translator from a stronger one | Needs training | +.006 to .02 COMET, in the local profile only (estimate). | 33 |
 | Nemotron Labs Dory 2.0 4B as the live translator | Not worth it | About three times slower at two loops (estimate), and only English is listed as supported. | 33 |
 | Dory for notes after the conversation | Not worth it | The cloud model already does this, and Korean is Dory's weak side. | 33 |
@@ -1987,11 +1977,11 @@ How to read the verdicts is explained on the **Every idea** tab.
 | Recognizer in 4-bit | Already in | First way to fit the big model; later replaced by 8-bit. | 05; seq 32 |
 | Recognizer in custom 8-bit | Already in | Used in hybrid, local and alpha. Saves memory (2.65 GB), not time: .223 against .195 of real time. | 05, second pass; seq 109, 116, 134 |
 | Guess ahead and verify while recognizing | Already in | Same words, 17% less time, with compiled 8-bit. | 05, 25; seq 115, 116 |
-| Use the previous partial transcript as the guess | Already in | This is what seq 115 does. The translator has no such guess yet (change #19). | 05, 25, second pass; seq 115 |
+| Use the previous partial transcript as the guess | Already in | This is what seq 115 does. | 05, 25, second pass; seq 115 |
 | Use the timing head's text as the guess | Later | 4.4 times faster in print but 12% more errors; decoding is only 60 ms. | 02, 05 |
 | Faster attention cache | Already in | 15–18% less computing. | seq 134 |
 | Custom 8-bit Hy-MT2, two versions | Already in | 2.03 times faster than 4-bit: mean 285 ms, 95.8 word pieces per second. Four hand-written GPU kernels. | 05, second pass; seq 133, 137 |
-| Reuse the last draft to speed up Hy-MT2 | Ranked #19 | Not in the engine today. Worth 30–36 ms on ns, perhaps 200 ms on other sets (estimate). | 04, 22, 31, second pass |
+| Reuse the last draft to speed up Hy-MT2 | Tested, missed its mark | Not in the engine today. Worth 30–36 ms on ns, perhaps 200 ms on other sets (estimate). | 04, 22, 31, second pass |
 | A faster translator, only for speed | Later | Conflict: the plan says no, from 30–36 ms on ns. Other sets gained 200–258 ms. | 25, 30, plan |
 | 4-bit translator | Not worth it | Quality -.03 to -.05 on small models. | 04 |
 | Keep finished encoder work and decode only the tail | Not worth it | Under 30 ms of delay; seq 114 saved 3%. Useful only for more rooms. | 25; seq 114 |
