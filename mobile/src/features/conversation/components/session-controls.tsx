@@ -112,93 +112,95 @@ export const SessionControls = ({ holdToTalk = false, present, onInteract }: Pro
           : [styles.bar, { paddingBottom: Math.max(bottom, spacing.lg) + spacing.sm }]
       }
     >
-      {speaks ? (
-        <SideButton
-          scheme={scheme}
-          icon={muted ? 'volume-mute-outline' : 'volume-high-outline'}
-          caption={muted ? t('conversation.muted') : t('conversation.sound')}
-          accessibilityRole="switch"
-          checked={!muted}
-          onPress={press(() => setMuted(!muted))}
-        />
-      ) : (
-        sideSpacer
-      )}
+      <View style={present ? styles.floatingRow : styles.row}>
+        {speaks ? (
+          <SideButton
+            scheme={scheme}
+            icon={muted ? 'volume-mute-outline' : 'volume-high-outline'}
+            caption={muted ? t('conversation.muted') : t('conversation.sound')}
+            accessibilityRole="switch"
+            checked={!muted}
+            onPress={press(() => setMuted(!muted))}
+          />
+        ) : (
+          sideSpacer
+        )}
 
-      {holdToTalk && live ? (
-        <View style={styles.holdColumn}>
-          <View style={[styles.halo, talking && styles.haloOn]}>
-            <Pressable
-              onPressIn={() => {
-                haptics.press();
-                controller.setTalking(true);
-              }}
-              onPressOut={() => controller.setTalking(false)}
-              accessibilityRole="button"
-              accessibilityLabel={t('conversation.holdToTalk')}
-              accessibilityHint={t('conversation.holdHint')}
-              accessibilityState={{ selected: talking }}
-              style={[styles.hold, talking ? styles.micRecording : styles.micIdle]}
-            >
-              <Ionicons name="mic" size={36} color={colors.onAccent} />
-            </Pressable>
+        {holdToTalk && live ? (
+          <View style={styles.holdColumn}>
+            <View style={[styles.halo, talking && styles.haloOn]}>
+              <Pressable
+                onPressIn={() => {
+                  haptics.press();
+                  controller.setTalking(true);
+                }}
+                onPressOut={() => controller.setTalking(false)}
+                accessibilityRole="button"
+                accessibilityLabel={t('conversation.holdToTalk')}
+                accessibilityHint={t('conversation.holdHint')}
+                accessibilityState={{ selected: talking }}
+                style={[styles.hold, talking ? styles.micRecording : styles.micIdle]}
+              >
+                <Ionicons name="mic" size={36} color={colors.onAccent} />
+              </Pressable>
+            </View>
+            <Text style={styles.holdCaption}>
+              {t(talking ? 'conversation.talking' : 'conversation.holdToTalk')}
+            </Text>
           </View>
-          <Text style={styles.holdCaption}>
-            {t(talking ? 'conversation.talking' : 'conversation.holdToTalk')}
-          </Text>
-        </View>
-      ) : (
-        <View style={styles.micColumn}>
-          <View style={[styles.halo, live && styles.haloOn]}>
-            <Pressable
-              onPress={press(mic.onPress)}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel={mic.label}
-              accessibilityState={{ busy: busy || reconnecting }}
-              style={({ pressed }) => [styles.mic, mic.style, pressed && styles.pressed]}
-            >
-              {ownMicrophone ? (
-                <Ionicons
-                  name="mic"
-                  size={28}
-                  color={reading ? colors.onAccent : colors.onRecording}
-                />
-              ) : busy || reconnecting ? (
-                <ActivityIndicator color={colors.onAccent} />
-              ) : recording ? (
-                <Ionicons name="pause" size={30} color={colors.onRecording} />
-              ) : (
-                <Ionicons
-                  name={phase === 'paused' ? 'mic' : 'refresh'}
-                  size={28}
-                  color={colors.onAccent}
-                />
-              )}
-            </Pressable>
+        ) : (
+          <View style={styles.micColumn}>
+            <View style={[styles.halo, live && styles.haloOn]}>
+              <Pressable
+                onPress={press(mic.onPress)}
+                disabled={busy}
+                accessibilityRole="button"
+                accessibilityLabel={mic.label}
+                accessibilityState={{ busy: busy || reconnecting }}
+                style={({ pressed }) => [styles.mic, mic.style, pressed && styles.pressed]}
+              >
+                {ownMicrophone ? (
+                  <Ionicons
+                    name="mic"
+                    size={28}
+                    color={reading ? colors.onAccent : colors.onRecording}
+                  />
+                ) : busy || reconnecting ? (
+                  <ActivityIndicator color={colors.onAccent} />
+                ) : recording ? (
+                  <Ionicons name="pause" size={30} color={colors.onRecording} />
+                ) : (
+                  <Ionicons
+                    name={phase === 'paused' ? 'mic' : 'refresh'}
+                    size={28}
+                    color={colors.onAccent}
+                  />
+                )}
+              </Pressable>
+            </View>
+            {ownMicrophone && <Text style={styles.holdCaption}>{mic.label}</Text>}
           </View>
-          {ownMicrophone && <Text style={styles.holdCaption}>{mic.label}</Text>}
-        </View>
-      )}
+        )}
 
-      {present ? (
-        <SideButton
-          scheme={scheme}
-          icon="contract-outline"
-          caption={t('present.exit')}
-          onPress={present.onExit}
-        />
-      ) : speaks ? (
-        <SideButton
-          icon={OUTPUT_ICONS[outputMode]}
-          caption={t(`outputModes.${outputMode}`)}
-          accessibilityLabel={`${t('home.outputTitle')}: ${t(`outputModes.${outputMode}`)}`}
-          accessibilityHint={t(`outputModes.${nextOutput}`)}
-          onPress={press(() => setOutputMode(nextOutput))}
-        />
-      ) : (
-        sideSpacer
-      )}
+        {present ? (
+          <SideButton
+            scheme={scheme}
+            icon="contract-outline"
+            caption={t('present.exit')}
+            onPress={present.onExit}
+          />
+        ) : speaks ? (
+          <SideButton
+            icon={OUTPUT_ICONS[outputMode]}
+            caption={t(`outputModes.${outputMode}`)}
+            accessibilityLabel={`${t('home.outputTitle')}: ${t(`outputModes.${outputMode}`)}`}
+            accessibilityHint={t(`outputModes.${nextOutput}`)}
+            onPress={press(() => setOutputMode(nextOutput))}
+          />
+        ) : (
+          sideSpacer
+        )}
+      </View>
     </View>
   );
 };
@@ -254,10 +256,16 @@ const HOLD = 96;
 const HALO = 6;
 
 const useStyles = makeStyles((colors) => ({
-  bar: {
+  row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+  },
+  floatingRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.lg },
+  bar: {
     paddingTop: spacing.md,
     paddingHorizontal: spacing.xxl,
     borderTopWidth: 1,
@@ -265,9 +273,6 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.background,
   },
   floating: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.lg,
     paddingTop: spacing.md,
     paddingBottom: spacing.sm,
     paddingHorizontal: spacing.lg,

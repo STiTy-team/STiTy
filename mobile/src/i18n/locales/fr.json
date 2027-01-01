@@ -180,9 +180,10 @@
   },
   "present": {
     "start": "Présenter",
-    "hint": "Passe le téléphone à l’horizontale et n’affiche que les dernières phrases en grand. Dupliquez l’écran sur une télévision ou un projecteur.",
+    "hint": "Met le téléphone à l’horizontale et affiche les deux langues en grand. Dupliquez l’écran sur une télévision ou un projecteur.",
     "showControls": "Afficher les commandes",
-    "exit": "Quitter"
+    "exit": "Quitter",
+    "scanToRead": "Scannez pour lire sur votre téléphone"
   },
   "errors": {
     "title": "Erreur",
@@ -492,5 +493,10 @@
     "removeMessage": "Cette personne quitte la conversation immédiatement.",
     "removeAction": "Retirer",
     "hostHint": "Vous êtes l’hôte. Quand vous partez, le salon ferme pour tout le monde."
+  },
+  "panel": {
+    "soundSource": "Source sonore",
+    "microphone": "Micro",
+    "inviteHint": "Scannez pour lire sur un téléphone. Dès que quelqu’un rejoint, les traductions ne sont plus lues à voix haute."
   }
 }

@@ -13,12 +13,14 @@ import { FaceToFaceFeed } from '@/features/conversation/components/face-to-face-
 import { InviteSheet } from '@/features/conversation/components/invite-sheet';
 import { LargeFeed } from '@/features/conversation/components/large-feed';
 import { SessionControls } from '@/features/conversation/components/session-controls';
+import { SessionPanel } from '@/features/conversation/components/session-panel';
 import { SessionStatusLine } from '@/features/conversation/components/session-status';
 import { StatusStrip } from '@/features/conversation/components/status-strip';
 import { TalkAnnouncer } from '@/features/conversation/components/talk-announcer';
 import { TranscriptFeed } from '@/features/conversation/components/transcript-feed';
 import { getConversationController } from '@/features/conversation/conversation-runtime';
 import { useEndConversation } from '@/features/conversation/hooks/use-end-conversation';
+import { useWideScreen } from '@/features/conversation/hooks/use-line-layout';
 import { languageName } from '@/features/conversation/language-name';
 import { isInConversation } from '@/features/conversation/model/conversation-machine';
 import { useConversationPreferences } from '@/features/conversation/model/conversation-preferences';
@@ -53,6 +55,7 @@ export const ConversationScreen = () => {
   const screenLayout = useConversationPreferences((state) => state.screenLayout);
   const holdToTalk = useConversationPreferences((state) => state.holdToTalk);
   const canInvite = useConversationStore(selectCanInvite);
+  const panel = useWideScreen() && !demo;
   const [inviting, setInviting] = useState(false);
 
   // Start normally opens this screen with the session already starting; a direct visit starts it.
@@ -109,7 +112,7 @@ export const ConversationScreen = () => {
               label={t('present.start')}
               onPress={() => router.push('/present')}
             />
-            {canInvite && (
+            {canInvite && !panel && (
               <IconButton
                 icon="person-add-outline"
                 label={t('conversation.invite')}
@@ -128,18 +131,23 @@ export const ConversationScreen = () => {
         }
       />
       <StatusStrip />
-      <View style={styles.feed}>
-        {layout === 'faceToFace' ? (
-          <FaceToFaceFeed large={large} />
-        ) : large ? (
-          <LargeFeed table={table} />
-        ) : (
-          <TranscriptFeed table={table} />
-        )}
-        <AudioHintNotice />
+      <View style={styles.body}>
+        <View style={styles.feed}>
+          <View style={styles.feed}>
+            {layout === 'faceToFace' ? (
+              <FaceToFaceFeed large={large} />
+            ) : large ? (
+              <LargeFeed table={table} />
+            ) : (
+              <TranscriptFeed table={table} />
+            )}
+            <AudioHintNotice />
+          </View>
+          <SessionControls holdToTalk={hold} />
+        </View>
+        {panel && <SessionPanel />}
       </View>
       <TalkAnnouncer />
-      <SessionControls holdToTalk={hold} />
       <InviteSheet visible={inviting} onClose={() => setInviting(false)} />
     </SafeAreaView>
   );
@@ -148,5 +156,6 @@ export const ConversationScreen = () => {
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   actions: { flexDirection: 'row' },
-  feed: { flex: 1 },
+  body: { flex: 1, flexDirection: 'row' },
+  feed: { flex: 1, minWidth: 0 },
 }));

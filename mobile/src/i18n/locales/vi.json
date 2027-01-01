@@ -180,9 +180,10 @@
   },
   "present": {
     "start": "Trình chiếu",
-    "hint": "Xoay điện thoại ngang và chỉ hiển thị các câu mới nhất bằng chữ lớn. Phản chiếu màn hình lên TV hoặc máy chiếu.",
+    "hint": "Xoay ngang điện thoại và hiển thị cả hai ngôn ngữ bằng chữ lớn. Hãy chiếu màn hình lên TV hoặc máy chiếu.",
     "showControls": "Hiện nút điều khiển",
-    "exit": "Thoát"
+    "exit": "Thoát",
+    "scanToRead": "Quét để đọc trên điện thoại"
   },
   "errors": {
     "title": "Lỗi",
@@ -491,5 +492,10 @@
     "removeMessage": "Người này sẽ rời cuộc trò chuyện ngay.",
     "removeAction": "Đưa ra",
     "hostHint": "Bạn là chủ phòng. Khi bạn rời đi, phòng sẽ đóng với mọi người."
+  },
+  "panel": {
+    "soundSource": "Nguồn âm thanh",
+    "microphone": "Micrô",
+    "inviteHint": "Quét để cùng đọc trên điện thoại. Khi có người tham gia, bản dịch sẽ không được đọc thành tiếng nữa."
   }
 }

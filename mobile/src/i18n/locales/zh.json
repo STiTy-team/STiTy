@@ -180,9 +180,10 @@
   },
   "present": {
     "start": "演示模式",
-    "hint": "手机转为横屏，只用大字显示最近的几句话。可将屏幕镜像到电视或投影仪。",
+    "hint": "将手机横过来，并排大字显示两种语言。可将屏幕镜像到电视或投影仪。",
     "showControls": "显示控制按钮",
-    "exit": "退出"
+    "exit": "退出",
+    "scanToRead": "扫码后可在手机上阅读"
   },
   "errors": {
     "title": "错误",
@@ -491,5 +492,10 @@
     "removeMessage": "对方会立即离开此对话。",
     "removeAction": "移出",
     "hostHint": "你是房主。你离开后，房间将对所有人关闭。"
+  },
+  "panel": {
+    "soundSource": "声音来源",
+    "microphone": "麦克风",
+    "inviteHint": "用手机扫码即可一起阅读。有人加入后，将不再朗读译文。"
   }
 }

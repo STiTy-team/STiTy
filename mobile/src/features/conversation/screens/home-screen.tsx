@@ -17,6 +17,8 @@ import { openConversation } from '@/features/conversation/conversation-runtime';
 import { selectServerFull, useServerStore } from '@/stores/server-store';
 import { makeStyles, spacing } from '@/theme';
 
+const MAX_WIDTH = 560;
+
 export const HomeScreen = () => {
   const { t } = useTranslation();
   const styles = useStyles();
@@ -76,6 +78,9 @@ const useStyles = makeStyles((colors) => ({
   },
   actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   content: {
+    width: '100%',
+    maxWidth: MAX_WIDTH,
+    alignSelf: 'center',
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     paddingBottom: spacing.xxl,
@@ -83,6 +88,9 @@ const useStyles = makeStyles((colors) => ({
   },
   action: { flex: 1 },
   footer: {
+    width: '100%',
+    maxWidth: MAX_WIDTH,
+    alignSelf: 'center',
     flexDirection: 'row',
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,

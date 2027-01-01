@@ -14,6 +14,7 @@ type Props<Item extends { key: string }> = {
   children: ReactNode;
   liveHeight: number;
   lineCount: number;
+  fullWidth?: boolean;
   t?: TFunction;
 };
 
@@ -23,9 +24,11 @@ export const TalkList = <Item extends { key: string }>({
   children,
   liveHeight,
   lineCount,
+  fullWidth = false,
   t,
 }: Props<Item>) => {
   const styles = useStyles();
+  const column = [styles.column, !fullWidth && styles.readable];
   const listRef = useRef<FlatList<Item>>(null);
   const { following, spacer, placed, returnToEnd, onSpacerLayout, listProps } = useFollow(listRef);
   const [seen, setSeen] = useState(lineCount);
@@ -39,12 +42,12 @@ export const TalkList = <Item extends { key: string }>({
         data={history}
         keyExtractor={({ key }) => key}
         renderItem={({ item, index }) => (
-          <View style={styles.column}>{renderItem(item, history[index - 1])}</View>
+          <View style={column}>{renderItem(item, history[index - 1])}</View>
         )}
         style={[styles.list, !placed && styles.unplaced]}
         ListHeaderComponent={<View style={{ height: spacer }} onLayout={onSpacerLayout} />}
         ListFooterComponent={
-          <View style={[styles.column, styles.live, { minHeight: liveHeight }]}>{children}</View>
+          <View style={[column, styles.live, { minHeight: liveHeight }]}>{children}</View>
         }
         {...listProps}
       />
@@ -58,6 +61,7 @@ export const TalkList = <Item extends { key: string }>({
 const useStyles = makeStyles(() => ({
   list: { flex: 1 },
   unplaced: { opacity: 0 },
-  column: { width: '100%', maxWidth: TALK_MAX_WIDTH, alignSelf: 'center' },
+  column: { width: '100%' },
+  readable: { maxWidth: TALK_MAX_WIDTH, alignSelf: 'center' },
   live: { paddingBottom: spacing.xs },
 }));

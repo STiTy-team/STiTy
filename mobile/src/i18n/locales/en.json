@@ -180,9 +180,10 @@
   },
   "present": {
     "start": "Present",
-    "hint": "Turns the phone sideways and shows only the latest sentences in large text. Mirror the screen to a TV or projector.",
+    "hint": "Turns the phone sideways and shows both languages in large text. Mirror the screen to a TV or projector.",
     "showControls": "Show controls",
-    "exit": "Exit"
+    "exit": "Exit",
+    "scanToRead": "Scan to read on your phone"
   },
   "errors": {
     "title": "Error",
@@ -492,5 +493,10 @@
     "removeMessage": "They leave this conversation right away.",
     "removeAction": "Remove",
     "hostHint": "You're the host. When you leave, this room closes for everyone."
+  },
+  "panel": {
+    "soundSource": "Sound source",
+    "microphone": "Microphone",
+    "inviteHint": "Scan to read along on a phone. Once someone joins, translations are no longer read aloud."
   }
 }

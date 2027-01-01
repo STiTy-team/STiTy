@@ -180,9 +180,10 @@
   },
   "present": {
     "start": "Presentar",
-    "hint": "Gira el teléfono en horizontal y muestra solo las últimas frases en texto grande. Duplica la pantalla en un televisor o proyector.",
+    "hint": "Gira el teléfono y muestra los dos idiomas en texto grande. Duplica la pantalla en un televisor o proyector.",
     "showControls": "Mostrar controles",
-    "exit": "Salir"
+    "exit": "Salir",
+    "scanToRead": "Escanea para leer en tu teléfono"
   },
   "errors": {
     "title": "Error",
@@ -492,5 +493,10 @@
     "removeMessage": "Saldrá de esta conversación de inmediato.",
     "removeAction": "Sacar",
     "hostHint": "Eres el anfitrión. Cuando salgas, la sala se cerrará para todos."
+  },
+  "panel": {
+    "soundSource": "Fuente de sonido",
+    "microphone": "Micrófono",
+    "inviteHint": "Escanea para leer en un teléfono. Cuando alguien se una, las traducciones dejarán de leerse en voz alta."
   }
 }

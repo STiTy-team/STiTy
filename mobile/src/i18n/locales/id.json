@@ -180,9 +180,10 @@
   },
   "present": {
     "start": "Presentasi",
-    "hint": "Memutar ponsel ke mode lanskap dan hanya menampilkan kalimat terbaru dalam teks besar. Cerminkan layar ke TV atau proyektor.",
+    "hint": "Memutar ponsel ke samping dan menampilkan kedua bahasa dengan teks besar. Cerminkan layar ke TV atau proyektor.",
     "showControls": "Tampilkan kontrol",
-    "exit": "Keluar"
+    "exit": "Keluar",
+    "scanToRead": "Pindai untuk membaca di ponsel"
   },
   "errors": {
     "title": "Kesalahan",
@@ -491,5 +492,10 @@
     "removeMessage": "Orang ini langsung keluar dari percakapan.",
     "removeAction": "Keluarkan",
     "hostHint": "Anda tuan rumah. Saat Anda keluar, ruang ini ditutup untuk semua orang."
+  },
+  "panel": {
+    "soundSource": "Sumber suara",
+    "microphone": "Mikrofon",
+    "inviteHint": "Pindai untuk ikut membaca di ponsel. Setelah ada yang bergabung, terjemahan tidak lagi dibacakan."
   }
 }

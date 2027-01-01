@@ -6,6 +6,13 @@ import type { TableLine } from '@/features/conversation/model/table-line';
 import { UNCLEAR_LINE, wrapFor } from '@/features/conversation/text-wrap';
 import { makeStyles, spacing, typography, type ColorScheme } from '@/theme';
 
+const STAND_IN_MIN = 13;
+
+const standInSize = ({ fontSize = 0, lineHeight }: TextStyle): TextStyle => ({
+  fontSize: Math.max(STAND_IN_MIN, Math.round(fontSize * 0.6)),
+  lineHeight,
+});
+
 type CellTextProps = {
   /** The reader's language, for the words that stand in for a translation. */
   language: string;
@@ -32,12 +39,13 @@ export const CellText = ({
   const styles = useStyles(scheme);
   const t = useReaderTranslation(language);
   const wrap = wrapFor(language);
+  const standIn = [styles.missing, size && standInSize(size)];
   if (state === 'folded') return null;
   if (state === 'missing') {
-    return <Text style={styles.missing}>{t('conversation.noTranslation')}</Text>;
+    return <Text style={standIn}>{t('conversation.noTranslation')}</Text>;
   }
   if (state === 'waiting' && !live && !text) {
-    return <Text style={styles.missing}>{t('conversation.translating')}</Text>;
+    return <Text style={standIn}>{t('conversation.translating')}</Text>;
   }
   return (
     <Text

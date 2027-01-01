@@ -180,9 +180,10 @@
   },
   "present": {
     "start": "Präsentieren",
-    "hint": "Dreht das Handy ins Querformat und zeigt nur die letzten Sätze in großer Schrift. Spiegle den Bildschirm auf einen Fernseher oder Projektor.",
+    "hint": "Dreht das Telefon quer und zeigt beide Sprachen groß nebeneinander. Spiegle den Bildschirm auf einen Fernseher oder Projektor.",
     "showControls": "Bedienelemente zeigen",
-    "exit": "Beenden"
+    "exit": "Beenden",
+    "scanToRead": "Scannen und auf dem Telefon mitlesen"
   },
   "errors": {
     "title": "Fehler",
@@ -492,5 +493,10 @@
     "removeMessage": "Die Person verlässt das Gespräch sofort.",
     "removeAction": "Entfernen",
     "hostHint": "Du leitest diesen Raum. Wenn du gehst, wird er für alle geschlossen."
+  },
+  "panel": {
+    "soundSource": "Tonquelle",
+    "microphone": "Mikrofon",
+    "inviteHint": "Scannen und auf dem Telefon mitlesen. Sobald jemand beitritt, werden Übersetzungen nicht mehr vorgelesen."
   }
 }

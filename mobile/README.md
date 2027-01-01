@@ -245,7 +245,10 @@ who the transcript is laid out for:
 
 `model/table-line.ts` decides what goes in each language's place. A late translation shows "Translating …", a
 line without one says that none came, unclear lines have a dotted underline and a label, and words in a third language get a tagged row of their own in the shared table. With one sentence at a time each
-language shows one sentence at a time. Present shows two columns for either shared layout. The demo always plays in Standard.
+language shows one sentence at a time. The demo always plays in Standard.
+
+**From 1000 px** a side panel (`SessionPanel`, 296 px) holds the sound source, the languages, the voice, the people
+in the room and the QR code, beside the talk and never over it.
 
 **Nothing moves while someone talks.** The newest line has its own space at the bottom (`TalkList`) and grows
 down into it. It stays there when it is finished, and steps up once when the next line begins. `useFollow` makes that
@@ -261,7 +264,9 @@ lost and when it is back (`TalkAnnouncer`). Words that may still change are not 
 **Add-ons** (hold to talk, larger text, one sentence full screen, vibrate on translation) are switches in Conversation
 settings, kept in `conversation-preferences.ts`. `largerText` makes every line bigger; `largeText` leaves one sentence, filling the screen; the controller reads them per chunk and per
 translation. **Present mode** (`/present`) shows the same conversation in landscape for a
-mirrored TV or projector. It runs on top of the live screen, so the session never restarts; while
+mirrored TV or projector: two fixed columns, one per language, both live whatever the screen layout is. Finished lines
+are in a softer ink and never fade. The room's QR code is large until the first words and small in the header after that.
+`model/present-sizes.ts` scales everything from a 720-pixel-high design. It runs on top of the live screen, so the session never restarts; while
 it shows, hold to talk is ignored. Its controls are the live screen's `SessionControls` on a dark
 floating bar, so it connects, retries and resumes the same way. A tap on the screen shows or hides
 them; they come up by themselves whenever recording stops. **The intro** (Profile → About) is a scripted session: `getIntroLive()` replays
