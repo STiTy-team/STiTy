@@ -879,8 +879,16 @@ class CohereTranscriber(Transcriber):
                 confidence=self.open_confidence(),
                 vad_silence_sec=sil,
                 speaker=self.current_speaker,
+                mixes_languages=self._mixes_languages(),
             )
         )
+
+    def _mixes_languages(self) -> bool:
+        if not self.settings["split_language_turns"]:
+            return False
+        words = f"{self.confirmed} {self.pending}".split()
+        heard = [*self.confirmed_languages, *[self.word_language_heard()] * len(words)]
+        return bool(turns.language_turns(words, heard[: len(words)]))
 
     def _drain(self) -> list:
         out, self.out = self.out, []

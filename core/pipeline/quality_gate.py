@@ -67,6 +67,9 @@ class QualityGate:
         repeats = context[-(LOOP_REPEATS - 1) :] == [text] * (LOOP_REPEATS - 1)
         return is_looping(text) or (is_long and repeats)
 
+    def is_newcomer(self, language: str, met: frozenset[str]) -> bool:
+        return self.newcomer_confidence is not None and bool(language) and language not in met
+
     def is_unproven(
         self,
         item: Transcribed,

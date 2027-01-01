@@ -178,6 +178,8 @@ class RevisingTranslationProcessor(Processor):
             return []
         if self.gate.is_unclear(item.confidence):
             return []
+        if item.mixes_languages or self.gate.is_newcomer(item.language, self.memory.met_languages):
+            return []
         confirmed = item.confirmed.strip()
         pending = item.pending.strip()
         min_commit = self._min_commit_words()
