@@ -43,6 +43,8 @@ export const SessionControls = ({ holdToTalk = false, present, onInteract }: Pro
   const controller = getConversationController();
   const phase = useConversationStore((state) => state.phase);
   const talking = useConversationStore((state) => state.talking);
+  const guest = useConversationStore((state) => state.guest);
+  const reading = useConversationStore((state) => state.reading);
   const speechAvailable = useSpeechAvailable();
   const serverVoice = useConversationPreferences((state) => state.serverVoice);
   const speaks = speechAvailable && (hasOwnVoice || serverVoice);
@@ -59,31 +61,46 @@ export const SessionControls = ({ holdToTalk = false, present, onInteract }: Pro
   const busy = (isConnecting(phase) && !reconnecting) || phase === 'ending';
   const recording = phase === 'recording';
 
+  const ownMicrophone = guest && (recording || reconnecting);
+  const live = recording && !reading;
+
   const mic = busy
     ? { label: t('conversation.connecting'), onPress: () => {}, style: styles.micIdle }
-    : recording
-      ? {
-          label: t('conversation.pause'),
-          onPress: () => controller.pause(),
-          style: styles.micRecording,
-        }
-      : reconnecting
+    : ownMicrophone
+      ? reading
+        ? {
+            label: t('conversation.turnMicrophoneOn'),
+            onPress: () => void controller.turnMicrophoneOn(),
+            style: styles.micIdle,
+          }
+        : {
+            label: t('conversation.turnMicrophoneOff'),
+            onPress: () => controller.turnMicrophoneOff(),
+            style: styles.micRecording,
+          }
+      : recording
         ? {
             label: t('conversation.pause'),
             onPress: () => controller.pause(),
-            style: styles.micIdle,
+            style: styles.micRecording,
           }
-        : phase === 'paused'
+        : reconnecting
           ? {
-              label: t('conversation.resume'),
-              onPress: () => void controller.resume(),
+              label: t('conversation.pause'),
+              onPress: () => controller.pause(),
               style: styles.micIdle,
             }
-          : {
-              label: t('conversation.retry'),
-              onPress: () => void controller.start(),
-              style: styles.micIdle,
-            };
+          : phase === 'paused'
+            ? {
+                label: t('conversation.resume'),
+                onPress: () => void controller.resume(),
+                style: styles.micIdle,
+              }
+            : {
+                label: t('conversation.retry'),
+                onPress: () => void controller.start(),
+                style: styles.micIdle,
+              };
 
   const sideSpacer = <View style={styles.side} />;
 
@@ -108,7 +125,7 @@ export const SessionControls = ({ holdToTalk = false, present, onInteract }: Pro
         sideSpacer
       )}
 
-      {holdToTalk && recording ? (
+      {holdToTalk && live ? (
         <View style={styles.holdColumn}>
           <View style={[styles.halo, talking && styles.haloOn]}>
             <Pressable
@@ -131,27 +148,36 @@ export const SessionControls = ({ holdToTalk = false, present, onInteract }: Pro
           </Text>
         </View>
       ) : (
-        <View style={[styles.halo, recording && styles.haloOn]}>
-          <Pressable
-            onPress={press(mic.onPress)}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel={mic.label}
-            accessibilityState={{ busy: busy || reconnecting }}
-            style={({ pressed }) => [styles.mic, mic.style, pressed && styles.pressed]}
-          >
-            {busy || reconnecting ? (
-              <ActivityIndicator color={colors.onAccent} />
-            ) : recording ? (
-              <Ionicons name="pause" size={30} color={colors.onRecording} />
-            ) : (
-              <Ionicons
-                name={phase === 'paused' ? 'mic' : 'refresh'}
-                size={28}
-                color={colors.onAccent}
-              />
-            )}
-          </Pressable>
+        <View style={styles.micColumn}>
+          <View style={[styles.halo, live && styles.haloOn]}>
+            <Pressable
+              onPress={press(mic.onPress)}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={mic.label}
+              accessibilityState={{ busy: busy || reconnecting }}
+              style={({ pressed }) => [styles.mic, mic.style, pressed && styles.pressed]}
+            >
+              {ownMicrophone ? (
+                <Ionicons
+                  name="mic"
+                  size={28}
+                  color={reading ? colors.onAccent : colors.onRecording}
+                />
+              ) : busy || reconnecting ? (
+                <ActivityIndicator color={colors.onAccent} />
+              ) : recording ? (
+                <Ionicons name="pause" size={30} color={colors.onRecording} />
+              ) : (
+                <Ionicons
+                  name={phase === 'paused' ? 'mic' : 'refresh'}
+                  size={28}
+                  color={colors.onAccent}
+                />
+              )}
+            </Pressable>
+          </View>
+          {ownMicrophone && <Text style={styles.holdCaption}>{mic.label}</Text>}
         </View>
       )}
 
@@ -271,6 +297,7 @@ const useStyles = makeStyles((colors) => ({
   micRecording: { backgroundColor: colors.recording },
   micIdle: { backgroundColor: colors.accent },
   pressed: { opacity: 0.85 },
+  micColumn: { alignItems: 'center', gap: spacing.xs },
   holdColumn: { alignItems: 'center', gap: spacing.xs, marginTop: -spacing.lg },
   hold: {
     width: HOLD,

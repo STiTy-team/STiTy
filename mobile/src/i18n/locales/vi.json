@@ -31,7 +31,11 @@
     "joinRoomHint": "Nhập mã từ người đã mời bạn. Micrô của mọi người sẽ gộp thành một cuộc trò chuyện.",
     "roomCode": "Mã phòng",
     "join": "Vào",
-    "joinLinkHint": "Kiểm tra ngôn ngữ rồi vào phòng."
+    "readQuestion": "Bạn muốn đọc bằng ngôn ngữ nào?",
+    "justRead": "Chỉ đọc",
+    "justReadHint": "Không cần micrô.",
+    "speakToo": "Nói nữa",
+    "speakTooHint": "Bật micrô của điện thoại này."
   },
   "outputModes": {
     "speaker": "Loa",
@@ -121,7 +125,13 @@
     "newSentence": "{{count}} câu mới",
     "newSentences": "{{count}} câu mới",
     "backToLive": "Về hội thoại hiện tại",
-    "speaking": "Đang đọc"
+    "speaking": "Đang đọc",
+    "reading": "Đang theo dõi",
+    "readyToRead": "Lời nói sẽ hiện ngay tại đây",
+    "startReading": "Bắt đầu đọc",
+    "turnMicrophoneOn": "Bật micrô",
+    "turnMicrophoneOff": "Tắt micrô",
+    "readingWithoutMicrophone": "Không dùng được micrô nên bạn chỉ đọc. Để nói, hãy cho phép micrô trong cài đặt trình duyệt hoặc điện thoại."
   },
   "conversationSettings": {
     "running": "Hội thoại vẫn đang tiếp tục",

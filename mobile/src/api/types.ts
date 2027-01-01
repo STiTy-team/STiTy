@@ -113,6 +113,8 @@ export type LiveSession = {
   resumed: boolean;
   readonly isOpen: boolean;
   sendAudio(pcm: ArrayBuffer): void;
+  /** This phone sends no more sound for now, so the room need not wait for it. */
+  finishSpeaking(): void;
   configure(languages: SessionLanguages): void;
   setRecording(recording: boolean): void;
   /** Changes the topic or terms of the running stream; a field left out stays as it is. */

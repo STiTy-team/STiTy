@@ -197,6 +197,10 @@ export class AsrSession {
     this.connection?.send({ type: 'remove_participant', participantId });
   }
 
+  finishSpeaking(): void {
+    this.connection?.send({ type: 'finish' });
+  }
+
   sendAudio(pcm: ArrayBuffer): void {
     this.connection?.sendBinary(pcm);
   }

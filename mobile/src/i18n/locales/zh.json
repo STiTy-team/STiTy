@@ -31,7 +31,11 @@
     "joinRoomHint": "输入邀请人提供的代码。所有人的麦克风都会汇入同一场对话。",
     "roomCode": "房间代码",
     "join": "加入",
-    "joinLinkHint": "请确认语言后加入。"
+    "readQuestion": "您想用哪种语言阅读？",
+    "justRead": "只看文字",
+    "justReadHint": "不使用麦克风。",
+    "speakToo": "也要说话",
+    "speakTooHint": "会打开这部手机的麦克风。"
   },
   "outputModes": {
     "speaker": "扬声器",
@@ -121,7 +125,13 @@
     "newSentence": "{{count}} 条新句子",
     "newSentences": "{{count}} 条新句子",
     "backToLive": "回到当前对话",
-    "speaking": "正在朗读"
+    "speaking": "正在朗读",
+    "reading": "正在观看字幕",
+    "readyToRead": "说的话会立刻显示在这里",
+    "startReading": "开始阅读",
+    "turnMicrophoneOn": "打开麦克风",
+    "turnMicrophoneOff": "关闭麦克风",
+    "readingWithoutMicrophone": "无法使用麦克风，目前只能阅读。如需说话，请在浏览器或手机设置中允许使用麦克风。"
   },
   "conversationSettings": {
     "running": "对话仍在进行",

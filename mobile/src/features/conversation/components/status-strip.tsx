@@ -14,6 +14,8 @@ export const StatusStrip = () => {
   const reconnecting = useConversationStore((state) => state.phase === 'reconnecting');
   const error = useConversationStore((state) => state.error);
   const micOff = useConversationStore(selectMicOff);
+  const reading = useConversationStore((state) => state.reading);
+  const refused = useConversationStore((state) => state.microphoneRefused);
 
   if (reconnecting) {
     return (
@@ -26,7 +28,10 @@ export const StatusStrip = () => {
     );
   }
   if (error) return <Strip icon="alert-circle" tone="danger" title={t(`errors.${error}`)} alert />;
-  if (micOff) return <Strip icon="mic-off" tone="quiet" title={t('conversation.micOffNotice')} />;
+  if (refused)
+    return <Strip icon="mic-off" tone="quiet" title={t('conversation.readingWithoutMicrophone')} />;
+  if (micOff && !reading)
+    return <Strip icon="mic-off" tone="quiet" title={t('conversation.micOffNotice')} />;
   return null;
 };
 

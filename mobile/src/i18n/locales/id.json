@@ -31,7 +31,11 @@
     "joinRoomHint": "Masukkan kode dari orang yang mengundang Anda. Mikrofon semua orang masuk ke satu percakapan.",
     "roomCode": "Kode ruang",
     "join": "Gabung",
-    "joinLinkHint": "Periksa bahasa Anda, lalu gabung."
+    "readQuestion": "Anda ingin membaca dalam bahasa apa?",
+    "justRead": "Hanya membaca",
+    "justReadHint": "Tidak memakai mikrofon.",
+    "speakToo": "Berbicara juga",
+    "speakTooHint": "Menyalakan mikrofon ponsel ini."
   },
   "outputModes": {
     "speaker": "Speaker",
@@ -121,7 +125,13 @@
     "newSentence": "{{count}} kalimat baru",
     "newSentences": "{{count}} kalimat baru",
     "backToLive": "Kembali ke percakapan",
-    "speaking": "Sedang dibacakan"
+    "speaking": "Sedang dibacakan",
+    "reading": "Mengikuti di layar",
+    "readyToRead": "Ucapan akan langsung muncul di sini",
+    "startReading": "Mulai membaca",
+    "turnMicrophoneOn": "Nyalakan mikrofon",
+    "turnMicrophoneOff": "Matikan mikrofon",
+    "readingWithoutMicrophone": "Mikrofon tidak bisa dipakai, jadi Anda hanya membaca. Untuk berbicara, izinkan di pengaturan browser atau ponsel."
   },
   "conversationSettings": {
     "running": "Percakapan masih berlangsung",

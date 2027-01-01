@@ -57,6 +57,20 @@ describe('Microphone', () => {
   });
 });
 
+it('makes everyone who starts it wait for the same permission', async () => {
+  const { microphone } = setup();
+  const answer = holdPermission();
+  const first = microphone.start();
+  let started = false;
+  const second = microphone.start().then(() => (started = true));
+  await Promise.resolve();
+  expect(started).toBe(false);
+  answer();
+  await Promise.all([first, second]);
+  expect(native.startCaptureAsync).toHaveBeenCalledTimes(1);
+  microphone.stop();
+});
+
 describe('stopping while starting', () => {
   it('never starts capture when stopped during the permission prompt', async () => {
     const { microphone } = setup();

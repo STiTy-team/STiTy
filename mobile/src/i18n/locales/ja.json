@@ -31,7 +31,11 @@
     "joinRoomHint": "招待してくれた人から受け取ったコードを入力してください。全員のマイクが一つの会話にまとまります。",
     "roomCode": "ルームコード",
     "join": "参加",
-    "joinLinkHint": "言語を確認してから参加してください。"
+    "readQuestion": "どの言語で読みますか？",
+    "justRead": "読むだけ",
+    "justReadHint": "マイクは使いません。",
+    "speakToo": "話す",
+    "speakTooHint": "このスマートフォンのマイクをオンにします。"
   },
   "outputModes": {
     "speaker": "スピーカー",
@@ -121,7 +125,13 @@
     "newSentence": "新しい文 {{count}}件",
     "newSentences": "新しい文 {{count}}件",
     "backToLive": "今の会話へ",
-    "speaking": "読み上げ中"
+    "speaking": "読み上げ中",
+    "reading": "画面で見ています",
+    "readyToRead": "話した内容がここに表示されます",
+    "startReading": "閲覧開始",
+    "turnMicrophoneOn": "マイクをオンにする",
+    "turnMicrophoneOff": "マイクをオフにする",
+    "readingWithoutMicrophone": "マイクを使えないため、閲覧のみになっています。話すには、ブラウザまたは端末の設定でマイクを許可してください。"
   },
   "conversationSettings": {
     "running": "会話は続いています",

@@ -31,7 +31,11 @@
     "joinRoomHint": "Introduce el código de la persona que te invitó. Los micrófonos de todos forman una sola conversación.",
     "roomCode": "Código de sala",
     "join": "Unirse",
-    "joinLinkHint": "Comprueba tus idiomas y únete."
+    "readQuestion": "¿En qué idioma quieres leer?",
+    "justRead": "Solo leer",
+    "justReadHint": "No se usa el micrófono.",
+    "speakToo": "También hablar",
+    "speakTooHint": "Enciende el micrófono de este teléfono."
   },
   "outputModes": {
     "speaker": "Altavoz",
@@ -121,7 +125,13 @@
     "newSentence": "{{count}} frase nueva",
     "newSentences": "{{count}} frases nuevas",
     "backToLive": "Volver al directo",
-    "speaking": "Leyendo en voz alta"
+    "speaking": "Leyendo en voz alta",
+    "reading": "Siguiendo en pantalla",
+    "readyToRead": "Lo que se diga aparecerá aquí",
+    "startReading": "Empezar a leer",
+    "turnMicrophoneOn": "Encender micrófono",
+    "turnMicrophoneOff": "Apagar micrófono",
+    "readingWithoutMicrophone": "No se puede usar el micrófono, así que solo estás leyendo. Para hablar, permítelo en los ajustes del navegador o del teléfono."
   },
   "conversationSettings": {
     "running": "La conversación sigue en curso",

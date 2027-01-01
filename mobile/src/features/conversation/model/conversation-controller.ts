@@ -210,7 +210,7 @@ export class ConversationController {
     this.microphone = deps.createMicrophone({
       ...AUDIO_FORMAT,
       onChunk: (pcm) => this.handleAudio(pcm),
-      onFailure: () => this.interrupt('microphoneUnavailable'),
+      onFailure: () => this.handleMicrophoneFailure(),
     });
     this.speech = deps.createSpeechPlayer(
       (spoken) =>
@@ -239,12 +239,18 @@ export class ConversationController {
    * `demo` plays the scripted introduction through the same session flow. `room` joins someone
    * else's conversation; otherwise a retry keeps its room and a new start gets one to invite to.
    */
-  async start({ demo = false, room }: { demo?: boolean; room?: Room } = {}): Promise<void> {
+  async start({
+    demo = false,
+    room,
+    reading = useConversationStore.getState().reading,
+  }: { demo?: boolean; room?: Room; reading?: boolean } = {}): Promise<void> {
     if (!canStart(this.phase)) return;
     this.transition('start');
     actions.fail(null);
     actions.setDemo(demo);
     actions.setRoom(demo ? null : (room ?? useConversationStore.getState().room ?? newRoom()));
+    if (room) actions.setGuest(true);
+    actions.setReading(reading);
 
     const { myLanguage, peerLanguage } = this.deps.preferences();
     if (!demo && myLanguage === peerLanguage) {
@@ -353,6 +359,26 @@ export class ConversationController {
     this.speech.stop();
   }
 
+  prepareMicrophone(): void {
+    this.microphone.start().catch(() => log.debug('the microphone did not start in advance'));
+  }
+
+  releaseMicrophone(): void {
+    this.microphone.stop();
+  }
+
+  async turnMicrophoneOn(): Promise<void> {
+    if (!isInConversation(this.phase) || !this.isReading) return;
+    actions.setReading(false);
+    await this.openMicrophone();
+  }
+
+  turnMicrophoneOff(): void {
+    if (!isInConversation(this.phase) || this.isReading) return;
+    this.readOnly();
+    this.session?.finishSpeaking();
+  }
+
   setMic(participantId: string, canSpeak: boolean): void {
     this.session?.setMic(participantId, canSpeak);
   }
@@ -437,6 +463,14 @@ export class ConversationController {
     return this.attempt !== null && this.attempt === this.reconnectAttempt;
   }
 
+  private get isGuest(): boolean {
+    return useConversationStore.getState().guest;
+  }
+
+  private get isReading(): boolean {
+    return useConversationStore.getState().reading;
+  }
+
   private get isDemo(): boolean {
     return useConversationStore.getState().demo;
   }
@@ -467,10 +501,36 @@ export class ConversationController {
   private async connectAndCapture(attempt: Attempt): Promise<void> {
     await this.connect(attempt);
     actions.setReady({ server: true });
-    if (this.isDemo) return;
-    await this.microphone.start();
+    if (this.isDemo || this.isReading) return;
+    await this.openMicrophone();
     attempt.check();
+  }
+
+  private async openMicrophone(): Promise<void> {
+    try {
+      await this.microphone.start();
+    } catch (error) {
+      if (!this.isGuest) throw error;
+      if (isInConversation(this.phase)) this.readOnly({ refused: true });
+    }
+    if (this.isReading || !isInConversation(this.phase)) return;
     this.deps.output.route(sessionRoute(this.deps.preferences().outputMode));
+  }
+
+  private readOnly({ refused = false } = {}): void {
+    this.microphone.stop();
+    this.echoGuard.reset();
+    this.audioHint.clear();
+    this.lastSpokeAt = 0;
+    actions.setReading(true, refused);
+    actions.setReady({ microphone: false });
+    actions.stopWaitingForSpeech();
+    actions.setTalking(false);
+  }
+
+  private handleMicrophoneFailure(): void {
+    if (this.isGuest && isInConversation(this.phase)) this.readOnly({ refused: true });
+    else this.interrupt('microphoneUnavailable');
   }
 
   /** A resumed session names the same record, so the server appends instead of starting anew. */
@@ -604,14 +664,11 @@ export class ConversationController {
 
   /** Resume during a quiet reconnect: that one goes on and brings the conversation back. */
   private async captureWhileReconnecting(): Promise<void> {
+    if (this.isReading) return;
     try {
-      await this.microphone.start();
+      await this.openMicrophone();
     } catch (error) {
       this.stopWith(errorCode(error));
-      return;
-    }
-    if (isInConversation(this.phase)) {
-      this.deps.output.route(sessionRoute(this.deps.preferences().outputMode));
     }
   }
 
@@ -648,6 +705,8 @@ export class ConversationController {
     this.seat = null;
     actions.setRoom(null);
     actions.setRoster(null);
+    actions.setGuest(false);
+    actions.setReading(false);
   }
 
   private sendContext(): void {

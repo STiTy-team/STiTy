@@ -49,3 +49,23 @@ describe('SessionControls in Present', () => {
     expect(screen.queryByLabelText(/home\.outputTitle/)).toBeNull();
   });
 });
+
+describe('SessionControls for a guest', () => {
+  it('has their own microphone in the middle, and no pause', async () => {
+    const on = jest.spyOn(controller, 'turnMicrophoneOn').mockResolvedValue();
+    const off = jest.spyOn(controller, 'turnMicrophoneOff').mockReturnValue();
+    conversationActions.setPhase('recording');
+    conversationActions.setGuest(true);
+    conversationActions.setReading(true);
+    const { rerender } = await render(<SessionControls />);
+    await fireEvent.press(screen.getByLabelText('conversation.turnMicrophoneOn'));
+    expect(on).toHaveBeenCalled();
+
+    conversationActions.setReading(false);
+    await rerender(<SessionControls />);
+    await fireEvent.press(screen.getByLabelText('conversation.turnMicrophoneOff'));
+    expect(off).toHaveBeenCalled();
+    expect(screen.queryByLabelText('conversation.pause')).toBeNull();
+    conversationActions.reset();
+  });
+});

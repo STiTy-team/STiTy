@@ -60,7 +60,7 @@ export const JoinRoomSheet = ({ visible, onClose }: Props) => {
         <PrimaryButton
           label={t('home.join')}
           disabled={!isRoomCode(code)}
-          loading={checking}
+          loading={checking !== null}
           onPress={() => void submit()}
         />
       </View>

@@ -31,7 +31,11 @@
     "joinRoomHint": "Enter the code from the person who invited you. Everyone's mic goes into one conversation.",
     "roomCode": "Room code",
     "join": "Join",
-    "joinLinkHint": "Check your languages, then join."
+    "readQuestion": "Which language do you read?",
+    "justRead": "Just read",
+    "justReadHint": "No microphone needed.",
+    "speakToo": "Speak too",
+    "speakTooHint": "Turns this phone’s microphone on."
   },
   "outputModes": {
     "speaker": "Speaker",
@@ -121,7 +125,13 @@
     "newSentence": "{{count}} new sentence",
     "newSentences": "{{count}} new sentences",
     "backToLive": "Back to live",
-    "speaking": "Speaking"
+    "speaking": "Speaking",
+    "reading": "Following along",
+    "readyToRead": "What is said will show up right here",
+    "startReading": "Start reading",
+    "turnMicrophoneOn": "Turn on microphone",
+    "turnMicrophoneOff": "Turn off microphone",
+    "readingWithoutMicrophone": "The microphone is off, so you are reading only. To speak, allow it in the browser or phone settings."
   },
   "conversationSettings": {
     "running": "The conversation is still running",

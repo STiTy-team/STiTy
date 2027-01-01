@@ -29,16 +29,21 @@ export class Microphone {
   private watchdog: ReturnType<typeof setTimeout> | null = null;
   private receivedAudio = false;
   private active = false;
+  private starting: Promise<void> | null = null;
   /** Bumped by stop(), so a start or restart still in flight knows it was overtaken. */
   private run = 0;
 
   constructor(private readonly options: Options) {}
 
   /** Resolves once capture runs. A stop() while it waits, even for permission, wins. */
-  async start(): Promise<void> {
-    if (this.active) return;
+  start(): Promise<void> {
+    if (this.active && this.starting) return this.starting;
     this.active = true;
-    const run = ++this.run;
+    this.starting = this.begin(++this.run);
+    return this.starting;
+  }
+
+  private async begin(run: number): Promise<void> {
     try {
       await this.ensurePermission();
     } catch (error) {

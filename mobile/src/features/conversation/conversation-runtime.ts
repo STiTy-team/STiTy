@@ -53,7 +53,7 @@ export const getConversationController = (): ConversationController =>
 
 export const getServerMonitor = () => getApi().live.monitor();
 
-type OpenOptions = { demo?: boolean; room?: Room; replace?: boolean };
+type OpenOptions = { demo?: boolean; room?: Room; reading?: boolean; replace?: boolean };
 
 /**
  * Start, from home or the intro: the session starts here, before the screen opens, so a second
@@ -62,10 +62,11 @@ type OpenOptions = { demo?: boolean; room?: Room; replace?: boolean };
 export const openConversation = ({
   demo = false,
   room,
+  reading,
   replace = false,
 }: OpenOptions = {}): void => {
   if (!canStart(useConversationStore.getState().phase)) return;
-  void getConversationController().start({ demo, room });
+  void getConversationController().start({ demo, room, reading });
   if (replace) router.replace('/conversation');
   else router.push('/conversation');
 };
@@ -73,13 +74,20 @@ export const openConversation = ({
 /** Join: nothing opens unless the server has that room. Resolves with why it didn't. */
 export const joinConversation = async (
   code: string,
-  { replace = false }: { replace?: boolean } = {},
+  { replace = false, reading = false }: { replace?: boolean; reading?: boolean } = {},
 ): Promise<ConversationErrorCode | null> => {
+  const controller = getConversationController();
+  if (!reading) controller.prepareMicrophone();
+  const failure = await whyNotOpen(code);
+  if (failure) controller.releaseMicrophone();
+  else openConversation({ room: joinRoom(code), reading, replace });
+  return failure;
+};
+
+const whyNotOpen = async (code: string): Promise<ConversationErrorCode | null> => {
   try {
-    if (!(await getApi().live.isRoomOpen(code))) return 'roomNotFound';
+    return (await getApi().live.isRoomOpen(code)) ? null : 'roomNotFound';
   } catch {
     return 'serverUnreachable';
   }
-  openConversation({ room: joinRoom(code), replace });
-  return null;
 };

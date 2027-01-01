@@ -70,6 +70,7 @@ const createScriptedLive = ({ script, timing, mocked }: ScriptedOptions): LiveAp
           return open;
         },
         sendAudio: () => {},
+        finishSpeaking: () => {},
         configure: () => {},
         setRecording: () => {},
         setContext: () => {},

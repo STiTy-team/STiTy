@@ -4,17 +4,20 @@ import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/button';
+import { IconButton } from '@/components/icon-button';
 import { ScreenHeader } from '@/components/screen-header';
 import { LoadingView, StateView } from '@/components/state-view';
 import { isRoomCode, normalizeRoomCode } from '@/domain/rooms';
-import { LanguageList } from '@/features/conversation/components/language-list';
+import { LanguageChoice } from '@/features/conversation/components/language-choice';
 import { useJoinRoom } from '@/features/conversation/hooks/use-join-room';
 import { useServerLink } from '@/features/settings/hooks/use-server-link';
 import { makeStyles, spacing, typography } from '@/theme';
 
+const MAX_WIDTH = 480;
+
 /**
  * Opened by an invite link: /join?room=…, or stity://join?room=… in the app. A link can come from
- * anyone and the mic starts on joining, so it joins only on a tap, after the languages are shown.
+ * anyone, so it joins only on a tap, and only "Speak too" turns the microphone on.
  */
 export const JoinLinkScreen = () => {
   const { t } = useTranslation();
@@ -38,10 +41,15 @@ export const JoinLinkScreen = () => {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <ScreenHeader title={t('conversation.room', { code })} />
+      <ScreenHeader
+        title={t('conversation.room', { code })}
+        left={<IconButton icon="close" label={t('common.cancel')} onPress={goHome} />}
+      />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.hint}>{t('home.joinLinkHint')}</Text>
-        <LanguageList />
+        <Text style={styles.question} accessibilityRole="header">
+          {t('home.readQuestion')}
+        </Text>
+        <LanguageChoice label={t('home.readQuestion')} />
       </ScrollView>
       <View style={styles.footer}>
         {error && (
@@ -49,8 +57,23 @@ export const JoinLinkScreen = () => {
             {t(`errors.${error}`)}
           </Text>
         )}
-        <PrimaryButton label={t('home.join')} loading={checking} onPress={() => void join(code)} />
-        <PrimaryButton label={t('common.cancel')} variant="secondary" onPress={goHome} />
+        <PrimaryButton
+          label={t('home.justRead')}
+          icon="reader-outline"
+          loading={checking === 'reading'}
+          disabled={checking !== null}
+          onPress={() => void join(code, { reading: true })}
+        />
+        <Text style={styles.hint}>{t('home.justReadHint')}</Text>
+        <PrimaryButton
+          label={t('home.speakToo')}
+          icon="mic-outline"
+          variant="secondary"
+          loading={checking === 'speaking'}
+          disabled={checking !== null}
+          onPress={() => void join(code)}
+        />
+        <Text style={styles.hint}>{t('home.speakTooHint')}</Text>
       </View>
     </SafeAreaView>
   );
@@ -58,8 +81,30 @@ export const JoinLinkScreen = () => {
 
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.lg },
-  hint: { ...typography.body, color: colors.textSecondary },
-  footer: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  content: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    gap: spacing.xl,
+    width: '100%',
+    maxWidth: MAX_WIDTH,
+    alignSelf: 'center',
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.lg,
+  },
+  question: { ...typography.readerWide, color: colors.text },
+  hint: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: spacing.sm,
+  },
+  footer: {
+    gap: spacing.sm,
+    width: '100%',
+    maxWidth: MAX_WIDTH,
+    alignSelf: 'center',
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.lg,
+  },
   error: { ...typography.small, color: colors.danger },
 }));

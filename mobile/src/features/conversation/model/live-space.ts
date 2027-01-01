@@ -8,6 +8,7 @@ export type LiveSpaceState =
   | 'empty'
   | 'connecting'
   | 'startingMicrophone'
+  | 'readyToRead'
   | 'ready'
   | 'hearing'
   | 'holdPrompt'
@@ -21,6 +22,7 @@ type Situation = {
   speechPending: boolean;
   micOff: boolean;
   demo: boolean;
+  reading?: boolean;
   holdToTalk: boolean;
   talking: boolean;
 };
@@ -31,6 +33,7 @@ export const liveSpaceState = ({
   speechPending,
   micOff,
   demo,
+  reading = false,
   holdToTalk,
   talking,
 }: Situation): LiveSpaceState => {
@@ -38,6 +41,7 @@ export const liveSpaceState = ({
   if (phase === 'starting' || phase === 'resuming') return 'connecting';
   if (phase === 'failed') return 'failed';
   if (phase === 'paused') return 'paused';
+  if (phase === 'recording' && reading) return 'readyToRead';
   if (phase !== 'recording' || micOff) return 'empty';
   if (!readiness.microphone) return 'startingMicrophone';
   if (speechPending) return 'hearing';

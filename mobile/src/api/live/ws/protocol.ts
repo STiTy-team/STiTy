@@ -223,6 +223,7 @@ export type ClientMessage =
       recording?: boolean;
     } & Partial<ConversationContext>)
   | { type: 'stop' }
+  | { type: 'finish' }
   | { type: 'ping' }
   | { type: 'set_mic'; participantId: string; canSpeak: boolean }
   | { type: 'set_all_mics'; canSpeak: boolean }

@@ -88,6 +88,7 @@ const fakeSession = (conversationId: string | null, roomCode: string | null): Fa
     setRecording: jest.fn(),
     setContext: jest.fn(),
     sendAudio: jest.fn(),
+    finishSpeaking: jest.fn(),
     logSpeech: jest.fn(),
   };
   return session;
@@ -405,6 +406,97 @@ describe('rooms', () => {
     await controller.start({ demo: true });
 
     expect(useConversationStore.getState().room).toBeNull();
+  });
+});
+
+describe('reading without a microphone', () => {
+  const store = () => useConversationStore.getState();
+  const join = async (reading: boolean, prepare?: (test: ReturnType<typeof setup>) => void) => {
+    const test = setup({ seats: true });
+    prepare?.(test);
+    await test.controller.start({ room: joinRoom('ABC234'), reading });
+    return test;
+  };
+  const refuse = ({ microphone }: ReturnType<typeof setup>) =>
+    microphone.start.mockRejectedValueOnce(new MicrophonePermissionError('no'));
+
+  it('joins and shows every line, and never touches the microphone', async () => {
+    const { microphone, handlers, output } = await join(true);
+    handlers().onFinal({ type: 'final', original: 'Hi', translation: '안녕', language: 'en' });
+    expect(microphone.start).not.toHaveBeenCalled();
+    expect(output.route).not.toHaveBeenCalled();
+    expect(store()).toMatchObject({ phase: 'recording', reading: true, entries: [{ text: 'Hi' }] });
+  });
+
+  it('reads on when the microphone is refused, and says so', async () => {
+    const { handlers } = await join(false, refuse);
+    expect(store()).toMatchObject({
+      phase: 'recording',
+      reading: true,
+      microphoneRefused: true,
+      error: null,
+    });
+    handlers().onFinal({ type: 'final', original: 'Hi', translation: '안녕', language: 'en' });
+    expect(store().entries).toHaveLength(1);
+  });
+
+  it('turns the microphone on and off in the middle, and tells the server when it goes off', async () => {
+    const { controller, microphone, session, sendChunk } = await join(true);
+    await controller.turnMicrophoneOn();
+    sendChunk(new ArrayBuffer(8));
+    expect(store()).toMatchObject({ reading: false, readiness: { microphone: true } });
+    expect(session().sendAudio).toHaveBeenCalledTimes(1);
+
+    controller.turnMicrophoneOff();
+    expect(microphone.stop).toHaveBeenCalled();
+    expect(session().finishSpeaking).toHaveBeenCalledTimes(1);
+    expect(store()).toMatchObject({
+      phase: 'recording',
+      reading: true,
+      microphoneRefused: false,
+      readiness: { microphone: false },
+    });
+  });
+
+  it('keeps reading when a microphone is refused or breaks later', async () => {
+    const test = await join(true);
+    refuse(test);
+    await test.controller.turnMicrophoneOn();
+    expect(store()).toMatchObject({ reading: true, microphoneRefused: true });
+
+    await test.controller.turnMicrophoneOn();
+    expect(store()).toMatchObject({ reading: false, microphoneRefused: false });
+    test.failMicrophone();
+    expect(store()).toMatchObject({ phase: 'recording', reading: true, microphoneRefused: true });
+  });
+
+  it('stays a reader through the background, and leaves no mark for a lost connection', async () => {
+    const { controller, microphone, handlers } = await join(true);
+    controller.enterBackground();
+    controller.enterForeground();
+    await flush();
+    expect(store()).toMatchObject({ phase: 'recording', reading: true });
+    jest.useFakeTimers();
+    handlers().onLost();
+    await jest.advanceTimersByTimeAsync(GAP_MARK_DELAY_MS + 1_000);
+    jest.useRealTimers();
+    expect(store()).toMatchObject({ phase: 'recording', events: [] });
+    expect(microphone.start).not.toHaveBeenCalled();
+  });
+
+  it('asks the microphone in the press, before the room is known to be open', async () => {
+    const { controller, microphone } = setup();
+    controller.prepareMicrophone();
+    expect(microphone.start).toHaveBeenCalledTimes(1);
+    controller.releaseMicrophone();
+    expect(microphone.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a host who loses the microphone from reading silently', async () => {
+    const { controller, failMicrophone } = setup();
+    await controller.start();
+    failMicrophone();
+    expect(store()).toMatchObject({ phase: 'paused', reading: false });
   });
 });
 

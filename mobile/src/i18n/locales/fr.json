@@ -31,7 +31,11 @@
     "joinRoomHint": "Saisissez le code de la personne qui vous a invité. Tous les micros alimentent une seule conversation.",
     "roomCode": "Code du salon",
     "join": "Rejoindre",
-    "joinLinkHint": "Vérifiez vos langues, puis rejoignez le salon."
+    "readQuestion": "Dans quelle langue voulez-vous lire ?",
+    "justRead": "Seulement lire",
+    "justReadHint": "Aucun micro n’est utilisé.",
+    "speakToo": "Parler aussi",
+    "speakTooHint": "Active le micro de ce téléphone."
   },
   "outputModes": {
     "speaker": "Haut-parleur",
@@ -121,7 +125,13 @@
     "newSentence": "{{count}} nouvelle phrase",
     "newSentences": "{{count}} nouvelles phrases",
     "backToLive": "Revenir au direct",
-    "speaking": "Lecture en cours"
+    "speaking": "Lecture en cours",
+    "reading": "Suivi à l’écran",
+    "readyToRead": "Ce qui est dit s’affichera ici",
+    "startReading": "Début de la lecture",
+    "turnMicrophoneOn": "Activer le micro",
+    "turnMicrophoneOff": "Couper le micro",
+    "readingWithoutMicrophone": "Le micro n’est pas disponible, vous êtes donc en lecture seule. Pour parler, autorisez-le dans les réglages du navigateur ou du téléphone."
   },
   "conversationSettings": {
     "running": "La conversation continue",

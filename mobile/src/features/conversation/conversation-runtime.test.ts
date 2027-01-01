@@ -15,6 +15,7 @@ describe('joinConversation', () => {
   beforeEach(() => {
     conversationActions.setPhase('idle');
     jest.mocked(router.push).mockClear();
+    jest.spyOn(getConversationController(), 'prepareMicrophone').mockReturnValue();
   });
 
   afterEach(() => {
@@ -50,8 +51,23 @@ describe('joinConversation', () => {
     expect(start).toHaveBeenCalledWith({
       demo: false,
       room: { code: 'ABC234', joining: true, shared: true },
+      reading: false,
     });
     expect(router.push).toHaveBeenCalledWith('/conversation');
+  });
+
+  it('starts the microphone in the press to speak, never to read, and stops it when refused', async () => {
+    jest.spyOn(getApi().live, 'isRoomOpen').mockResolvedValue(false);
+    const prepare = jest.mocked(getConversationController().prepareMicrophone);
+    const release = jest.spyOn(getConversationController(), 'releaseMicrophone').mockReturnValue();
+
+    await joinConversation('ABC234', { reading: true });
+    expect(prepare).not.toHaveBeenCalled();
+
+    const joining = joinConversation('ABC234');
+    expect(prepare).toHaveBeenCalledTimes(1);
+    await joining;
+    expect(release).toHaveBeenCalled();
   });
 });
 

@@ -20,6 +20,7 @@ export const SessionStatusLine = ({ prefix }: { prefix?: string }) => {
   const demo = useConversationStore((state) => state.demo);
   const saving = useConversationStore((state) => state.conversationId !== null);
   const micOff = useConversationStore(selectMicOff);
+  const reading = useConversationStore((state) => state.reading);
   const people = useConversationStore((state) => state.roster?.participants.length ?? 0);
   const seconds = useElapsedSeconds();
 
@@ -32,7 +33,7 @@ export const SessionStatusLine = ({ prefix }: { prefix?: string }) => {
   const recording = phase === 'recording';
   return (
     <View style={styles.row}>
-      {recording && !micOff && <View style={styles.dot} />}
+      {recording && !micOff && !reading && <View style={styles.dot} />}
       <Text style={styles.text} numberOfLines={1}>
         {prefix ??
           (demo
@@ -40,9 +41,11 @@ export const SessionStatusLine = ({ prefix }: { prefix?: string }) => {
             : t(
                 !recording
                   ? 'conversation.paused'
-                  : micOff
-                    ? 'conversation.micOff'
-                    : 'conversation.listening',
+                  : reading
+                    ? 'conversation.reading'
+                    : micOff
+                      ? 'conversation.micOff'
+                      : 'conversation.listening',
               ))}{' '}
         <Text style={styles.time}>{formatElapsed(seconds)}</Text>
         {saving && <Text style={styles.saving}> · {t('conversation.saving')}</Text>}

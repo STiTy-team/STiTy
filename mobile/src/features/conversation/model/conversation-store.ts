@@ -39,6 +39,9 @@ type ConversationState = {
   /** The room behind this conversation; kept across pauses and resumes. */
   room: Room | null;
   roster: Roster | null;
+  guest: boolean;
+  reading: boolean;
+  microphoneRefused: boolean;
   /** Who this phone is in the roster. */
   participantId: string | null;
   /** The running session's server can read translations aloud. */
@@ -74,6 +77,9 @@ const INITIAL_STATE: ConversationState = {
   conversationId: null,
   room: null,
   roster: null,
+  guest: false,
+  reading: false,
+  microphoneRefused: false,
   participantId: null,
   serverSpeech: false,
   talking: false,
@@ -209,6 +215,8 @@ export const conversationActions = {
   markSpeechPending: () => set({ speechPending: true }),
   stopWaitingForSpeech: () => set({ speechPending: false }),
   setSpeaking: (speakingLines: readonly string[]) => set({ speakingLines }),
+  setGuest: (guest: boolean) => set({ guest }),
+  setReading: (reading: boolean, microphoneRefused = false) => set({ reading, microphoneRefused }),
   setLive: (lines: LivePartial[]) =>
     set({
       partial: lines.at(-1) ?? null,

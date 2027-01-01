@@ -28,6 +28,7 @@ it('invites speech only while sound is being taken in', () => {
   expect(liveSpaceState({ ...listening, micOff: true })).toBe('empty');
   expect(liveSpaceState({ ...listening, holdToTalk: true })).toBe('holdPrompt');
   expect(liveSpaceState({ ...listening, demo: true })).toBe('empty');
+  expect(liveSpaceState({ ...listening, reading: true, micOff: true })).toBe('readyToRead');
 });
 
 it('says what is happening', () => {

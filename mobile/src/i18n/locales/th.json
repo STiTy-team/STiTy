@@ -31,7 +31,11 @@
     "joinRoomHint": "ป้อนรหัสจากผู้ที่เชิญคุณ ไมค์ของทุกคนจะรวมเป็นบทสนทนาเดียว",
     "roomCode": "รหัสห้อง",
     "join": "เข้าร่วม",
-    "joinLinkHint": "ตรวจสอบภาษาแล้วเข้าร่วม"
+    "readQuestion": "คุณต้องการอ่านเป็นภาษาใด",
+    "justRead": "อ่านอย่างเดียว",
+    "justReadHint": "ไม่ใช้ไมโครโฟน",
+    "speakToo": "พูดด้วย",
+    "speakTooHint": "เปิดไมโครโฟนของโทรศัพท์เครื่องนี้"
   },
   "outputModes": {
     "speaker": "ลำโพง",
@@ -121,7 +125,13 @@
     "newSentence": "ประโยคใหม่ {{count}} ประโยค",
     "newSentences": "ประโยคใหม่ {{count}} ประโยค",
     "backToLive": "กลับไปบทสนทนาล่าสุด",
-    "speaking": "กำลังอ่าน"
+    "speaking": "กำลังอ่าน",
+    "reading": "กำลังติดตามบนหน้าจอ",
+    "readyToRead": "คำพูดจะแสดงขึ้นตรงนี้",
+    "startReading": "เริ่มอ่าน",
+    "turnMicrophoneOn": "เปิดไมโครโฟน",
+    "turnMicrophoneOff": "ปิดไมโครโฟน",
+    "readingWithoutMicrophone": "ใช้ไมโครโฟนไม่ได้ คุณจึงอ่านได้อย่างเดียว หากต้องการพูด ให้อนุญาตในการตั้งค่าเบราว์เซอร์หรือโทรศัพท์"
   },
   "conversationSettings": {
     "running": "การสนทนายังดำเนินต่อ",

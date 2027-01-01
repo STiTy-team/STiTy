@@ -31,7 +31,11 @@
     "joinRoomHint": "Gib den Code der Person ein, die dich eingeladen hat. Alle Mikrofone fließen in ein Gespräch.",
     "roomCode": "Raumcode",
     "join": "Beitreten",
-    "joinLinkHint": "Prüfe deine Sprachen und tritt dann bei."
+    "readQuestion": "In welcher Sprache möchtest du lesen?",
+    "justRead": "Nur mitlesen",
+    "justReadHint": "Kein Mikrofon nötig.",
+    "speakToo": "Auch sprechen",
+    "speakTooHint": "Schaltet das Mikrofon dieses Telefons ein."
   },
   "outputModes": {
     "speaker": "Lautsprecher",
@@ -121,7 +125,13 @@
     "newSentence": "{{count}} neuer Satz",
     "newSentences": "{{count}} neue Sätze",
     "backToLive": "Zurück zum Live-Gespräch",
-    "speaking": "Wird vorgelesen"
+    "speaking": "Wird vorgelesen",
+    "reading": "Du liest mit",
+    "readyToRead": "Was gesagt wird, erscheint genau hier",
+    "startReading": "Mitlesen beginnen",
+    "turnMicrophoneOn": "Mikrofon einschalten",
+    "turnMicrophoneOff": "Mikrofon ausschalten",
+    "readingWithoutMicrophone": "Das Mikrofon ist nicht verfügbar, du liest nur mit. Zum Sprechen erlaube es in den Browser- oder Telefoneinstellungen."
   },
   "conversationSettings": {
     "running": "Das Gespräch läuft weiter",

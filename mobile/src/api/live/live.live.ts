@@ -55,6 +55,7 @@ export const createLiveSession = (
           return session.isOpen;
         },
         sendAudio: (pcm) => session.sendAudio(pcm),
+        finishSpeaking: () => session.finishSpeaking(),
         configure: (next) => session.configure(next),
         setRecording: (next) => session.setRecording(next),
         setContext: (changes) => session.setContext(changes),

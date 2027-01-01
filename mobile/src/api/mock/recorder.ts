@@ -105,6 +105,7 @@ export const withMockRecording = (live: LiveApi): LiveApi => ({
       get isOpen() {
         return session.isOpen;
       },
+      finishSpeaking: () => session.finishSpeaking(),
       sendAudio: (pcm) => session.sendAudio(pcm),
       configure: (languages) => session.configure(languages),
       setRecording: (recording) => session.setRecording(recording),

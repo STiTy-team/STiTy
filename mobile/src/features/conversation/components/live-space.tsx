@@ -63,6 +63,7 @@ export const LiveSpace = ({ hasLine = false, t: readerT }: Props) => {
 const ConnectingSteps = ({ t }: { t: TFunction }) => {
   const styles = useStyles();
   const { server, microphone } = useConversationStore((state) => state.readiness);
+  const reading = useConversationStore((state) => state.reading);
   const [slow, setSlow] = useState(false);
 
   useEffect(() => {
@@ -77,11 +78,17 @@ const ConnectingSteps = ({ t }: { t: TFunction }) => {
         state={server ? 'done' : 'now'}
         label={t(server ? 'conversation.serverConnected' : 'conversation.connectingServer')}
       />
-      <Step
-        state={microphone ? 'done' : server ? 'now' : 'next'}
-        label={t(microphone ? 'conversation.microphoneOn' : 'conversation.startingMicrophone')}
-      />
-      <Step state="next" label={t('conversation.startListening')} />
+      {reading ? (
+        <Step state={server ? 'now' : 'next'} label={t('conversation.startReading')} />
+      ) : (
+        <>
+          <Step
+            state={microphone ? 'done' : server ? 'now' : 'next'}
+            label={t(microphone ? 'conversation.microphoneOn' : 'conversation.startingMicrophone')}
+          />
+          <Step state="next" label={t('conversation.startListening')} />
+        </>
+      )}
       {slow && !server && (
         <View style={styles.slow}>
           <Text style={styles.hint} accessibilityLiveRegion="polite">
