@@ -27,7 +27,7 @@ export const TalkList = <Item extends { key: string }>({
 }: Props<Item>) => {
   const styles = useStyles();
   const listRef = useRef<FlatList<Item>>(null);
-  const { following, spacer, returnToEnd, onSpacerLayout, listProps } = useFollow(listRef);
+  const { following, spacer, placed, returnToEnd, onSpacerLayout, listProps } = useFollow(listRef);
   const [seen, setSeen] = useState(lineCount);
   if (following && seen !== lineCount) setSeen(lineCount);
 
@@ -41,7 +41,7 @@ export const TalkList = <Item extends { key: string }>({
         renderItem={({ item, index }) => (
           <View style={styles.column}>{renderItem(item, history[index - 1])}</View>
         )}
-        style={styles.list}
+        style={[styles.list, !placed && styles.unplaced]}
         ListHeaderComponent={<View style={{ height: spacer }} onLayout={onSpacerLayout} />}
         ListFooterComponent={
           <View style={[styles.column, styles.live, { minHeight: liveHeight }]}>{children}</View>
@@ -57,6 +57,7 @@ export const TalkList = <Item extends { key: string }>({
 
 const useStyles = makeStyles(() => ({
   list: { flex: 1 },
+  unplaced: { opacity: 0 },
   column: { width: '100%', maxWidth: TALK_MAX_WIDTH, alignSelf: 'center' },
   live: { paddingBottom: spacing.xs },
 }));

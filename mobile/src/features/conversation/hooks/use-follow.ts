@@ -10,6 +10,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 import {
   easeOut,
   endOffset,
+  fillsViewport,
   isNearEnd,
   spacerFor,
   type ListSize,
@@ -27,6 +28,7 @@ export const useFollow = <Item>(listRef: RefObject<FlatList<Item> | null>) => {
   const followingRef = useRef(true);
   const [following, setFollowing] = useState(true);
   const [spacer, setSpacer] = useState(0);
+  const [placed, setPlaced] = useState(false);
 
   const follow = useCallback((next: boolean) => {
     followingRef.current = next;
@@ -46,7 +48,10 @@ export const useFollow = <Item>(listRef: RefObject<FlatList<Item> | null>) => {
     [listRef],
   );
 
-  const settle = useCallback(() => setSpacer(spacerFor(size.current)), []);
+  const settle = useCallback(() => {
+    setSpacer(spacerFor(size.current));
+    if (fillsViewport(size.current)) setPlaced(true);
+  }, []);
 
   const moveToEnd = useCallback(() => {
     stop();
@@ -87,6 +92,7 @@ export const useFollow = <Item>(listRef: RefObject<FlatList<Item> | null>) => {
   return {
     following,
     spacer,
+    placed,
     returnToEnd: useCallback(() => {
       follow(true);
       moveToEnd();

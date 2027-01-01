@@ -12,3 +12,6 @@ export const isNearEnd = (size: ListSize, offset: number): boolean =>
   endOffset(size) - offset <= NEAR_END;
 
 export const easeOut = (progress: number): number => 1 - (1 - Math.min(1, progress)) ** 3;
+
+export const fillsViewport = ({ viewport, content }: ListSize): boolean =>
+  viewport > 0 && content >= viewport - 1;

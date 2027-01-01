@@ -26,11 +26,13 @@ import {
   selectCanInvite,
   useConversationStore,
 } from '@/features/conversation/model/conversation-store';
+import { useScreenOpened } from '@/features/conversation/model/screen-opened';
 import { usePreferencesStore } from '@/stores/preferences-store';
 import { makeStyles } from '@/theme';
 
 const KEEP_AWAKE_TAG = 'conversation';
 const HEADER_RIGHT_WIDTH = 132;
+const OPENING_OVERLAP_MS = 100;
 
 /** A demo has nothing to lose, so only a real conversation asks before closing. */
 const hasConversation = () => {
@@ -60,6 +62,14 @@ export const ConversationScreen = () => {
       controller.end();
     };
   }, [controller]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => useScreenOpened.setState({ opened: true }), OPENING_OVERLAP_MS);
+    return () => {
+      clearTimeout(timer);
+      useScreenOpened.setState({ opened: false });
+    };
+  }, []);
 
   useEffect(() => {
     void activateKeepAwakeAsync(KEEP_AWAKE_TAG);

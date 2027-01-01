@@ -249,6 +249,9 @@ down into it. It stays there when it is finished, and steps up once when the nex
 step (220 ms, or at once with reduced motion) and only while the reader is within 60 px of the end. Further back
 the text stays where it is, and a button counts the sentences that came meanwhile and returns to the newest.
 
+On the web the conversation page is a separate file, so `ConversationOpening` in the root layout shows the connecting
+steps from the press of Start until the page has loaded.
+
 **Screen readers** hear each finished line once, in the phone owner's language, and hear when the connection is
 lost and when it is back (`TalkAnnouncer`). Words that may still change are not announced.
 

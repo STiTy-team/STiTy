@@ -8,6 +8,7 @@ import { useCallback, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { DialogHost } from '@/components/dialog';
+import { ConversationOpening } from '@/features/conversation/components/conversation-opening';
 import { useConversationLifecycle } from '@/features/conversation/hooks/use-conversation-lifecycle';
 import { useDisplayPreferences } from '@/features/display/use-display-preferences';
 import { IntroOverlay } from '@/features/intro/intro-overlay';
@@ -67,6 +68,7 @@ export default function RootLayout() {
         <Stack.Screen name="settings" />
         <Stack.Screen name="sign-in" options={{ presentation: 'modal' }} />
       </Stack>
+      <ConversationOpening />
       <DialogHost />
       {!introDone && <IntroOverlay onShown={hideSplash} onDone={finishIntro} />}
     </SafeAreaProvider>
