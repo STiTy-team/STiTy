@@ -6,9 +6,9 @@ from unittest.mock import patch
 import httpx
 
 from core.components.translation.api import (
-    PREFIX_NOTE,
     SPOKEN_REGISTER_NOTE,
     ApiTranslation,
+    _strip_stream_prefix,
     strip_spoken_prefix,
     next_provider_first,
 )
@@ -127,23 +127,32 @@ class ApiTranslationPrefixTest(unittest.TestCase):
         self.assertEqual(strip_spoken_prefix("We went to the", "to the park today."), "park today.")
         self.assertEqual(strip_spoken_prefix("제가 어제 갔어요.", "갔어요. 정말 좋았어요."), "정말 좋았어요.")
         self.assertEqual(strip_spoken_prefix("Hello,", "world!"), "world!")
+        said = "Let's do the examination, and then I'll check your pulse."
+        self.assertEqual(strip_spoken_prefix(said, "check your pulse."), "")
+        self.assertEqual(
+            strip_spoken_prefix(said, "Let's do the examination, and then I'll treat you."), "treat you."
+        )
 
-    def test_translate_with_prefix_uses_continuation_prompt_and_strips_repeat(self):
+    def test_repeated_words_are_not_shown_while_the_reply_arrives(self):
+        said = "and when a good listing comes"
+        shown = [_strip_stream_prefix(said, s) for s in ("good", "good lis", "good listing comes", "good listing comes up")]
+        self.assertEqual(shown, ["", "", "", "up"])
+
+    def test_started_translation_is_finished_from_its_last_words(self):
         tr = _make_api(context_turns=1, context_on_fragments=True)
         captured = {}
 
         async def fake_ask(messages, *, allow_empty=False):
             captured["messages"] = messages
             captured["allow_empty"] = allow_empty
-            return "went to the park today."
+            return "We went to the park today."
 
         tr._ask = fake_ask
         out, lang = asyncio.run(
             tr.translate("우리 오늘 공원에 갔어요.", "en", "ko", context=["안녕"], prefix="We went to")
         )
         self.assertTrue(captured["allow_empty"])
-        self.assertIn(PREFIX_NOTE, captured["messages"][0]["content"])
-        self.assertIn("Already spoken in English", captured["messages"][1]["content"])
+        self.assertTrue(captured["messages"][1]["content"].endswith('beginning with its last words "We went to".'))
         self.assertEqual((out, lang), ("the park today.", "ko"))
 
 
