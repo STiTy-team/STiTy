@@ -145,7 +145,10 @@
     "turnMicrophoneOff": "マイクをオフにする",
     "readingWithoutMicrophone": "マイクを使えないため、閲覧のみになっています。話すには、ブラウザまたは端末の設定でマイクを許可してください。",
     "languages": "言語",
-    "applying": "適用中…"
+    "applying": "適用中…",
+    "suggestLanguage": "{{language}}を追加しますか？",
+    "suggestLanguageHint": "{{language}}で話している人がいるようです。",
+    "suggestLanguageNo": "今はしない"
   },
   "conversationSettings": {
     "running": "会話は続いています",

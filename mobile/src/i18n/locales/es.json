@@ -145,7 +145,10 @@
     "turnMicrophoneOff": "Apagar micrófono",
     "readingWithoutMicrophone": "No se puede usar el micrófono, así que solo estás leyendo. Para hablar, permítelo en los ajustes del navegador o del teléfono.",
     "languages": "Idiomas",
-    "applying": "Aplicando…"
+    "applying": "Aplicando…",
+    "suggestLanguage": "¿Añadir {{language}}?",
+    "suggestLanguageHint": "Parece que alguien habla otro idioma: {{language}}.",
+    "suggestLanguageNo": "Ahora no"
   },
   "conversationSettings": {
     "running": "La conversación sigue en curso",

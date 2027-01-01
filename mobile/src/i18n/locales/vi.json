@@ -145,7 +145,10 @@
     "turnMicrophoneOff": "Tắt micrô",
     "readingWithoutMicrophone": "Không dùng được micrô nên bạn chỉ đọc. Để nói, hãy cho phép micrô trong cài đặt trình duyệt hoặc điện thoại.",
     "languages": "Ngôn ngữ",
-    "applying": "Đang áp dụng…"
+    "applying": "Đang áp dụng…",
+    "suggestLanguage": "Thêm {{language}}?",
+    "suggestLanguageHint": "Có vẻ ai đó đang nói {{language}}.",
+    "suggestLanguageNo": "Để sau"
   },
   "conversationSettings": {
     "running": "Hội thoại vẫn đang tiếp tục",

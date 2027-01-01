@@ -779,6 +779,37 @@ describe('ConversationController', () => {
       expect(entry().otherTranslations![0]!.pending).toBeFalsy();
     });
 
+    it('suggests a language that is spoken twice, and only to the host', async () => {
+      const french = { language: 'fr', targetLang: 'ko', translation: '커피 한 잔 주세요' };
+      const say = (handlers: () => AsrSessionHandlers, segmentId: string, fields = {}) =>
+        handlers().onFinal(
+          final({ ...french, original: `Je voudrais un café ${segmentId}`, segmentId, ...fields }),
+        );
+      const suggested = () => useConversationStore.getState().suggestedLanguage;
+
+      const { controller, handlers, preferences } = setup({ preferences: korean });
+      await controller.start();
+      say(handlers, '1', { translation: '', pending: true });
+      say(handlers, '1', { unclear: true });
+      say(handlers, '2');
+      say(handlers, '3', { translation: '', pending: true });
+      expect(suggested()).toBeNull();
+      say(handlers, '3');
+      expect(suggested()).toBe('fr');
+      expect(preferences.languages).toEqual(['ko', 'en']);
+
+      preferences.languages = ['ko', 'en', 'fr'];
+      controller.applyLanguages();
+      expect(suggested()).toBeNull();
+      controller.end();
+
+      const guest = setup({ preferences: korean });
+      await guest.controller.start({ room: joinRoom('ABC234') });
+      say(guest.handlers, '1');
+      say(guest.handlers, '2');
+      expect(suggested()).toBeNull();
+    });
+
     it('marks the lines this phone heard best, in a room with others', async () => {
       const { controller, handlers } = setup();
       await controller.start();

@@ -145,7 +145,10 @@
     "turnMicrophoneOff": "마이크 끄기",
     "readingWithoutMicrophone": "마이크를 쓸 수 없어 읽기만 하고 있어요. 말하려면 브라우저나 휴대폰 설정에서 마이크를 허용해 주세요.",
     "languages": "언어",
-    "applying": "적용 중…"
+    "applying": "적용 중…",
+    "suggestLanguage": "{{language}}를 추가할까요?",
+    "suggestLanguageHint": "누군가 {{language}}로 말하는 것 같아요.",
+    "suggestLanguageNo": "나중에"
   },
   "conversationSettings": {
     "running": "대화는 계속 이어지고 있어요",

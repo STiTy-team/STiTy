@@ -18,7 +18,7 @@ import {
   type PartialMessage,
 } from '@/api';
 import { hasVoice } from '@/config/features';
-import { normalizeLanguageCode } from '@/domain/languages';
+import { normalizeLanguageCode, type LanguageCode } from '@/domain/languages';
 import type { OutputMode } from '@/domain/output-modes';
 import { newRoom, type Room } from '@/domain/rooms';
 import type { SpeakerNames } from '@/domain/speakers';
@@ -43,6 +43,7 @@ import {
   conversationActions as actions,
   elapsedMsOf,
   selectCanSetContext,
+  selectChoosesLanguages,
   selectInRoom,
   selectMicOff,
   useConversationStore,
@@ -63,6 +64,7 @@ import {
   type LiveLines,
 } from './live-lines';
 import { HeldAudio } from './held-audio';
+import { LanguageSuggester } from './language-suggestion';
 import { NOT_READY } from './live-space';
 import { planPlayback, sessionRoute } from './playback-policy';
 import { RecordNames } from './record-names';
@@ -215,6 +217,8 @@ export class ConversationController {
   /** A loud chunk over our own voice; the next one says whether a person is speaking. */
   private undecided: ArrayBuffer | null = null;
   private readonly audioHint = new AudioHintDisplay(actions.setAudioHint);
+  private readonly suggester = new LanguageSuggester(actions.suggestLanguage);
+  private listedLanguages: readonly LanguageCode[] = [];
   /** The topic and terms the server last got from this conversation. */
   private sentContext: ConversationContext = EMPTY_CONTEXT;
   private contextTimer: ReturnType<typeof setTimeout> | null = null;
@@ -281,6 +285,7 @@ export class ConversationController {
       return;
     }
 
+    this.listedLanguages = this.deps.preferences().languages;
     actions.setReady(NOT_READY);
     this.heldAudio.clear();
     await this.runStart(this.beginAttempt());
@@ -389,6 +394,7 @@ export class ConversationController {
     this.saveSpeakerNames();
     this.recordNames = null;
     this.forgetGap();
+    this.suggester.forget();
     this.setLines(clearLines(this.lines));
     actions.reset();
     this.transition('ended');
@@ -467,12 +473,18 @@ export class ConversationController {
 
   applyLanguages(): void {
     if (!isInConversation(this.phase)) return;
-    const { myLanguage, peerLanguage } = this.deps.preferences();
+    const { languages, myLanguage, peerLanguage } = this.deps.preferences();
+    this.suggester.followList(languages, this.listedLanguages);
+    this.listedLanguages = languages;
     if (myLanguage === peerLanguage) return;
     this.shownLanguages.add(myLanguage).add(peerLanguage);
     if (!this.session?.isOpen) return;
     actions.setApplyingLanguages(!this.isDemo);
     this.session.configure(this.languagesWanted());
+  }
+
+  refuseLanguage(): void {
+    this.suggester.refuse();
   }
 
   applyServerRecording(): void {
@@ -1087,6 +1099,7 @@ export class ConversationController {
         return;
       }
       actions.fillTranslation(pending.entryId, targetLang, translation, unclear);
+      this.noticeLanguage(pending.entryId);
       if (unclear || Date.now() - pending.shownAt > LATE_SPEECH_LIMIT_MS) return;
       announce(pending.entryId);
       return;
@@ -1128,12 +1141,23 @@ export class ConversationController {
     if (!closed.lineId || !this.linesBeforeChange.has(closed.lineId)) {
       this.awaitOtherTargets(message, language, this.lastFinal.entryId);
     }
+    this.noticeLanguage(this.lastFinal.entryId);
     if (this.segmentEntries.size > 200) {
       const oldest = this.segmentEntries.keys().next().value;
       if (oldest !== undefined) this.segmentEntries.delete(oldest);
     }
     if (!translation || unclear) return;
     announce(this.lastFinal.entryId);
+  }
+
+  /** Whether a line may be misheard is only known once its translation is there. */
+  private noticeLanguage(entryId: string): void {
+    const state = useConversationStore.getState();
+    const entry = state.entries.find(({ id }) => id === entryId);
+    if (!entry?.translation || this.isDemo || !selectChoosesLanguages(state)) return;
+    const { language, text, unclear = false } = entry;
+    const line = { language, text, unclear, at: Date.now() };
+    this.suggester.hear(line, this.deps.preferences().languages);
   }
 
   private awaitTranslation(key: string, entryId: string, language?: string): void {

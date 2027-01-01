@@ -265,6 +265,12 @@ marked "Text only" (`hasVoice` in `src/config/features.ts`). "Applying" shows un
 `config_ok`, and the change counts from the next sentence. Translations already on their way still
 arrive, except into a language nobody on this phone reads any more. In a room, a line that this phone heard best says "Me".
 
+**A language that isn't in the list** is suggested, never added by itself. "Add Japanese?" floats over the oldest lines
+for 20 s after two clear lines of four words or more within 3 minutes. Japanese and Chinese don't space their words, so two
+characters count as one. After "Not now", after 20 s without an answer, or when the language was just taken out of the list, it
+takes five more such lines. Only the host is asked. A line counts once its translation is there, because only then is it known
+whether it may be misheard. The rule is `hearLine` in `model/language-suggestion.ts`; the server takes no part in it.
+
 **Nothing moves while someone talks.** The newest line has its own space at the bottom (`TalkList`) and grows
 down into it. It stays there when it is finished, and steps up once when the next line begins. `useFollow` makes that
 step (220 ms, or at once with reduced motion) and only while the reader is within 60 px of the end. Further back

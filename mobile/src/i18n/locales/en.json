@@ -145,7 +145,10 @@
     "turnMicrophoneOff": "Turn off microphone",
     "readingWithoutMicrophone": "The microphone is off, so you are reading only. To speak, allow it in the browser or phone settings.",
     "languages": "Languages",
-    "applying": "Applying…"
+    "applying": "Applying…",
+    "suggestLanguage": "Add {{language}}?",
+    "suggestLanguageHint": "It sounds like someone is speaking {{language}}.",
+    "suggestLanguageNo": "Not now"
   },
   "conversationSettings": {
     "running": "The conversation is still running",

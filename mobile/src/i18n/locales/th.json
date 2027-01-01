@@ -145,7 +145,10 @@
     "turnMicrophoneOff": "ปิดไมโครโฟน",
     "readingWithoutMicrophone": "ใช้ไมโครโฟนไม่ได้ คุณจึงอ่านได้อย่างเดียว หากต้องการพูด ให้อนุญาตในการตั้งค่าเบราว์เซอร์หรือโทรศัพท์",
     "languages": "ภาษา",
-    "applying": "กำลังปรับใช้…"
+    "applying": "กำลังปรับใช้…",
+    "suggestLanguage": "เพิ่มภาษา{{language}}ไหม",
+    "suggestLanguageHint": "ดูเหมือนมีคนพูดภาษา{{language}}",
+    "suggestLanguageNo": "ไว้ก่อน"
   },
   "conversationSettings": {
     "running": "การสนทนายังดำเนินต่อ",

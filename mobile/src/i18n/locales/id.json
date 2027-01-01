@@ -145,7 +145,10 @@
     "turnMicrophoneOff": "Matikan mikrofon",
     "readingWithoutMicrophone": "Mikrofon tidak bisa dipakai, jadi Anda hanya membaca. Untuk berbicara, izinkan di pengaturan browser atau ponsel.",
     "languages": "Bahasa",
-    "applying": "Menerapkan…"
+    "applying": "Menerapkan…",
+    "suggestLanguage": "Tambah bahasa {{language}}?",
+    "suggestLanguageHint": "Sepertinya ada yang berbicara bahasa {{language}}.",
+    "suggestLanguageNo": "Jangan sekarang"
   },
   "conversationSettings": {
     "running": "Percakapan masih berlangsung",

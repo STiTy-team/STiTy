@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 
+import type { LanguageCode } from '@/domain/languages';
 import type { Room, Roster } from '@/domain/rooms';
 import { numberSpeaker, type SpeakerNames, type SpeakerNumbers } from '@/domain/speakers';
 
@@ -45,6 +46,8 @@ type ConversationState = {
   applyingLanguages: boolean;
   /** When the list of languages last changed in this conversation. */
   languagesChangedAt: number | null;
+  /** Someone keeps speaking this language, which isn't in the list. */
+  suggestedLanguage: LanguageCode | null;
   microphoneRefused: boolean;
   /** Who this phone is in the roster. */
   participantId: string | null;
@@ -85,6 +88,7 @@ const INITIAL_STATE: ConversationState = {
   reading: false,
   applyingLanguages: false,
   languagesChangedAt: null,
+  suggestedLanguage: null,
   microphoneRefused: false,
   participantId: null,
   serverSpeech: false,
@@ -228,6 +232,7 @@ export const conversationActions = {
   setGuest: (guest: boolean) => set({ guest }),
   setApplyingLanguages: (applyingLanguages: boolean) => set({ applyingLanguages }),
   markLanguagesChanged: () => set({ languagesChangedAt: Date.now() }),
+  suggestLanguage: (suggestedLanguage: LanguageCode | null) => set({ suggestedLanguage }),
   setReading: (reading: boolean, microphoneRefused = false) => set({ reading, microphoneRefused }),
   setLive: (lines: LivePartial[]) =>
     set({

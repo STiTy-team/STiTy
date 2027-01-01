@@ -11,6 +11,7 @@ import { ScreenHeader } from '@/components/screen-header';
 import { AudioHintNotice } from '@/features/conversation/components/audio-hint-notice';
 import { FaceToFaceFeed } from '@/features/conversation/components/face-to-face-feed';
 import { InviteSheet } from '@/features/conversation/components/invite-sheet';
+import { LanguageSuggestion } from '@/features/conversation/components/language-suggestion';
 import { LargeFeed } from '@/features/conversation/components/large-feed';
 import { SessionControls } from '@/features/conversation/components/session-controls';
 import { SessionPanel } from '@/features/conversation/components/session-panel';
@@ -30,7 +31,7 @@ import {
 } from '@/features/conversation/model/conversation-store';
 import { useScreenOpened } from '@/features/conversation/model/screen-opened';
 import { usePreferencesStore } from '@/stores/preferences-store';
-import { makeStyles } from '@/theme';
+import { makeStyles, spacing } from '@/theme';
 
 const KEEP_AWAKE_TAG = 'conversation';
 const HEADER_RIGHT_WIDTH = 132;
@@ -141,7 +142,10 @@ export const ConversationScreen = () => {
             ) : (
               <TranscriptFeed table={table} />
             )}
-            <AudioHintNotice />
+            <View style={styles.notices} pointerEvents="box-none">
+              <AudioHintNotice />
+              <LanguageSuggestion />
+            </View>
           </View>
           <SessionControls holdToTalk={hold} />
         </View>
@@ -158,4 +162,11 @@ const useStyles = makeStyles((colors) => ({
   actions: { flexDirection: 'row' },
   body: { flex: 1, flexDirection: 'row' },
   feed: { flex: 1, minWidth: 0 },
+  notices: {
+    position: 'absolute',
+    top: spacing.xs,
+    left: spacing.lg,
+    right: spacing.lg,
+    gap: spacing.sm,
+  },
 }));

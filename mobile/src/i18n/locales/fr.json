@@ -145,7 +145,10 @@
     "turnMicrophoneOff": "Couper le micro",
     "readingWithoutMicrophone": "Le micro n’est pas disponible, vous êtes donc en lecture seule. Pour parler, autorisez-le dans les réglages du navigateur ou du téléphone.",
     "languages": "Langues",
-    "applying": "Application…"
+    "applying": "Application…",
+    "suggestLanguage": "Ajouter : {{language}} ?",
+    "suggestLanguageHint": "Quelqu’un semble parler une autre langue : {{language}}.",
+    "suggestLanguageNo": "Pas maintenant"
   },
   "conversationSettings": {
     "running": "La conversation continue",
