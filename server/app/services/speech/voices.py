@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from core.components.registry import Transcribed
+from core.components.registry import Partial, Transcribed
 from core.utils import logging
 from core.utils.audio import SAMPLING_RATE, MultiChannelAudio, to_pcm_bytes
 
@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 KEPT_SEC = 12.0
 REFERENCE_SEC = 6.0
 SHORTEST_REFERENCE_SEC = 1.0
+SHORTEST_OPEN_LINE_SEC = 1.5
 
 
 class RoomVoices:
@@ -50,18 +51,34 @@ class RoomVoices:
                 e for e in events
                 if isinstance(e.record, Transcribed) and e.record.commit_reason not in ("overlap", "bargein")
             ]
-            speakers = {e.record.speaker for e in lines}
-            if len(speakers) != 1 or "" in speakers:
-                return
-            audio = self._between(lines[0].started_at, lines[-1].ended_at)
-            if len(audio) < SHORTEST_REFERENCE_SEC * SAMPLING_RATE:
-                return
-            speaker = speakers.pop()
-            self._speakers.add(speaker)
-            self._service.observe(self.key(speaker), to_pcm_bytes(audio))
+            if lines:
+                self._learn_from(lines)
+            else:
+                self._learn_from([e for e in events if self._is_newcomer(e)][-1:])
         except Exception:
             log.exception("Stopped matching voices to speakers")
             self.close()
+
+    def _is_newcomer(self, event: ConversationEvent) -> bool:
+        """Early translations are spoken before the line ends, so a new voice can't wait for it."""
+        record = event.record
+        return (
+            isinstance(record, Partial)
+            and bool(record.text and record.speaker)
+            and record.speaker not in self._speakers
+            and event.ended_at - event.started_at >= SHORTEST_OPEN_LINE_SEC
+        )
+
+    def _learn_from(self, lines: list[ConversationEvent]) -> None:
+        speakers = {e.record.speaker for e in lines}
+        if len(speakers) != 1 or "" in speakers:
+            return
+        audio = self._between(lines[0].started_at, lines[-1].ended_at)
+        if len(audio) < SHORTEST_REFERENCE_SEC * SAMPLING_RATE:
+            return
+        speaker = speakers.pop()
+        self._speakers.add(speaker)
+        self._service.observe(self.key(speaker), to_pcm_bytes(audio))
 
     def close(self) -> None:
         if self._closed:

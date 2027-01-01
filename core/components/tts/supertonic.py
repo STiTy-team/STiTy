@@ -36,6 +36,7 @@ SPEECH_MARGIN_SEC = 0.3
 SHORTEST_SPEECH_SEC = 0.15
 MALE_PRESETS = ["M1", "M2", "M3", "M4", "M5"]
 FEMALE_PRESETS = ["F1", "F2", "F3", "F4", "F5"]
+SURE_VOICED_SEC = 3.0
 
 _EMOJI_RE = re.compile(
     "[\U0001f600-\U0001f64f\U0001f300-\U0001f5ff\U0001f680-\U0001f6ff"
@@ -157,6 +158,7 @@ class SupertonicTts(TtsBackend):
         self._voc = None
         self._src_tone_cache: dict[str, np.ndarray] = {}
         self._speaker_weights: dict[str, dict[str, float]] = {}
+        self._chosen_from_sec: dict[str, float] = {}
 
     def load(self) -> None:
         if self._loaded:
@@ -194,8 +196,20 @@ class SupertonicTts(TtsBackend):
     def clear_speakers(self, speaker_id: str = "") -> None:
         if speaker_id:
             self._speaker_weights.pop(speaker_id, None)
+            self._chosen_from_sec.pop(speaker_id, None)
         else:
             self._speaker_weights.clear()
+            self._chosen_from_sec.clear()
+
+    def _was_a_guess(
+        self, speaker_id: str, profile: SpeakerAcousticProfile, weights: dict[str, float]
+    ) -> bool:
+        """A voice chosen from a short sample is corrected once, when a longer one puts it in the other group."""
+        if profile.voiced_sec < SURE_VOICED_SEC or self._chosen_from_sec.get(speaker_id, SURE_VOICED_SEC) >= SURE_VOICED_SEC:
+            return False
+        self._chosen_from_sec[speaker_id] = profile.voiced_sec
+        sounds_female = profile.gender_score >= 0.0
+        return sounds_female != (max(weights, key=weights.__getitem__) in FEMALE_PRESETS)
 
     def _taken_presets(self, speaker_id: str) -> set[str]:
         room = speaker_id.split("|", 1)[0] if "|" in speaker_id else ""
@@ -221,6 +235,8 @@ class SupertonicTts(TtsBackend):
             males = [v for v in MALE_PRESETS if v in self._styles]
             females = [v for v in FEMALE_PRESETS if v in self._styles]
             weights = self._speaker_weights.get(speaker_id) if speaker_id else None
+            if weights and self._was_a_guess(speaker_id, profile, weights):
+                weights = None
             if weights is None:
                 taken = self._taken_presets(speaker_id) if speaker_id else set()
                 weights = select_preset_weights(profile, males, females, taken=taken)
@@ -228,6 +244,7 @@ class SupertonicTts(TtsBackend):
                     if len(self._speaker_weights) >= 64:
                         self._speaker_weights.pop(next(iter(self._speaker_weights)))
                     self._speaker_weights[speaker_id] = weights
+                    self._chosen_from_sec[speaker_id] = profile.voiced_sec
             if weights:
                 ttl, dp = blend_style_vectors(self._styles, weights)
                 vid = "+".join(f"{k}:{w:.2f}" for k, w in weights.items())

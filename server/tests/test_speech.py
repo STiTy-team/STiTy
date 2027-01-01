@@ -376,6 +376,34 @@ class RoomVoiceTests(SpeechTestCase):
         self.assertEqual(room.voices.key("Speaker 1"), "")
         self.assertNotEqual(other.voices.key("Speaker 1"), "")
 
+    async def test_a_new_speaker_is_learned_before_their_first_line_ends(self):
+        service = await self.open(match_speaker=True)
+        records = {
+            0.4: [Partial("so", "en", 1, speaker="Speaker 1")],
+            1.0: [Partial("so if", "en", 2, speaker="Speaker 1")],
+            1.8: [Partial("so if you", "en", 3, speaker="Speaker 1")],
+            2.4: [Partial("so if you go", "en", 4, speaker="Speaker 1")],
+        }
+        room, _ = await self.hear_room(service, records)
+        await until(lambda: self.engine.observed)
+        await asyncio.sleep(0.05)
+        self.assertEqual([key for key, _ in self.engine.observed], [room.voices.key("Speaker 1")])
+        self.assertGreaterEqual(self.engine.observed[0][1], SAMPLING_RATE * 2)
+
+    async def test_an_open_line_teaches_nothing_about_a_known_or_unknown_speaker(self):
+        service = await self.open(match_speaker=True)
+        records = {
+            0.2: [Partial("a", "en", 1)],
+            1.6: [line("Speaker 1")],
+            1.8: [Partial("b", "en", 2, speaker="Speaker 1")],
+            3.2: [Partial("b c", "en", 3, speaker="Speaker 1")],
+            3.6: [Partial("b c d", "en", 4)],
+        }
+        await self.hear_room(service, records)
+        await until(lambda: self.engine.observed)
+        await asyncio.sleep(0.05)
+        self.assertEqual(len(self.engine.observed), 1)
+
     async def test_mixed_short_and_unlabelled_lines_teach_nothing(self):
         service = await self.open(match_speaker=True)
         records = {

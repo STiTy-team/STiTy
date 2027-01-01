@@ -7,6 +7,10 @@ import numpy as np
 DEFAULT_SR = 16000
 MIN_F0_HZ = 65.0
 MAX_F0_HZ = 380.0
+QUIET_RMS = 0.012
+RAISED_RMS = 0.03
+FAINTEST_RMS = 0.001
+MIN_SPEECH_OVER_NOISE = 2.5
 
 
 @dataclass(frozen=True)
@@ -110,6 +114,9 @@ def extract_voice_profile(audio: np.ndarray, sample_rate: int = DEFAULT_SR) -> S
         frames.append(fr)
     rms_arr = np.asarray(rms_vals, dtype=np.float32)
     p90 = float(np.percentile(rms_arr, 90))
+    speech_over_noise = p90 / max(1e-9, float(np.percentile(rms_arr, 10)))
+    if FAINTEST_RMS <= p90 < QUIET_RMS and speech_over_noise >= MIN_SPEECH_OVER_NOISE:
+        return extract_voice_profile(np.clip(x * (RAISED_RMS / p90), -1.0, 1.0), sample_rate)
     if p90 < 0.008:
         return SpeakerAcousticProfile(165.0, 25.0, 1400.0, 2800.0, 3.8, 0.0, 0.0, 0.5, 0.5)
     p20 = float(np.percentile(rms_arr, 20))

@@ -1,3 +1,4 @@
+from dataclasses import replace
 import asyncio
 import unittest
 
@@ -100,6 +101,42 @@ class TtsUnitTests(unittest.TestCase):
         tts.clear_speakers("room1|S2")
         _, _, v2_again = tts._resolve_style(prof, speaker_id="room1|S2")
         self.assertEqual(v2_again.split("+")[0].split(":")[0], primaries[1])
+
+    def _two_group_tts(self):
+        tts = SupertonicTts()
+        tts._styles = {
+            name: (np.zeros((1, 2, 2), dtype=np.float32), np.zeros((1, 1, 2), dtype=np.float32))
+            for name in ("M1", "M2", "F1", "F2")
+        }
+        return tts
+
+    def _voice(self, tts, hz, seconds):
+        profile = replace(extract_voice_profile(_voiced_tone(hz), 16000), voiced_sec=seconds)
+        return tts._resolve_style(profile, speaker_id="room|S1")[2]
+
+    def test_a_voice_guessed_from_a_short_sample_is_corrected_once(self):
+        tts = self._two_group_tts()
+        self.assertTrue(self._voice(tts, 220.0, 1.0).startswith("F"))
+        self.assertTrue(self._voice(tts, 110.0, 2.0).startswith("F"))
+        corrected = self._voice(tts, 110.0, 4.0)
+        self.assertTrue(corrected.startswith("M"))
+        self.assertEqual(self._voice(tts, 220.0, 6.0), corrected)
+
+    def test_a_voice_that_a_longer_sample_confirms_never_changes(self):
+        tts = self._two_group_tts()
+        first = self._voice(tts, 110.0, 1.0)
+        self.assertEqual(self._voice(tts, 140.0, 4.0), first)
+        self.assertEqual(self._voice(tts, 220.0, 6.0), first)
+
+    def test_a_quiet_speaker_still_has_a_voice_and_noise_has_none(self):
+        pauses = np.repeat((np.arange(20) % 4 != 0).astype(np.float32), 1600)
+        speech = np.resize(_voiced_tone(110.0), pauses.size) * pauses
+        speech = speech * (0.004 / np.sqrt(np.mean(speech**2)))
+        profile = extract_voice_profile(speech, 16000)
+        self.assertGreater(profile.voiced_sec, 0.4)
+        self.assertAlmostEqual(profile.f0_median_hz, 110.0, delta=6.0)
+        noise = np.random.default_rng(0).normal(0, 0.003, 32000).astype(np.float32)
+        self.assertEqual(extract_voice_profile(noise, 16000).voiced_sec, 0.0)
 
     def test_blend_style_vectors(self):
         styles = {
