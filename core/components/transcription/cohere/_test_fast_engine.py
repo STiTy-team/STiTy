@@ -19,9 +19,18 @@ from fast_engine import (
     quantize_model_fp8,
     spec_accept_len,
     spec_instant_eos_ok,
+    token_margin,
     triton_fp8_quant_pad16,
 )
 import worker
+
+
+class TokenMarginTest(unittest.TestCase):
+    def test_the_favourite_leads_the_runner_up(self):
+        self.assertAlmostEqual(token_margin(-0.1, -0.1, -2.4), 2.3)
+
+    def test_a_rescued_piece_trails_the_favourite(self):
+        self.assertAlmostEqual(token_margin(-2.4, -0.1, -2.4), -2.3)
 
 
 class FastEnginePrimitivesTest(unittest.TestCase):
