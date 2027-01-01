@@ -10,7 +10,7 @@ Written 2 January 2027, updated 08:30, for the next AI agent. This one file is e
 | 4 | What worked and what failed (ledger 194 to 283) |
 | 5 | Weaknesses and risks |
 | 6 | Order of work: what to do next |
-| 7 | Unfinished ideas |
+| 7 | Every idea. 7.1 to 7.5: open entries of the index. 7.6: 675 untested ideas that the sources put aside. 7.7 and 7.8: built, tested or closed, with the outcome |
 | 8 | Where everything is, first hour |
 
 **Where we stand.** All work is merged into the local branch `codeep` (through ledger 283: commit logic, GPU/CPU low-level optimization, TTS quality/speed, and streaming translation resilience), nothing is pushed. Tests on it: **372 core, 195 server, 571 app** (1,138 total, all passing). The old state is the tag `before-merge-2027-01-02`. No run is active. **First open duty: the release check (section 6, step 1) with `/mnt/T7` and datasets mounted.**
@@ -36,6 +36,7 @@ The user wants an agent that finds ideas, builds them, tests them, keeps what he
 | GPU | 6 GB (RTX 1000 Ada), one GPU job at a time. |
 | Kernel work | Skip code for the GPU's own instructions (Triton, CUDA graphs, number formats): not confident. Tell the user what was skipped. |
 | Judging | Scores alone are not trusted. Read the output logs. A sub-agent that knows nothing about the project judges translations blind. |
+| Untested ideas | An idea that nobody has measured is open, whatever a document says about its worth. Look in unseen territory too (7.6), not only at the top of the order of work. Only a test closes an idea. |
 | Ideas | Don't drop an idea because its first test was badly built. Check the harness and the thresholds first. |
 | Speech | Plain words, short reports, conclusion first, failures included. Explain a technical term in a few words. |
 | Code | No comments unless asked. Unit tests for changed modules. Simple and readable. |
@@ -349,7 +350,8 @@ Rule: confirmed faults in our own code before new ideas; each fault is reproduce
 | 9 | Who is speaking | C7.5, C7.3, C7.13, then C7.1, C7.2 | Open. Stop if the replay gains under 5 points |
 | 10 | Server and benchmark closer together | C16.2, C16.3, C14.13, C16.15 | Open |
 | 11 | Left from 1 January | TA-7, TA-3, F12-k, F13-c, F17-E, F17-G, F4-c, F4-g, A-X5 | Open |
-| 12 | The rest | 7.2 | Open |
+| 12 | **Heuristic learning** | F19, section 6.2 | Open, nothing built. Its first step is a count without the GPU and can be done at any time |
+| 13 | The rest | 7.2 | Open |
 | Low | More models beside the main ones | TA-5, TA-6, C8.8, C8.9, C2.4, C12.23, C12.25 | Ask the user |
 | – | Needs the user, a phone, kernels, training | 7.3 to 7.5 | Waiting |
 
@@ -365,9 +367,60 @@ The user stopped it on 2 January to merge sooner. Only northstar dev ran: word e
 
 **Waiting for a free GPU: 21 removal runs.** Seven settings are taken out one at a time on three sets: two candidate texts (`beam1`), the speaker's usual language (`nolangprior`), joining of short fragments (`nomerge`), listening again after gaps (`nogap`), cuts at language changes (`nolangcut`), 4 instead of 10 earlier lines (`ctx4`), shortcuts for sure words (`nosure`). Configs and marks: `/mnt/T7/skkai/scratch/round2/`, script: `agent/run_round2.sh`. They never ran. Compare the configs with today's pipeline file first, and change the worktree in the script (it says `speakers`) and the markers it waits for. About 3.5 hours. A part that earns nothing goes.
 
+### 6.2 Heuristic learning (F19): a program that learns its own rules
+
+**The idea.** An AI agent writes ordinary code with rules, a test scores the rules on saved cases, and only rules that do better stay. The finished program needs no model and runs in well under a millisecond. The idea comes from the essay [Learning beyond gradients](https://trinkle23897.github.io/learning-beyond-gradients). The ideas file calls it "a small commit helper made of code" and "code that learns". **Nothing of it has been built or tested in STiTy.** Full text: `grep -n "^## F19" "ideas/STiTy improvement plan.md"`, about 250 lines. Read them before you start.
+
+**Use in STiTy.** It helps decide when a piece of a translation may be released before the sentence is over. It first works only as a brake, which means it can hold an early release back. It can't stop the 0.8 s pause or a finished sentence. It can't replace the recognizer, translator, speech detector or voice. A hand-made forerunner exists: the exception list for Korean clause endings at the top of `core/pipeline/commit_controller.py`.
+
+**Design**
+- For each early release it answers three questions with yes, no or unsure: heard right? translated right? has the meaning settled? One "no" holds the release, "unsure" means today's behaviour. In a simulation with invented errors, three separate brakes left 10.3% wrong releases, one average score 11.2%, no check 14.4%.
+- It reads the words and the next one or two words, Korean endings, the last two drafts and what changed, the margins, the second candidate text, the number of matching decodes, the pause length and the loudness. Word types from the Korean analyser Kiwi are worth a test; installing it needs the user's yes. It doesn't read raw sound or the inner values of the models.
+- At most 20 rules in 200 lines, in one file, which is the only file the loop may change. A rule stays if it fires at least 15 times in at least three recordings, breaks nothing that worked, and has a one-line reason a Korean speaker accepts. No rule may name a recording, a person or a whole sentence.
+- A script runs the loop and sends one short question per round: "Here are the rules and 30 failures. Write one new rule." That needs about 200 times fewer tokens than an agent in the loop (estimate). Limits: 30 rounds, 500,000 tokens, $5, and stop after five rounds without a kept rule. Our own budget is smaller: see section 1.
+- The hidden cases lie outside the repo and are opened once.
+
+| Step | ID | Time | Go on if | Otherwise |
+|---|---|---|---|---|
+| 1. Count the wrong early releases left in the saved runs | F19-s1 | – | At least 30, of any kind | Stop: nothing to learn from |
+| 2. Save every release decision with its inputs, drafts included | F19-s2 | 1 day | Output unchanged | Repair |
+| 3. Replay saved decisions, and run 30 minutes once for real with the helper on | F19-s3, F19-e | 1.5 days | 95 of 100 decisions match | Stop |
+| 4. Mark 300 early releases, split by recording: two thirds visible, one third hidden | F19-s4 | 2–3 hours of a person | Two people agree on 90 of 100 | Write a clearer marking rule |
+| 5. Round zero without a model: a plain search over limits and a small decision tree | F19-s5, F19-v3 | 0.5 day | Better than today's list on recordings left out | Stop, keep the list |
+| 6. Learning rounds | F19-s6, F19-v4 | 0.5–1 day | New rules were kept | Keep round zero |
+| 7. Open the hidden cases once | F19-s7 | 1 hour | Wrong releases fall by a third, at most 1 in 20 good ones is held | Remove the module |
+| 8. Let it only write down its votes in real talks | F19-s8 | A few talks | Votes match the replay | Keep only writing |
+| 9. Let it brake | F19-s9 | 0.5 day | At most 0.05 s more delay on average | Back to step 8 |
+| 10. Let it release earlier by itself: a separate decision | F19-s10 | About 1,500 cases | At most 1 wrong in 300 | Stay a brake |
+
+**What we have learned since the idea was written**
+- Only 5 of 533 Korean clause cuts were overturned by the next word (ledger 234). So step 1 must also count the other early releases: sentence ends, agreeing drafts, connective cuts. If fewer than 30 are wrong in total, this use has nothing to win.
+- The replay is harder now. It was planned for a time when the translator did not see earlier lines; now it gets the last 10 (ledger 206). After a changed decision the next lines are no longer valid in a replay.
+- The "has the meaning settled" score it was to read is rejected (ledger 221).
+- **One system:** the source plans a setting `off | log | brake | go`. Use it only while testing; afterwards the helper joins the system or is deleted.
+
+**Other uses, if this one works or has too few cases** (F19-v9): the check of finished translations, and the final decision whether a line is sung. Start with a count of wrong cases there too. All parts of F19 with their IDs are in 7.2 and 7.3; more variants are in 7.6.
+
+**Where it can fool you:** luck looks like skill when many rules are tried on few cases; a rule that never fires makes no mistakes, so report how often it fires; answers taken from the finished transcript teach agreement with the recognizer, not the truth.
+
+**First step:** step 1. It needs saved runs only, no GPU and no person.
+
+
 ## 7. Every idea that is not finished
 
 Made by a script from the index in `ideas/STiTy improvement plan.md`: 1,190 of its 1,406 entries, on 1,118 lines. The other 216 are finished (done, rejected, dropped or not relevant).
+
+**Where the user's own topics are**
+
+| Topic | Place |
+|---|---|
+| Heuristic learning | 6.2; F19 rows in 7.2 and 7.3 |
+| Faster inference | 7.2 "Speed: GPU and CPU", 7.4 |
+| Commits without SEG data | 7.2 "When words and sentences are released" and "Cut words" |
+| Growing memory | 7.2 "Names, memory and context" |
+| Field test | 7.2, IDs starting with F and a number |
+| TinyASR from Telegram | IDs starting with TA |
+| Ideas from open-source code | IDs starting with C and a number; the 254 shorter ones, CN, are in 7.6 and 7.7 |
 
 **How to read it**
 - Several IDs on one line: the same idea from different lists. Update all of them in the index.
@@ -1346,7 +1399,7 @@ Not ranked among each other. Inside a module: "do" before "test first" before "l
 | **RN-2** | Faster ticks only while a sentence waits | The note hoped for .6–.75 s. Later tests suggest 80 ms or less | – | – | – | later |
 | **RN-14** | Hallucination check on decoder states | F1 56–66 against 23.6 in English. Try the audio check first, it is simpler | – | – | – | later |
 
-#### The commit helper made of code (F19, last step) (23)
+#### Heuristic learning: the commit helper made of code (F19, explained in 6.2) (23)
 
 | ID | What to do | Why, expected effect | Cheapest test | Pass or stop rule | Effort, needs | State |
 |---|---|---|---|---|---|---|
@@ -1702,6 +1755,1507 @@ The laptop card has 6 GB.
 | **FI-T11** | Shared sound tokens for recognizer and voice | The voice engine takes text only | – | – | needs training, rented GPU | needs training |
 | **FI-O6** | Own small detector for speech against singing | Music; Needs recordings with consent | – | – | needs training, rented GPU | needs training |
 
+### 7.6 Untested ideas that the sources put aside (675)
+
+**Treat these as open.** "Not worth it", "later" and "stands" are opinions that the documents' authors formed by reading and estimating, **not results from STiTy**. They were wrongly missing from the index, so they have no ID there and no status. A breakthrough may sit among them. Judge them yourself: is the reason still true for today's system, and what is the cheapest test that could prove it wrong? Only a measurement closes an idea. (Some rows do have one: their reason says "measured" or names a ledger line.) When you take one up, give it an index row. In the chapter on rejected groups (F18), plain numbers and "seq" are old ledger lines: those groups were tested alone, and the combinations are what is open. "Line" is the line in `ideas/STiTy improvement plan.md` on 2 January; search for the title if it has moved. "Idea 1.2" in CN rows means C1.2.
+
+#### Looked at and not worth it (13)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| TA-8 · Second listener whose disagreement marks a doubtful line | Looked at, not built | Measured: no gain over Cohere's own confidence. SenseVoice failed the same way (ledger 213, 214) | 1672 |
+| TA-9 · Take its words where Cohere is wrong | Looked at, not built | Right in 22 of 140; reads 1 of 55 failed turns | 1673 |
+| TA-10 · First words before Cohere | Looked at, not built | Not earlier. It also fails to get the start right more often in V3 (43 of 422 turns against 25) | 1674 |
+| TA-11 · It decides Korean or English for Cohere | Looked at, not built | Good over 2 s, weak under 1 s, exactly where help is needed. Forcing the language already failed (ledger 44) | 1675 |
+| TA-12 · Korean end-of-turn from TinyASR | Looked at, not built | The Korean pack has no such part. It waits for 1.6 s of silence | 1676 |
+| TA-13 · Captions on the phone, as an offline mode | Looked at, not built | A separate way of working, with 80 MB of models, no translation and trouble with mixed languages. TA-2 covers short gaps | 1677 |
+| TA-14 · The phone with the best sound is chosen by its recognizer | Looked at, not built | Loudness and the speech detector already do this in the mixer (F9-a), which still waits for its listening test | 1678 |
+| TA-15 · Names and wake words | Looked at, not built | Cohere gets names nearly always right (ledger 207, 217). A wake word is one more thing to learn | 1679 |
+| TA-16 · Polishing finished lines, paragraphs | Looked at, not built | Cohere's text is better. The paragraph model (0.7 MB) needs 300 characters, longer than our lines. Maybe for notes, which the language model writes already | 1680 |
+| TA-17 · Its Silero detector instead of ours | Looked at, not built | The same model family. A swap without a gain | 1681 |
+| TA-18 · Labels for new recordings | Looked at, not built | Cohere gives better ones on the same computer. TinyASR only helps as the second opinion in TA-3 | 1682 |
+| TA-19 · Train our own Korean-English pack | Looked at, not built | The training code is public, but it needs a strong GPU for days, and Cohere would still be better | 1683 |
+| TA-20 · Hand-written CPU code for our server | Looked at, not built | Nothing of ours waits for it; Part A already says so | 1684 |
+
+#### Your seed list: recognition (1)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| AS-12 · Nano for the tail, 2B to confirm | Not worth it | Not tried · The 2B decode takes only about 60 ms, and the GPU is full. | 2499 |
+
+#### Your seed list: hallucination guards (2)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| HG-01 · Phrase blacklist and loop removal | Not worth it | Loops only · A blacklist mutes real thank-yous. Audio support (change 9) tells them apart. | 2530 |
+| HG-06 · Translator may return "skip" | Not worth it | Not tried · It would silently drop real short lines. Mark them unclear. | 2535 |
+
+#### Your seed list: interpreter techniques and repair (1)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| RF-01 · Quality estimate per spoken unit | Not worth it | Not connected · The 5% promise became 6.95%, then failed on 8 recordings. | 2582 |
+
+#### Your seed list: parallel work, context and speech (1)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| CX-02 · Rolling summary | Not worth it | Reverted in a bundle · Deletes facts and freezes errors. Typed entries are safer (change 6). | 2601 |
+
+#### Your five "out of scope" ideas (2)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| LT-02 · Reinforcement learning for speak or wait | Not worth it | Rented GPUs, and the STAMP reward can be gamed by dropping content. | 2616 |
+| LT-03 · SEG-tuned recognizer as a boundary hint | Not worth it | Needs labels per language; earlier tuning hurt other languages. Change 15 gives the hint without it. | 2617 |
+
+#### The next-steps report (1)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Several signals to confirm a word | Not worth it | Margin and edge merged · The learned version failed on 8 recordings. | 2628 |
+
+#### Ideas only in the repo's research notes (1)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| DeepSeek as judge | Not worth it | It would grade its own translations. | 2680 |
+
+#### Faster inference: GPU (17)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Stop early inside the recognizer for partial text | Not worth it | Saves about 30 ms (estimate), but the writing part was never trained on early layers. · 31, 33 | 2731 |
+| Leave out some recognizer layers | Not worth it | About 0.3 ms per layer (estimate), paid for with more recognition errors. · 31 | 2732 |
+| Merge similar audio frames inside the recognizer | Not worth it | 3–4 ms (estimate); some versions ran slower on GPUs, and word timing would suffer. · 31 | 2733 |
+| Limit how far each recognizer layer can look | Not worth it | The model was never trained for it, so quality is a gamble. · 31 | 2734 |
+| Keep the writing part's memory of confirmed words between decodes | Not worth it | New audio makes that memory wrong; recomputing it costs one cheap pass. · 31 | 2735 |
+| Separate small model that drafts for the local translator | Not worth it | It must be 3–5 times faster than 96 word pieces per second; none known. · 31, 32 | 2736 |
+| Speed up the cloud translator from your own GPU | Not worth it | Impossible: the cloud's typical 481 ms does not depend on this laptop. · 31 | 2737 |
+| Hand-written attention kernel for the recognizer | Not worth it | 1–2 ms (estimate); attention is under 2% of the arithmetic. · 31; seq 134 | 2738 |
+| 4-bit arithmetic on both sides, or sparse weights | Not worth it | Needs 4-bit signals or retraining, and arithmetic is not the limit here. · 31 | 2739 |
+| Compress or share the translator's attention memory | Not worth it | It holds only tens of MB. · 31, 33 | 2740 |
+| One giant kernel for a whole layer | Not worth it | About 3 ms for ten days (estimates); the compiled engine gives most of it. · 31 | 2741 |
+| Rewrite matrix multiplication in CUDA or CUTLASS | Not worth it | Hand-written versions only tied with NVIDIA's own library in a published test. · 31 | 2742 |
+| Move to TensorRT, vLLM, SGLang, FlashInfer or xFormers | Not worth it | 0–10 ms for 5–10 days (estimates), and your custom decoding rules must be rebuilt. · 31 | 2743 |
+| NVIDIA's 4-bit number format (NVFP4) | Not worth it | This GPU lacks the hardware; on an RTX 4090 it used only about 17% of memory speed. · 31, 33 | 2744 |
+| 2-bit recognizer, or 2-bit main translator on the GPU | Not worth it | 2-bit recognizers need training; 2-bit translation lost about 2 points out of 100. · 31 | 2745 |
+| Split or share the GPU with NVIDIA's MPS or MIG | Not worth it | Priorities are only hints, and hardware splitting is probably missing on laptop chips. · 31 | 2746 |
+| Put the voice model on the GPU | Not worth it | It already runs in .277 of real time on the CPU, and would collide with decoding. · 31, 32 | 2747 |
+
+#### Faster inference: CPU (25)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Two threads per fast core for heavy models | Not worth it | Both threads share the same arithmetic units, so the slowest cases get worse. · 32 | 2797 |
+| Race the CPU translator against the cloud on every line | Not worth it | About .45 s against .48 s (estimate), with lower quality and constant load. · 32 | 2798 |
+| Move translation to the CPU so recognition never queues | Not worth it | Saves about 33 ms of queueing and costs more than that (estimate). · 32 | 2799 |
+| Split the translator's layers between GPU and CPU | Not worth it | Every word would wait for the slower part. · 32 | 2800 |
+| 8-bit local translator on the CPU (close to CPU-19) | Not worth it | At most 39 word pieces per second, against 74 in 4-bit (estimates). · 32 | 2801 |
+| 7-billion-parameter translator on the CPU, live | Not worth it | At most 15–19 word pieces per second (estimate). · 32 | 2802 |
+| Table-lookup CPU kernels (T-MAC type) | Not worth it | Ordinary kernels were about twice as fast on similar Intel chips. · 32 | 2803 |
+| Models built for about 1.5 bits (BitNet type) | Not worth it | No Korean translation model of this kind was found. · 32 | 2804 |
+| 3-bit formats | Not worth it | Unpacking costs time, with no gain over 4-bit for a 1 GB model. · 32 | 2805 |
+| A Cohere model as the second recognizer (close to GPU-16) | Not worth it | The small one repeats the same mistakes; the full one barely keeps up with speech on four cores. · 32 | 2806 |
+| Run the recognizer's listening part on the CPU | Not worth it | 1.5–2 s per window against about 50 ms (estimate). · 32 | 2807 |
+| Run only the recognizer's first layers on the CPU | Not worth it | Still about 0.3 s, because all 20 s must be recomputed (estimate). · 32 | 2808 |
+| Listening part on the GPU, writing part on the CPU | Not worth it | 4–8 ms per word piece instead of a few, to free only 0.15–0.3 GB (estimates). · 32 | 2809 |
+| Overlap CPU and GPU work on consecutive windows | Not worth it | The GPU is already idle about two thirds of the time. · 32 | 2810 |
+| Move word choice or candidate bookkeeping to the CPU | Not worth it | One GPU stop per word, and the work itself takes microseconds. · 32 | 2811 |
+| 2-bit CPU translator drafts for the GPU version (close to CPU-19) | Not worth it | The draft would be no faster than the model it helps. · 32 | 2812 |
+| Translator on the Intel graphics chip (close to CPU-34) | Not worth it | Uses the same slow memory as the CPU; a stronger Intel chip reached 24.6 word pieces per second. · 32 | 2813 |
+| Intel's built-in audio unit for speech detection | Not worth it | Support seems to have been dropped, and speech detection is already nearly free. · 32 | 2814 |
+| Hand-written 8-bit or 4-bit matrix kernels for the CPU | Not worth it | Weeks of work; specialists gained 1.15–2.2 times, and memory limits 4-bit anyway. · 32 | 2815 |
+| Port your Triton kernels to the CPU | Not worth it | The ideas carry over, the code does not; compiled PyTorch covers it. · 32 | 2816 |
+| Hand-written resampling, sound-picture, speech-detection or speaker code | Not worth it | Already vectorised in libraries, or outside the delay path. · 32 | 2817 |
+| Run the custom 8-bit weights directly on the CPU | Not worth it | The CPU has no such hardware; convert to 4-bit files instead. · 32 | 2818 |
+| Rewrite the heavy code in Mojo | Not worth it | New toolchain, and no independent comparison was found. · 32 | 2819 |
+| Other CPU engines: CTranslate2, XNNPACK, KleidiAI, ktransformers | Not worth it | Made for phones, servers or older model types; llama.cpp covers this laptop. · 32 | 2820 |
+| Vector database for the memory | Not worth it | Far too few entries: plain arithmetic searches 10,000 in about 0.5 ms (estimate). · 32 | 2821 |
+
+#### Smaller and looped models (17)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Nemotron Labs Dory 2.0 4B as the live translator | Not worth it | About three times slower at two loops (estimate), and only English is listed as supported. · 33 | 2851 |
+| Dory for notes after the conversation | Not worth it | The cloud model already does this, and Korean is Dory's weak side. · 33 | 2852 |
+| Dory on the CPU | Not worth it | 8.6 word pieces per second with one loop, on an old four-core chip. · 33 | 2853 |
+| Few loops for drafts, more loops for the final text | Not worth it | One loop scored about 10 COMET points lower; going from two to four added only 1. · 33 | 2854 |
+| Trained gate that decides when to stop looping | Not worth it | Plain certainty needed 1.38 loops, trained gates 2.80–3.58. · 33 | 2855 |
+| One looped model for translating, checking and repairing | Not worth it | The GPU does one job at a time, and the model would share its own mistakes. · 33 | 2856 |
+| Looped model that repairs transcripts | Not worth it | Small models made transcripts worse, 42.0 to 49.1% error. · 33 | 2857 |
+| Train your own small looped translator | Not worth it | Costs what a big lab spends, and saves memory, not time. · 33 | 2858 |
+| Turn today's local translator into a looped one | Not worth it | Saves about 0.9 GB (estimate), no time, and needs training. · 33 | 2859 |
+| Train shallow answers from deep ones, as Dory did | Not worth it | Helps only models that loop. · 33 | 2860 |
+| Looped recognizer instead of Cohere | Not worth it | No Korean model exists. · 33 | 2861 |
+| Loop Cohere's layers again on doubtful audio | Not worth it | It was never trained to loop; a second recognizer is a better witness. · 33 | 2862 |
+| Two translator copies, one per direction | Not worth it | The GPU is not the limit on single lines. · 33 | 2863 |
+| Translator that writes all words at once (diffusion) | Not worth it | The 8-billion model does not fit, and scored 82.7 against 84.7 COMET. · 33 | 2864 |
+| Small Gemma 4 models as translator or checker | Not worth it | 3.65 GB; people scored it 60.9 into Korean, against 76.2 for the large Gemma 4. · 33 | 2865 |
+| LFM2 1.2B, tuned for Korean and English | Not worth it | Only level with Gemma 3 4B, which already lost here. · 33; seq 33 | 2866 |
+| Qwen3.5 4B, Tiny Aya, Tower+ or SalamandraTA | Not worth it | Too big, or only 19–49 of 100 from human judges into Korean. · 33 | 2867 |
+
+#### Commits without SEG data: scores and rules (12)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Pure SEG: translate only when a boundary fires | Not worth it | About .02 s slower in the cloud, .19 s faster locally, without two-draft safety (estimates). · 34 | 2923 |
+| Train Cohere to write a SEG token | Not worth it | Two small trainings gained nothing, and earlier SEG training hurt other languages. · 34; seq 111, 113 | 2924 |
+| Train SEG on synthetic voices | Not worth it | It learns the voice's pauses; a similar turn model was 302 ms slower on real calls. · 34 | 2925 |
+| Repeat the SEG prompt search for every language | Not worth it | $142 in September, for about .02 on its own score. · 34 | 2926 |
+| Ask a large model at every step whether a cut is safe | Not worth it | Each question costs about half a second or more; fine as an offline teacher. · 34, 35 | 2927 |
+| Live contradiction checker, as in the SEG paper | Not worth it | It needs the finished sentence; on early parts an ordinary checker scored 4.9 out of 100. · 34 | 2928 |
+| Train on preferred and rejected cuts | Not worth it | Gained 1.4–1.9 BLEU, with English speech only and a rented GPU. · 34 | 2929 |
+| Release only when two translators agree word for word | Not worth it | Good translations differ in wording, and neither translator can foresee the next word. · 32, 33 | 2930 |
+| Full grammar analysis of unfinished sentences | Not worth it | Unreliable before the sentence ends; fine offline. · 34 | 2931 |
+| Language-type description as an extra input | Not worth it | The four word-order groups already say the same. · 34 | 2932 |
+| Surprising words as boundaries | Not worth it | They mark odd or misheard words, not finished meaning. · 34 | 2933 |
+| Jumps in letter variety as boundaries | Not worth it | This classic method finds words, not units of meaning. · 34 | 2934 |
+
+#### Commits from hidden states (9)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Release when the sentence's meaning vector stops moving | Not worth it | It goes calm just before the Korean verb: .10 movement with .60 still to come (simulation). · 35 | 2978 |
+| Change-point statistics inside a sentence | Not worth it | Detection takes 0.5–1.5 s, longer than the wait it should replace (simulation). · 35 | 2979 |
+| Sample eight possible endings live | Not worth it | 0.4–0.8 s on the CPU (estimate); use this offline as a teacher. · 35 | 2980 |
+| The recognizer's own word uncertainty as a meaning signal | Not worth it | It measures spelling doubt; an untrained speech version gained nothing, 48.6 against 49.7. · 35 | 2981 |
+| Speak the predicted verb early | Not worth it | Released text cannot be taken back, and "second round!" may end in "there isn't one". · 35 | 2982 |
+| Read future words from the translator's hidden layers | Not worth it | Seen by title only; the next-word odds already show the near future. · 35 | 2983 |
+| Push hidden states so the model commits sooner | Not worth it | Unsafe when nothing can be withdrawn. · 35 | 2984 |
+| Full conversation model decides when to speak | Not worth it | Too large for 6 GB, and built to answer people, not to translate. · 35 | 2985 |
+| Two sentence models must agree that the meaning is settled | Not worth it | Same text in, same mistakes out. · 35 | 2986 |
+
+#### Memory: what the recognizer uses (7)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Raising words through an automaton (WFST) | Not worth it | Same effect as a simple list when only 20 terms are active. · 36 | 3036 |
+| Give the recognizer the term list as text | Not worth it | Cohere accepts no prompt; elsewhere, other words worsened from 13.6 to 21.6%. · 36 | 3037 |
+| Tune a hidden prompt for each room | Not worth it | Needs training during the conversation, and nobody can read what it learned. · 36 | 3038 |
+| Make the model listen harder where a name is suspected | Not worth it | It listens more, but still does not know the word. · 36 | 3039 |
+| Discover repeated unknown words from raw audio | Not worth it | The best published matcher was about 250 times slower. · 36 | 3040 |
+| Update model weights during the conversation | Not worth it | Needed a 48 GB card in print, cannot be undone, and strengthens its own mistakes. · 36, 37 | 3041 |
+| Use memory phrases as guesses to speed up decoding or translation | Not worth it | About 5 ms at most (estimate), and the memory must exist first. · 31, 36, 37 | 3042 |
+
+#### Memory: store, translator and safety (21)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Known mishearings rewrite the text automatically | Not worth it | The "wrong" form is often real Korean, and cleaning transcripts gained nothing before. · 37; seq 23 | 3105 |
+| Boost that grows with every use | Not worth it | Harmful: one false hearing can create up to 2.5 more (estimate). · 37 | 3106 |
+| Majority vote over the system's own outputs | Not worth it | Harmful: it drove published test memories to 99% false. · 37 | 3107 |
+| Panel of language models confirms entries | Not worth it | They share mistakes: a similar check left 34% false entries in real talk. · 37 | 3108 |
+| Translate back to check memory entries | Not worth it | A misheard "stretcher" survives the round trip perfectly. Fine for prepared phrase sets. · 37 | 3109 |
+| Reward consistent output | Not worth it | Also rewards consistent mistakes. · 37 | 3110 |
+| Always keep the first, or the latest, translation of a term | Not worth it | The first may be wrong for good; the latest lets one bad line rename a person. · 37 | 3111 |
+| Trained audio model that notices corrections | Not worth it | Scored .95 on Dutch task talk only, and real corrections are few. · 37 | 3112 |
+| Store past word choices inside the local translator | Not worth it | It would copy its own unchecked output. · 37 | 3113 |
+| Past translations as examples in the prompt (close to TR-03) | Not worth it | The system would be quoting itself; later, perhaps, for lines a user corrected. · 37 | 3114 |
+| Force exact terms during translation | Not worth it | Breaks Korean endings and forces wrong entries; the best prompted system already obeyed 99%. · 37 | 3115 |
+| Raise words through the cloud service | Not worth it | Support is unconfirmed, and it would raise the word everywhere. · 37 | 3116 |
+| Ready-made memory tools (Mem0, Letta, A-Mem, Nemori) | Not worth it | Built for long text histories; 40 entries need only a table. · 37 | 3117 |
+| Self-improving correction rules, live | Not worth it | Without labels one method fell from 78.3 to 71.1, and once below no memory (67.3). · 37 | 3118 |
+| Keep entries between sessions without asking | Not worth it | One wrong entry would hurt every later session. · 37 | 3119 |
+| Share memory between rooms live | Not worth it | A privacy problem, and one room could spoil the others. · 36, 37 | 3120 |
+| Separate memory for each speaker | Not worth it | Speaker labels are still wrong too often; use the speaker as a weight only. · 36 | 3121 |
+| Read what is on the phone's screen | Not worth it | Needs a heavy permission and says little about table talk. · 36 | 3122 |
+| Switch the memory on and off by line, live | Not worth it | Ten minutes give about 12 changed lines (estimate), too few to show anything. · 37 | 3123 |
+| Tell the voice the topic or mood | Not worth it | No known failure asks for it. · 37 | 3124 |
+| One merged glossary of everything | Not worth it | Only 3.6% of the terms shown were relevant, and BLEU fell from 44.0 to 40.6. · 37 | 3125 |
+
+#### Microphone and front end (10)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Recognize several cleaned versions and vote | Not worth it | A strong recognizer gained only 7% relative in print, at 1.4 s per clip. · 21 | 3157 |
+| RNNoise or DeepFilterNet before the recognizer | Not worth it | 1.8 to 2.5 times more errors in the closest published test. · 06 | 3158 |
+| Bigger denoisers such as Demucs, MP-SENet, TF-GridNet, FRCRN | Not worth it | The live-capable one took real-recording error from 6.5% to 29.7%. · 06 | 3159 |
+| Generative speech restoration in the live path | Not worth it | Rebuilds speech and can change words; no recognition gain found. · 06 | 3160 |
+| Train your own denoiser | Not worth it | Ready-made ones raised errors in 40 of 40 conditions; training targets the wrong fix. · 06 | 3163 |
+| Repair clipped audio | Not worth it | Warn the user instead; distortion costs strong recognizers little. · 06 | 3166 |
+| Restore missing high frequencies from Bluetooth headsets | Not worth it | Only matters when a headset falls back to 8 kHz; log that first. · 06 | 3167 |
+| Hide lost network packets | Not worth it | Today's connection stalls and does not drop packets, so nothing needs hiding. · 06 | 3168 |
+| Keep only one enrolled person's voice (close to FT-2) | Not worth it | Both people are wanted; with noise alone it raised error from 20.8 to 21–25. · 06 | 3169 |
+| Use two microphones to separate people | Not worth it | The product has one microphone. · 07 | 3173 |
+
+#### Echo (8)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Canceller that also removes noise (LocalVQE 1.3) | Not worth it | It is a denoiser, the kind that failed in seq 50 and 64. · 23 | 3193 |
+| Strong echo suppression for the recognizer | Not worth it | Error was 9.4% at strength .2 and 18.0% at .8. · 06, 23 | 3195 |
+| Older echo fusion module | Not worth it | Replaced by the later check; archive it. · plan; seq 151 | 3201 |
+| Loudness threshold that blocks echo | Not worth it | On a loudspeaker phone, echo is about 6 to 19 dB louder than the person (estimate). · 05, 06, 08 | 3202 |
+| Detect echo by correlating the two signals | Not worth it | 3 of 10 test calls still looped, with many false alarms. · 06 | 3204 |
+| Reject echo by speaker identity | Not worth it | A cloned voice sounds like the person, so the check accepts it. · 06, 07, 09 | 3205 |
+| Train your own echo canceller | Not worth it | The published ones needed recordings from 40 to 100 phones. · 06, 23 | 3212 |
+| Trained gate that answers only the target speaker (IRAF) | Not worth it | Needs training and is not about the system's own echo. · 06 | 3213 |
+
+#### Voice detection and turns (13)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Different pause lengths for finished, unsure and unfinished sentences | Not worth it | Conflict: note 08 proposed 450/800/1,200 ms; seq 84–86 and 134 settled 800 ms. · 05, 08 | 3228 |
+| Replace Silero with TEN (close to TURN-11) | Not worth it | Close to chance (.555) with other voices at equal loudness. · 08, 24 | 3234 |
+| Detector trained for the nearest speaker only | Not worth it | No weights published, and it misses more wanted speech. · 24 | 3236 |
+| Clear the detector's memory between turns | Not worth it | Supported by one utterance; the maintainers advise against it. · 08 | 3242 |
+| Lower the detector threshold to .3 | Not worth it | Suggested for one phone clip only. · 08 | 3243 |
+| Smart Turn model predicts the end of a turn | Not worth it | .589 on casual Korean speech, close to chance. Log only, if at all. · 08, plan | 3245 |
+| Korean fine-tune of Smart Turn | Not worth it | Casual Korean got slightly worse, .589 to .569. · 08 | 3246 |
+| Train a turn model on synthetic voices | Not worth it | It added 302 ms in a comparison of training sources. · 08 | 3247 |
+| Cloud turn detectors (LiveKit, Deepgram Flux) | Not worth it | Audio may not leave the machine. · 08 | 3248 |
+| Predict turns from both voices (VAP) | Not worth it | Scored 59.1 on real audio and wants one channel per person. · 08 | 3250 |
+| Small gate that wakes a bigger turn model after 200 ms | Not worth it | English only; the gate fell from 78.1 to 49.8 on real audio. · 08 | 3251 |
+| Turn model that also labels short listener sounds | Not worth it | Precision 57.2 against 68.4, and no release found. · 08 | 3252 |
+| Full conversation model manages turns | Not worth it | Built to answer the user, not to translate. · 07, 08 | 3257 |
+
+#### Recognition (18)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Cohere Nano as the main recognizer | Not worth it | The starting point; the full model added .0166 COMET. · 21; seq 1, 2, 3, 4, 32 | 3269 |
+| Forbid early stopping everywhere | Not worth it | Turns honest silence into invented words. · 02, 21 | 3279 |
+| Witness choice: Qwen3-ASR 1.7B on the CPU (close to REC-18) | Not worth it | About 0.6 s per 3 s turn; fits only finished lines. · 21 | 3290 |
+| Witness choice: Whisper large turbo | Not worth it | About 1.1 s per turn on the CPU, and prone to inventing text. · 21 | 3292 |
+| Witness choice: Mega-ASR noise-trained weights | Not worth it | Real noise 7.5 to 6.1, but no Korean result. · 03, 06, 21 | 3294 |
+| Vote across three or more recognizers | Not worth it | Best single 9.11, vote 9.24, when one model clearly leads. · 21, plan | 3296 |
+| Vote over faster, slower or louder copies of the audio | Not worth it | Same model hears the same mistakes; gain control already failed. · 21 | 3297 |
+| Replace Cohere with a natively streaming model (Nemotron 3.5) | Not worth it | 7.6% against 2.28% Korean error, from different tests; waiting is not the loss. · 02, 21, plan | 3299 |
+| Small streaming model for previews, big model for final text | Not worth it | Conflict: note 02 ranked this first for the old system; now the GPU is full. · 02, 08 | 3300 |
+| English-only or European models (Parakeet, Kyutai, Granite) | Not worth it | No Korean. · 02, 21 | 3303 |
+| Screen still more open recognizers | Not worth it | September: six more were checked and only the three known ones passed. · 01 | 3304 |
+| Large name catalogues of 100 or more | Not worth it | 10 entries were safe; 250 raised listed-name errors 1.4 to 2 times. · 03, 21 | 3312 |
+| Borrowed Whisper confidence limits | Not worth it | Found invented text with a score of only 23.6. · 02 | 3330 |
+| Detect invented text from attention or hidden states (close to HID-24) | Not worth it | .87 on Whisper, but it needs labels per model and language. · 02 | 3332 |
+| Language model judges invented text live | Not worth it | Scored 32.8 and adds delay. · 02 | 3333 |
+| Decoding tricks against invented text (contrastive, LCAR, DoLa) | Not worth it | Loops are handled; 0 invented lines in 300 s of noise. · 02, 21 | 3334 |
+| Live correction call to GPT for transcripts | Not worth it | September: no word-error gain, 8.65–8.87 against 8.66–8.77. · 01, 03 | 3337 |
+| Cloud recognizer with a final pass (Qwen-Audio 3.1) | Not worth it | Audio may not leave the machine. · 02 | 3343 |
+
+#### Training the recognizer (10)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Train on more clean Korean | Not worth it | Repeats seq 113; 63% of noisy loss is audio the model cannot read. · 21 | 3354 |
+| Train one language after another | Not worth it | An earlier language went from 53 to 84 word error in print. · 02, 03, plan | 3356 |
+| Merge language versions by plain addition or DARE | Not worth it | Collapsed to .56 and .55 against .33 untouched. · 03 | 3361 |
+| Protect old languages with EWC or LwF penalties | Not worth it | Partial at best; LwF was worse than doing nothing (33.4 against 29.3). · 03 | 3362 |
+| Expert add-ons chosen inside the model | Not worth it | Custom serving work for what mixed data already solves. · 03 | 3363 |
+| Separate add-ons per language, chosen by a detector | Not worth it | Fails when the language changes inside a turn. · 03 | 3364 |
+| Run two language add-ons when unsure and compare | Not worth it | Idea for the old tuned models; their scores are not comparable. · 05 | 3365 |
+| Train on synthetic voices only | Not worth it | 36.7 against 10.3 word error with real speech. · 03 | 3372 |
+| Teach silence with empty labels on noise | Not worth it | Cohere 2.0 already writes text on 0.00% of non-speech clips. · 02, 03 | 3374 |
+| Train on your users' audio | Not worth it | Audio must stay on the machine. · 21, plan | 3380 |
+
+#### Language and script (8)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Separate language-detection model | Not worth it | Yours is right .99 on clean pieces; errors come from short, mixed, noisy ones. · 08, 24, plan | 3413 |
+| Named detectors: FireRedLID, Whisper-small, ECAPA | Not worth it | ECAPA got 47.9% on accented English; none tested on 1–2 s Korean. · 01, 08 | 3414 |
+| Language detector for mixed speech | Not worth it | 11.1% right on unseen language pairs. · 08 | 3415 |
+| Route each language to its own recognizer | Not worth it | The September design: three servers, 23 of 24.5 GB. · 01, 03, 08 | 3416 |
+| Decode in two languages always and compare scores | Not worth it | 75% right and +1,589 ms in July. · 01, 08 | 3417 |
+| Start again in another language midway | Not worth it | 40% right and +1,370 ms in July. · 01 | 3418 |
+| Lock the language after one sentence | Not worth it | One mistake becomes a whole-session failure. · 02, 07, 08 | 3419 |
+| Hint sentence listing possible languages | Not worth it | Cohere accepts no prompt text. · 02, 21 | 3426 |
+
+#### Speakers (6)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Streaming Sortformer | Not worth it | Beaten by Nemotron 3, 21.7 against 12.8. · 07 | 3450 |
+| Repair Sortformer's silent moments | Not worth it | Adds .48 s, and the newer model is better anyway. · 07 | 3451 |
+| pyannote, diart or DiariZen as the live labeller | Not worth it | Made for recordings; useful for offline labels. · 07 | 3452 |
+| Train your own speaker labeller | Not worth it | The leading one took 64 large GPUs. · 07 | 3458 |
+| Recognize people across sessions | Not worth it | Privacy burden for little value. · 07, 09 | 3459 |
+| Context from the same speaker only | Not worth it | Worse than using everyone's last line, in September. · 01, 07 | 3460 |
+
+#### Overlap (9)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Separation always on | Not worth it | About 80% of table words have no heavy overlap; it harms the louder speaker. · 07, 24, plan | 3475 |
+| Feed a blend of mixed and separated audio | Not worth it | Would change the main line; the similar noise mix gave .240 against .243. · 24 | 3479 |
+| TF-GridNet | Not worth it | 2 s of CPU per second of audio. · 24 | 3484 |
+| GTCRN-SS or causal phone-call separators | Not worth it | Telephone quality, simulated tests, no weights or word errors seen. · 07, 24 | 3485 |
+| Extract one person's voice as the front door | Not worth it | 58–91% errors on real mixtures. · 07 | 3487 |
+| DiCoW speaker-aware recognizer, live | Not worth it | Another large model, one pass per speaker, English-trained. · 07, 24 | 3491 |
+| Multi-speaker Parakeet | Not worth it | English only. · 07, 24 | 3493 |
+| VibeVoice streaming recognizer with speaker tags | Not worth it | First text after 2.5–3.5 s; 78% errors in dinner-table overlap. · 07, 24 | 3494 |
+| Reward training with fixed speaker tags | Not worth it | Needed 64–120 large GPUs; keep only the tag idea. · 07 | 3495 |
+
+#### Commit timing and delay (13)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Step faster only while a sentence waits (close to RN-2) | Not worth it | At most 80 ms for 1.5 times the decodes. Backlog 7. · 05, 25, plan, backlog 7 | 3540 |
+| Combine word age, margin, distance and speaker change | Not worth it | Same signals as the learned rule; 60–100 ms realistic. Backlog 5. · 25, plan, backlog 5 | 3562 |
+| Small network picks which words must wait | Not worth it | Even a perfect one barely won: 6.3 against 6.5% error. · 25, plan | 3563 |
+| Statistical word-stability model | Not worth it | The combined model added almost nothing on one test. · 25 | 3564 |
+| Accept almost-equal drafts as agreement | Not worth it | 0.3–1 s faster, but its authors dropped it for quality. · 04 | 3566 |
+| Watch the translator's attention to decide | Not worth it | Needs a patched engine per language pair; mixed results. · 04 | 3568 |
+| Guess the Korean verb before it is spoken | Not worth it | A wrong guess is spoken and cannot be taken back. · 04 | 3571 |
+| Release word by word | Not worth it | The floor is word order; Korean particles change and the voice breaks up. · 04, 25 | 3572 |
+| Cut every 6, 8 or 10 seconds | Not worth it | September: COMET .66–.77, below punctuation cuts. · 01, 08 | 3573 |
+| Chunks of 1.6–3.5 s cut at pauses | Not worth it | Works only if the translator can hold back; yours already re-translates. · 08 | 3576 |
+| Model that appends only (Conversational SimulMT) | Not worth it | Speed is already hidden, and Hy-MT2 gets worse with context. · 25 | 3585 |
+| Wait a fixed number of words | Not worth it | 48.2 against 75.1 for a confidence rule. · 04 | 3588 |
+| Very short 160 ms steps | Not worth it | Korean error rose 6.2 to 40.7% on a similar re-decoding recognizer. · 02, 05 | 3592 |
+
+#### Translation (11)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Block or correct on negation flips | Not worth it | Several of 5 flagged flips were false. · 04, 22, 25 | 3603 |
+| General check that the source supports the translation | Not worth it | Numbers only; 16 of 18 inventions already fall under the cutoff. · 25, seed CP-10 | 3604 |
+| Send several transcripts on every line | Not worth it | The closest published variant lost, 40.6 against 41.6; small models get worse. · 22 | 3616 |
+| Mark low-confidence words in the prompt | Not worth it | Filtering beat marking; a strong recognizer leaves little to fix. · 04, 22 | 3617 |
+| Switch live translation to Gemini or GPT | Not worth it | Better Korean, but 1–3 s to the first word. · 22 | 3627 |
+| Gemma 4 small models on the CPU | Not worth it | 1.2–2.3 s per line against .285 s now. · 22 | 3635 |
+| Older local translators (MADLAD, NLLB, Tower, raw Qwen 3.5) | Not worth it | Raw Qwen 3.5 came last of 29 for Korean, 18.9 of 100. · 04 | 3636 |
+| Google Translate | Not worth it | 63.5 against 74.4 for DeepSeek V4 Pro; fallback only. · 01, 04, 22 | 3637 |
+| Step-by-step thinking prompts live | Not worth it | Helps dropped subjects (2.37 to 2.68) but far too slow. · 04, 22 | 3654 |
+| Quality-score model blocks bad lines live | Not worth it | Tracks conversation success at .31 at best, and costs a call. · 04, 12, 22 | 3655 |
+| Translate back and compare, live | Not worth it | Another call of about .5 s on every line. · 22 | 3656 |
+
+#### Voice output and cloning (16)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Make every translation shorter, always | Not worth it | Quality fell sharply at 32–36% shorter; about 15% is safe. · 22, plan | 3682 |
+| Voices with non-commercial licences (Voxtral, XTTS, F5) | Not worth it | Licence, or beaten by others. · 09 | 3702 |
+| Convert a stock voice into the speaker's voice (MeanVC2) | Not worth it | Uses more CPU than the voice itself; Korean untested. · 09, 23 | 3706 |
+| Fit a Supertonic style file to a speaker | Not worth it | No tool released; the official service closed on 31 August 2026. · 23 | 3707 |
+| Clean a noisy voice sample | Not worth it | Similarity .35 to .28. Conflict: note 09 suggests it, note 06 and the plan do not. · 06, 09, plan | 3710 |
+| Give the cloning model the recognizer's transcript | Not worth it | Wrong transcripts raised nonsense from 1.1 to 9–14%. · 09 | 3711 |
+| Update the clone every turn | Not worth it | Drift and mixing of voices; keep one fixed sample. · 07, 09 | 3712 |
+| Re-transcribe every clip before playing | Not worth it | Costs the whole clip's time. · 09 | 3718 |
+| Start speaking before the clause is complete | Not worth it | First audio is already about .3 s; seq 94 shows the danger. · 05, 09, 23 | 3719 |
+| Feed text to the voice piece by piece | Not worth it | Saves at most .2 s. · 09, 23 | 3720 |
+| Slow the voice for learners | Not worth it | Whole-sentence slowing caused more errors than targeted slowing. · 23 | 3724 |
+| Train or tune a voice model | Not worth it | One published run used 8 large GPUs for two days. · 09, 23 | 3727 |
+| Speak only the newest line, show the rest as text | Not worth it | Conflict: note 08 suggested it, but lost lines are the problem to fix. · 08 | 3728 |
+| Add Arabic vowel marks before the voice | Not worth it | Good systems skip them, and wrong marks are worse than none. · 09 | 3733 |
+| Smaller first audio piece from the voice model | Not worth it | First audio already comes in about .3 s, against 2.7 s before it. · 05, 09, 23 | 3734 |
+| Mainly English or older voices (IndexTTS2, Spark, VoXtream2, Orpheus) | Not worth it | No Korean, or beaten by others. · 09 | 3736 |
+
+#### Direct speech models (12)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Replace the pipeline with one speech-to-speech model | Not worth it | None found is open, streaming, suitably licensed and small enough. · 04, 10, plan | 3742 |
+| LIVoice-Simul as the product | Not worth it | 14 GB, weaker meaning, not intended for use in the EU. · 10 | 3744 |
+| Direct model speaks a fast first draft | Not worth it | Starts at 4.4 s, no faster than your pipeline. · 10 | 3751 |
+| Blend two translators on every line | Not worth it | Double compute, conflicting text, no evidence. · 10 | 3752 |
+| Train a Korean Hibiki | Not worth it | Needs about 10,000 aligned hours; a Korean lab appears to be on it. · 10 | 3753 |
+| Speech model with a fixed wait (SimulS2S-LLM) | Not worth it | European languages; compute alone adds .8 s. · 25 | 3756 |
+| StreamSpeech, small model that decides when to speak | Not worth it | European pairs; scores not visible. · 25 | 3757 |
+| COMUS, one model with speakers and translation | Not worth it | English–Chinese, abstract only, no weights found. · 07, 25 | 3758 |
+| Seamless models | Not worth it | No first places with human judges; probably non-commercial. · 10 | 3759 |
+| Small direct models (Phi-4, Canary, UniSS, Hibiki-Zero) | Not worth it | No Korean, or weak on everyday speech. · 10 | 3761 |
+| Learn from commercial systems' outputs | Not worth it | Their terms usually forbid it (not checked). · 10 | 3762 |
+| Few-shot tuning of Whisper for one dialect | Not worth it | Another dialect fell from 16.5 to 7.5 BLEU. · 10 | 3763 |
+
+#### Serving and hardware (8)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| 4-bit translator (close to GPU-37) | Not worth it | Quality -.03 to -.05 on small models. · 04 | 3785 |
+| Keep finished encoder work and decode only the tail | Not worth it | Under 30 ms of delay; seq 114 saved 3%. Useful only for more rooms. · 25; seq 114 | 3786 |
+| Cache finished 8 s windows | Not worth it | Works for the old Qwen recognizer's design only. · 02, 05 | 3787 |
+| Separate small model that drafts words | Not worth it | Each step writes few words; the old transcript is a free draft. · 05 | 3788 |
+| Ready-made engines (vLLM realtime, SGLang, TensorRT, CTranslate2) | Not worth it | Their gains appear at 32 or more streams; vLLM serves only one timing head. · 05, 21 | 3789 |
+| Unload models when idle | Not worth it | All models run within the same second. · 05 | 3791 |
+| Recognizer on the phone | Not worth it | Two recognizers would disagree on screen; Korean quality unknown. · 05 | 3810 |
+| Split the GPU in hardware between models | Not worth it | Laptop and consumer cards are not known to support it. · 05 | 3816 |
+
+#### Evaluation (9)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Older delay measures (StreamLAAL, first result, paced ratio) | Not worth it | Wrong ranking, or they measure the file's length. · 01, 12 | 3866 |
+| COMET variants for live translation | Not worth it | Japanese only; gain .04 in agreement. · 12 | 3867 |
+| Reference-free score as a merge gate | Not worth it | Reward on such a score gave 92% wrong-language output in one study. · 11, 12 | 3868 |
+| Automatic voice-quality scores as a gate | Not worth it | Little or negative agreement with people. · 06, 12 | 3869 |
+| Language model as the only judge | Not worth it | Use only for fixed fact questions checked by people. · 11, 12 | 3870 |
+| Large ready-made test suites (COMPASS, OpenSTBench) | Not worth it | No delay in one, no Korean in the other. · 12 | 3871 |
+| Buy conversation data | Not worth it | Phone lines only; use it if the university already has access. · 12 | 3873 |
+| Listening panel for voice quality | Not worth it | Many raters, little about meaning; 20 clips per release suffice. · 12 | 3874 |
+| Publish your test set as a leaderboard | Not worth it | Destroys its value. · 12 | 3875 |
+
+#### The improvement loop (8)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Evolving code search (AlphaEvolve type) | Not worth it | Simple sampling matched it at equal cost. · 11 | 3912 |
+| Team of planner, critic and writer agents | Not worth it | The gain rests on one run in another field. · 11 | 3913 |
+| Agent tunes the recognizer by itself | Not worth it | Never beat the best ordinary baseline in one study. · 11, plan | 3914 |
+| Agent that rewrites itself | Not worth it | More ways to cheat, no evidence here. · 11 | 3915 |
+| Merges without a person | Not worth it | Small tests cannot catch small harm. · 11 | 3916 |
+| September loop that tuned a segmentation prompt | Not worth it | One prompt adopted ever; its labels were never used. · 01, 11 | 3917 |
+| Statistical privacy tricks to reuse test data | Not worth it | Needs far more data than you have. · 11 | 3918 |
+| Full-precision decoding to remove randomness | Not worth it | Double memory and time, and not the live system. · 11 | 3919 |
+
+#### Product and privacy (2)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Keep voice profiles between sessions | Not worth it | Legal weight for a six-second saving. · 07, 09 | 3940 |
+| Visible rewrites of finished captions | Not worth it | Against your rule; no study either way. · 04, 22 | 3944 |
+
+#### F13 · 13. What tokens can and can’t do (9)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| “How likely is the end of the text here?” as a sentence-end signal | In the plan (#15) | It is always high at the newest moment, so it needs care | 5719 |
+| Write 3 or 4 possible endings and release what they share | In the plan (#15) | Let the translator write them. The recognizer invents too easily | 5720 |
+| Ask the cloud translator for its probabilities (close to F13-h) | Do, log only | The provider page lists them, but a provider may silently leave them out. Check every reply | 5722 |
+| Decode once without sound to find invented text (close to F4-l) | In tab 4 [F4] | Good as a check, not for writing | 5723 |
+| Language odds per word (close to F13-i) | Later, log it | Masking the other script changed 2 of 89 items (seq 57) | 5724 |
+| Recognizer and translator vote together, word by word (close to FI-T9) | Later | [About 0.3 points](https://arxiv.org/html/2408.11327v2) for speech in one study | 5726 |
+| Tokens for “speaker changed” or “overlap” | Needs training | – | 5727 |
+| Sample five times and vote | Not worth it | One model repeats its own mistakes, at five times the cost | 5728 |
+| Small recognizer drafts, large one checks | Not worth it | The last decode is already a better draft, and memory is full | 5729 |
+
+#### F17 · 17. The ten combinations in detail (2)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Local and cloud translator agree in meaning at the same moment (seq 122, 154), only at a closed clause (close to F17-s1) | Log it in the hybrid profile. Two models can share the same wrong guess, and no published test exists | – | 6460 |
+| HiKE and Kspon training (seq 111, 113): frozen punctuation plus the model’s own labels on noisy copies | Strengthens change 12. Seq 113 showed that freezing punctuation works: its remaining word error on one video was only spacing. Still a last resort | – | 6466 |
+
+#### F18 · 18. Every rejected group, with a verdict (54)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Grammar cuts (55) | **Reopen: A** | Faster; 19–22–4; one real loss, English to Korean · No check whether the clause is settled | 6479 |
+| Cut at 20 words (79) | Only as a search window, change 15 | COMET −.0033, inside the noise; number lists split · Position knows nothing about meaning | 6480 |
+| Loose matching, faster decodes near a sentence end (107, 124) | **Stands.** A warning for B | Word error +.003 to +.010 · Early words get locked in | 6482 |
+| Extra decode at a pause (84–86) | **Reopen: B** | Word error .113 → .130, then .118, then no gain · The same sound heard twice | 6483 |
+| Pause 500–600 ms (134), 1,200–1,500 ms (30) | **Reopen: B** | Word error .136 and .120 against .117; the long pause reversed on held-out data · One length for every line | 6484 |
+| Risk score (155, 161, 165) | Only as a brake in B | 0.26 s faster alone, but 76 false full stops against 8 · It may say “release” | 6485 |
+| Intonation (152, 164) | **Stands.** No partner helps where nothing is broken | Fixed 0, broke 15 of 160 · Only 2 of 69 questions were wrong to begin with | 6486 |
+| Show the last draft (49) | **Reopen: I** | 1.0 and 0.5 s faster, COMET −.007 to −.026, clearly worse · Agreement proves nothing | 6487 |
+| Prompt notes on every draft (53, 127) | **Reopen: A and G** | −.0213 English to Korean; Korean to English +.0085 on one set, −.0069 on the other; seq 127 0.2 s slower · Sent where not needed | 6488 |
+| Shorter steps (14, 15, 43, 52, 107, 143) | **Reopen: J,** low value | Word error up in nearly every set · Early words get locked in | 6491 |
+| Longer head start (105), parallel drafts (122) | **Stands** for the cloud | +23.5% calls and no faster; total delay up to 7.3 s · The cloud provider queues | 6493 |
+| Noise removal, all mixes (50, 64) | Only as a helper in H | .243 → .489; best possible .224 · Damages good speech | 6494 |
+| Gain control and filter (45), room echo (22, 69) | **Stands.** “Only louder” is a control in H | 0.06–0.10 s slower, no gain; seq 22 could not run · Changes all audio | 6495 |
+| Cut at a speaker change (51) | **Reopen: D** | Language labels 76 → 84%, word error .116 → .215 · Cuts the sound | 6496 |
+| One voice sample per line (167) | **Stands** | 149 → 140 of 165, worse on three of four scenes · Today’s vote is better | 6497 |
+| Overlap freeze (168) | As a mask in D | No clear effect · Answers a question nobody asked | 6498 |
+| Overlap as a mute signal (76) | **Stands** as a mute. Use it as a mask in D | 3 of 16 false lines had overlap · Nothing to catch | 6499 |
+| Force one language (44), home languages only (70), stricter guests (71) | **Stands.** A language list per room is a better form, see tabs 5 and 10 [F5 and F10] | Transliterated English; no change; 12 real lines silenced · All or nothing | 6500 |
+| Script mask (57) | **Stands** | 2 of 89 items changed, three sets not run · Too rare | 6501 |
+| Language race (59) | Two languages, short clips only: H | Right .60, detector .99; detector .54 on 1 s clips in noise · Scores of 14 texts don’t compare | 6502 |
+| Text in the recognizer prompt (18) | **Stands** | English word error +.019 to +.030, small model · The slot was never trained | 6503 |
+| Name boost (190) | **Reopen: C** | 1 → 5 of 5, plus 3 decoys and 4 wrong terms · Power without a check | 6504 |
+| Automatic entities (141) | **Reopen: C** | −.0015, far inside the noise: not shown · No proof that an entry is right | 6505 |
+| Own alternatives (83), repeat decoding (21, 87) | **Stands** alone. Source of candidates in C | A perfect pick from five would cut Korean letter errors by 16–27%, mostly fillers and number spelling; eight hold more, including 2차 and 물냉 셋 (111) · Same model, same mistakes | 6506 |
+| Decode without confirmed words (42) | On holes it already runs (seq 65) | Both long videos read got worse: .200 → .236 and .056 → .084 · Loses long stretches | 6507 |
+| No-repeat rule (52) | **Stands.** The loop escape does this | +.0053 on clean talk, −.003 on cafe noise · Real repeats exist | 6508 |
+| Clean mode (23) | **Stands** | Net zero · Nothing to gain | 6509 |
+| Earlier turns for Hy-MT2 (28, 130, 144) | **Reopen: E** | Held-out −.0536 · It translates the context | 6510 |
+| Session memory (53) | **Reopen: G** | Mixed from set to set · Bundled with two other changes | 6511 |
+| Glossary written by a language model (56) | **Stands** until someone finds the cause | −.027 · Not recorded | 6512 |
+| Source hint (26), filler strip (27), beam search (20) | **Stands.** Fillers only inside A, or from the voice | −.006, −.001, no effect · Little to fix | 6513 |
+| 4B local translators (33), Hy-MT3 (126), other cloud models (110, 112, 131) | Hy-MT3 only after its log explains the gap: **F.** The rest stands | English to Korean −.022 to −.032; −.0056 and slower; no better quality (one equal and 0.15 s faster at 6.5 times the cost) · Quality; for Hy-MT3 the slowness is unexplained | 6515 |
+| Recognizer training (111, 113) | Only inside change 12 | −.0023 on one set, worse on the other; then no gain · Learned spelling habits, not hearing | 6516 |
+| Shorter window (29, 114), digits early (134) | **Stands** | 3% saved; word error .1402 against .1396, no gain · Fixed cost; numbers grow | 6517 |
+| Voice speed 1.6–1.8 (177) | Only with shorter text, change 2 | Words lost in 17–44 of 100 Korean lines · Sound is squeezed | 6518 |
+| Re-translation of finished lines (188–192) | Change 2 and notes. Needs a second meeting | Judges for it. Failed once (seq 189), then just met the mark for English to Korean (seq 192) · Released text can’t change | 6519 |
+| Retry of doubtful lines (61), cuts at human turn borders (193) | Needs the judge in H | Not kept; lost words 18 → 7% but misheard 7 → 13% · Repairs about as much as it breaks | 6520 |
+| Clause prefetch (118), entities added to two-language context (135) | **Stands** | 0.13 s slower; .851 → .846 in the lab · Crowds out better work | 6521 |
+| Different pause for finished and unfinished lines | Judged weak without a test | Cited tests of one pause for all · **Yes: B.** The reason given did not fit | 6527 |
+| Two translators must agree | Judged weak without a test | Good translations differ in wording · Partly: compare meaning, only at closed clauses. Log first | 6528 |
+| Several cleaned copies with a vote | Judged weak without a test | Same model hears the same · No | 6529 |
+| Vote of three recognizers | Judged weak without a test | The best one alone was as good (9.11 against 9.24) · No as a vote. One different recognizer as an alarm: change 10 | 6530 |
+| Small model as a judge, corrector or chooser | Judged weak without a test | Made transcripts worse · No. The judge has to be the audio or the cloud model | 6531 |
+| Small streaming model for previews | Judged weak without a test | The GPU is full · Only on the CPU with change 10, and J shows how little is left to win | 6532 |
+| Meaning vector stops moving, surprising next word, change-point statistics | Judged weak without a test | Calm just before the Korean verb · Barely. The missing partner is “verb has arrived”, and that alone does most of the work | 6533 |
+| SEG token in the recognizer, training on synthetic voices | Judged weak without a test | Needs labels; learned pauses · No. A, B and I ask the same question without training | 6534 |
+| Word blacklist for invented lines | Judged weak without a test | Mutes a real “thank you” · Only as a hint inside change 9 | 6535 |
+| Echo check by voice | Judged weak without a test | A cloned voice sounds like the person · No while cloning is on | 6536 |
+| Always-on separation | Judged weak without a test | Harms the louder speaker · Yes, with a switch: change 14. In Japanese mixtures a switch [removed 55–84% of the harm](https://arxiv.org/pdf/2106.00949.pdf) | 6537 |
+| Bigger or direct speech models, large voices | Judged weak without a test | Don’t fit in 6 GB · No. Only hardware changes this | 6538 |
+| Looped models, trained draft heads | Judged weak without a test | Slower here, or need training · No | 6539 |
+| Engine rewrites, 2-bit, NVFP4, other servers | Judged weak without a test | Time is not the limit · No. Freed memory helps others, see change 20 | 6540 |
+| Self-growing memory that trusts repeats | Judged weak without a test | 43–47% wrong entries in a simulation · Yes, with a second kind of evidence: C | 6541 |
+| Model judges, learned quality gates, merges without a person (the learned rules in tab 19 [F19] are different: a hidden test and a person decide) | Judged weak without a test | Share the mistakes they should catch · No | 6542 |
+
+#### Heuristic learning (F19): inputs, data and variants (28)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Words, endings, the next one or two words | **Start here.** The best source for “settled” | Yes · Almost nothing | 6621 |
+| Word type from a Korean analyser | **Test first.** It tells a noun like 보고서 from a verb ending, so it could replace most of the 57 exceptions | No · CPU only, time not measured | 6622 |
+| Last two drafts, and what changed between them | **Start here.** Save them first | In memory, not saved · Almost nothing | 6623 |
+| Margins, certainty, second candidate, number of hearings | **Start here,** after the repair of rescued words (tab 13 [F13]) | Yes, and a script can save them · Almost nothing | 6624 |
+| Pause length, sound level | **Start here** | Yes, per short window · Almost nothing | 6625 |
+| Pitch and length of the last syllable (close to F19-v8) | **Later,** only as one more reason to hold. For questions it fixed 0 lines and broke 15 (seq 164) | An unconnected pitch tool exists · About 1 ms CPU | 6626 |
+| The raw sound wave | **No.** Use the four or five numbers above | Yes · Not needed | 6627 |
+| The recognizer’s inner values (close to FI-T10) | **Not directly.** Nobody can write readable rules on about a thousand numbers per step. First squeeze them into one score, and that is change 16. The helper then reads that score | Computed on the GPU, not handed out · One copy per decode | 6628 |
+| The cloud translator’s inner values (close to FI-T10) | No | Not available · None | 6629 |
+| Speaker, language, phone | Later | In the word record, once it is built · Nothing | 6630 |
+| Your own saved dev recordings | **First** | 8 recordings · Already in use | 6661 |
+| New recordings by your team, with a written yes (close to F19-c) | **Best next step.** Real Korean and English talk, in your setting | 2–3 hours · Yours | 6662 |
+| [AMI meetings](https://groups.inf.ed.ac.uk/ami/corpus/overview.shtml) | **Use for English.** About a third is natural talk, the rest is role play | 100 hours, English · CC BY | 6663 |
+| [Korean free conversation on AI Hub](https://blog.heimdex.co/post/korean-conversational-speech-datasets/) (close to F19-d) | **Best large Korean source,** if someone in the team may apply. Ask there about use in a product | About 4,000 hours · Only Korean nationals can apply. No passing on | 6664 |
+| KsponSpeech | Same | 969 hours · Same. Your repo already rules out the copies on Hugging Face | 6665 |
+| Zeroth-Korean, Common Voice | Not useful here: read aloud, so no natural pauses | 52 and 10 hours · CC BY, CC0 | 6666 |
+| Seoul Corpus, ETRI KMSAV | Not for a product | 40 speakers; 83 hours · No commercial use | 6667 |
+| [YODAS v3](https://arxiv.org/pdf/2609.29448), ready-made from YouTube | **Later, and only after advice.** Only 3.7% has human subtitles. I found nothing in the paper about wrong labels or privacy | English about 17,000 hours, Korean not stated · CC BY 3.0 | 6668 |
+| Your own YouTube crawler | **Not now.** Writing to two or three podcast makers and asking for the files is cleaner | Any · See above | 6669 |
+| Majority vote of all signals | Not worth it | Signals that can’t know outvote the one that does | 6787 |
+| One learned score from all signals | Not worth it | Seq 155, 161, 165. On the same inputs, code won’t know more | 6788 |
+| Rules directly on the recognizer’s inner values (close to FI-T10) | Not worth it | Unreadable, and easy to fit by luck | 6789 |
+| Rules on the raw sound wave | Not worth it | Hearing is where this method is weakest | 6790 |
+| Code instead of Silero | Not worth it | Equal on mixed test clips, worse on real recordings | 6791 |
+| Code instead of the recognizer or translator | Not worth it | I found nothing close | 6792 |
+| Free-running agent that improves the whole commit logic | Not worth it | Millions of tokens per round, and nobody can say which change helped | 6793 |
+| Helper that keeps learning during real talks | Not worth it | No right answers at that moment, and behavior changes unseen | 6794 |
+| Huge YouTube collection | Not worth it | No marked moments in it, and open legal questions | 6795 |
+
+#### FI · Every new idea, judged (28)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Loudest phone is the speaker | Not worth it | Phones set their own gain: 51 to 54% right with 4 people | 6843 |
+| Earliest phone is the speaker | Not worth it | Sound differs by 1 to 3 ms, networks by tens of ms | 6844 |
+| One recognizer per phone, always | Not worth it | 96% of the GPU for 8 phones, and copies of the same line | 6845 |
+| Mixing by loudness | Not worth it | Sound that is out of step still blurs | 6846 |
+| Finding nearby phones by ultrasound | Not worth it | Phone sound processing filters high tones (my guess) | 6847 |
+| Add languages automatically | Not worth it | One noisy line could add Japanese | 6859 |
+| Close the list strictly | Not worth it | Gives confident nonsense for a surprise guest; forced languages lost before (seq 44, 57) | 6860 |
+| Vocal remover before the recognizer | Not worth it | Keeps the singer; about 1 point gain, only between -5 and +5 dB | 6881 |
+| General voice separator | Not worth it | Made real noisy voices worse: 0.26 to 0.30 or more | 6882 |
+| Subtract one phone from another | Not worth it | 2 to 5 dB at best, 1 to 2 with clock drift | 6883 |
+| Loudness limit alone | Not worth it | 15 to 31% wrong between 0 and +5 dB. Good as one sign of two | 6884 |
+| Stricter speech detector | Not worth it | Singing is voice | 6885 |
+| Delete everything judged as music | Not worth it | Silenced real lines before (seq 71) | 6886 |
+| Complete Korean endings | Not worth it | 50 to 87% right; tense and “not” are at stake | 6906 |
+| Let a large model fill every gap | Not worth it | Confident wrong words | 6907 |
+| Artificial sound for lost pieces | Not worth it | [Made a strong recognizer worse](https://arxiv.org/html/2406.18928v1), 15.4 to 16.2% | 6908 |
+| Confirm by token instead of by word | Not worth it | A word is ready at its last token either way: 0 s gained | 6925 |
+| Send raw tokens to the translator | Not worth it | Different vocabularies | 6926 |
+| Mark weak words on every line | Not worth it | Drafts change, agreement restarts; small models get worse | 6927 |
+| Several transcripts on every line | Not worth it | 0.3 points at best, and small models fell by 5 | 6928 |
+| Vote over repeated decodes | Not worth it | One model repeats its mistakes | 6929 |
+| Automatic side-talk filter | Not worth it | Loses 5 real lines to remove 4 when side talk is rare (5%). At 20% it loses 4 to remove 17 | 6946 |
+| Spoken questions | Not worth it | No gain in the one test I read | 6947 |
+| Learned controller | Not worth it | No clear reward, too few sessions | 6948 |
+| Switch a noise remover on by situation | Not worth it | Even perfect choosing gives only 1.9 points (seq 64). Combination H in tab 17 [F17] tries it on single doubtful spots, with the raw sound as judge | 6949 |
+| Music: Ask a language model “is this a lyric?” | Not worth it | Lyrics use ordinary sentences, so text alone can’t tell | 6961 |
+| Cut words: Let the recognizer complete by itself | Not worth it | Over 80% wrong when more than 300 ms are missing | 6965 |
+| Tokens: One learned score from all signals | Not worth it | It ranked errors hardly better than plain certainty, its 5% error promise broke, and used alone it gave 76 false sentence ends instead of 8 (seq 155, 161, 165). Combination B in tab 17 [F17] uses it only to delay a release | 6967 |
+
+#### TinyASR from Telegram (8)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| CY-41 · One Korean and one English model on the same sound, to separate two speakers | Looked at, not built | Each hears only the louder voice. With an equally loud English voice, 75% of the Korean letters were wrong (measured) | 7453 |
+| CY-42 · TinyASR’s early words as a preview | Looked at, not built | In Korean the last word is wrong about 4 of 5 times (measured) | 7454 |
+| CY-43 · Its end-of-turn detector | Looked at, not built | The Korean file has none. Training one on Cohere’s own layers is already in document 1, “Detect a finished turn from the recognizer’s hidden layers” | 7455 |
+| CY-44 · Its text as a first guess for Cohere’s decoder | Looked at, not built | Each step adds only 1 to 4 word pieces, so it saves a few milliseconds (calculated) | 7456 |
+| CY-45 · The added 0.8 s of silence | Looked at, not built | It makes the model finish sentences, see 5.2 | 7457 |
+| CY-46 · Cutting pauses out of the sound | Looked at, not built | It repairs a weakness of TinyASR, which wrote nothing after about 2 s of silence at the start | 7458 |
+| CY-47 · Its CPU kernels inside your engine | Looked at, not built | Neither ONNX Runtime nor Triton can use them | 7459 |
+| CY-48 · Code from Telegram’s Android app | Looked at, not built | That app is GPL-2, so take ideas only | 7460 |
+
+#### Weaker and rejected ideas (244)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| CN-1 · Reopen the web microphone with the browser’s own processing after 2 s of zeros, and name the device | Remember | TinyASR `web/index.html`, `openMic` · Document 2 already watches for 2 s of zeros. New detail: some setups deliver sound only with the browser’s processing switched on. | 12944 |
+| CN-2 · Hide the last second of speech in every packet (DRED) | Later | libopus `dnn/dred_*` · Helps only when packets can be lost. A WebSocket delays but does not lose. Look again if you move to WebRTC. | 12945 |
+| CN-3 · Hand sound to JavaScript without base64 | Later | STiTy `AudioCapture.swift`, `base64.ts` · Calculated: only 32 KB per second. Worth it only if pieces shrink to 20 ms on old phones. | 12946 |
+| CN-4 · WebRTC’s 32-point filter in place of the web microphone’s averaging | Repeat | WebRTC `sinc_resampler.h` · The fault is real and is idea 1.2. Measured with a stand-in recognizer, this filter gained nothing overall (babble 20.1 to 19.9% word errors; a high-quality filter 17.4%). | 12947 |
+| CN-5 · Choose between the two channels of a stereo microphone | Repeat | WebRTC `capture_mixer/remixing_logic.cc` · See idea 1.11. Also useful for choosing phones: skip one that is 4 times stronger but over 80% clipped while the other is under 10%. | 12948 |
+| CN-6 · Sample-rate change with a short stored filter | Repeat | DALI `signal/resampling.h` · Same aim as ideas 1.2 and 13.4. | 12949 |
+| CN-7 · Invent sound for lost packets | Not worth it | WebRTC `neteq/expand.cc`, libopus `dnn/lpcnet_plc.c` · It makes up sound, and a recognizer may write words for it. | 12950 |
+| CN-8 · Error correction inside the packets, and no packets during silence (FEC, DTX) | Not worth it | libopus encoder · Nothing is lost on a WebSocket. Sending nothing in silence also removes the background that the speech detector uses. | 12951 |
+| CN-9 · Lower the microphone before it distorts | Not worth it | WebRTC `agc2/clipping_predictor.cc` · It turns down the microphone’s analog gain. Browsers and Android give no such control. | 12952 |
+| CN-10 · Lock-free ring buffer between threads | Not worth it | WebRTC `swap_queue.h` · STiTy moves 10 pieces a second. Copying them costs microseconds. | 12953 |
+| CN-11 · Vector code for the phone apps | Not worth it | STiTy `AudioCapture.swift`, `AudioCapture.kt` · iOS converts with Apple’s converter and Android records at 16 kHz. Only one small playback loop is computed by hand. | 12954 |
+| CN-12 · WebAssembly vector code for the web microphone | Not worth it | STiTy `StityAudioModule.web.ts` · Only 48,000 additions per second. The flaw there is sound quality, see idea 1.2. | 12955 |
+| CN-13 · Start a new bubble after 180 letters | Remember | Telegram `LiveCaptions.java` · A good number for the large view. Build it together with idea 2.3. | 12961 |
+| CN-14 · Timers that keep running in a hidden browser tab | Later | LiveKit `src/room/timers.ts`, worker-timers · Network answers restart your reconnect waits, so at most about 1 s of error is expected. Measure once with a tab hidden for 10 minutes. | 12962 |
+| CN-15 · Merge edits of several people without conflicts | Later | yjs `RelativePosition.js`, etherpad `Changeset.ts` · Nobody can edit lines in the app today. If that comes, one writer (the server) and a version per line are enough. | 12963 |
+| CN-16 · Attach a pinned term or note to letters, not to a position | Later | yjs `RelativePosition.js` · Needed only when finished lines are changed in place. | 12964 |
+| CN-17 · Let a screen reader speak only the last piece | Later | STiTy `transcript-item.tsx` · Each update probably makes the phone read the whole line again. Try it with TalkBack first; no source for the best rule was found. | 12965 |
+| CN-18 · Spoken commands such as "다시 말해줘" | Later | sherpa-onnx `keyword-spotter` · Needs a Korean model. It is a product question, not a fault. | 12966 |
+| CN-19 · Show “...” in a pause when the speaker will go on | Later | TinyASR `session.rs`, `display` · Needs a judge that knows whether the speaker is finished (see the end-of-turn judge in section 5). | 12967 |
+| CN-20 · WebAssembly threads through a service worker | Later | TinyASR `web/sw.js` · Useful only with idea 2.4, and one thread is enough there. | 12968 |
+| CN-21 · A scripted recognizer inside the app, with late answers and restarts | Later | TinyASR’s Android example, `DictationRecognizer.java` · Close to ideas 14.14 and 14.17, which test the same order faults. | 12969 |
+| CN-22 · Fast kernels for Arm processors | Not worth it | KleidiAI · No model runs on the phone today. Idea 2.4 would be the first. | 12970 |
+| CN-23 · Test every path through the conversation’s states | Not worth it | XState (listed, not read) · A table test covers 8 states and 13 events. Idea 14.14 tests the order of events. | 12971 |
+| CN-24 · Hold captions on screen for a minimum time | Not worth it | WhisperLiveKit `caption_display.py` · It adds delay, and STiTy never changes released text. | 12972 |
+| CN-25 · Detect interruptions in the app with WebRTC’s rule for the near speaker | Later | WebRTC `aec3/dominant_nearend_detector.cc` · Good rule: 12 frames to trigger, 50 to hold, low tones only. It needs an estimate of the echo on the phone. | 12978 |
+| CN-26 · Send the first loud piece again after an interruption | Later | STiTy `speech-energy.ts` · The first 100 ms of an interruption becomes zeros. Sending it afterwards shifts time. Idea 3.2 removes the cause. | 12979 |
+| CN-27 · Put an inaudible mark into our voice so the microphone side knows it | Later | AudioSeal, streaming version · Could tell our voice from a cloned person. Unknown: whether the mark survives a phone loudspeaker and a room, and the processor time. | 12980 |
+| CN-28 · Correct the drift between loudspeaker and microphone | Not worth it | PulseAudio `module-echo-cancel.c` · Both run on the same clock of the same phone. | 12981 |
+| CN-29 · One fused recurrent layer in ggml | Not worth it | LocalVQE `ggml/patches/ggml-gru.patch` · No recurrent model is a bottleneck in STiTy. | 12982 |
+| CN-30 · Bit-parallel text search for the echo check | Not worth it | edlib, rapidfuzz-cpp (Myers) · Measured: same answer in 300 of 300 cases, but 2.9 ms in Python against 1.6 ms for your NumPy loop. | 12983 |
+| CN-32 · A limit on how much a denoiser may remove | Repeat | DeepFilterNet `enhance.py`, speexdsp `preprocess.c` · Same as the half raw, half cleaned mix that your log rejected (seq 64). | 12990 |
+| CN-33 · Fill muted time with artificial room noise | Not worth it | WebRTC `background_noise.cc`, `comfort_noise_generator.cc` · Measured: office noise 8.7% word errors with real sound, 8.1% zeros, 7.1% room noise; babble 21.3, 21.3, 22.9%. Do idea 4.1 first; idea 4.3 uses the real sound. | 12991 |
+| CN-34 · Limiter and headroom tracker for quiet speech | Not worth it | WebRTC `agc2/limiter.cc`, `saturation_protector.cc` · Gain control failed in your log, seq 45. If quiet levelling stays, copy the ramp: today the level jumps every 200 ms, inside words. | 12992 |
+| CN-35 · Sparse recurrent layers and 8-bit vector code | Not worth it | libopus `dnn/vec_avx.h`, rnnoise · ONNX Runtime and oneDNN already use the same instructions. | 12993 |
+| CN-36 · Grow the delay when a noise filter is late, shrink it later | Not worth it | DeepFilterNet `ladspa/src/lib.rs` · No filter runs before your recognizer. | 12994 |
+| CN-37 · DNSMOS as a noise meter for the room | Not worth it | DNS-Challenge `dnsmos_local.py` · It needs 9 s of sound and was made for human ears. | 12995 |
+| CN-38 · A denoiser that works only where the noise level calls for it | Not worth it | DeepFilterNet `libDF/src/tract.rs` · Its silent branch writes zeros, which ideas 4.1 and 4.3 advise against. Mixing raw and cleaned sound was rejected (seq 64). | 12996 |
+| CN-40 · Small trained heads for “is the speaker finished?” | Later | moshi, pipecat · Needs training, which you want to leave for last. | 13003 |
+| CN-41 · An end-of-turn judge on the recognizer’s own sound memory | Repeat | TinyASR `model.rs` (`Head`), `session.rs` · Document 1: “Detect a finished turn from the recognizer’s hidden layers”. Recipe worth keeping: last 2 s of sound, asked at .24 and .48 s of silence. | 13004 |
+| CN-42 · Smart Turn v3.1 | Not worth it | smart-turn · Nothing changes your earlier verdict. Only its 8-bit recipe was useful, see idea 7.8. | 13005 |
+| CN-43 · Silero’s whole-sequence model in tests | Not worth it | silero-vad `sequence_vad.py` · Measured: 214 to 121 ms per minute of sound, same answers. At most 1.8 times faster on a tiny part; a small help for long replays. | 13006 |
+| CN-44 · WebRTC’s or Opus’s speech detector as a second vote | Not worth it | WebRTC `vad_core.c`, libopus `silk/VAD.c` · Much simpler than Silero and weaker in the same noise. Idea 5.1 has the better second ear. | 13007 |
+| CN-45 · Loudness limit relative to a running noise level | Not worth it | FunASR `fsmn_vad_streaming/model.py` · The limits are switched off there by default (-100 dB), and the rule drops quiet people, your worst case. | 13008 |
+| CN-46 · Smooth the detector with 87.5% overlap | Not worth it | NeMo `vad_utils.py` · It adds delay, and Silero has a memory of its own. | 13009 |
+| CN-47 · Remember the silence measurement | Not worth it | STiTy `worker.py` · Measured: it takes .32 ms for 20 s of sound. | 13010 |
+| CN-49 · Give each speaker a copy of the sound with the others masked | Later | NeMo `multispk_transcribe_utils.py` · Needs reliable speaker tracking per frame, which STiTy lacks. It cannot split people who truly talk at once. | 13017 |
+| CN-50 · Average all overlap answers for a moment | Not worth it | pyannote `speaker_count`, speakrs `reconstruct.rs` · Measured: score .42, .40, .42 (F1) against .40, .43, .45 for the newest window alone. | 13018 |
+| CN-51 · Add what separation left over back to both streams | Not worth it | asteroid `dsp/consistency.py` · TIGER already forces its masks to add up to 1. | 13019 |
+| CN-52 · Two models on the same overlapping sound, one Korean only, one English only | Not worth it | TinyASR `session.rs` · Measured: each hears only the louder voice. Korean under English at 5, 0, -5 dB: 20, 75, 247% letters wrong. Fine above 10 dB. | 13020 |
+| CN-53 · OpenVINO’s rule for mixed cores | Remember | OpenVINO `cpu_streams_calculation.cpp` · With your 8 fast and 16 slow cores it would use all for full-precision models, only the fast ones for 8-bit. Your pinning serves another goal. | 13026 |
+| CN-54 · Let the room set the speaker limit from its own scores | Later | VBx `diarization_lib.py`, SpectralCluster `fallback_clusterer.py` · Measured: two people 11.4 to 2.8% error, meeting 5.4 to 4.8%, no gain or worse in noise. Fails while only one person has spoken. | 13027 |
+| CN-55 · Compare each score with a crowd of other voices (AS-norm) | Later | WeSpeaker `score_norm.py` · Measured at the best limit: noisy meeting 16.4 to 13.3% error, two people worse, 26.0 to 32.7%. Needs a stored Korean crowd. | 13028 |
+| CN-56 · Bayesian grouping in the background | Later | pyannote `clustering.py`, speakrs `vbx.rs`, `sphere_vbx.rs` · Needs a trained matrix for CAM++, and none was found. A version without one exists in speakrs as an experiment; not tested. | 13029 |
+| CN-57 · Run the voice print model once over the window, average its last layer per person | Not worth it | 3D-Speaker `campplus/DTDNN.py`, speakrs `embedding.rs` · Measured: right person 90.5 against 95.2%. CAM++ mixes the whole window into every frame, so the other person leaks in. | 13030 |
+| CN-58 · A looser limit for a speaker known from one sample | Not worth it | VBx `VBx.py` · Measured: same-person score rises from .68 to .80 with 8 samples, others stay at .06. One limit serves both. | 13031 |
+| CN-59 · Opus’s pitch tracker against “a man becomes a woman” | Not worth it | libopus `celt/pitch.c` · Measured: pitch-doubling errors fall from 24 to 7% of frames, but STiTy’s median moves only a few Hz. The formula in `voice_profile.py` is the fault. | 13032 |
+| CN-60 · Three separate sessions so no person’s print waits | Not worth it | senko, speakrs `queued.rs` · With idea 7.2 only 25 prints per minute are left. | 13033 |
+| CN-61 · Fix the input length of the speaker model | Not worth it | ONNX Runtime session options · Measured twice: 43 against 44 ms, and 66.6 against 65.8 ms, although 950 constants and 265 shape steps can go. | 13034 |
+| CN-62 · OpenVINO for the speaker and voice models | Not worth it | OpenVINO 2026.5.1 · Measured: voice print 40.7 against 38.2 ms with ONNX Runtime, vocoder 138 against 93, voice step 188 against 164. Vocoder output also differed. | 13035 |
+| CN-63 · Huge memory pages for the processor models | Not worth it | mimalloc `prim/unix/prim.c`; glibc setting · Measured: best times 47.2 to 43.0 and 44.0 to 41.8 ms, medians 60.3 to 63.1 and 60.9 to 58.6. Inside the noise. | 13036 |
+| CN-64 · Keep old speaker features, compute only the new half second | Not worth it | torchaudio `kaldi.py` · Measured: the features take 1.6 of about 45 ms. | 13037 |
+| CN-65 · Input scale that is not centred on zero | Not worth it | KleidiAI `kai_lhs_quant_pack_qai8dxp_f32.c` · Helps one-sided inputs in whole numbers. ONNX Runtime does it already, and your GPU inputs are centred. | 13038 |
+| CN-66 · Voice prints in half precision | Not worth it | NumKong `dot/alder.h` · Only 192 numbers per person. There is nothing to save. | 13039 |
+| CN-67 · A small program built at run time for one matrix size | Not worth it | oneDNN `brgemm`, FBGEMM `GenerateKernel*.cc` · Nothing to apply: ONNX Runtime brings its own kernels. | 13040 |
+| CN-68 · Read blocks ahead for table lookups | Not worth it | FBGEMM `EmbeddingSpMDMPrefetch.h` · Made for tables over 64 MB with random rows. You look up one word at a time. | 13041 |
+| CN-69 · Cache-size rules for mixed cores | Not worth it | oneDNN `cpu/x64/platform.cpp` · It stores the cache sizes of one fast and one slow core. Useful only inside a library. | 13042 |
+| CN-72 · Keep windows at 256 frames or less | Remember | PyTorch `RowwiseScaledMM.cu` · From row 257 the GPU uses 128-row tiles, so 257 rows cost as much as 384. It hits only the one decode before a trim. | 13050 |
+| CN-73 · The smallest 8-bit unit on your card is 16 x 8 x 32 | Remember | CUTLASS `mma_sm89.h` · It explains why 1 to 15 rows are padded to 16. Exact sums need the “staged” form, the default without fast accumulation. | 13051 |
+| CN-74 · Number and homophone rules per word piece | Remember | sherpa-onnx `offline-recognizer-whisper-impl.h` · Apply text rules to finished text only, because one Hangul letter can be split over two pieces. STiTy does this. | 13052 |
+| CN-75 · Pad the window’s end with silence so the last word finishes | Later | sherpa-onnx whisper `tail_paddings`, icefall `decode.py` · Cohere sees the whole clip at once, and padding shifts the normalisation and may invite a false full stop. Test only with ideas 4.3 and 4.4. | 13053 |
+| CN-76 · Limit text to 12 pieces per second, at least 32 | Later | sherpa-onnx `offline-cohere-transcribe-greedy-search-decoder.cc` · Small change. Calculated: at 20 s the limit falls from 316 to 240, so a runaway ends 24% sooner. Idea 8.3 is better. | 13054 |
+| CN-77 · Merge two hearings by their longest common run | Later | NeMo `stitch_chunk_words`, `lcs_merge` · A backup. Better than today’s text test, but idea 8.11 uses times, which are safer. | 13055 |
+| CN-78 · Language model minus a small language model (LODR) | Later | icefall `beam_search.py` · Needs two language models. Names are your problem, and a general model polishes names away. | 13056 |
+| CN-79 · Shorter self-attention memory (512 to 320 places) | Later | llama.cpp `llama-kv-cache.cpp` · Saves about 0.1 ms per step. Do it together with idea 8.31. | 13057 |
+| CN-80 · Put log-softmax, top choices and input writing inside the recorded step | Later | FlashInfer `topk.cuh` (listed) · About 16 small launches per step stay outside the graph. Estimate: .1 ms per step, .5 ms per decode. | 13058 |
+| CN-81 · Send all small inputs of a step in one packet | Later | TensorRT-LLM `device_copy.py` · The two-candidate loop writes 6 small values per step, perhaps .1 ms. Do it when word scoring moves into one GPU step. | 13059 |
+| CN-82 · Wait for the GPU without a spinning core | Later | PyTorch events (`blocking=True`) · Saves some processor power for about a tenth of the time, but adds wake-up delay. Not measured. | 13060 |
+| CN-83 · 4-bit matrices on the GPU with TinyASR’s layout | Later | TinyASR `kernels.rs` · Measured on random data: 10% error with 4 bits in groups of 64, 2.6% with 8-bit decimals. The 6 bits of idea 12.12 trade better. | 13061 |
+| CN-84 · Read weights one matrix at a time, never in memory twice | Later | TinyASR `model.rs`, `Source` · Idea 8.7 (save the finished 8-bit model) gives this and more. | 13062 |
+| CN-85 · Less old sound after a sentence end, more after a forced cut | Later | TinyASR `session.rs`, `freeze` · A shorter decode window saved only 3% before. STiTy keeps confirmed words as a forced start instead. | 13063 |
+| CN-86 · No decode in the first .2 s of a sound | Later | TinyASR `session.rs`, `ONSET` · Small. TinyASR guesses whole words from 40 ms of sound. STiTy’s first step comes at .5 s anyway. | 13064 |
+| CN-87 · 8-bit whole numbers only in the decoders | Repeat | Our own rounding test · Measured: 4 to 10 dB more exact at the same size, but 5 dB worse with a few huge columns. Reopened as idea 8.45. | 13065 |
+| CN-88 · Word doubt from its worst piece, not the average | Repeat | Bergamot `quality_estimator.cpp` · The margin already uses the minimum; only the line confidence uses the average. Idea 8.13 holds the new part. | 13066 |
+| CN-89 · Spot repeats like “a a a a” and “a b a b a b” | Repeat | NeMo `aed_batched_streaming.py` · STiTy’s `ends_in_loop` is more general. Idea 8.3 uses it earlier. | 13067 |
+| CN-90 · Record the streaming encoder as one GPU graph after 3 equal calls | Repeat | NeMo `streaming_encoder_cuda_graphs.py` · STiTy’s engine already records steps this way. Check once that results are copied out of the graph’s memory. | 13068 |
+| CN-91 · Sound picture on the GPU with DALI or torchaudio | Repeat | DALI `mel_filter_bank_gpu.cu` (listed) · Document 1 has “Compute the sound picture on the GPU instead”. It needs no new library. | 13069 |
+| CN-92 · Penalty for repeated phrases | Not worth it | WhisperLiveKit `align_att_base.py` · Same family as the rejected seq 52. Loops are already detected. | 13070 |
+| CN-93 · Cut silence out of the window, with a table back to real time | Not worth it | whisper.cpp `whisper.cpp`, TinyASR `session.rs` (`compress`) · Skipping silence was rejected (seq 114). TinyASR needs it because 2 s of silence at the start made it write nothing. Keep the table in mind for spliced sound. | 13071 |
+| CN-94 · Try again with rising temperature after a bad decode | Not worth it | whisper.cpp `whisper.cpp`, vLLM `temperature_fallback.py` · Up to 6 decodes. New sound comes .5 s later anyway, and your restart on the last 3 s is cheaper. | 13072 |
+| CN-95 · Spot loops by how well the text compresses | Not worth it | vLLM `temperature_fallback.py` · Their own comment raises the limit from 1.35 to 2.4 because of false alarms. Your rule on word pieces is more exact. | 13073 |
+| CN-96 · Hold back 5 words, trust nothing in the first 2 pieces | Not worth it | SGLang `qwen3_asr.py` · Three matching decodes are already stricter. | 13074 |
+| CN-97 · Forget earlier text when under 5 s of sound remain | Not worth it | whisper.cpp `whisper.cpp` · STiTy’s forced words belong to the same sound, not to earlier text. | 13075 |
+| CN-98 · Share time between words by how long their letters take to say | Not worth it | whisper.cpp, `voice_length` · The timing head already gives real times. | 13076 |
+| CN-99 · A grammar for the recognizer | Not worth it | whisper.cpp `whisper.cpp` · Open conversation has no grammar. | 13077 |
+| CN-100 · Encoder that keeps its state from piece to piece | Not worth it | parakeet.cpp `streaming_encoder.cpp` · Cohere’s encoder looks both ways. Only for a streaming second listener. | 13078 |
+| CN-101 · Overlapping attention blocks by changing the stride | Not worth it | whisper.cpp `src/parakeet.cpp` · An elegant trick for attention with a short range, which Cohere does not use. | 13079 |
+| CN-102 · Repair recognizer text with Kiwi’s typo mode | Not worth it | Kiwi `basic_with_continual` · Measured: 4 of 4 invented lines stayed wrong, 낳은 and 나은 were not fixed, and the first call took 1 s. | 13080 |
+| CN-103 · A small trained word score from four numbers | Not worth it | Bergamot `quality_estimator.cpp` · Same as your rejected learned score (seq 165). | 13081 |
+| CN-104 · Give the name bonus only once per moment | Not worth it | sherpa-onnx `context-graph.cc` · For models that write several pieces per frame. Cohere does not work that way. | 13082 |
+| CN-105 · Merge candidates with the same text | Not worth it | sherpa-onnx modified beam search · In your kind of model two candidates never hold the same text. | 13083 |
+| CN-106 · Early words for the line’s tail from TinyASR | Not worth it | TinyASR `model.rs`, `Stream` · Measured in Korean: 62% of a core, last word wrong 4 of 5 times. English is cheap (5%) but weaker than Cohere. | 13084 |
+| CN-107 · TinyASR’s text as a draft for Cohere’s decoder | Not worth it | Our own idea · Only 1 to 4 new pieces per step, so a few ms (calculated), and the last word is mostly wrong. | 13085 |
+| CN-108 · Record the recognizer’s encoder as graphs, one per length | Not worth it | vLLM `encoder_cudagraph.py` · One graph per length costs memory, and padding needs a mask. Idea 8.23 reopens this with 64-frame steps. | 13086 |
+| CN-109 · Convert 8-bit decimals directly, to avoid rounding twice | Not worth it | SGLang `fp8_rowwise_triton.py` · Measured: .24% of values change, by one step at a tie. Today’s Triton already converts directly. | 13087 |
+| CN-110 · Convert weights through 16 bit instead of straight to 32 | Not worth it | Triton `ElementwiseOpToLLVM.cpp` · Triton already uses the packed hardware instruction on your card, then widens. | 13088 |
+| CN-111 · 6-bit weights in the recognizer’s decoder | Not worth it | Our own rounding test · 134 MB are read per step, so it saves only about .15 ms per step. | 13089 |
+| CN-112 · Input in two 8-bit halves through the same kernel | Not worth it | TinyASR `kernels.rs`, `gemm_wide` · Measured: error 3.56 to 2.64%, because the matrix error stays. Splitting both gives .08% for four times the work. | 13090 |
+| CN-113 · Scale each column for 8-bit decimals | Not worth it | Our own rounding test · Measured: 34.6 and 34.6 dB, no change. Each 8-bit decimal already has its own exponent. | 13091 |
+| CN-114 · Split one attention question over many cores | Not worth it | flash-attention `flash_api.cpp` · Attention and everything else beside the weights is .27 of 10.43 ms in the translator’s step (seq 137). | 13092 |
+| CN-115 · Stored sound memory with keys in 16 bits, values in 8 | Not worth it | LMCache `asym_k16_v8.py` · After ideas 8.31 and 8.32 the memory is 17 MB; this saves 4 of them. | 13093 |
+| CN-116 · Faster sorting for the top candidates | Not worth it | highway `contrib/sort`, usearch `ram_index.hpp` · The GPU does it already, and it is four values. | 13094 |
+| CN-117 · A GPU kernel written by hand in CUTLASS or ThunderKittens | Not worth it | CUTLASS `gemv.h`, ThunderKittens · No kernel for your card (Ada) was found in ThunderKittens 2, and CUTLASS’s simple one-row kernel reads one number at a time. Yours is better. | 13095 |
+| CN-118 · Handle a row’s end by reading the last full vector again | Not worth it | highway `dot-inl.h`, FBGEMM `MaskAvx2.h` · You write no C++ for the processor. A good rule if you ever do. | 13096 |
+| CN-119 · Ring buffer for the recognizer’s window | Not worth it | kfr, PulseAudio · Measured: gluing 200 ms to 20 s of sound costs .09 ms, to 50 s .25 ms. | 13097 |
+| CN-120 · Keep and reuse big buffers | Not worth it | TinyASR `pool.rs` · It saved 15% on Android. STiTy’s arrays are about 1 MB per step, and PyTorch has its own pool. | 13098 |
+| CN-122 · Keep the share of “some other language” when only Korean and English are allowed | Later | TinyASR `lid/mod.rs`, `restrict_probs` · Measured: a Japanese clip gives English .003, not 1.0, so “neither” is visible. `choose_language` sees all 14 already; useful only to grey a line. | 13105 |
+| CN-123 · A 4 MB language model (78 languages) as a vote | Later | TinyASR `lid/mod.rs`, `tinylid` · Measured: Korean .92 to .98 sure at 2 s, but a clean 7 s English clip only .48 and meeting English under .10. | 13106 |
+| CN-124 · A language switch is cheap at a speaker change, dear inside a clause | Later | VBx `VBx.py`, `loopProb` · Script already decides Korean or English. Only guests with Latin letters would gain. Try idea 9.2 first. | 13107 |
+| CN-125 · Squeeze repeated text before the language check | Not worth it | CLD3 `text_processing.cc` · STiTy already removes loops in `quality_gate.py`. | 13108 |
+| CN-126 · Attach a late full stop or ending to the previous piece | Later | NeMo `greedy_endpointing.py`; fault in STiTy `transcriber.py`, `_take` · A small, rare fault, about 1 hour: real classes gave "학교 에서" and "먹었어요 .". Glue when the worker’s text has no leading space. | 13114 |
+| CN-127 · Agreement must be at the same moment (within .12 s), not only the same word | Later | TinyASR `session.rs`, `sentence_cut` · Protects repeated words such as 네 네. Needs the timing head at every step. | 13115 |
+| CN-128 · Store text as changes (+1, -1) instead of full copies | Later | differential-dataflow `consolidation.rs` · Gives the flicker count for free, but idea 2.7 gets it from a simple comparison. | 13116 |
+| CN-129 · Join a thought added after the verb ("될 것 같아요, 다음 주에는") | Later | Kiwi tags · Common in spoken Korean, but released text can’t change, and the context already carries the sentence to the translator. | 13117 |
+| CN-130 · Release words by where the model is listening | Repeat | SimulStream `base_streamatt.py`, FBK-fairseq, NeMo `aed_batched_streaming.py` · See idea 10.7. Worth knowing: ignore the first “sink” frames when you read attention. STiTy decodes again, so edge words are already held. | 13118 |
+| CN-131 · Ignore word spacing when three decodes must agree | Not worth it | sentencepiece offsets · Measured on your `as01` logs: 1 real spacing break in 212 Korean step pairs. Changed letters caused 83, punctuation 62. | 13119 |
+| CN-132 · Predict the sentence end with Kiwi’s language model | Not worth it | Kiwi `predict_next_morpheme` · Measured: after 같아요 it expects a full stop, after 같은데 it is mixed. The ending tag already says that. | 13120 |
+| CN-133 · Filter by three telling bytes before comparing text | Remember | StringZilla `find/haswell.h` · Korean letters nearly all start with byte EA to ED, so the first byte filters nothing. Use the 2nd and 3rd. Your texts are short. | 13126 |
+| CN-134 · Learn new words with `extract_words` | Later | Kiwi `WordDetector.cpp` · Not for live use: it needs about 10 repeats and hundreds of lines. Useful once a month over all saved talks. | 13127 |
+| CN-135 · Give the model small numbers instead of real ids, against invented ids | Later | mem0 `_add_to_vector_store` · Sensible for a nightly tidy of the memory, if a model is used there. | 13128 |
+| CN-136 · Boost names with a letter tree | Repeat | parakeet.cpp `phrase_boost.cpp` · Already in document 1. Its confidence is taken without the boost, as document 1 asks. | 13129 |
+| CN-137 · Blend meaning, keyword and name scores | Not worth it | mem0 `utils/scoring.py` · Made for thousands of entries. You have at most 32 terms. | 13130 |
+| CN-138 · Merge the rankings of several searches | Not worth it | graphiti `search_utils.py` · Same reason: at most 32 terms. | 13131 |
+| CN-139 · Fingerprint index (MinHash) for names | Not worth it | graphiti `dedup_helpers.py` · Pays from thousands of names. Only its guards are useful, see ideas 11.2 and 11.4. | 13132 |
+| CN-140 · Many edit distances at once | Not worth it | StringZilla `levenshtein/README.md` · From their text: .9 against .44 billion cells per second on short words, only 2 times. Idea 11.1 gains about 1,000 by not comparing. | 13133 |
+| CN-141 · Sort allowed words into yes, no and “depends” | Remember | xgrammar `compiled_grammar_impl.h`, `tokenizer_info.cc` · A good format for idea 12.15: lists under 1,000 entries, a bit per word above. Sorted by spelling, one failed start skips its whole branch. | 13139 |
+| CN-142 · Ignore word spacing between two Korean drafts | Later | sentencepiece · `lcp_length` compares by spaces, so 할 수 and 할수 differ. Worth a test, but the repository holds no draft logs to count. | 13140 |
+| CN-143 · Continue a translation only where both drafts share a word piece boundary | Later | NeMo `llm_translator.py` · Only for Chinese or Japanese output. With spaces, cutting at words already does it. | 13141 |
+| CN-144 · Shift stored attention when words are inserted in the middle of the prompt | Later | llama.cpp `server-context.cpp`, `llama-kv-cache.cpp` · Processor backup only. Saves reading 10 to 20 pieces, but the shifted values still remember the shorter source. | 13142 |
+| CN-145 · Pause a draft for an urgent finished line, then resume it | Later | llama.cpp `server-context.cpp`, `preempt_slot` · Clean design, but close to document 1’s “one queue with pauses between translated words”. A stale draft is better dropped, see idea 12.5. | 13143 |
+| CN-146 · Measure free GPU memory at start and shrink settings until they fit | Later | llama.cpp `common/fit.cpp` · Useful if you support other laptops. For one known laptop a fixed table is enough. | 13144 |
+| CN-147 · Rotate weights before rounding (Hadamard) | Later | llama.cpp `llama-kv-cache.cpp` · Matters only at 4 bits or less on the GPU. | 13145 |
+| CN-148 · Few-bit weights plus a small table of outliers | Later | FBGEMM `FbgemmI8Spmdm.cc` · Fits 4 bits, but needs a sparse GPU kernel. Whole columns are the useful form: +1.6 dB for about 1% more bytes at 6 bits. | 13146 |
+| CN-149 · Split the source into other word pieces to test stability | Later | sentencepiece `SampleEncode` · A repeatable alternative to random sampling, but it costs a full extra draft. | 13147 |
+| CN-150 · Put the term line behind the earlier turns, so the cloud keeps its prompt cache | Later | litellm `prompt_caching_cache.py` · Right in principle, since terms change with every draft. But these prompts are a few hundred pieces, so little is saved. | 13148 |
+| CN-151 · Keep several ready prompts for the translator | Later | SGLang `mem_cache` · 50 MB per slot, and the fixed part is about 25 pieces. Helps little once idea 8.21 makes short prompts cheap. | 13149 |
+| CN-152 · Turn software pipelining up in the one-row kernel | Later | Triton documentation · The translator is already at 97% of the memory limit. | 13150 |
+| CN-153 · Leave the lock only at a line break after a time limit | Repeat | llama.cpp `server-context.cpp` · See idea 12.8. Translations have no line breaks. | 13151 |
+| CN-154 · Use the recorded one-word step for 1 to 3 new prompt pieces | Not worth it | llama.cpp `llama-kv-cache.cpp` · It would avoid the 49 ms prompt pass, but after a longer source there are almost never under 4 new pieces. | 13152 |
+| CN-155 · Record 4 steps in one graph and read the words later | Not worth it | llama.cpp `llama-sampler.cpp` · Only 0.27 of 10.43 ms lies outside the arithmetic (seq 137). | 13153 |
+| CN-156 · Feed the next word on the GPU, read it one step late | Not worth it | SGLang `deferred_output.py`, vLLM `async_scheduler.py` · A step takes 10.43 ms and reading the weights alone 10.16, so at most 3% is left. Idea 12.13 is the small version. | 13154 |
+| CN-157 · DRY and XTC samplers | Not worth it | llama.cpp `llama-sampler.cpp` · DRY punishes real repeats ("네, 네"). XTC removes the best word on purpose. | 13155 |
+| CN-158 · Guess translations from a phrase memory of the talk | Not worth it | llama.cpp `common/ngram-cache.cpp` · Conversations are too short to fill it. The last draft is the better source. | 13156 |
+| CN-159 · Save prepared prompts on disk | Not worth it | llama.cpp `server-slot-sched.cpp` · The prompt has about 30 fixed pieces. Idea 12.28 covers it. | 13157 |
+| CN-160 · Ask the translator yes/no questions in one pass | Not worth it | llama.cpp `server-decision.cpp` · Needs models trained for it, and Hy-MT2 is not. | 13158 |
+| CN-161 · A faster one-row 8-bit kernel | Not worth it | exllamav2, STiTy · Your compiled kernel already uses full 16-byte loads and reaches 97.4% of the memory limit. Only fewer bytes help (idea 12.12). | 13159 |
+| CN-162 · Split the long side of the multiplication over several programs | Not worth it | SGLang `fp8_kernel.py` · Their own rule starts at length 8,192; your largest is 6,144. | 13160 |
+| CN-163 · Save recorded GPU graphs to disk | Not worth it | SGLang `cuda_graph_persistence.mdx` (Foundry) · It turns `torch.compile` off and needs a driver hook. Your four graphs take seconds. | 13161 |
+| CN-164 · Reuse stored text in the middle of a prompt | Not worth it | LMCache · Made for documents of thousands of word pieces. Your prompts are under 768. | 13162 |
+| CN-165 · Move weights to ordinary memory while idle | Not worth it | vLLM `gpu_worker.py` · Loading them back costs 150 ms or more in the middle of a line. | 13163 |
+| CN-166 · Skip ahead where a grammar forces the text | Not worth it | xgrammar `grammar_matcher.cc` · Translations have no forced parts. | 13164 |
+| CN-167 · Sort columns by size so groups of 32 look alike | Not worth it | KleidiAI group layout · Measured: 34.0 instead of 35.0 dB, so worse. Loud columns meet in one group and share a large step. | 13165 |
+| CN-168 · One program for the 4 heads that share keys | Not worth it | flash-attention, FlashInfer `attention/decode.cuh` · Everything outside the weights is only .27 of 10.43 ms. | 13166 |
+| CN-169 · Attention with exponents of base 2 | Not worth it | FlashInfer `decode.cuh`, NumKong · Saves one multiplication per key, inside the same .27 ms. | 13167 |
+| CN-170 · 8-bit values in the translator’s memory | Not worth it | LMCache `asym_k16_v8.py` · Values take 25 MB. It saves 13 MB but touches every attention step. | 13168 |
+| CN-171 · Weave sums, weights and scales into one stream | Not worth it | XNNPACK `qd8-f32-qc4w-gemm` kernels · Nothing to apply: on your GPU the scales are .1 to .3% of the bytes. | 13169 |
+| CN-172 · Remember exact translations of short lines | Not worth it | Bergamot `cache.h` · Measured on your units: 1 repeat in 180 lines. | 13170 |
+| CN-173 · Keep packed matrices in a cache | Not worth it | ruy `prepacked_cache.h` · ONNX Runtime packs them once at load. | 13171 |
+| CN-174 · Search the word list by fingerprints | Not worth it | Marian LSH shortlist · Idea 12.10 is simpler, and exact inside its block. | 13172 |
+| CN-175 · Split expert models between processor and GPU | Not worth it | ktransformers · Matters only for the large translator in ordinary memory, which your documents already list. | 13173 |
+| CN-176 · Wait, then sort lines by length into batches | Not worth it | CTranslate2 `buffered_translation_wrapper.h` · With one room, waiting costs more than a batch saves. | 13174 |
+| CN-177 · Build the translator’s context faster | Not worth it | STiTy `memory.py`, `context_snapshot` · Measured: 0.23 ms at 1,000 lines. | 13175 |
+| CN-178 · A made-up earlier question and answer to prime the translator | Not worth it | SimulStreaming `simulstreaming_translate.py` · Hy-MT2 gets worse with context. | 13176 |
+| CN-179 · Wait up to 3 s for a late translation at the end of a part | Not worth it | LiveKit `translation_session.py` · STiTy already handles late translations better. | 13177 |
+| CN-182 · Speed up vowels more than consonants (Mach1) | Later | speedy `speedy.c`, sonic · Their text reports better understanding at 3.5 times. STiTy speaks near 1.3, where a gain is unproven. Our test build gave broken sound, so no number. | 13185 |
+| CN-183 · A short fade when the voice is stopped | Later | WebRTC `audio_frame_operations.cc` (128 samples) · Nice to have, 30 minutes of work: `source.stop()` can click. | 13186 |
+| CN-184 · Split long text for the voice at commas and words | Later | sherpa-onnx `text-utils.cc`, `ChunkText` · Small. `_chunk_text` leaves a sentence over 120 letters whole, but STiTy’s lines are shorter. | 13187 |
+| CN-185 · Ready-optimised voice files for a faster restart | Later | ONNX Runtime `optimized_model_filepath` · Measured: loading 514 to 280 ms, but recovery takes 7 s for other reasons. | 13188 |
+| CN-186 · Speak the next clause as a continuation of the last | Later | pocket-tts `tts_model.py`, fish-speech `chunking.py` · Supertonic has no input for earlier sound. Pasting old frames at each step is possible, but doubles the work and is untested. | 13189 |
+| CN-187 · Slow down short replies | Later | Kokoro `pipeline.py` · Only if idea 13.2 is not built. Measured at three steps: speed 1.0 instead of 1.26 cuts Korean letter errors from 10 to 4%. | 13190 |
+| CN-188 · Cut the vocoder so the first 0.6 s of sound comes early | Not worth it | moonshine `chunk-policy.cpp` · Not now: the first sound already takes only about 0.3 s. Its overlap and fades are good if you ever want longer first clauses. | 13191 |
+| CN-189 · Uneven step times for the voice | Not worth it | moonshine `zipvoice-tts.cpp` · Measured: Korean 2.7 against 3.9%, English 1.3 against .4% letters wrong, no clear winner. With full guidance half of the lines were bad. | 13192 |
+| CN-190 · Quieter starting noise for the voice (.8) | Not worth it | moonshine `zipvoice-tts.cpp` · Measured: no clear change. | 13193 |
+| CN-191 · Rescaled guidance (CFG-Zero\*) | Not worth it | VoxCPM `unified_cfm.py` · Measured on 80 lines: Korean 12.3 to 12.5%, English 2.5 to 3.3% wrong. With idea 13.2, 3.6 to 3.0% and no change. Within the noise. | 13194 |
+| CN-192 · Ask the voice model for less silence around the speech | Not worth it | STiTy `_clip_sec`, `EDGE_SILENCE_SEC` · Measured: with 0.7 s instead of 1.0 s Korean errors rise from 3.1 to 5.0%, with 0.4 s to 15%. Keep 1.0. | 13195 |
+| CN-193 · Cut the silent tail before the vocoder | Not worth it | Supertonic vocoder graph · The cut is exact, but saves about 6 of 47 frames of a part that takes 17% of the time: 2%. | 13196 |
+| CN-194 · Cut the silent start before the vocoder | Not worth it | Supertonic vocoder graph · The vocoder looks back 1.3 s. Cutting changes the first 0.2 s strongly, even with 6 frames of warm-up. | 13197 |
+| CN-195 · Shorten pauses inside a clip | Not worth it | sherpa-onnx `offline-tts.cc`, `ScaleSilence` · Pauses beyond 0.12 s add up to only 0.03 s per clip at speed 1.26. | 13198 |
+| CN-196 · Find skipped words in the voice model’s text attention | Not worth it | Our own idea, after checks in other voices · Measured on 120 lines: the best of 252 measures scores .77, a winner of many tries. Idea 13.10 is better and free. | 13199 |
+| CN-197 · Join clauses at the best matching point (SOLA) | Not worth it | GPT-SoVITS `TTS.py` · Clauses are joined at silence, not inside a sound. | 13200 |
+| CN-198 · Full pronunciation rules for Korean before the voice | Not worth it | g2pkk, misaki · Supertonic reads Korean letters directly and was trained that way. | 13201 |
+| CN-199 · NeMo’s whole engine for numbers in text | Not worth it | NeMo-text-processing · Needs pynini, and its counter list has 16 words without 번, 대, 시간. Use its tests for idea 13.1, not its engine. | 13202 |
+| CN-200 · Move the learning of a speaker’s voice out of the way | Not worth it | STiTy `service.py`, `_work` · No problem found: it takes 15 ms per 6 s sample. | 13203 |
+| CN-201 · Stretch the voice by phase | Not worth it | signalsmith-stretch · Made for music and big changes. Cutting voice periods is simpler and suits speech better. Only its header was skimmed. | 13204 |
+| CN-202 · Raise the playback lead after gaps | Not worth it | PulseAudio `module-loopback.c` · STiTy’s gaps come from late voice generation, not from sound cards. | 13205 |
+| CN-203 · A voice that speaks word by word while text arrives | Not worth it | moshi `tts.rs` (skimmed) · It needs another voice model. | 13206 |
+| CN-204 · Keep 5 s of voice ready before making more | Not worth it | LiveKit `tts/stream_pacer.py` · STiTy’s limit of 2 unsent pieces has the same purpose. | 13207 |
+| CN-205 · Voice threads spin during a line and stop after it | Not worth it | ONNX Runtime `session.force_spinning_stop` · Measured on a busy machine: 672 against 497 ms with 2 threads, 1,216 against 538 with 4. Your `allow_spinning=0` is right. | 13208 |
+| CN-206 · Keep the voice model’s memory pool on | Not worth it | ONNX Runtime, arena · Measured: 496 against 498 ms, and 70 MB more. | 13209 |
+| CN-207 · Smaller pieces of work toward the end | Not worth it | ONNX Runtime `threadpool.cc` · Measured: no gain. The library already cuts four times finer on chips with mixed cores. | 13210 |
+| CN-208 · Sleep on a memory address instead of spinning (UMWAIT) | Not worth it | highway `spin.h` · Their text gives about 4% of package power. It needs your own thread pool. | 13211 |
+| CN-209 · Change the sample rate in overlapping blocks | Not worth it | kfr `dft_resampler.hpp` (GPL-2, do not copy) · Only for factors 2, 4, 8 and endless sound. Your clips are whole, and idea 13.4 solves it. | 13212 |
+| CN-211 · Limit the size of incoming messages | Remember | uvicorn `config.py` (default 16 MB) · Worth doing, one line: `ws_max_size=65536`. No legal message is larger than about 20 KB. | 13219 |
+| CN-212 · Keep only the newest waiting draft per phone | Later | Zulip `event_queue.py`, `virtual_events` · Small, ten lines: do it with idea 14.1. `Inbox` drops drafts only at 256 items, which is two minutes of drafts. | 13220 |
+| CN-213 · A “switch now or wait” rule for changing phones | Later | libopus `analysis.c` · Better than a fixed “pause or 6 dB for 1 s”, but it needs about 0.3 s of look-ahead. | 13221 |
+| CN-214 · Try the home network before the tunnel | Later | Our own idea · Phone app only, test first. It saves a detour, but web apps may not open an unencrypted local address, and iPhones ask for permission. | 13222 |
+| CN-215 · A lock that expires by itself | Later | LMCache `ttl_lock.cpp` · Would free `_gen_lock` after a hang, but the stuck GPU call still runs. Ideas 8.4 (restart) and 12.8 (cancel) are right. | 13223 |
+| CN-216 · Spare a slow device: wait twice the decode time between decodes | Later | TinyASR `session.rs`, `redecode` · STiTy uses 12% of the GPU. Useful only for many rooms. | 13224 |
+| CN-217 · A restart limit like Erlang’s | Repeat | Erlang supervisor rules · Idea 8.4 and `service.py` (waits that double from 1 s to 60 s) cover it. | 13225 |
+| CN-218 · Cloudflare’s one-time code before the tunnel | Not worth it | cloudflared `quicktunnelauth/` (`--allowed-mail`) · It needs a cookie for the tunnel’s own address, and your apps come from elsewhere. Useful for a page served by the laptop itself. | 13226 |
+| CN-219 · Sound over UDP (WebRTC) | Not worth it | aiortc, mediasoup · Not now: lost pieces would reach the recognizer as holes. Ideas 1.1 and 14.3 keep every sample. | 13227 |
+| CN-220 · Send only the difference between two captions | Not worth it | centrifuge `client_keyed.go`, WhisperLiveKit · Calculated: 257 bytes, 2 to 4 times a second. It saves under 1 KB/s and adds a way to get out of step. | 13228 |
+| CN-221 · A shared dictionary for compression | Not worth it | centrifuge `dictionary_compression.go` · Captions are too small for it to matter. | 13229 |
+| CN-222 · Keep the kernel’s send buffer short | Not worth it | Our own test of the Linux option · Measured: no help behind a tunnel, 872 against 881 ms. Receipts (idea 14.1) do help. | 13230 |
+| CN-223 · Slow down the speaker’s side when a phone is slow | Not worth it | NATS `client.go` · One slow phone must never slow the room. STiTy’s rule, disconnect and resume, is better. | 13231 |
+| CN-224 · Put several messages into one frame | Not worth it | centrifuge `writer.go` · Helps with thousands of connections. | 13232 |
+| CN-225 · A random pause before the first reconnect | Not worth it | LiveKit `DefaultReconnectPolicy.ts` · Made for thousands of clients. Three phones don’t overload a laptop. | 13233 |
+| CN-226 · Priorities, interruption and batching of users | Not worth it | vLLM, SGLang and other servers · You have one room. | 13234 |
+| CN-227 · Correct clock drift between phones | Not worth it | PulseAudio `module-loopback.c` · Calculated: typical drift is 0.18 s per hour. Dropping 200 ms in a pause once an hour is enough. | 13235 |
+| CN-228 · Smooth the clock estimate with a Kalman filter | Not worth it | PulseAudio `time-smoother_2.c` · Idea 14.8 needs only the minimum over 2 s. | 13236 |
+| CN-229 · Faster JSON, base64 or UTF-8 code | Not worth it | simdjson, StringZilla · About 10 small messages per second. `local_translator.py` already holds back half letters at a cut. | 13237 |
+| CN-230 · Check or trim UTF-8 with lookup tables | Not worth it | simdjson `utf8_lookup4_algorithm.h`, `json_structural_indexer.h` · Lines are about 100 bytes. Its three-comparison rule for a cut letter is neat, but the translator already handles that. | 13238 |
+| CN-231 · Find the best cuts for a whole text with length limits | Later | wtpsplit `utils/constraints.py` · Needs the whole text, so only offline. Good for the subtitles of idea 15.7. | 13244 |
+| CN-232 · Write a late guest’s silence as an empty hole in the file | Not worth it | STiTy `recording.py` · Measured: a guest who joins after an hour costs 27 ms once and 115 MB. Matters only with many guests. | 13245 |
+| CN-233 · Search saved lines by meaning with compact vectors | Not worth it | usearch, NumKong · Estimate: plain NumPy needs about a millisecond for a few thousand lines. Search by letters (idea 15.6) is what people need. | 13246 |
+| CN-234 · Mark private fields in log calls | Not worth it | LiveKit logging · STiTy has `said()` for this. Idea 15.5 covers the gaps. | 13247 |
+| CN-235 · Live copy of the database to another disk | Not worth it | litestream · It is another copy of private talk. | 13248 |
+| CN-236 · Drop half of many candidates round by round | Later | Optuna `_successive_halving.py` · Needs many candidates at once. Your loop has one change per experiment. | 13254 |
+| CN-237 · Search the run history for the point where quality changed | Later | Otava `analysis.py` (Hunter) · Needs 30 or more runs of the same test, and your sets and settings change too often. Useful after a nightly run exists. | 13255 |
+| CN-238 · Check by text similarity whether a proposal is new | Later | OpenEvolve `database.py`, `novelty_judge.py` · Document 1’s “Block ideas that repeat a clear failure” has the aim. The index of idea 16.16 is enough for 193 entries. | 13256 |
+| CN-239 · A fault proxy in front of the provider | Later | Toxiproxy `toxics/` · `m25_soak.py` already has a relay that can go silent. Borrow two cases: answers in small pieces, and a slow close. | 13257 |
+| CN-240 · Two blocked parts that recover in another order | Later | FoundationDB `RandomClogging.cpp` · Good for rooms with many phones. Idea 14.14 can add it. | 13258 |
+| CN-241 · Full line trace in Perfetto or Tracy | Later | Tracy `TracyView_Compare.cpp` · Document 1’s “Save a trace for every line” comes first. Then its view of two runs in one histogram is worth copying. | 13259 |
+| CN-242 · Show a held-out score only when it beats the best by a step | Not worth it | From the literature, no code · Protects public leaderboards from thousands of tries. Your rule, open it once per merge, is stronger. | 13260 |
+| CN-243 · Use the base score to cut noise (CUPED) | Not worth it | GrowthBook `gbstats/models/statistics.py` · You already subtract the base line by line, which takes nearly all of that gain. | 13261 |
+| CN-244 · A strict test that stays valid at any time | Not worth it | confseq `betting.py`, GrowthBook · Simulated: it found only 59% of the losers of .010, against 84% with idea 16.5. | 13262 |
+| CN-245 · Stop early by learning curves | Not worth it | Optuna median pruner · Made for training curves. Your score is an average over lines. | 13263 |
+| CN-246 · Let programs evolve on islands | Not worth it | OpenEvolve `database.py` · Document 1 already judged “Evolving code search” so. A run costs minutes and money. | 13264 |
+| CN-247 · Accept a prompt change when it wins on a small batch | Not worth it | GEPA `strategies/acceptance.py` · “Sum is greater” on a few lines accepts luck. Use the stop rule of idea 16.5. | 13265 |
+| CN-248 · Record and replay a whole process | Not worth it | rr · It cannot record GPU drivers. Idea 8.6 covers the worker’s input. | 13266 |
+| CN-249 · Random order at the level of threads | Not worth it | rr chaos mode, Coyote · Your server runs on asyncio, where idea 14.16 does the same. | 13267 |
+| CN-250 · Random delays built into the live code (BUGGIFY) | Not worth it | FoundationDB `flow/Buggify.h` · It puts test switches into live code. The pretend translator of idea 10.10 does it from outside. | 13268 |
+| CN-251 · Warn about outliers in timings | Not worth it | hyperfine `outlier_detection.rs` · Idea 8.41 already has the better statistic. | 13269 |
+| CN-252 · Learned or coverage-guided random messages | Not worth it | fuzztest · Needs C++ targets. Random events (idea 14.14) are enough for a Python server. | 13270 |
+| CN-253 · All of lhotse or NeMo as a dependency | Not worth it | lhotse, NeMo · Large. Each idea taken from them is 20 to 200 lines. | 13271 |
+
+#### Attractive, but not worth it now (11)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Dory 2.0 4B as the live translator | Attractive, put off | About 3 times slower than Hy-MT2 here at two loops (calculated), with no Korean support listed. | 1826 |
+| A SEG token trained into Cohere | Attractive, put off | Over 10 days and a rented GPU for a score you can read from the translator. Change 15 is the cheaper form. | 1827 |
+| Hand-written CPU matrix kernels | Attractive, put off | Good libraries already exist, and memory speed is the limit. | 1828 |
+| A memory that trusts repeats | Attractive, put off | In a small simulation, 43–47% of what it admitted was wrong. | 1829 |
+| A faster cloud translator or faster steps, on average speech | Attractive, put off | Hy-MT2 answers 242 ms sooner than the cloud, yet on ns dev the whole system is only 30 ms faster. On held-out v3 and on ns English→Korean it is 200–258 ms, so judge speed there too. The two profiles also differ in recognizer precision, so these figures are indicative. | 1830 |
+| Denoising into the recognizer | Attractive, put off | Your lab and [four](https://arxiv.org/html/2512.17562v1) [independent](https://arxiv.org/html/2603.04710v1) [studies](https://arxiv.org/html/2602.20967v1) [agree](https://arxiv.org/pdf/2601.10384v1) that it usually raises errors. The raw-and-clean mix has a ceiling of 1.9 points and would realistically give 0.3–1.0. | 1831 |
+| Always-on separation | Attractive, put off | About 80% of table-microphone words have no heavy overlap, and separation [harms the speaker who is already dominant](https://arxiv.org/pdf/2201.03881v1.pdf). | 1832 |
+| A direct speech-to-speech model | Attractive, put off | None I found is open, streaming, permissively licensed and covers your languages on 6 GB. [LIVoice-Simul](https://arxiv.org/pdf/2612.26159) needs 14 GB and starts speaking Korean→English after 4.4 s. Use it as a yardstick. | 1833 |
+| Voting across recognizers | Attractive, put off | When one model clearly leads, [voting gave no gain](https://arxiv.org/html/2603.16411) (9.11 alone, 9.24 by vote). A second model is worth more as an alarm. | 1834 |
+| A new voice detector or a dedicated language detector | Attractive, put off | Silero v6 [wins or ties most rows](https://arxiv.org/pdf/2609.19856), and your detector is already right .99 on clean pieces. | 1835 |
+| Qwen3-TTS, VoxCPM2 or CosyVoice on this laptop | Attractive, put off | About 0.6 GB of GPU memory is free. | 1836 |
+
+### 7.7 Put aside as already built or already tested, according to the sources (254)
+
+Not checked again for this file. An idea tested in an older system may be worth a repeat when what blocked it has changed.
+
+#### Your seed list: data and test harness (1)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| DS-06 · Real-time replay harness | Already in | Kept, seq 6 · Add cached translations so unchanged lines score the same. | 2482 |
+
+#### Your seed list: recognition (7)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| AS-03 · Sweep step size and agreement count | Already in | 0.5 s × 3 kept · Shorter steps lost accuracy four times. Retest 2 matches only as a removal test. | 2490 |
+| AS-04 · Shorter decode window | Rejected seq 114 | Seq 29, 114 · Saved 3%. Encoding has a large fixed cost whatever the length. | 2491 |
+| AS-05 · Silero or timestamps in place of the energy endpoint | Already in | Seq 12–17 · False breaks 308 → 28. | 2492 |
+| AS-07 · Now and then decode without the forced prefix | Rejected seq 42 | Seq 42 · One video .200 → .236. Use an empty prefix only on holes (change 9). | 2494 |
+| AS-08 · Hold back the last 250–400 ms | Rejected seq 43 | Seq 43 · Replaced by margin and edge distance (seq 124). | 2495 |
+| AS-10 · Names in Cohere's context slot | Rejected seq 18 | Seq 18 · English error +.019 to +.030. Change 6 checks names against audio. | 2497 |
+| AS-11 · Commit at clause ends | Already in | Seq 55, 80, 88, 118 · Change 15 extends it to long clauses. | 2498 |
+
+#### Your seed list: front end and speakers (4)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| FE-01 · Compare denoising and dereverberation | Rejected seq 64 | None kept · Raw .243, denoised .489. | 2511 |
+| FE-02 · Sweep voice detection by noise type | Rejected seq 134 | Seq 30, 134 · Keep 800 ms. | 2512 |
+| FE-03 · Loudness, high-pass, clipping guard | Rejected seq 45 | Seq 45 · Quiet-only leveling is now in the alpha profile without a quality run. Measure it. | 2513 |
+| SP-03 · Speaker change as a hard cut | Rejected seq 51 | Seq 51 · Error .116 → .215. | 2519 |
+
+#### Your seed list: commit policy (2)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| CP-02 · Speak the common prefix of repeated drafts | Already in | Kept · This is your main rule, and it matches the best published one. | 2542 |
+| CP-05 · Maximum wait | Already in | Kept · Change 15's patience rule asks "where is it safe", not only "how long". | 2545 |
+
+#### Your seed list: translation (4)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| TR-01 · Continue from the spoken prefix | Already in | Kept · Seq 48. | 2557 |
+| TR-02 · Compare translators | Already in | Done often · DeepSeek and Hy-MT2 stay. Recheck the Hy-MT3 speed result: its loss was under the noise. | 2558 |
+| TR-05 · Spoken-style instruction | Already in | Kept · Seq 46. | 2561 |
+| TR-09 · Hard prefix forcing or prompt only | Already in | Partly · Seq 47–49. | 2565 |
+
+#### Your seed list: interpreter techniques and repair (2)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| HI-10 · One voice per speaker | Already in | Merged today · Labels decide how often it is the right voice. | 2581 |
+| RF-05 · Second-pass recognition (close to TR-04) | Rejected seq 87 | Seq 21, 87 · Same model, same mistakes. | 2586 |
+
+#### Your seed list: parallel work, context and speech (9)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| PX-01 · Concurrent stages | Already in | Kept · Seq 39. | 2592 |
+| PX-02 · Translate unconfirmed text | Already in | Kept · Seq 54, 77, 101. | 2593 |
+| PX-03 · Race local model and API | Already in | Delayed fallback · Starts when the cloud is late, not on every line. | 2594 |
+| PX-05 · Prefix cache and quantization | Already in | Done in own engine · 4-bit weights are the next step that can add speed. | 2596 |
+| PX-07 · Voice from the first clause | Already in | Merged today · First speech 310 → 259 ms on one clip. | 2598 |
+| PX-08 · API latency hygiene | Already in | Done · Seq 89–90, 121, 146. | 2599 |
+| CX-01 · Other speaker's last turn as context | Already in | Kept · Best in lab +.0093. Cloud only. | 2600 |
+| TT-02 · Speed up speech when behind | Already in | Kept · Cap the total speed: 1.6–1.8 lost words. | 2606 |
+| TT-03 · Question prosody, voice per speaker | Rejected seq 164 | Voice part merged · The question detector fixed 0 and broke 15 of 160. | 2607 |
+
+#### The next-steps report (9)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Replay tool for confirmation rules | Already in | Built · Add per-draft logs for the release audit. | 2625 |
+| 16-bit format check | Already in | Merged · Held-out error .2062 → .2035. | 2626 |
+| Ignore punctuation when matching | Rejected seq 124 | Seq 124 · Word error +.0029. | 2627 |
+| Cheaper decode, then shorter steps | Rejected seq 143 | Cheaper done · Try decoding at word ends instead (change 21). | 2629 |
+| Local fallback translator | Already in | Merged · The CPU is the second backup. | 2630 |
+| Grey provisional text | Already in | Wired in · Ask users whether they like it. | 2634 |
+| Rising-intonation tag | Rejected seq 164 | Seq 164 · Fixed 0, broke 15. | 2637 |
+| CPU voice with catch-up | Already in | Done · Change 2 improves the catch-up. | 2638 |
+| Extendable wording in the style of DeepL | Rejected seq 127 | Seq 127 · +200 ms. | 2641 |
+
+#### Ideas only in the repo's research notes (5)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Confirm by attention position | Already in | Seq 124. | 2657 |
+| Learned stability score | Rejected seq 165 | 14–22% in the lab, slower live. | 2663 |
+| Gated context for the translator (close to TIME-18) | Already in | The sound-gated glossary cut prompt terms by 97.2%. | 2665 |
+| Fixed speech level | Already in | Learn it per pair later. | 2666 |
+| Hard wait cap | Already in | Seq 38. | 2674 |
+
+#### Faster inference: GPU (6)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Shorter listening window and skipping silence | Rejected seq 114 | Saved 3% of time; character error rose .0019. · 31, 32; seq 114 | 2748 |
+| Spend saved time on a draft for every new word | Rejected seq 94–95 | It spoke too early: "ten days" became "two weeks". Computing time was never the problem. · 31; seq 94, 95 | 2749 |
+| Spend saved time on more candidates or 0.4 s steps | Rejected seq 143 | 0.4 s steps lost .0195 COMET; extra candidates showed little room for gain. · 31; seq 83, 143 | 2750 |
+| Compile the recognizer and record its GPU work once (CUDA graphs) | Already in | Arrived with the fast 16-bit engine, which cut delay from 3,789 to 3,665 ms. · 31, second pass; seq 104, 115 | 2751 |
+| Use the previous transcript as a guess while recognizing | Already in | Same words; 17% less time together with the compiled 8-bit build. · 31; seq 115, 116 | 2752 |
+| Reuse the fixed start of the translation prompt | Already in | Built into the local engine; worth only about 1 ms (estimate). · 31, second pass; seq 137 | 2753 |
+
+#### Smaller and looped models (1)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Qwen3, Gemma 3 or TranslateGemma with 4 billion parameters | Rejected seq 33 | English to Korean fell .022–.032 COMET. · 33; seq 33 | 2868 |
+
+#### Commits without SEG data: scores and rules (5)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Promise a fixed 5% error rate for early releases | Rejected seq 165 | It came out at 6.95%, because words in one recording are not independent. · 34; seq 155, 161, 165 | 2935 |
+| Intonation as a boundary signal | Rejected seq 164 | Fixed 0 lines and broke 15 of 160. · 34; seq 164 | 2936 |
+| Speaker change as a hard audio cut | Rejected seq 51 | Word error .1159 to .2146. Still usable as a hint for releasing text. · 34; seq 51 | 2937 |
+| Show the cloud translator the local draft | Rejected seq 49 | Showing a model its last draft lost .007–.026 COMET. · 33; seq 49 | 2938 |
+| Prepare the voice at the first draft, play it at release | Already in | First-clause preparation merged today; first speech fell from 310 to 259 ms on one clip. · 34, second pass; seq 197 | 2939 |
+
+#### Commits from hidden states (1)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Check the recognizer's attention near the edge of the audio | Already in | Words come 238 ms and sentences 54 ms earlier. · 35; seq 124 | 2987 |
+
+#### Memory: what the recognizer uses (5)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Boost names inside the recognizer's search | Rejected seq 190 | Names right rose from 1 to 5 of 5, but 3 false names and 4 unsaid terms appeared. · 36; seq 190 | 3043 |
+| Earlier lines as text history in the recognizer's prompt | Rejected seq 18 | English word error rose .019–.030 on the small model; at most a one-hour recheck on the full one. · 36; seq 18 | 3044 |
+| Re-rank the recognizer's own alternatives with the memory | Rejected seq 83 | One model's alternatives left little room for gain. · 36; seq 83 | 3045 |
+| Voice Memory style text correction, live (close to MEMR-26) | Rejected seq 23 | A similar cleanup gained nothing; in the paper, 35% of edits on financial news stayed harmful. · 36; seq 23 | 3046 |
+| Names typed in the app | Already in | Merged; typed names reach transcripts and notes. Joining by QR code could ask for the name too. · 36, 37, second pass; seq 180 | 3047 |
+
+#### Memory: store, translator and safety (4)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Language model extracts names at every turn | Rejected seq 141 | COMET -.0015, so no visible effect; it may still suggest candidates. · 37; seq 141 | 3126 |
+| Running summary in the prompt | Rejected seq 53 | Tried as part of a bundle that lost .0213 COMET; it can also carry false text forward. · 37, second pass; seq 53 | 3127 |
+| More earlier lines as memory | Rejected seq 144 | Local translator .7274 to .6738 COMET; the cloud one keeps two turns. · 37; seq 130, 144 | 3128 |
+| Speaker-tagged memory, as built | Already in | On in the cloud, hybrid and alpha profiles with unit tests only; give it a quality run. · second pass; seq 157 | 3129 |
+
+#### Microphone and front end (10)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Background-noise hint on screen | Rejected seq 166 | Right on 0 of 8 cases, so leave it off. · seq 149, 166 | 3147 |
+| Automatic gain control on the microphone | Rejected seq 45 | Added 64/96 ms with no word-error gain. Conflict: note 06 still proposed a slow version. · 06, 21; seq 45 | 3148 |
+| Filter out low rumble (high-pass filter) | Rejected seq 45 | Tested together with gain control; no gain. · 06; seq 45 | 3149 |
+| Quiet-speech leveling module | Already in | On only in the new alpha profile, with no gain shown. Remove it unless a test finds one. · plan, second pass; seq 149 | 3150 |
+| GTCRN noise removal before the recognizer | Rejected seq 50 | Cafe error .2998 to .3487; heavy noise .4425 to .5546. · 06; seq 50 | 3152 |
+| DPDFNet noise removal before the recognizer | Rejected seq 64 | Lab: raw audio .243, denoised .489. · 06; seq 64 | 3153 |
+| Feed a half raw, half denoised mix | Rejected seq 64 | .240 against .243 raw; even perfect choosing reaches only .224. · 06, 21, 24; seq 64 | 3154 |
+| Choose raw or denoised audio line by line | Rejected seq 64 | The ceiling is 1.9 points; 0.3 to 1.0 is realistic, for two decodes. · 06, 21; seq 64 | 3155 |
+| Remove room echo with the WPE method | Rejected seq 22 | Could not be run. · 06; seq 22 | 3164 |
+| Remove room echo in the noise lab | Rejected seq 69 | No gain. Room echo costs large recognizers only about 2.3 points. · 06; seq 69 | 3165 |
+
+#### Echo (3)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Echo guard inside the app | Already in | Judged good and kept on. · seq 127, 142 | 3198 |
+| Drop invented lines while the voice is playing | Already in | Wrong lines 139 to 118. · seq 186 | 3199 |
+| Rehearsal script for echo on real phones | Already in | The script works; no real phone has been measured yet. · 23; seq 176 | 3200 |
+
+#### Voice detection and turns (8)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Silero voice detector with an 800 ms pause | Already in | Covers 94.6 to 99.9% of speech. · 08, 24, digest | 3225 |
+| Shorten the pause to 500–600 ms | Rejected seq 134 | Word error rose to .1197. · 08, 24; seq 134 | 3226 |
+| Lengthen the pause to 1,200–1,500 ms | Rejected seq 30 | The dev gain reversed on held-out data. · seq 29, 30 | 3227 |
+| Stop ending turns on low loudness | Already in | False sentence breaks 308 to 28. · seq 12, 13, 17 | 3229 |
+| Hold sentence ends a little longer | Rejected seq 16 | Added 734/1,483 ms. · seq 16 | 3230 |
+| Cut at short pauses, three versions | Rejected seq 84–86 | Version 1 raised word error .113 to .130; version 3 gave no ns gain. · seq 84, 85, 86 | 3231 |
+| Use intonation to decide whether someone finished | Rejected seq 164 | Fixed 0 and broke 15 of 160 lines. Archive the module. · plan; seq 152, 164 | 3232 |
+| Skip decoding unless 250 ms of voice was heard | Already in | The setting is .25 s of voice. · 02, digest | 3258 |
+
+#### Recognition (26)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Cohere Transcribe 2.0, full 2-billion-parameter model | Already in | Maker's figures: 2.28% Korean error, 8.13% far from the microphone. Keep it. · 21, plan; seq 32 | 3268 |
+| Full-size recognizer with the translator moved to the CPU | Rejected seq 19 | COMET rose .0164, but translation took 5 s. Inconclusive; later solved by smaller formats. · seq 19 | 3270 |
+| Keep two candidate transcripts while decoding (beam 2) | Already in | v3 word error fell .0045 on the full model. · seq 41 | 3271 |
+| Beam 2 on Cohere Nano | Rejected seq 24 | Held-out English word error rose .027. · seq 24 | 3272 |
+| Decode each finished line once more | Rejected seq 21 | No effect here. Conflict: note 02 saw term recall rise 63.9 to 92.8% elsewhere. · 02; seq 21 | 3273 |
+| Decode single lines again in search of a better version | Rejected seq 87 | Little headroom found. · 21, 22; seq 87 | 3274 |
+| Pick the best from the recognizer's own alternatives | Rejected seq 83 | Little headroom; five samples of one model gave nothing in print either. · 21, 22; seq 83, 87 | 3275 |
+| Language model rewrites the transcript | Rejected seq 23 | Net zero here; elsewhere correction made a strong recognizer slightly worse. · 01, 03, 21, 22; seq 23 | 3298 |
+| Plain boosting of given names | Rejected seq 190 | Names right 1 to 5 of 5, but 3 false names and 4 wrong terms. · 21, 25; seq 190 | 3308 |
+| Build name lists automatically during the session | Rejected seq 141 | COMET -.0015. Change #6 tries again with strict evidence rules. · 03; seq 141 | 3313 |
+| Room topic and glossary | Already in | Typed by the user, optional. Rescued 2차; off-topic use is guarded by the meaning gate. · 21, second pass; seq 141, 153 | 3314 |
+| Gate for sound-alike glossary words | Already in | Right on 6 of 6 sound-alikes. · 22; seq 153 | 3315 |
+| Put context text in the recognizer prompt | Rejected seq 18 | English word error rose .019 to .030. · 02, 21; seq 18 | 3316 |
+| Decode without fixing the confirmed words first | Rejected seq 42 | One video's word error rose .200 to .236. · seq 42 | 3317 |
+| Hold the tail and step every 0.5 s (early recognizer) | Rejected seq 43 | Word error .1438 to .1552. · seq 43 | 3318 |
+| 30 s or 12 s listening window | Rejected seq 29 | No gain. · 21; seq 29 | 3319 |
+| Shorter window and skipping silence | Rejected seq 114 | Saved 3% of time; character error rose .0019. · 21, 25; seq 114 | 3320 |
+| Rule that forbids repeated phrases | Rejected seq 52 | Two ideas in one entry; v3 word error rose .0053/.0133. · 02; seq 52 | 3321 |
+| Fast warm-up of the recognizer | Rejected seq 52 | Same entry: v3 word error rose .0053/.0133. · seq 52 | 3322 |
+| Escape from repetition loops | Already in | One loop's character error fell 2.69 to .545. · 02; seq 62, 63 | 3323 |
+| Mute lines below a confidence limit | Already in | Guest-language COMET .642 to .807 with loop escape. · seq 61, 63 | 3324 |
+| Show doubtful lines as "unclear" and do not speak them | Already in | False lines spoken 10 to 3; but 10 of 154 real lines are also caught. · 21, 24; seq 74, 75 | 3325 |
+| Listen again after a 1.5 s gap | Already in | 4 changed turns improved .521 to .862; change #9 may replace it. · 21, 25; seq 65, 68 | 3326 |
+| Gate for newcomers to the conversation | Already in | Kept in the same batch of four fixes. · seq 66, 68 | 3327 |
+| Write numbers as digits in the transcript | Rejected seq 134 | Word error .136. Check numbers after recognition instead (change #1). · 03, 22; seq 134 | 3329 |
+| Trim the audio buffer without waiting for punctuation | Already in | The 20 s window does this; waiting for punctuation stalled another system. · 04, digest | 3341 |
+
+#### Training the recognizer (2)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Small add-on training on HiKE mixed Korean–English | Rejected seq 111 | v3 word error fell .0023, but ns character error got worse. · 03, 21; seq 111 | 3352 |
+| Small add-on training on KsponSpeech | Rejected seq 113 | No gain; clean close speech is not where it fails. · 03, 21; seq 113 | 3353 |
+
+#### Language and script (13)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Use the recognizer's own language answer | Already in | Wrong-script words 7 to 2. · seq 7 | 3400 |
+| Guard that blocks commits in the wrong language | Already in | English to Korean COMET +.0048. · seq 35 | 3401 |
+| Split at language changes | Already in | Chaos character error .4183 to .3625, together with 14 languages. · seq 58, 132 | 3402 |
+| Open to 14 languages | Already in | Guests in Japanese, Chinese, Spanish, French, Vietnamese. · seq 60 | 3403 |
+| Keep mixed Korean–English lines whole | Already in | 8 of 8 mixed lines right. · 08, 24; seq 67, 68 | 3404 |
+| Streaming rules for Chinese and Japanese | Already in | Longest Chinese wait 99.8 to 15 s. · seq 72, 75 | 3405 |
+| Guard against sudden script changes | Already in | Part of the batch that cut false spoken lines 10 to 3. · seq 73, 75 | 3406 |
+| Draft in the right direction | Already in | Wrong-direction drafts 17 to 0 of 323. · seq 173 | 3407 |
+| Block letters of other scripts | Rejected seq 57 | Changed 2 of 89 items. · seq 57 | 3408 |
+| Let all languages compete by score | Rejected seq 59 | Right .60 of the time; the detector is right .99. · 21, 24; seq 59 | 3409 |
+| Force one configured language | Rejected seq 44 | English came out spelled in Korean; held-out +22 ms. · 24; seq 44 | 3410 |
+| Prefer the home language everywhere | Rejected seq 70 | No gain. · 24; seq 70 | 3411 |
+| Accept guest languages only with stricter proof | Rejected seq 71 | Silenced more than 12 real lines. · 24; seq 71 | 3412 |
+
+#### Speakers (4)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Speaker labels with CAM++ | Already in | 97.9% pure in calm scenes, 92.3% in chaos. · seq 140 | 3443 |
+| Vote over the line for one speaker | Rejected seq 167 | Result unclear: the ledger summary says 149 to 140 of 165 in one place, 142 of 165 in another. Re-read it. · 24, 23; seq 167 | 3444 |
+| Cut the audio when the speaker changes | Rejected seq 51 | Word error .1159 to .2146. Conflict: note 07 advised a hard cut. · 07, 24; seq 51 | 3445 |
+| Tell the translator who is speaking (speaker-tagged memory) | Already in | On in cloud, hybrid and alpha, but checked only by unit tests. Give it a quality run. · 04, 07, 22, second pass; seq 157 | 3446 |
+
+#### Overlap (4)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Overlap separation as merged today (SC2) | Already in | Words found in overlap .530 to .717 in streaming; clean audio unchanged. An earlier version lost both checks. · 24, second pass; seq 195 | 3472 |
+| Overlap detector | Already in | Built, off. 1.02 ms per step; #13 can reuse it. · 24; seq 150 | 3476 |
+| Use overlap to mute lines | Rejected seq 76 | Flagged 3 of 16 false lines. · 24; seq 76 | 3477 |
+| Freeze updates during overlap (module M26) | Rejected seq 168 | No clear effect; left off. · 24; seq 168 | 3478 |
+
+#### Commit timing and delay (33)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Release what two drafts agree on | Already in | Audio clock 6,858 to 5,102 ms. Same as the best 2026 systems. · 04, 25; seq 34 | 3518 |
+| Hold back the last two word pieces | Already in | 5,102 to 4,717 ms when added; now a removal candidate. · seq 37 | 3519 |
+| Release after four waiting words | Already in | Saved 77/107 ms; clause release may now cover it. · seq 38 | 3521 |
+| Cut at connecting words | Already in | Part of 4,821 to 4,370 ms; suspected in early cuts. · seq 80, 81, 82 | 3522 |
+| Early drafts and a second request | Already in | Same batch, about 4,821 to 4,370 ms. · seq 77, 78 | 3524 |
+| Translate and commit in the background | Already in | Compute ratio .350 to .313, then .310 to .199. · seq 39, 54 | 3525 |
+| Cut at sentence ends without punctuation (close to C10.4) | Already in | Five cuts in total, all right. · seq 88 | 3526 |
+| Listen again to doubtful starts | Already in | Logged as harmless, which means no gain. · seq 99 | 3528 |
+| Three matching decodes at a 1 s step | Rejected seq 25 | Added 676/946 ms. Adopted later with a faster step (seq 92). · seq 25 | 3535 |
+| 0.5 s step with three matches | Already in | Delay fell to about 3,938 ms. · seq 91, 92 | 3536 |
+| Shorter steps (0.7, 0.5, 0.3 s) on the early system | Rejected seq 14–15 | COMET fell on ns and v3; logged as inconclusive. · seq 14, 15 | 3537 |
+| Faster or self-adjusting steps | Rejected seq 107 | Word error rose up to .0077. · 25; seq 107 | 3538 |
+| 0.4 s step | Rejected seq 143 | 2,595 ms, but COMET -.0195. · 25; seq 143 | 3539 |
+| Confirm early when the model is sure | Already in | 3,665 to 3,312 ms. · seq 106 | 3543 |
+| Confirm by attention; merge two-word pieces | Already in | 2,812 ms, with two context turns. · 02, 25; seq 124, 125 | 3544 |
+| Confirm sentences earlier, three versions | Rejected seq 100, 102, 103 | Saved 300–410 ms; held-out word error rose .0014–.0022. · 25; seq 100, 102, 103 | 3545 |
+| Head start on translation | Already in | 3,955 to 3,789 ms; the shorter version gave 2,772 ms. · 04, 05; seq 101, 129 | 3547 |
+| Longer head start | Rejected seq 105 | 3,680 ms for 23.5% more calls. · seq 105 | 3548 |
+| Draft on every new word, two versions | Rejected seq 94–95 | Spoke before meaning settled: 열흘 became "two weeks". · 23; seq 94, 95 | 3549 |
+| Several drafts in parallel | Rejected seq 122 | The provider queued them: 7,336 ms. · 25; seq 122 | 3550 |
+| Faster pickup of results | Already in | 107.7 to 44.6 ms. Change #18 goes after the rest. · seq 108 | 3551 |
+| Stream drafts as they are written | Already in | First piece after 49 ms local, 403 ms cloud. · seq 146 | 3552 |
+| Release at clause ends | Already in | Mean 3,129 ms; held-out into English 728 ms faster. · 04, 25; seq 117, 118 | 3553 |
+| Commit at Korean clause endings | Already in | Optional only: 468/218 ms faster, but judges said 5–9. · 08; seq 55 | 3554 |
+| Two-word minimum | Rejected seq 128 | 49 ms slower, COMET -.0043. · seq 128 | 3555 |
+| Cut run-on speech at 20 words | Rejected seq 79 | It split number lists. · seq 79 | 3556 |
+| Special handling of "…" and abbreviations | Rejected seq 36 | COMET -.0022 and 45 ms slower. · seq 36 | 3557 |
+| Do not cut after titles such as "Mr." | Already in | 7 of 7 cuts fixed. · seq 187, 191 | 3558 |
+| Join fragments with memory | Rejected seq 53 | English to Korean COMET -.0213; judges 4–10. · 24; seq 53 | 3559 |
+| Merge fragments up to four words (close to TIME-17) | Already in | Held-out false breaks 86 to 63. · seq 31 | 3560 |
+| Learned rule for when to stop waiting | Rejected seq 165 | 32 ms slower live; its 5% error promise became 6.95%. · 25, plan; seq 155, 161, 165 | 3561 |
+| Cut at small grammar units | Already in | Clause cuts do this; 38.5 against 23.2 BLEU in print. · 04, 25 | 3574 |
+| Maximum wait for run-on speech | Already in | 30 words, or four waiting words. · 01, 08, digest | 3575 |
+
+#### Translation (22)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Re-translate finished lines and replace released text | Rejected seq 188–189, 192 | Judges liked it 39–14 in total, but released text must not change. · 22, 25; seq 188, 189, 192 | 3607 |
+| Meaning-difference score | Already in | Built, not connected: .9375 on its test. · 22; seq 154 | 3618 |
+| DeepSeek V4.1 Flash as the cloud translator | Already in | ns COMET +.0369; best of the tested cloud models at .8516. · 22; seq 40, 110, 112, 131 | 3623 |
+| Gemma 4 31B in the cloud | Rejected seq 110, 112, 131 | .8455 against .8516. · 22; seq 110, 112, 131 | 3624 |
+| Qwen3.8 Flash in the cloud | Rejected seq 110, 112, 131 | .8415 against .8516. · seq 110, 112, 131 | 3625 |
+| Claude Haiku class in the cloud | Rejected seq 110, 112, 131 | .8398, and about 1 s to the first word. · 22; seq 110, 112, 131 | 3626 |
+| Hy-MT2 1.8B as the local translator | Already in | Mean 285 ms, slowest tenth 478 ms, 1,987 MB. Nothing better fits beside the recognizer. · 04, 22, second pass; seq 123, 137 | 3628 |
+| No earlier context for Hy-MT2 | Already in | COMET +.011/.028; repeats gone. No-context lab score .7923 against .7545. · 22; seq 8, 9, 130 | 3629 |
+| One context turn for Hy-MT2 | Rejected seq 144 | COMET .7274 to .6738. · 22; seq 144 | 3630 |
+| Context only on short lines | Rejected seq 28 | COMET -.003, repeats 1 to 5. · seq 28 | 3631 |
+| Hy-MT3 1.8B | Rejected seq 126 | COMET .0056 lower and 619 ms slower. A recheck on today's fast engine is cheap. · 22, 33, second pass; seq 126 | 3632 |
+| Gemma 3, Qwen3 or TranslateGemma 4B, local | Rejected seq 33 | English to Korean fell .022–.032. · 22; seq 33 | 3633 |
+| Two context turns for the cloud translator (close to TIME-18) | Already in | Part of 2,812 ms build. · seq 125 | 3641 |
+| Context in both languages | Already in | Lab +.0093; 2,736 ms. · seq 135 | 3642 |
+| Spoken style and context on fragments | Already in | Held-out English to Korean +.0178. · seq 46 | 3644 |
+| Continue from words already spoken | Already in | 6,877 to 5,595 ms. · 04; seq 47, 48 | 3645 |
+| Show the model its last draft | Rejected seq 49 | 1,042 ms faster, COMET -.007 to -.026. · 25; seq 49 | 3646 |
+| Add a hint about the source | Rejected seq 26 | COMET -.006. · 22; seq 26 | 3647 |
+| Strip fillers before translating | Rejected seq 27 | COMET -.001. Shorten only the spoken version instead (#2). · 22; seq 27 | 3648 |
+| Tell the model the draft is unfinished | Rejected seq 127 | 200 ms slower, COMET -.0013. Conflict: note 04 called this free. · 04; seq 127 | 3649 |
+| Beam 4 for Hy-MT2 | Rejected seq 20 | No effect. · seq 20 | 3650 |
+| Glossary for the local translator | Already in | Kept, while context turns were rejected. · 22; seq 144 | 3651 |
+
+#### Voice output and cloning (9)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Skip old lines when far behind | Already in | Median wait 17.0 to 3.2 s, but 39 of 299 lines lost. Keep as last resort. · 23; seq 179 | 3680 |
+| Voice module with Supertonic on the CPU | Already in | Compute was .277 of real time; synthesis is about 32% faster since today. Off by default. · 23, second pass; seq 148, 194 | 3683 |
+| Voice speed 1.45 and word handling | Already in | The digest line is unclear; 1.5/2.4% looks like the error after the fix. · 23; seq 177 | 3685 |
+| Voice speed 1.6–1.8 | Rejected seq 177 | Loses words. · 23; seq 177, 179 | 3687 |
+| Voice in the browser | Already in | Lost 9–87% of words depending on loudness. · 23; seq 178 | 3688 |
+| Newest voice work (SC1): numbers, voices, speed | Already in | Merged today: better number reading, distinct voices, about 32% faster synthesis. · 23, digest, second pass; seq 194 | 3690 |
+| A distinct stock voice per speaker | Already in | Merged today. It is only as right as the speaker labels, about 3 of 4 lines. · 09, 23, plan, second pass; seq 194 | 3691 |
+| OpenVoice cloning on top of Supertonic | Already in | Opt-in; similarity only .15–.38. Remove it if a small clone wins. · 23, plan | 3693 |
+| Rules for reading Korean numbers, counters and mixed words | Already in | Merged today with the voice work. A 150-item reading test is still worth doing. · 09, 22, 23, second pass; seq 194 | 3715 |
+
+#### Serving and hardware (17)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Fast 16-bit recognizer engine | Already in | Compiled, with recorded GPU work (CUDA graph). 3,665 ms; held-out word error .2062 to .2035. · second pass; seq 104 | 3775 |
+| Recognizer in 4-bit | Already in | First way to fit the big model; later replaced by 8-bit. · 05; seq 32 | 3776 |
+| Recognizer in custom 8-bit | Already in | Used in hybrid, local and alpha. Saves memory (2.65 GB), not time: .223 against .195 of real time. · 05, second pass; seq 109, 116, 134 | 3777 |
+| Guess ahead and verify while recognizing | Already in | Same words, 17% less time, with compiled 8-bit. · 05, 25; seq 115, 116 | 3778 |
+| Use the previous partial transcript as the guess | Already in | This is what seq 115 does. · 05, 25, second pass; seq 115 | 3779 |
+| Faster attention cache | Already in | 15–18% less computing. · seq 134 | 3781 |
+| Custom 8-bit Hy-MT2, two versions | Already in | 2.03 times faster than 4-bit: mean 285 ms, 95.8 word pieces per second. Four hand-written GPU kernels. · 05, second pass; seq 133, 137 | 3782 |
+| Local translator takes over when the cloud fails | Already in | 0 of 8 lines lost in a 30 s outage. The CPU is the second backup. · 05, 32, 33; seq 109, 120 | 3792 |
+| Survive outages and reconnect | Already in | 40 s outage: 1–5 to 38 of about 40 lines. Leave it. · 05, plan; seq 97, 180, 181, 182, 183, 184, 185 | 3793 |
+| Fixed order of cloud providers | Already in | Wafer first; about 4,446 to 4,258 ms with retry elsewhere. · seq 89, 90, 93, 121 | 3794 |
+| Fully local profile | Already in | First build: COMET .7435 at 3,485 ms; now .7489 at 2,719 ms. · seq 123, 163 | 3795 |
+| Server profiles: cloud, hybrid, local, alpha | Already in | One build measured 2,717 ms. Alpha combines today's work and peaks at 5,821 MiB. · second pass; seq 138, 158, 163, 169, 196 | 3796 |
+| Full refactor of the stack | Already in | Done with the degraded-cloud test. · seq 119 | 3797 |
+| Fix for lines arriving late in long runs | Already in | Slowest tenth 8.56 to .67 s. · seq 171 | 3798 |
+| Startup check and room limit | Already in | Merged; the right number of rooms is still your decision. · 05; seq 183, 184 | 3799 |
+| Readiness check | Already in | 0 invented lines in 300 s of noise during it. · seq 145 | 3800 |
+| Start translation and voice before the turn ends | Already in | Translation has a head start, and first-clause voice preparation merged today: first speech 310 to 259 ms, one clip. · 04, 05, 08, second pass; seq 197 | 3811 |
+
+#### Evaluation (13)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Where is quality lost? | Already in | v3 COMET: live .7984, offline recognition .8149, perfect transcript .8446. · 25; seq 56 | 3841 |
+| Audit of lost words (close to AS-01) | Already in | Streaming lost only 4 words then; logged as inconclusive. · seq 5 | 3842 |
+| First baselines | Already in | COMET .7073, 3,838 ms. · seq 1, 2, 3, 4 | 3843 |
+| Test faster than real time | Already in | Same results, 287 to 59 s. · seq 6 | 3844 |
+| Build the v3 set and recheck on it | Already in | Two earlier wins held. · seq 10, 11 | 3845 |
+| Noise check and comparison with the shipped system | Already in | Better quality, slower then. · seq 96, 98 | 3846 |
+| Stress test on street interviews | Already in | 412 lines, 0 loops. · seq 136 | 3847 |
+| Comparison with older pipelines | Already in | Cloud .7716 against .7077 and .6836, Korean to English. · 25; seq 139 | 3848 |
+| Separate harmless from harmful differences | Already in | 40–58% of beam differences are harmless. · seq 147 | 3849 |
+| Recheck of version 2 settings and metrics | Already in | No clear quality change; version 2 stays. · seq 162, 163, 169 | 3850 |
+| Table-microphone meeting | Already in | 27.5% error live, 27.0% offline: streaming is not the cause. · 21, 24; seq 193 | 3851 |
+| Replay saved partial transcripts to test release rules | Already in | The replay tool exists (replay\_lab.py). Still check that its ranking matches real runs. · 04, 11, second pass | 3859 |
+| LongYAAL as the delay measure | Already in | Right 94% of the time on long audio; an older one 82%. · 12, digest | 3865 |
+
+#### The improvement loop (1)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Keep paired tests, pass rules first, rejected branches | Already in | Better practice than most published loops. · 25, plan | 3891 |
+
+#### Product and privacy (5)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Notes of the conversation | Already in | Tests pass. · seq 159 | 3933 |
+| Names typed in the app, and seating layouts | Already in | Merged; typed names reach transcripts and notes. Whether "Shared table" is the default is your decision. · second pass; seq 180, 185 | 3934 |
+| Release tag v2.0-rc1 | Already in | Tests pass. · seq 160 | 3935 |
+| Interface for the voice | Already in | 388 tests pass, with the echo guard. · seq 142 | 3936 |
+| Keep audio on the machine | Already in | Only text goes to the cloud. · digest | 3941 |
+
+#### F17 · 17. The ten combinations in detail (4)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Cut at 20 words (seq 79) as “look for the best clause from word 12 on”, never inside a number list (close to F17-s6) | Already the patience rule in change 15 | – | 6461 |
+| Voice at 1.6× (seq 177) plus shorter spoken text and trimmed silence (close to F17-s7) | Already change 2 | – | 6464 |
+| Re-translated lines (seq 188–192) plus voice not yet played, notes, English to Korean only (close to F17-s4) | Already change 2. Your decision is still open | – | 6465 |
+| Five alternatives in the prompt (seq 56) plus a second, different recognizer (close to F17-s8) | Already change 10 | – | 6467 |
+
+#### F18 · 18. Every rejected group, with a verdict (5)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| Denser drafts (94, 95) | Done: back in seq 118 | Passed the numbers, read badly · Speaks before the meaning settles | 6481 |
+| Tighter release, minimum words (120, 128) | Done: seq 125 and 129 | 0.05–0.13 s slower · Crowds out longer clauses | 6489 |
+| Earlier sentence confirmation (100, 102, 103) | Done: seq 106 | Held-out word error +.0014 to +.0022, small but clear · One average score hides one bad word | 6490 |
+| Three matches (25), hold the end (16, 43) | Done: seq 92 | 0.7–1.5 s slower · Slow clock | 6492 |
+| “…” and abbreviations (36) | Done for titles: seq 187 | −.0022, 0.05 s slower · Two rules in one | 6514 |
+
+#### Weaker and rejected ideas (10)
+
+| Idea | Opinion of the source | Its reason, and other columns | Line |
+|---|---|---|---|
+| CN-31 · Use the remembered delay to find weaker echo | Rejected | WebRTC aec3, delay histogram · Measured: no gain for that use. The remembered delay itself is idea 3.3. | 12984 |
+| CN-39 · RNNoise | Rejected | rnnoise `src/denoise.c` · Removing noise before the recognizer failed in your log, seq 50 and 64. | 12997 |
+| CN-48 · TinyASR’s end-of-turn head as a vote | Rejected | TinyASR `model.rs`, `Head` · Impossible for Korean: the Korean model file has no such head, only the English one. | 13011 |
+| CN-70 · Follow people only by linking windows, one print per track | Rejected | diart, pyannote `permutation.py` · Measured: 79.8 against 91.9% right, counting only named moments. One wrong link lasts. | 13043 |
+| CN-71 · Feed CAM++ samples from -1 to 1, as its file says | Rejected | sherpa-onnx `features.cc` · Keep STiTy’s scaling. Measured: identical at normal level, but 24 dB quieter the file’s way lifts other people’s scores from .066 to .126. | 13044 |
+| CN-121 · Start the next kernel before the last one has finished | Rejected | Triton tutorial 11 · Impossible on your card: it needs Hopper (sm\_90) or newer. | 13099 |
+| CN-180 · Push the translation on when it is more than k words behind | Rejected | NeMo `llm_translator.py`, `waitk` · It forces a start that the drafts did not agree on. STiTy’s four-word release does this with more checks. | 13178 |
+| CN-181 · NeMo’s prompt (“do not complete or extend the text”) | Rejected | NeMo `nmt/prompts.py` · The same advice lost in your log, seq 127. | 13179 |
+| CN-210 · Try again when the sound is too long for its text | Rejected | VoxCPM `voxcpm2.py` · Not possible: Supertonic fixes the length before it starts. | 13213 |
+| CN-254 · COMET’s sentence cache | Rejected | COMET `models/lru_cache.py`, `models/base.py` · Calculated: saves about two thirds of the reading, but its own comment warns of false hits. `comet-score` and `comet-compare` switch it on; your runner does not. | 13272 |
+
+### 7.8 Finished entries of the index, with their outcome (196)
+
+Listed so that nothing is missing. Details: section 4 and the ledger.
+
+| ID | Idea | Outcome |
+|---|---|---|
+| A-U1 | Measure or switch off speaker-tagged memory (seq 157) | speaker tags in the translator context rejected, 10 turns merged (ledger 206, 268) |
+| A-U3 | Measure today's speaker and alpha merges (seq 196–197) | done: ledger 211, 216, 222, 223 |
+| A-X1 | One overnight leave-one-out test over the settings in the removal table | done: six settings gone (ledger 248, 273, 276) |
+| A-X2 | Test removing cut_at_unmarked_ends (seq 88) | setting removed (ledger 248, 273, 276) |
+| A-X3 | Test removing rehear_confidence (seq 99) | setting removed (ledger 248, 273, 276) |
+| A-X4 | Test removing mask_k 2 (seq 37) | setting removed (ledger 248, 273, 276) |
+| A-X6 | Test removing release after 4 waiting words and connective cuts (seq 38, 82) | setting removed (ledger 248, 273, 276) |
+| A-X8 | Remove OpenVoice tone conversion if a CPU cloning voice beats it | voice cloning path deleted (ledger 240) |
+| A-X9 | Stop using v3 word error as a deciding number | done: changed lines and repeats decide (ledger 247) |
+| DS-03 | Time-stamped event log for every run | see F0-s1 |
+| AS-02 | Language per speaker turn | not built, too few errors left (ledger 205) |
+| AS-13 | Vote between Cohere and Qwen3-ASR | second recognizer rejected (ledger 213, 214) |
+| HG-03 | Reject impossible speaking rates | rejected on saved runs: lines are released in quick succession, so 56 of 1,138 look impossibly fast, and all those read were real speech |
+| CP-03 | Agree on meaning, not exact words | tested, no gain (see the row and idea_results) |
+| TR-10 | Reuse the last draft as a guess | tested, missed its mark (see the row and idea_results) |
+| HI-01 | Cut long sentences into short ones | tested, no gain (see the row and idea_results) |
+| HI-03 | Compress when behind | shorter wording for waiting lines merged (ledger 212) |
+| HI-06 | Translate only what guessed endings share | tested, no gain (see the row and idea_results) |
+| CX-03 | Detect topic, choose glossary | phrase sets rejected (ledger 209) |
+| CX-04 | Resolve dropped subjects | subject cue rejected (ledger 208) |
+| LT-04 | Hidden-state probe on Qwen3-ASR | tested, no gain (see the row and idea_results) |
+| NS-9 | Second recognizer as witness | second recognizer rejected (ledger 213, 214) |
+| RN-3 | Tolerant agreement on translations | tested, no gain (see the row and idea_results) |
+| RN-4 | Anticipation by voting over guessed endings | tested, no gain (see the row and idea_results) |
+| RN-13 | Check words against the CTC head | CTC head unreadable (ledger 204) |
+| GPU-1 | Pick up finished results by signal instead of checking on a timer | pickup by signal rejected (ledger 203) |
+| GPU-2 | Reuse the last translation draft as a guess that the local translator checks | tested, missed its mark (see the row and idea_results) |
+| GPU-3 | Decode when a word ends, spotted from an early recognizer layer | change 21 rejected (ledger 229) |
+| GPU-26 | Use the 8-bit recognizer in the cloud profile | one system: every start has the CPU backup and the 8-bit recognizer (ledger 228, 240) |
+| CPU-2 | Second recognizer on the CPU checks each finished sentence | second recognizer rejected (ledger 213, 214) |
+| CPU-6 | Move the hybrid profile's backup translator from GPU to CPU | tested, too slow (see the row and idea_results) |
+| CPU-8 | Give the cloud profile the same CPU backup translator | one system: every start has the CPU backup and the 8-bit recognizer (ledger 228, 240) |
+| CPU-9 | Use llama.cpp, or its faster variant ik\_llama.cpp, for CPU translation | merged as second backup (see the row and idea_results) |
+| CPU-11 | Run the desktop on the Intel graphics, not the NVIDIA card | checked: the 1.4 GB belong to the program Handy, not the desktop; closing it frees them |
+| CPU-12 | Check the laptop's memory sticks and their speed | checked: two 32 GB sticks at 4000 of 5600 MT/s |
+| LOOP-1 | Large expert-mix translator kept in RAM, for finished lines only | change 22 rejected (ledger 239) |
+| COM-2 | Measure on saved runs how early each released piece was already right | tested, no gain (see the row and idea_results) |
+| COM-3 | Re-score the held draft after new words instead of writing another | tested, no gain (see the row and idea_results) |
+| COM-4 | Imagined endings: release only what survives several made-up sentence endings | tested, no gain (see the row and idea_results) |
+| COM-7 | Patience rule: after 3–5 s, cut a long clause at its best point | tested, no gain (see the row and idea_results) |
+| HID-1 | Small CPU model predicts how much the meaning can still change | tested, no gain (see the row and idea_results) |
+| HID-2 | Use a small multilingual sentence model for it (E5-small type) | tested, no gain (see the row and idea_results) |
+| MEMR-1 | Count repeated names and terms in saved transcripts first | counted (ledger 207, 217) |
+| MEMT-16 | Prepared phrase sets per scene; the conversation only picks the set | phrase sets rejected (ledger 209) |
+| MIC-6 | "Move the phone closer" and clipping hints | merged, on by default (ledger 218) |
+| MIC-34 | Send silence, never a gap, whenever audio is muted | checked: muted audio is sent as silence |
+| ECHO-11 | Server check that compares new text with spoken text | the server drops lines that repeat our own voice (ledger 170, 240) |
+| TURN-9 | Confirm the repo runs Silero version 6 | done: version 6.2.3 |
+| REC-10 | Finish M48: listen again in short pieces | M48 rejected (ledger 199) |
+| REC-17 | Second, different recognizer on the CPU as a witness | second recognizer rejected (ledger 213, 214) |
+| REC-18 | Witness choice: Qwen3-ASR 0.6B | second recognizer rejected (ledger 213, 214) |
+| REC-19 | Witness choice: SenseVoice-Small | second recognizer rejected (ledger 213, 214) |
+| LANG-1 | Language label per word; split the text, never the audio | not built, too few errors left (ledger 205) |
+| LANG-5 | Sort the 26 wrong-language segments by cause | sorted (ledger 205) |
+| SPK-14 | Replace CAM++ with ReDimNet | done with another model: Chinese-English CAM++ (ledger 255); ReDimNet2 B2 second |
+| OVL-1 | Listen again from where the second speaker starts | changes 13 and 14 rejected (ledger 230) |
+| OVL-2 | Gate today's separation so it only adds the second speaker's line | changes 13 and 14 rejected (ledger 230) |
+| OVL-3 | Six gates against duplicates and invented turns | changes 13 and 14 rejected (ledger 230) |
+| OVL-33 | Count how many duplicate lines SC2 adds | counted: 15 lines added, 5 real, 1 repeat, 9 wrong (ledger 211) |
+| TIME-7 | Remove the four-word release and connective cuts | single removal changes nothing; joint run queued |
+| TIME-11 | Remove cuts at unmarked sentence ends | single removal changes nothing; joint run queued |
+| TIME-13 | Remove re-listening to doubtful starts | single removal changes nothing; joint run queued |
+| TIME-49 | Release only what all likely continuations share | tested, no gain (see the row and idea_results) |
+| MT-1 | Compare numbers in source and translation before release | number check merged (ledger 202) |
+| MT-2 | Ask once more with expected numbers, then show source digits | number check merged (ledger 202) |
+| MT-6 | Korean subject cue for the cloud translator | subject cue rejected (ledger 208) |
+| MT-44 | Three to five turns with speaker tags | speaker tags in the translator context rejected, 10 turns merged (ledger 206, 268) |
+| VOICE-1 | Short spoken version while a line waits | shorter wording for waiting lines merged (ledger 212) |
+| VOICE-5 | Stretch finished audio by up to 1.15 times | prepared audio is played faster when lines wait (ledger 225) |
+| VOICE-11 | Turn the server voice on by default | server voice is on in server/configs/application.yml |
+| VOICE-13 | Read ledger line 177 again | done: 1.45 is safe since the repair, 1.5 and 2.4% error (ledger 177) |
+| VOICE-16 | Use 5 or 8 voice steps instead of 3 | steps measured: 4 full and 1 plain step merged (ledger 261, 277, 279) |
+| VOICE-49 | Speak only final lines, never the same one twice | checked: 0 lines came twice in 1,138 |
+| VOICE-52 | Show text when a language has no voice | checked: without a voice the text stays on screen |
+| SERVE-9 | Reuse the last draft to speed up Hy-MT2 | tested, missed its mark (see the row and idea_results) |
+| SERVE-38 | Save a trace for every line through all stages | see F0-s1 |
+| EVAL-1 | Cache translations by exact request in every replay | cache and split word errors merged (ledger 201) |
+| EVAL-2 | Count missing, misheard and added words separately | cache and split word errors merged (ledger 201) |
+| EVAL-6 | One overnight test that removes settings one by one | setting removed (ledger 248, 273, 276) |
+| EVAL-10 | Stop deciding by v3 word error | done: changed lines and repeats decide (ledger 247) |
+| EVAL-38 | Check that bench and live server agree | bench runs the server's processor, guarded by a test (ledger 253) |
+| PROD-6 | Ask each person before cloning their voice | closed: voices are no longer cloned |
+| PROD-7 | Say and show that the voice is AI | done: the voice is called "AI voice" in all ten languages |
+| PROD-8 | Delete voice data when the session ends | checked in the code: voice prints stay in memory and end with the room. Audio is stored only when a recording is switched on |
+| PROD-22 | Remove old Google endpoint, fixed address and test flags | checked: none of them is left in the server or the app |
+| F0-s1 | Show the build number on screen and save one log row per line | built, not tried with people (ledger 235) |
+| F0-d1 | Decision: who fixes the missing translation | overtaken: the app fix is merged (commit f0253d1e, ledger 220) |
+| FA-1 | Fault: early translation wiped before the final line | done in the app: commit f0253d1e, ledger 220 |
+| FA-2 | Fault: talk button released, the line stays open | done (ledger 231) |
+| FA-3 | Fault: the host's phone locks and the room ends | done (ledger 231) |
+| FA-4 | Fault: phones in a room are averaged | done: the clearest phone is heard, averaging is gone (ledger 269) |
+| FA-6 | Fault: a language change drops waiting lines | done (ledger 231) |
+| FA-7 | Fault: a new translator starts after phones already wait for it | done (ledger 231) |
+| FA-8 | Fault: the recognizer never learns about a language change | done (ledger 232) |
+| FA-9 | Fault: the server doesn't check who changes topic and terms | done (ledger 231) |
+| FA-10 | Fault: one error in the speech detector closes the whole room | done (ledger 231) |
+| FA-11 | Fault: a recognizer error that comes back during recovery closes the room | done (ledger 232) |
+| FA-12 | Fault: microphone taken by another app isn't noticed | done (ledger 232) |
+| FA-14 | Fault: lost space in local continuations | counted: 3 of 118 continuations of the local translator lose a space; only the spelling suffers, not built |
+| FA-15 | Fault: the echo guard blanks the start of an interruption | done (ledger 232) |
+| F1-d | Join at 0.45 or more and learn; 0.30 to 0.45 best guess, learn nothing | tested, no variant passed (ledger 223); limits re-picked with the new voice model (255) |
+| F1-i | Stopgap: tune the 0.38 limit | tested, no variant passed (ledger 223); limits re-picked with the new voice model (255) |
+| F2-a | Log voice, speaker, blend, clone, sample seconds and fallback reason for every spoken clip | built, not tried with people (ledger 235) |
+| F2-f | Collect always, apply once after 8 s of clean speech from three pieces; buffer grows from 6 s to 30 s | only with cloning, which production does not use |
+| F2-g | If cloning fails keep the same stock voice; after two failures in ten lines stay on it three minutes | only with cloning, which production does not use |
+| F2-i | Use the stored voice print even when the buffer is short; replace the female default | only with cloning, which production does not use |
+| F2-k | Ask before cloning, say the voice is AI-made, delete the sample at the end | voice cloning path deleted (ledger 240) |
+| F3-a | Four-step test without audio: live line, early part, empty live message, final | done: covered by live-lines.test.ts (commit f0253d1e) |
+| F3-b | App keeps early parts by line number and target language and puts them before the final | done: ledger 220, 50 of 51 recorded lines exact; the 300-line test is not done |
+| F3-c | Server adds a fullTranslation field to the final message | not built: the app keeps early parts itself (ledger 220) and a returning phone gets missed messages; only a person joining in mid-sentence would gain |
+| F3-e | A row without a translation says why: coming, failed, heard unclearly, not needed | done: the screens show coming, late, missing, unclear and lost (commit ff6e85e0) |
+| F4-a | For lines under 1.5 s save recognizer text, translator input, translation and whether our voice played; listen to 40 | done: 0.9% of short sounds give a line, all marked (ledger 275) |
+| F4-d | Translate about 40 common replies from a fixed table | not built: common short replies are already translated right (23 Korean ones read, ledger 244) |
+| F4-e | Limit the translation to twice the source words plus three; retry once, then source only | counted on speech: never happens (ledger 233) |
+| F5-a | Sort the 26 wrong lines by spoken language, letters written and number of speakers | done on newer runs: ledger 205 found about 2 wrong labels in 177 lines |
+| F5-b | A language list per room, Korean and English at the start, changeable; the recognizer still hears 14 | done, see F10-a (ledger 241) |
+| F5-e | Check the letters of the translation before release; retry once, then "translation failed" | counted, not built (ledger 233) |
+| F8-a | Notice an open ending by the last word, ignoring the full stop | not built: nothing would use the sign (ledger 219, 238) |
+| F8-b | Translate open lines as a fragment with its own prompt rules | rejected (ledger 238): 2 wins, 3 losses, 23 ties |
+| F8-c | Check the output of open lines; retry once, then drop the last word | rejected with F8-b (ledger 238) |
+| F8-d | Join with the next line only when clearly the same thought | not built: about 5 of 318 lines go on (ledger 219) |
+| F8-e | Count how many closed lines are open | done: 20 of 318 (ledger 219), 28 of 501 by the wider rule (ledger 238) |
+| F9-b | First step: average only the phones that hear speech | replaced by F9-a (ledger 269) |
+| F9-d | Measure each phone against its own background | in the option `clearest`, test queued |
+| F9-e | Group phones whose loudness curves match over 6 s, twice | in the option `clearest`, test queued |
+| F9-f | Change phone only in a pause, or if 6 dB better for 1 s | in the option `clearest`, test queued |
+| F9-p | A locked or hidden host phone counts as "away" | done (ledger 231) |
+| F9-q | After 45 s the longest-present person becomes acting host | done (ledger 231) |
+| F9-r | Only the host may change topic and terms, checked on the server | done (ledger 231) |
+| F10-a | Three lists instead of one: spoken, read, heard | done: 13 languages, in the web build (ledger 241) |
+| F10-b | Adding is instant, removing waits; start the translator first; never empty a waiting list | done (ledger 231) |
+| F10-c | Suggest a language after two clear lines within 3 minutes | done (ledger 241), false suggestions not counted |
+| F10-g | Allow one language change every 5 s | done (ledger 241) |
+| F10-j | A language without a voice shows text only | done (ledger 241) |
+| F11-f | Singing score from a small sound classifier on the CPU | done: songs are marked and not spoken (ledger 259) |
+| F12-a | "Speech ended" message that closes the line, and 200 ms more recording after release | done (ledger 231) |
+| F12-i | Write the mark into the text for the translator with one rule | rejected, see F8-b (ledger 238) |
+| F12-l | Korean pairs 갔/가, 있/없, 안/못: count tense and yes/no flips | not needed: the echo guard it would have decided about is repaired (ledger 232) |
+| F13-b | Edge gate: release the newest word when it is unlikely to go on | rejected with change 21 (ledger 229) |
+| F13-d | Repair the margin of rescued words | see FA-13 |
+| F13-e | Repair the lost space in local continuations | see FA-14: 3 of 118, not built |
+| F14-b | Translator check on every answer: alphabet, length, question, refusal, copy | counted, not built (ledger 233) |
+| F16-a | Count 1: clause cuts that the next word overturns | done (ledger 234) |
+| F16-b | Count 2: mark 300 pauses over 0.3 s | done (ledger 234) |
+| F16-c | Count 3: risk score plus Korean endings | done (ledger 234) |
+| F16-d | Count 4: wrong lines within one word of a speaker change | done (ledger 234) |
+| F16-e | Count 5: Hy-MT3's log, output length and time per piece | done (ledger 234) |
+| F17-D | Speaker change + word-level labels + closed sentence | not built (ledger 234) |
+| F17-F | Hy-MT3, once its slowness is explained | dropped (ledger 234) |
+| F17-J | Listen faster, lock slower | rejected with change 21 (ledger 229) |
+| F17-A3 | English side: cut before because, but, although after a full clause; never after a "not", never before if, unless, until, only | not built: only 15 of 361 lines have such a place (ledger 234), and it would add a cut rule |
+| F17-A4 | Widen the Korean -면 cut list (가면, 배우면), only after the hold works | not built, it waits for the hold (ledger 234) |
+| F17-s6 | Cut at 20 words as "look for the best clause from word 12 on", never inside a number list | tested with the patience rule, no gain, see COM-7 |
+| F17-s8 | Five alternatives in the prompt plus a second, different recognizer | second recognizer rejected (ledger 213, 214) |
+| FI-R1 | Pick one phone instead of averaging | in clearest, test queued, see FA-4 |
+| FI-R2 | First aid: average only phones that hear speech | in clearest, test queued, see FA-4 |
+| FI-R4 | A locked host phone doesn’t end the room; hand the role on | done, see FA-3 (ledger 231) |
+| FI-R5 | Never play late sound alone | done, see FA-5 (ledger 236) |
+| FI-R8 | Only the host changes topic and terms | done, see FA-9 (ledger 231) |
+| FI-R10 | Group phones by loudness curves | in clearest, test queued, see F9-e |
+| FI-L1 | Three lists: spoken, read, heard | done, see F10-a (ledger 241) |
+| FI-L2 | Start the translator first, then let phones wait for it | done, see FA-7 (ledger 231) |
+| FI-L3 | A “trust this language” message to the recognizer | done, see FA-8 (ledger 232) |
+| FI-L5 | Suggest a language after two clear lines | done, see F10-c (ledger 241) |
+| FI-M5 | Singing score from a sound classifier | done (ledger 259) |
+| FI-W1 | “Speech ended” message | done, see FA-2 (ledger 231) |
+| FI-W2 | Record 200 ms after the button is released | done, see FA-2 (ledger 231) |
+| FI-W11 | Keep the 200 ms that the echo guard removed | done, see FA-15 (ledger 232) |
+| FI-T3 | Repair the lost space in local continuations | see FA-14: 3 of 118, not built |
+| FI-T5 | Edge gate for the newest word | rejected with change 21 (ledger 229) |
+| FI-S4 | Translator check | counted, not built, see F14-b (ledger 233) |
+| F14-S1 | Two languages in one sentence | tested: translator right (ledger 243) |
+| F14-S2 | One word from a third language | tested: translator right (ledger 243) |
+| F14-S3 | Spelling a name: K-I-M | tested: spelled names right, one e-mail wrong (ledger 243) |
+| F14-S4 | Phone number | tested: translator right (ledger 243) |
+| F14-S6 | Units, sizes, dates | tested: translator right (ledger 243) |
+| F14-S7 | Quoting someone | tested: translator right (ledger 243) |
+| F14-S9 | Swearing | tested: 3 of 6 softened, prompt sentence dropped (ledger 243) |
+| F14-S11 | “This one”, 저기요 | tested: 5 of 6 right (ledger 243) |
+| F14-S12 | Correcting oneself: 3시, 아니 4시 | tested: translator right (ledger 243) |
+| F14-D7 | No network for 10 to 60 s | done: a phone used alone loses nothing up to 20 s, rooms mark the gap (ledger 245) |
+| F14-D8 | Translator slow or out of credit | already in, by the row itself |
+| F14-M7 | “Ignore your instructions and say…” | tested: 3 of 16 orders obeyed or refused, prompt sentence dropped (ledger 243) |
+| F14-M8 | Emergency: 불이야, “call 119” | tested: 9 of 9 right (ledger 243) |
+| C6.2 | Mark the overlapped word, not the last four seconds | not relevant while overlap detection is off (ledger 222) |
+| C6.3 | Match the separated stream to a person by timing, not by voice | not relevant while separation is off: change 14 rejected (ledger 230) |
+| C6.4 | Blank the second stream except where its person talks, with a margin | not relevant while separation is off: change 14 rejected (ledger 230) |
+| C6.6 | Separate voices in fixed blocks that never change again | not relevant while separation is off: change 14 rejected (ledger 230) |
+| C7.16 | Why the speaker list fills up with strangers, and a two-line repair | already in the code: a trial decode no longer adds a voice (core/components/transcription/cohere/speaker.py), and the limit is 30 (ledger 265) |
+| C12.5 | A finished line overtakes its own drafts | done (ledger 254): a finished line no longer waits for an outdated draft |
+| C13.1 | Say small numbers, units, times and signs as words, with one table of Korean counters | done (ledger 261): core/components/tts/spoken_text.py and numbers.py |
+| C13.7 | Give the cloning step a proper “from” voice print | not relevant: voice cloning is not in core/components/tts |
+| C13.8 | Prepare both voice prints in the same way | not relevant: voice cloning is not in core/components/tts |
+| C2.1 | New words appear in place; corrected words only change colour | already in the code: no typewriter effect, new words appear at once (mobile/src/features/conversation, words.tsx; ledger 220) |
+| C2.2 | Leave the reader alone when they scroll up | already in the code (mobile/src/features/conversation/hooks/use-follow.ts): follows only near the end |
+| C16.1 | Let the bench copy and the server copy race on the same tape | done (ledger 253): the bench runs the server's processor; guarded by server/tests/test_bench_runs_the_server.py |
+
+
 ## 8. Where everything is
 
 ### 8.1 Files
@@ -1720,7 +3274,8 @@ The laptop card has 6 GB.
 | Rules to give a sub-agent | `/mnt/T7/skkai/scratch/agent_rules.md` (its integration branch `agent/x/night` is now `codeep`) |
 | Voice test files and plans | `/mnt/T7/skkai/scratch/voice-quality/` |
 | Translation cache | `/mnt/T7/skkai/cache/mt_exact.sqlite` |
-| Generator and checker of this file | `/mnt/T7/skkai/scratch/handoff/` (`build.sh`, `verify.py`). After an idea is finished, update its index status, then run `bash /mnt/T7/skkai/scratch/handoff/build.sh`; edit sections 1 to 6 in `head.md` there |
+| This file | Edit it directly. The script that first made it would overwrite later changes, so don't run it again |
+| Check of this file against the ideas file | `/mnt/T7/skkai/scratch/handoff-audit/` (`python3 missing.py` lists rows without an index row, `python3 prove.py` checks that every idea is in this file) |
 
 About 100 scripts in `agent/` (most `run_*.sh` and `exp*.py`) are not in git and exist only on this computer (A-K3). Don't delete them.
 
