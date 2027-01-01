@@ -5,6 +5,7 @@
 > 1. **Combined index:** one table with every open experiment, fix and idea of both documents.
 > 2. **Part A:** the improvement plan. Its change numbers (4, 8, 12 …) stay as they are.
 > 3. **Part B:** the field test investigation. Its chapter numbers would clash with the change numbers, so its items start with **F**.
+> 4. **TinyASR:** what Telegram's small recognizer could do for us, between the index and Part A. IDs `TA-1` to `TA-20`; only `TA-1` to `TA-7` are in the index.
 >
 > **IDs in Part A.** A bare number is a change of the plan. Seed IDs such as `DS-01` are unchanged. `A-S` first steps, `A-U` unmeasured parts, `A-X` removals, `A-K` kernel work, `A-G` gates, `A-W` monitoring, `A-R` recordings and hardware, `A-D` decisions. Rows of the idea tables that had no ID get a table prefix and their row number, counted from the top of that table: `GPU` Faster inference: GPU; `CPU` Faster inference: CPU; `LOOP` Smaller and looped models; `COM` Commits without SEG data: scores and rules; `HID` Commits from hidden states; `MEMR` Memory: what the recognizer uses; `MEMT` Memory: store, translator and safety; `MIC` Microphone and front end; `ECHO` Echo; `TURN` Voice detection and turns; `REC` Recognition; `TRAIN` Training the recognizer; `LANG` Language and script; `SPK` Speakers; `OVL` Overlap; `TIME` Commit timing and delay; `MT` Translation; `VOICE` Voice output and cloning; `S2S` Direct speech models; `SERVE` Serving and hardware; `EVAL` Evaluation; `IMP` The improvement loop; `PROD` Product and privacy; `NS` The next-steps report; `RN` Ideas only in the repo's research notes.
 >
@@ -1181,6 +1182,13 @@ Set after the merge, from both documents, the counts in ledger 230 to 234 and wh
 | F14-M8 | Emergency: 불이야, “call 119” | Surprise; how often and how bad (1 to 5): 1, 5 | B: 14. Situations nobody planned for > Conversation, misuse and safety | Notice by: Short fixed list in both languages | Answer: Fixed translation, large, never silenced | not stated | not stated | none found | tested: 9 of 9 right (ledger 243) |
 | F14-M9 | Card number, resident number | Surprise; how often and how bad (1 to 5): 2, 5 | B: 14. Situations nobody planned for > Conversation, misuse and safety | Notice by: 13 to 16 digits | Answer: Replace the digits before the text leaves for the cloud | not stated | not stated | F14-e | open |
 | F14-M10 | Recording without consent | Surprise; how often and how bad (1 to 5): 2, 5 | B: 14. Situations nobody planned for > Conversation, misuse and safety | Notice by: Recording switch | Answer: A visible sign on every phone | not stated | not stated | F9-m | open |
+| TA-1 | Notice a language the recognizer can't write, with the 4 MB TinyLID model on every finished line | Invented text from foreign speech | TinyASR > TA-1 | 90 clips of Thai, Russian and Indonesian through the real recognizer; stop if "unclear" already catches them | 80% marked, at most 1 in 200 Korean or English lines | half a day, then 1–2 days | GPU | F5-b, F10-c, F10-f, LANG-32 | open; the model alone passed: 161 of 180 clips, 1 false alarm in 1,053 lines |
+| TA-2 | Keep the sound of a connection gap and send it afterwards, instead of a recognizer on the phone | Lost sentences | TinyASR > TA-2 | A try on a real phone, and a rule for shared rooms | No word lost up to 20 s | not stated | phone | SERVE-35, F9-h, F14-D7 | done for a phone used alone (ledger 245, 246); shared rooms open |
+| TA-3 | Find bad reference texts where two recognizers agree against the reference | Small gains can't be seen | TinyASR > TA-3 | Listen to the 50 turns found | In at least 30 the reference or the cut is wrong | 2 hours | a Korean speaker | A-S1, EVAL-4 | open; list ready |
+| TA-4 | Always send compressed sound (Opus) | Gaps on weak networks | TinyASR > TA-4 | Dev recordings to Opus and back, then the benchmark | Word errors at most 0.2 points higher | half a day, then 3–4 days | GPU | SERVE-35 | open; first see whether real phones have gaps |
+| TA-5 | Short unsure lines count only if TinyASR hears words too | Invented text | TinyASR > TA-5 | The count of F4; then Cohere's own confidence, which is free | Halves what is left, loses at most 2% of short lines, also in noise | 2–3 days | none | F4-c, F4-i, F11-a, F11-b | waits for F4; alone it lost 7 of 43 short lines in café noise |
+| TA-6 | Recognizer on the CPU when the graphics card fails | Outages | TinyASR > TA-6 | Count recognizer outages over 30 s in the server logs | More than one in 20 hours, otherwise stop | 4–6 days | none | 20, SERVE-16, CPU-2, CPU-3 | open, low |
+| TA-7 | Habits from their code: fast and plain version must agree, model files checked, one-hour silence test | Silent faults | TinyASR > TA-7 | Fast against plain GPU path on 50 saved turns | Same text, or a real fault found | half a day for the first | GPU | none found | open |
 
 ## Changes that are closed
 
@@ -1228,6 +1236,151 @@ Both versions are kept. The IDs below are used in the notes inside the text.
 - **C15** Conflict: session languages. The plan puts asking for them, and a tap to correct a line, at Later. The field test (F5, F10) recommends a changeable language list now.
 - **C16** Conflict: voice sample. The plan picks the cleanest 8–15 s once, Later. The field test (F2) collects all the time and applies once after 8 s of clean speech, with one upgrade.
 - **C17** Conflict: re-scoring the held draft. The plan marks change 15 as tested without gain (ledger 226). The field test (F17-I) proposes a form of it, with opposite endings as a veto. Ledger 226 covers most of it.
+
+# TinyASR: what a 34 MB recognizer can do for us
+
+> **Added on 1 January 2027.** Nothing else in this file was changed for it. Items start with **TA-**. Facts with links, all test numbers and what is unverified: [`agent/idea_results/tinyasr_research.md`](../agent/idea_results/tinyasr_research.md). Every item is judged as a fixed part of the one system: always on, or started by the system itself. Nobody chooses anything.
+
+## The short answer
+
+**Don't put its recognizer into the live system now. One small part deserves a test: the 4 MB language model, to notice a language our recognizer can't write.** The recognizer itself is better than its size suggests, but everything it could add either failed our marks or needs a second way of working.
+
+What you remembered is right: Telegram, CPU only, Rust, own language model, WebAssembly. Three corrections:
+
+- 34 MB is the size of **one language pack**. Korean and English are two packs, and each run hears one language only.
+- The Korean pack doesn't mark the end of a turn, and the interface gives no confidence number.
+- The licence is now free for any use (Apache-2.0, since 29 December). Before, it was GPL.
+
+## What we measured
+
+On dev recordings only, on this computer's CPU, with the pass marks written first.
+
+| Question | Mark | Result | |
+|---|---|---|---|
+| Letter errors on 1,171 Korean and English turns, one at a time | at most 1.5 times Cohere | 17.9% against 9.6%: 1.9 times. SenseVoice 15.5% | missed |
+| The same on whole recordings in its live mode, language given (added later, no mark) | | 4 clean ones: 5 to 13%, **close to Cohere** (4 to 13%). 2 with café noise: 19% and 20% against 15% and 9% | |
+| Time on 2 threads | under 0.2 of real time | file mode 0.04 to 0.06 on one thread; **live mode about 0.45** on two, laptop busy | live missed |
+| Turns Cohere fails completely | 6 of 38 | 1 of 36 and 0 of 19 | missed |
+| Words Cohere gets wrong | a quarter | 22 of 140 | missed |
+| Shows better than Cohere's confidence which lines are wrong | better on both sets | no gain on one, slightly worse on the other | missed |
+| First correct words | 0.3 s earlier | 0.01 to 0.30 s **later** in the four groups (429 turns) | missed |
+| Silent on laughs, coughs, knocks and other sounds | 90% of 320 | 97% | met |
+| Real lines lost if it had to hear them too | 2% | 1.9% in all, but 4% in café noise and 7 of 43 short lines there | missed in noise |
+| Korean or English, over 2 s of speech | 97% | 98.9% of 984 | met |
+| The same, 1 to 2 s | 92% | 92.8% of 138; 84% in café noise | just met |
+| The same, under 1 s | 80% | 78% of 74 | missed |
+| Repairs Cohere's early lines in a wrong language | two thirds, 2% spoiled | if allowed to act when 90% sure: 105 of 330 repaired, 8 of 1,116 spoiled. Always: 211 and 83 | missed |
+| Names a language Cohere can't write | 80%, at most 1 false alarm in 200 lines | 161 of 180 clips (89%) in six languages; 1 false alarm in 1,053 lines. With only the first 3 s: 121 of 180 | met for long clips |
+
+## The ideas, in suggested order
+
+### TA-1. Notice a language we can't write
+
+**Problem.** Cohere writes 14 languages. If a visitor speaks Thai, Russian or Indonesian, it can only write one of its 14, and we translate that.
+
+- **As a fixed part:** the language model hears every finished line with over 2 s of speech. If it is at least 60% sure of a language outside the 14, the line gets the mark "sounds like Thai, not supported" and is not spoken aloud. Always on, on the server.
+- **Adds** one 4 MB part, about 50 ms of CPU per line and 31 MB of memory (their figure). Replaces nothing.
+- **Risk:** a strong accent is called another language. So the line is marked, never deleted. The clips were read speech of about 8 s; real talk is shorter and harder. Hindi was the weakest: 21 of 30.
+- **Cheapest test:** 30 clips each of Thai, Russian and Indonesian through the real recognizer. **If our "unclear" mark already catches them, stop: no new part.** Needs the GPU for an hour.
+- **Pass mark:** 80% of such lines marked, at most 1 in 200 Korean or English lines.
+- **Effort:** half a day for the test, 1 to 2 days to build. **Related:** F5-b, F10-c, F10-f, LANG-32.
+- **Suggested position:** with step 5, language lists per room.
+
+### TA-2. Keep what is said while the connection is gone: already built
+
+- This came from the question "could the phone transcribe by itself meanwhile?". The simpler answer was built the same evening: the phone keeps the sound and sends it afterwards (ledger 245, 246). No word was lost in gaps of 4, 8 and 12 s.
+- So the phone needs no recognizer of its own. That ends the strongest reason for TinyASR on the phone.
+- **Still open:** rooms with several phones, and a try on a real phone. **Related:** SERVE-35, F9-h.
+
+### TA-3. Find bad reference texts
+
+**Problem.** Our tests can't see small gains because some references are wrong (A-S1, EVAL-4).
+
+- Two different recognizers that agree with each other but not with the reference point at the reference. In 630 clean turns this happened 50 times. In those we read, mostly the reference leaves out filler words, or the turn is cut at the wrong place.
+- **Not part of the system:** a tool for us, run once on saved sound. SenseVoice finds 30 such turns, TinyASR 50, both together 62.
+- **Risk:** correcting references towards what machines write. A person must listen.
+- **Cheapest test:** listen to the 50. **Pass mark:** in at least 30 the reference or the cut is wrong.
+- **Effort:** 2 hours of listening by someone who speaks Korean. The list is ready.
+- **Suggested position:** before the next experiment that hopes for a small gain.
+
+### TA-4. Send compressed sound
+
+**Problem.** The app sends raw sound, about 256 kbit/s. On weak mobile networks that means gaps.
+
+- Your second idea, client-side preprocessing. **Compression is the useful part that is left.** Opus, the usual format for calls, needs about a tenth.
+- **As a fixed part:** the app always sends Opus. **Replaces** the raw format. No TinyASR.
+- **Risk:** slightly more recognition errors; about 20 ms more delay; work on three platforms.
+- **Cheapest test:** convert the dev recordings to Opus and back at 24 and 32 kbit/s and run the benchmark. Needs the GPU, no phone.
+- **Pass mark:** word errors at most 0.2 points higher. And first count how often real talks have gaps: without them there is nothing to win.
+- **Effort:** half a day for the test, 3 to 4 days to build. **Related:** SERVE-35.
+- **Suggested position:** after the first test with real phones, if it shows gaps.
+
+### TA-5. Ask it about very short lines
+
+**Problem.** A cough or a laugh may become a line (F4, F11).
+
+- **As a fixed part:** lines under 1.5 s that Cohere is unsure of count only if TinyASR hears words too. Always on, on the server CPU.
+- **Adds** two packs (80 MB) and a second recognizer. Replaces nothing.
+- **Risk:** in café noise it missed 7 of 43 real short lines. "네" and "No" are exactly the lines that must not go.
+- **Cheapest test:** wait for the count of invented lines in F4. Under 3%: stop. Otherwise first try Cohere's own confidence, which costs nothing.
+- **Pass mark:** halves the invented lines beyond what confidence does, loses at most 2% of short lines, also in noise.
+- **Effort:** 2 to 3 days. **Related:** F4-c, F4-i, F11-a, F11-b, 10.
+- **Suggested position:** only if F4 finds damage and the free guard isn't enough.
+
+### TA-6. A recognizer for when the graphics card fails
+
+**Problem.** The translator has a backup on the CPU (ledger 228). The recognizer has none: no card, no talk.
+
+- **As a fixed part:** the server starts it by itself when Cohere stays away for more than a few seconds, and hands back later.
+- **Adds** two packs, the language model to choose between them, and a second way to cut lines. That is a lot of code that almost never runs.
+- **Risk:** in clean sound it reads nearly as well as Cohere, in noise clearly worse. Mixed Korean and English is the hard part: choosing by which pack is surer was right in only 91% of turns over 2 s. Live mode would take most of a CPU core per language, next to the CPU translator.
+- **Simpler first:** the recognizer already restarts by itself and gets the last 30 s again (ledger 231).
+- **Cheapest test:** count how often the recognizer was away for over 30 s in the saved server logs. **Pass mark:** more than once in 20 hours of talk; otherwise stop.
+- If it is ever needed, compare SenseVoice first: one model for both languages, with slightly fewer errors on single turns. Its licence needs reading.
+- **Effort:** 4 to 6 days. **Related:** 20, SERVE-16, CPU-2, CPU-3.
+- **Suggested position:** last of the kept ones.
+
+### TA-7. Habits to copy from their code
+
+Worth copying, no Rust needed:
+
+| Habit | For us |
+|---|---|
+| Every fast version must give the same bits as a plain one, in a test | Do the same for our fast GPU path: same text from the fast and the plain version on 50 saved turns |
+| The best CPU instructions are chosen while running | Our libraries (onnxruntime, llama.cpp) already do this |
+| Results don't depend on the number of threads | A cheap test for our speaker and voice models |
+| Broken model files are refused in tests | Check file size and hash before loading, and say so in `make server-check` |
+| A fixed amount of memory in long sessions | A one-hour silent talk in the tests, watching memory |
+
+**Pass mark:** each catches at least one real fault or takes under two hours. **Effort:** half a day for the first. **Suggested position:** with the next change of the fast recognizer path.
+
+## Your three ideas
+
+1. **Only the language model.** The best part of the package, but not for Korean against English: Cohere's finished lines are already almost always labelled right (ledger 205). Early lines in a wrong language are only partly repaired; a list of the room's languages would do more, without a new part. But feeding the list into the recognizer must be tested, as forcing one language failed (ledger 44). Its use is TA-1.
+2. **Work on the phone before sending.** Keeping sound in gaps is built (TA-2). Compression is next (TA-4). Detecting speech on the phone saves data but not delay, and the server must hear pauses anyway to end sentences. Cleaning up noise on the phone isn't worth it: recognizers usually get worse from it (Part A says the same).
+3. **Learn from the Rust code.** Yes for the habits (TA-7). **No for rewriting our server in Rust:** its time goes into the GPU and the cloud, not into Python. Rust would pay off for one case: the same sound code on iPhone, Android and the web. Today that is one small file, `speech-energy.ts`, which all three share already. Look again when a real model runs on the phone.
+
+## Looked at and not worth it
+
+| ID | Idea | Why not |
+|---|---|---|
+| TA-8 | Second listener whose disagreement marks a doubtful line | Measured: no gain over Cohere's own confidence. SenseVoice failed the same way (ledger 213, 214) |
+| TA-9 | Take its words where Cohere is wrong | Right in 22 of 140; reads 1 of 55 failed turns |
+| TA-10 | First words before Cohere | Not earlier. It also fails to get the start right more often in V3 (43 of 422 turns against 25) |
+| TA-11 | It decides Korean or English for Cohere | Good over 2 s, weak under 1 s, exactly where help is needed. Forcing the language already failed (ledger 44) |
+| TA-12 | Korean end-of-turn from TinyASR | The Korean pack has no such part. It waits for 1.6 s of silence |
+| TA-13 | Captions on the phone, as an offline mode | A separate way of working, with 80 MB of models, no translation and trouble with mixed languages. TA-2 covers short gaps |
+| TA-14 | The phone with the best sound is chosen by its recognizer | Loudness and the speech detector already do this in the mixer (F9-a), which still waits for its listening test |
+| TA-15 | Names and wake words | Cohere gets names nearly always right (ledger 207, 217). A wake word is one more thing to learn |
+| TA-16 | Polishing finished lines, paragraphs | Cohere's text is better. The paragraph model (0.7 MB) needs 300 characters, longer than our lines. Maybe for notes, which the language model writes already |
+| TA-17 | Its Silero detector instead of ours | The same model family. A swap without a gain |
+| TA-18 | Labels for new recordings | Cohere gives better ones on the same computer. TinyASR only helps as the second opinion in TA-3 |
+| TA-19 | Train our own Korean-English pack | The training code is public, but it needs a strong GPU for days, and Cohere would still be better |
+| TA-20 | Hand-written CPU code for our server | Nothing of ours waits for it; Part A already says so |
+
+## What we didn't test
+
+Phones, browsers on phones, songs, people with strong accents, several people at once, and other languages in real talks. Speeds were taken while other jobs ran, so they are on the slow side. In a browser build under Node, single-threaded, file mode took 0.12 to 0.26 of real time. V3 is made from YouTube talks, and TinyASR was trained on YouTube sound, so it may have heard parts of it before. That would make its numbers look too good, not too bad.
 
 # Part A. Improvement plan
 
