@@ -225,7 +225,7 @@ The code of M1–M14 runs and its tests pass. These claims in section 11 need co
 
 Not verified by anyone: how the server voice sounds (30 clips to listen to in `agent/logs/m31_voice_samples/`), a real phone, and the iPhone code, which has never been compiled.
 
-## 14. Single-Channel Multi-Speaker Multilingual Alpha Loop (2027-01-01, ledger 194–200)
+## 14. Single-Channel Multi-Speaker Multilingual Alpha Loop (2027-01-01, ledger 194–204)
 
 - **Closed-loop automated verification stack established (zero human-in-the-loop):**
   - **Tier 0:** Real-server FastAPI WebSocket A/B harness + streaming overlap/clean/AMI/noise benchmarks + VRAM/RSS/latency/RTF gates.
@@ -257,4 +257,8 @@ Not verified by anyone: how the server voice sounds (30 clips to listen to in `a
     - Identical **`5,061 MiB`** peak GPU VRAM, flat server RSS (`70.8 → 70.8 MB`), **`0`** hallucinations on 10 s noise.
     - Gemini native audio audit: `4.6–4.7/5` distinct per-speaker clarity; **Opus 5.6 blind AB+BA unanimous win (`winner=B, AB=B, BA=B`)**.
     - Full test suites green: **`177`** core+server Python tests + **`381/381`** mobile Jest tests + **`0`** `tsc --noEmit` errors. OpenRouter spend **`$3.501 / $10.00`** (`$6.499` remaining).
+- **Plan ideas 1, 18 and 9 (merged or closed, seq 202–204):**
+  - Number check (`number_check: true`, alpha only): holds and repairs a translation that lost a number, before it is spoken. The server uses `RevisingTranslationProcessor`; the bench has its own copy of the draft loop in `revise.py` and ignores this setting, so a bench run does not show it. Measure with `agent/replay_numbers.py`.
+  - The speaker model no longer spins its CPU threads (CPU per call −59%, same output).
+  - Listening again to skipped turns is closed: even alone and with perfect boundaries the recognizer reads 3 of 27. Details in `agent/idea_results/`.
 - **Recommended next steps (if continuing):** (1) Real physical phone/table-mic live conversation test (`agent/PHONE_TEST.md`) with `STITY_PROFILE=alpha`, (2) server-side acoustic echo reference attenuation on hardware-AEC-less phones for extreme `+3 dB` echo cases where residual echo gets misheard with `<0.50` text match, (3) `Qwen3-TTS-12Hz-0.6B-Base` cross-lingual voice cloning when targeting `>=12 GB` GPU deployment tiers.

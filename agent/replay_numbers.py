@@ -22,6 +22,7 @@ from core.pipeline.revising_processor import DEFAULTS, RevisingTranslationProces
 
 CONFIG = "configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_prod_alpha_single_channel.yml"
 AT_ONCE = 8
+USAGE = Path(__file__).resolve().parent.parent / "translation_usage.jsonl"
 
 
 def fields(kind, record):
@@ -88,6 +89,7 @@ async def main(out_path, which, run_dirs):
         from core.components.translation.api import ApiTranslation as Translator
 
         spec = {k: v for k, v in spec.items() if k not in ("name", "local_fallback", "stream_drafts")}
+        spec["usage_path"] = str(USAGE)
     else:
         from core.components.translation.local import LocalTranslation as Translator
 

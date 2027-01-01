@@ -35,7 +35,6 @@ The number in front of each change is its name on every tab. The order is the ra
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | **2** Spoken-line lane: a short spoken version while a line queues, plus a queue planner | Add, edit | Voice backlog, X2–X5 | 39 skipped lines → about 10–20 | 9 | 1.10 |
 | 2 | **3** Word-level language labels: split the text, never the audio | Edit | T2, X4 | 26 wrong segments → about 13–17 | 4 | 0.83 |
-| 3 | **1** Number check by rule: compare quantities in source and translation before release | Add | X1 numbers, part of T5 | About 1–4 serious errors removed per 300 lines | 3 | 0.75 |
 | 4 | **4** Microphone-path check: is the phone or browser already denoising? | Edit | T1, T4 in noise | Unknown until looked at; large if it is on | 1 | 0.70 |
 | 5 | **7** “Move the phone closer” hint: switch on what is built | Edit | T4, T1 in noise | Avoids the worst sessions | 0.75 | 0.46 |
 | 6 | **8** Echo: switch on the built check, then a gentle canceller and ducking | Edit, add | Echo, T3 during playback | At equal loudness, 17 → about 7 of 40 lines lost | 4.5 | 0.45 |
@@ -45,7 +44,6 @@ The number in front of each change is its name on every tab. The order is the ra
 | 10 | **10** Second, different recognizer on the CPU: offline test first | Add | T1, T3, T5 | 0–1.8 points on ns, 0.8–1.5 on noisy chaos, if the test passes | 1.5 + 6 | 0.30 |
 | 11 | **17** Scene phrase sets the system opens by itself | Add | X6, X3 | 10–25% of the local translator’s term errors | 3.5 | 0.28 |
 | 12 | **11** Korean subject cue, with who asked whom | Add | X2 | 40–60% of wrong-person errors; their number is not counted yet | 3 | 0.28 |
-| 13 | **18** Pick up results by event; fixed CPU cores per model | Edit | Delay, rare slow starts | 30–40 ms on every release | 1.5 | 0.27 |
 | 14 | **15** Release when the meaning has settled: your SEG idea without SEG data | Edit | Delay on long speech, X4 | 0.1–0.3 s on average in the local and hybrid profiles; 0.5–1.5 s on the slowest tenth of long speech in all profiles | 7 | 0.22 |
 | 15 | **12** Noise self-distillation of the recognizer | Add | T1, T4 | 1.5–2 points on noisy chaos | 10 + rented GPU | 0.17 |
 | 16 | **20** Hybrid profile’s fallback translator on the CPU | Edit | Full GPU memory, late lines | Frees about 2 GB; late lines about 0.6 s sooner | 2 | 0.15 |
@@ -62,7 +60,7 @@ The gains overlap, so don’t add them up. The codes (T1, X1 and so on) are the 
 
 ![Diagram: The top three changes act on labels, translation and voice, not on the recognizer (the live pipeline · where each ranked change lands)](images/chart-3bb3964fbe6ea417.png)
 
-+ Shaded: stages that hold the top three, which are changes 2, 3 and 1. Numbers are the changes’ names.
++ Shaded: stages that hold the top three, which are changes 2 and 3. Numbers are the changes’ names.
 + Microphone · phone or browser audio processing
 + 4 Hidden denoising
 + Voice and overlap detection · Silero, pyannote, TIGER separation
@@ -71,7 +69,6 @@ The gains overlap, so don’t add them up. The codes (T1, X1 and so on) are the 
 + 10 Second recognizer
 + 12 Noise training
 + 6 Growing memory
-+ 18 Faster pickup
 + 21 Decode at word ends
 + Language and speaker labels · CAM++ and the language slot (shaded)
 + 3 Word-level languages
@@ -95,7 +92,6 @@ The gains overlap, so don’t add them up. The codes (T1, X1 and so on) are the 
 + Voice and overlap detection — 13 Re-listen in overlap: 14 Separation gates
 + Recognizer — 10 Second recognizer: 9 Audio-support score
 + Language and speaker labels — 3 Word-level languages: 5 Speaker labels
-+ Translator and release rule — 1 Number check: 1 Number check
 + Voice queue and voice — 2 Spoken-line lane: short spoken form, trim, stretch, skip last
 + Loudspeaker — 8 Echo check, canceller, ducking: closes the dashed loop back to the microphone
 
@@ -114,7 +110,6 @@ All these weights are my guesses about use, so I scored six situations. Changes 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2 Spoken-line lane | 5.5 | .60 | 1.10 | 1.10 | 1.10 | 0.20 | 0.65 | 1.10 |
 | 3 Word-level language labels | 3.0 | .55 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 | 0.83 |
-| 1 Number check | 2.0 | .65 | 0.75 | 0.75 | 0.75 | 0.75 | 0.75 | 0.75 |
 | 4 Microphone-path check | 2.0 | .35 | 0.70 | 0.96 | 0.35 | 0.70 | 0.70 | 0.70 |
 | 7 Move-closer hint | 0.8 | .50 | 0.46 | 0.64 | 0.23 | 0.46 | 0.46 | 0.46 |
 | 8 Echo | 1.9 | .50 | 0.45 | 0.90 | 0 | 0 | 0.11 | 0.45 |
@@ -124,7 +119,6 @@ All these weights are my guesses about use, so I scored six situations. Changes 
 | 10 Second recognizer | 2.7 | .30 | 0.30 | 0.18 | 0.43 | 0.30 | 0.30 | 0.30 |
 | 17 Scene phrase sets | 1.05 | .50 | 0.28 | 0.28 | 0.28 | 0.28 | 0.28 | 0.75 |
 | 11 Korean subject cue | 1.2 | .40 | 0.28 | 0.28 | 0.28 | 0.28 | 0.28 | 0.28 |
-| 18 Event pickup, CPU cores | 0.59 | .55 | 0.27 | 0.27 | 0.27 | 0.18 | 0.22 | 0.27 |
 | 15 Release when settled | 1.7 | .35 | 0.22 | 0.22 | 0.22 | 0.22 | 0.22 | 0.32 |
 | 12 Noise self-distillation | 1.5 | .35 | 0.17 | 0.27 | 0.05 | 0.17 | 0.17 | 0.17 |
 | 20 Fallback translator on CPU | 0.35 | .60 | 0.15 | 0.15 | 0.15 | 0.15 | 0.15 | 0.15 |
@@ -192,8 +186,8 @@ I walked eight of your own failures through the changed pipeline. Six would prob
 About 70 person-days if every test passes, not counting the new recordings. Each step can stop the next. Days are my estimates for one person who knows the code.
 
 1. **Weeks 1–2: see clearly.** Translation cache, split error count, references, regression clips, echo level, error sorting, one removal night. Also the one-day wins: microphone path (4) and the move-closer hint (7).
-2. **Week 3: cheap and certain.** Number check (1), result pickup and CPU cores (18), and a fresh look at today’s speaker merge (5). Switch on the echo check you already built, which cut loops from 89 to 15 and lost lines from 28 to 15 of 40. The digest doesn’t give the loudness for that, so don’t add it to the 17 → 7 estimate.
-3. **Week 4: four offline tests that decide later work.** The recognizer’s timing heads on the 18 skipped turns (half a day). Five small recognizers on the 38 unreadable turns (1.5 days). Count recurring names and terms (half a day). Count how early each release could have been safe (half a day to a day).
+2. **Week 3: cheap and certain.** A fresh look at today’s speaker merge (5). Switch on the echo check you already built, which cut loops from 89 to 15 and lost lines from 28 to 15 of 40. The digest doesn’t give the loudness for that, so don’t add it to the 17 → 7 estimate.
+3. **Week 4: three offline tests that decide later work.** Five small recognizers on the 38 unreadable turns (1.5 days). Count recurring names and terms (half a day). Count how early each release could have been safe (half a day to a day).
 4. **Week 5: word-level labels (3).** Stop if the replay fixes fewer than 9 of the 26 wrong segments, or adds more than 1 new one.
 5. **Weeks 6–7: the spoken-line lane (2).** Stop if over 3% of short forms lose a planted fact, or skips stay above 25 of 299.
 6. **Week 8: canceller and ducking (8), if needed.** Skip it if the phone’s own one already leaves echo 10 dB below speech.
@@ -447,16 +441,6 @@ Each change below lists what it adds, what it costs, and what would prove it wro
 
 Changes are listed by number, which is their name. For the order, see the ranking on the **Plan** tab.
 
-## 1. Number check by rule
-
-- **How:** read quantities on both sides (Sino-Korean and native numerals, counters such as 명, 분, 개, 잔, 시, units 만 and 억, digits, English words) and compare them as sets. On a mismatch, ask the translator once more with the expected numbers. If it is still wrong, show the source digits. Never release a number before its counter is confirmed.
-- **Evidence:** extracting numbers and post-editing cut large-number errors [from 25.7% to 4.4%](https://arxiv.org/html/2501.04927v1) in one 8B model, English to Chinese, for numbers with large units. Better prompts alone only reached 19–23%. I found no Korean study.
-- **Size of the problem:** small in number, large in harm. Your own checker flagged 0 number errors in 50 cloud lines and 1 in 50 local ones, while the walk-through order came out wrong. I planned with about two serious errors per 300 lines.
-- **Close to an earlier try?** Seq 134 changed the transcript to digits and lost accuracy. This leaves the transcript alone.
-- **Cost:** under 1 ms per line, about 0.5 s on the 2–5% of lines that retry, and a hold of 0.2–0.5 s on a clause whose number still lacks its counter. 3 days.
-- **Risk:** false alarms on 이 차 / 2차, 한번, 몇 분, 하나도 and 만 (“only”). Alarm only when both sides parse with certainty.
-- **Wrong if** false alarms exceed 2% of lines. **Cheapest test:** run it over stored source and translation pairs, with the glued 물냉셋 as the first case. Half a day, no model.
-
 ## 2. Spoken-line lane
 
 - **How:** when a line has waited about 1.5 s in the voice queue, one background call returns a better full translation and a short spoken form that keeps every number, name, negation and question. The queue then trims silent edges, leaves 120 ms between lines, and stretches finished audio by up to 1.15×. Skipping stays as the last resort, and a skipped line is marked on screen.
@@ -520,8 +504,7 @@ Changes are listed by number, which is their name. For the order, see the rankin
 ## 9. Audio-support score, then finish M48
 
 - **The find:** Cohere Transcribe 2.0 ships [two small timing heads on its encoder](https://huggingface.co/docs/transformers/main/en/model_doc/cohere_asr_v2) that the digest never mentions. One is a CTC head (80 ms steps, after block 8 of 48), and one marks word starts and ends (10 ms steps). They hear the audio without the text decoder, and the decoder is the part that skips and invents.
-- **Use 1, holes:** where the heads see word starts and no word was written, re-listen to just that stretch. Today’s rule only reacts to gaps of 1.5 s, longer than most short turns.
-- **Use 2, doubt:** score each word by how well the audio supports it. Low confidence with good support is a real line to rescue (10 of 154 are shown as unclear and not spoken today). High confidence without support is an invention.
+- **Use, doubt:** score each word by how well the audio supports it. Low confidence with good support is a real line to rescue (10 of 154 are shown as unclear and not spoken today). High confidence without support is an invention.
 - **Arithmetic:** noisy chaos 0.6–1.3 points. At the table microphone, 244 words are lost outside heavy overlap, and recovering 27–53 of them is 1.1–2.4 points.
 - **Close to earlier tries?** Seq 65 and M48 trigger on voice energy. Seq 155–165 used decoder signals. This is the first signal about what was said that comes from outside the decoder.
 - **Cost:** about 40–50 MB of GPU memory, about 60 ms per hole, 7 days. Your compiled engine may drop the heads, so check first.
@@ -589,13 +572,6 @@ Changes are listed by number, which is their name. For the order, see the rankin
 - **Cost:** no delay, kilobytes, about one cent an hour for picking scenes, 3.5 days plus half a day of a bilingual person.
 - **Risk:** the wrong scene. 이 차 in a restaurant may still be “this car”.
 - **Wrong if** a scene written by someone else gains under 3 lines in 100. **Cheapest test:** two unseen scenes on stored text.
-
-## 18. Event pickup and CPU cores
-
-- **How:** the decode thread signals when it finishes instead of being polled. Each CPU model gets fixed cores and may not spin. Keep two fast cores for the thread that feeds the GPU.
-- **Arithmetic:** pickup takes 44.6 ms on average after seq 108. An event should need under 5 ms.
-- **Cost:** 1.5 days. **Risk:** low, easy to undo.
-- **Wrong if** the 44.6 ms is an artefact of the bench clock, or the slowest tenth of first audio improves by under 10%. **Cheapest test:** time stamps on one live minute, then two settings and one evening.
 
 ## 19. Reuse the last draft in Hy-MT2
 
@@ -1712,7 +1688,6 @@ How to read the verdicts is explained on the **Every idea** tab.
 | Decode single lines again in search of a better version | Rejected seq 87 | Little headroom found. | 21, 22; seq 87 |
 | Pick the best from the recognizer's own alternatives | Rejected seq 83 | Little headroom; five samples of one model gave nothing in print either. | 21, 22; seq 83, 87 |
 | Score each word by how well the audio supports it | Ranked #9 | Could rescue 4–6 of 10 real lines muted per 154 (estimate). | 21 |
-| Re-listen where timing heads hear words but none were written | Ranked #9 | Noisy chaos 0.6–1.3 points, table microphone 1.1–2.4 (estimates). | 02, 21 |
 | Finish M48: listen again in short pieces | Ranked #9 | Ceiling 1.8 points on noisy chaos; trigger it from the timing heads. Unfinished branch. | 21, 24, 25, backlog 1 |
 | Forbid an empty answer once on a hole | Later | Optional step inside change #9; never speak the result. | 02, 21 |
 | Forbid early stopping everywhere | Not worth it | Turns honest silence into invented words. | 02, 21 |
@@ -1991,7 +1966,6 @@ How to read the verdicts is explained on the **Every idea** tab.
 | Use the translator's stop-or-continue probability | Later | Strong in print (48.2 to 75.1), untested on top of agreement; delay is near its floor. | 04, 25 |
 | Watch the translator's attention to decide | Not worth it | Needs a patched engine per language pair; mixed results. | 04 |
 | Hold the Korean main verb until the sentence ending | Test first | Clause rules may already do it; check with 100 negation sentences. | 04, 08, plan |
-| Hold a number until its counter is heard | Ranked #1 | Part of the number check; prevents half-heard amounts. | 04, 22, plan |
 | Never release half a Korean word | Test first | Cheap check of the existing rule. | 04, plan |
 | Guess the Korean verb before it is spoken | Not worth it | A wrong guess is spoken and cannot be taken back. | 04 |
 | Release word by word | Not worth it | The floor is word order; Korean particles change and the voice breaks up. | 04, 25 |
