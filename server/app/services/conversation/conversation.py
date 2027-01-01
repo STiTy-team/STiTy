@@ -325,6 +325,7 @@ class ConversationService:
                     lang,
                     await build_processor(self.config, self._translation_stage),
                     copilot=conversation.copilot,
+                    speech=self.speech,
                 )
         return conversation.detach_unused_translation_workers()
 

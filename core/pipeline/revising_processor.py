@@ -145,6 +145,7 @@ class RevisingTranslationProcessor(Processor):
             decision_audio_sec=0.0,
             committed_elapsed_sec=now,
             translated_elapsed_sec=now,
+            speaker=item.speaker,
         )
 
     async def _process_partial(self, item: Partial) -> list:
@@ -220,6 +221,7 @@ class RevisingTranslationProcessor(Processor):
                             decision_audio_sec=0.0,
                             committed_elapsed_sec=now,
                             translated_elapsed_sec=now,
+                            speaker=item.speaker,
                         ),
                         Partial(
                             text=item.text,
@@ -367,6 +369,7 @@ class RevisingTranslationProcessor(Processor):
                     decision_audio_sec=0.0,
                     committed_elapsed_sec=now,
                     translated_elapsed_sec=now,
+                    speaker=item.speaker,
                 )
             )
         else:
@@ -387,6 +390,19 @@ class RevisingTranslationProcessor(Processor):
         return out
 
     async def _process_transcribed(self, item: Transcribed) -> Translated:
+        if item.commit_reason == "overlap":
+            context = self.memory.context_snapshot(
+                with_translations=self.cfg_settings["context_with_translations"],
+                with_speakers=self.cfg_settings["context_with_speakers"],
+            )
+            self.memory.remember(item, item.original, self.gate)
+            if self.cfg_settings["translate_mixed"] and item.language == self.target_lang and turns.has_foreign_words(item.original, self.target_lang):
+                item = dataclasses.replace(item, language="")
+            translated = await stages.translate(
+                self.parts, item, target_lang=self.target_lang, context=context
+            )
+            self.memory.record_translation(item.original, translated.translation)
+            return translated
         spoken = list(self.controller.spoken_tokens)
         action = self.controller.reconcile_early_commit(item.original)
         last_src = self.controller.last_src

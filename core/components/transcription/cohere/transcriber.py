@@ -828,6 +828,7 @@ class CohereTranscriber(Transcriber):
                 decode_step=self.decode_step,
                 confidence=self.open_confidence(),
                 vad_silence_sec=sil,
+                speaker=self.current_speaker,
             )
         )
 

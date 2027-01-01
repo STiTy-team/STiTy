@@ -299,6 +299,16 @@ class SpeechServiceTests(SpeechTestCase):
                         await real_sleep(0.005)
         self.assertEqual([d for d in delays if d], [0.01, 0.02, 0.04])
 
+    async def test_prewarm_cache_serves_speak_without_resynthesizing(self):
+        service, inbox = await self.open(), Inbox()
+        service.prewarm(text="Hello there.", language="en", rate=1.15, voice="room|S1")
+        await until(lambda: len(self.engine.calls) == 1)
+        await asyncio.sleep(0.05)
+        self.ask(service, "a", inbox, 1, "Hello there.", language="en", rate=1.15, voice="room|S1")
+        chunks = await receive(inbox, 1)
+        self.assertEqual(chunks[0].utterance_id, "1")
+        self.assertEqual(len(self.engine.calls), 1)
+
     async def test_failed_start_leaves_speech_off(self):
         self.engine.start_errors = 1
         service, inbox = await self.open(), Inbox()

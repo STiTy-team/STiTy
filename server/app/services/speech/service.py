@@ -25,6 +25,9 @@ UNSENT_CHUNKS = 2
 WATCH_SEC = 2.0
 RESTART_DELAY_SEC = 1.0
 MAX_RESTART_DELAY_SEC = 60.0
+MAX_PREWARM_QUEUE = 4
+MAX_PREWARM_CACHE = 16
+PREWARM_TTL_SEC = 15.0
 SPOKEN_LANGS = AVAILABLE_LANGS - {"na"}
 
 
@@ -104,10 +107,14 @@ class SpeechService:
         self._up = False
         self._failures = 0
         self._listeners: dict[str, Listener] = {}
+        self._ever_spoke: set[str] = set()
         self._turns: deque[str] = deque()
         self._references: dict[str, bytes] = {}
         self._known_voices: set[str] = set()
         self._forgotten: deque[str] = deque()
+        self._prewarm_queue: deque[tuple[str, str, float, str, float]] = deque()
+        self._prewarm_pending: set[tuple[str, str, float, str, float]] = set()
+        self._cache: dict[tuple[str, str, float, str, float], tuple[float, dict]] = {}
         self._wake = asyncio.Event()
         self._thread = ThreadPoolExecutor(1, thread_name_prefix="tts")
         self._task: asyncio.Task | None = None
@@ -186,6 +193,7 @@ class SpeechService:
             self._listeners[participant_id] = listener
             self._turns.appendleft(participant_id)
             inbox.on_background_sent = lambda: self._chunk_sent(listener)
+        self._ever_spoke.add(participant_id)
         now = time.monotonic()
         listener.waiting.append(
             Utterance(
@@ -206,6 +214,7 @@ class SpeechService:
         self._wake.set()
 
     def stop_speaking(self, participant_id: str) -> None:
+        self._ever_spoke.discard(participant_id)
         listener = self._listeners.pop(participant_id, None)
         if listener is None:
             return
@@ -221,11 +230,38 @@ class SpeechService:
             self._references[voice] = pcm
             self._wake.set()
 
+    def wants_prewarm(self, participant_id: str) -> bool:
+        return self.ready and participant_id in self._ever_spoke
+
+    def prewarm(self, *, text: str, language: str, rate: float = 1.15, voice: str = "") -> None:
+        if not self.ready or len(text) > MAX_TEXT_LENGTH:
+            return
+        language = langs.norm_code(language.split("-")[0])
+        if language not in SPOKEN_LANGS:
+            return
+        clauses = split_clauses(text)
+        if not clauses:
+            return
+        first = clauses[0]
+        clamped = round(min(MAX_RATE, max(MIN_RATE, rate)) if math.isfinite(rate) else 1.15, 2)
+        key = (first.spoken, language, clamped, voice, first.tail_sec)
+        if key in self._cache or key in self._prewarm_pending:
+            return
+        while len(self._prewarm_queue) >= MAX_PREWARM_QUEUE:
+            old = self._prewarm_queue.popleft()
+            self._prewarm_pending.discard(old)
+        self._prewarm_queue.append(key)
+        self._prewarm_pending.add(key)
+        self._wake.set()
+
     def forget_voices(self, voices: list[str]) -> None:
+        dropped = set(voices)
         for voice in voices:
             self._references.pop(voice, None)
             self._known_voices.discard(voice)
             self._forgotten.append(voice)
+        if dropped:
+            self._cache = {k: v for k, v in self._cache.items() if k[3] not in dropped}
         self._wake.set()
 
     async def _run(self) -> None:
@@ -260,10 +296,45 @@ class SpeechService:
         if listener is not None:
             await self._speak_clause(listener)
             return True
+        if self._prewarm_queue:
+            await self._synthesize_prewarm(self._prewarm_queue.popleft())
+            return True
         if self._references:
             await self._learn(next(iter(self._references)))
             return True
         return False
+
+    def _take_cached(self, key: tuple[str, str, float, str, float]) -> dict | None:
+        now = time.monotonic()
+        stale = [k for k, (at, _) in self._cache.items() if now - at > PREWARM_TTL_SEC]
+        for k in stale:
+            self._cache.pop(k, None)
+        hit = self._cache.pop(key, None)
+        return hit[1] if hit is not None else None
+
+    async def _synthesize_prewarm(self, key: tuple[str, str, float, str, float]) -> None:
+        self._prewarm_pending.discard(key)
+        if key in self._cache:
+            return
+        spoken, language, rate, voice, tail_sec = key
+        try:
+            reply = await self._call(
+                self._engine.synthesize,
+                spoken,
+                lang=language,
+                speed=rate,
+                speaker_id=voice,
+                sample_rate=SAMPLE_RATE,
+                tail_sec=tail_sec,
+            )
+        except Exception:
+            return
+        if not reply.get("ok") or not reply.get("pcm16_b64"):
+            return
+        while len(self._cache) >= MAX_PREWARM_CACHE:
+            self._cache.pop(next(iter(self._cache)))
+        self._cache[key] = (time.monotonic(), reply)
+        METRICS.inc("stity_tts_prewarm_total")
 
     async def _learn(self, voice: str) -> None:
         pcm = self._references.pop(voice)
@@ -288,6 +359,12 @@ class SpeechService:
             self._give_up(listener, utterance, "too_late", "dropped")
             return
         clause = utterance.clauses.popleft()
+        key = (clause.spoken, utterance.language, round(utterance.rate, 2), utterance.voice, clause.tail_sec)
+        cached = self._take_cached(key)
+        if cached is not None:
+            METRICS.inc("stity_tts_cache_hits_total")
+            self._deliver(listener, utterance, clause, cached)
+            return
         started = time.monotonic()
         try:
             reply = await self._call(
@@ -366,6 +443,9 @@ class SpeechService:
         self._references.clear()
         self._known_voices.clear()
         self._forgotten.clear()
+        self._prewarm_queue.clear()
+        self._prewarm_pending.clear()
+        self._cache.clear()
         while True:
             delay = min(MAX_RESTART_DELAY_SEC, self._restart_delay_sec * 2 ** min(self._failures, 10))
             self._failures += 1

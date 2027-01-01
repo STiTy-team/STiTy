@@ -51,6 +51,7 @@ class Partial(Record):
     translation: str = ""
     committed_translation: str = ""
     target_lang: str = ""
+    speaker: str = ""
 
 
 @dataclass(frozen=True)

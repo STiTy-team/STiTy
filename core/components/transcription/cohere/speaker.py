@@ -243,14 +243,14 @@ class OnlineSpeakerTracker:
             if learn and sim >= self.threshold + 0.05:
                 entry.centroid_sum = entry.centroid_sum + unit
                 entry.count += 1
-        elif len(self._entries) < self.max_speakers:
+        elif learn and len(self._entries) < self.max_speakers:
             entry = _SpeakerEntry(
                 label=f"Speaker {len(self._entries) + 1}",
                 centroid_sum=unit.copy(),
             )
             self._entries.append(entry)
             matched = True
-        if entry is None:
+        else:
             return ""
         if learn and matched and lang and lang_margin >= self.learn_margin:
             entry.langs[lang] += 1

@@ -150,6 +150,50 @@ class OverlapRecoveryStreamTests(unittest.TestCase):
         self.assertEqual(rec.commit_reason, "overlap")
         self.assertAlmostEqual(rec.decision_audio_sec, 2.0, places=2)
 
+    def test_learn_false_never_mints_phantom_speakers(self):
+        from core.components.transcription.cohere.speaker import OnlineSpeakerTracker
+
+        tracker = OnlineSpeakerTracker(threshold=0.5)
+        v1 = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
+        v2 = np.array([0.0, 1.0, 0.0, 0.0], dtype=np.float32)
+        self.assertEqual(tracker.assign_vector(v1, learn=False), "")
+        self.assertEqual(tracker.speaker_count, 0)
+        self.assertEqual(tracker.assign_vector(v1, learn=True), "Speaker 1")
+        self.assertEqual(tracker.assign_vector(v1, learn=False), "Speaker 1")
+        self.assertEqual(tracker.assign_vector(v2, learn=False), "")
+        self.assertEqual(tracker.speaker_count, 1)
+
+    def test_overlap_transcribed_preserves_primary_commit_controller(self):
+        import asyncio
+        from core.components.registry import Transcribed
+        from core.pipeline.revising_processor import RevisingTranslationProcessor
+
+        class _FakeTrans:
+            def start(self, **_):
+                pass
+
+            async def translate(self, text, target_lang, src_lang=None, **_):
+                return f"[{target_lang}] {text}", src_lang or "en"
+
+        proc = RevisingTranslationProcessor({"translation": _FakeTrans()}, settings={"context_with_speakers": True})
+        proc.start(languages=["ko", "en"], target_lang="ko")
+        proc.controller.spoken_tokens = ["On", "Thursdays"]
+        proc.controller.last_src = "목요일은 거의 항상"
+        ov = Transcribed(
+            original="Someone pulled some strings.",
+            language="en",
+            commit_reason="overlap",
+            decision_audio_sec=5.0,
+            committed_elapsed_sec=5.1,
+            speaker="Speaker 2",
+        )
+        res = asyncio.run(proc.process(ov))
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0].speaker, "Speaker 2")
+        self.assertEqual(res[0].commit_reason, "overlap")
+        self.assertEqual(proc.controller.spoken_tokens, ["On", "Thursdays"])
+        self.assertEqual(proc.controller.last_src, "목요일은 거의 항상")
+
 
 if __name__ == "__main__":
     unittest.main()

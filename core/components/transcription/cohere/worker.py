@@ -1151,6 +1151,14 @@ class LocalAgreementStream:
                 ):
                     continue
                 spk = getattr(self.model, "speaker", "") or ""
+                if self.speaker_tracker is not None and self.speaker_diarization:
+                    vec = getattr(self.model, "last_speaker_vec", None)
+                    margin = float(getattr(self.model, "last_lang_margin", 0.0) or 0.0)
+                    assigned = self.speaker_tracker.assign_vector(
+                        vec, lang=cand_lang, lang_margin=margin, learn=True
+                    )
+                    if assigned:
+                        spk = assigned
                 self._secondary_queue.append(
                     {
                         "text": text,

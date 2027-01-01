@@ -24,7 +24,7 @@ from app.services.copilot import CopilotCollector
 from app.services.echo import RoomEcho
 from app.services.metrics import METRICS
 from app.services.recording import RoomRecorder
-from app.services.speech import RoomVoices
+from app.services.speech import RoomVoices, SpeechService
 
 log = logging.getLogger(__name__)
 
@@ -261,9 +261,11 @@ class TranslationWorker:
         lang: str,
         processor: Processor,
         copilot: CopilotCollector | None = None,
+        speech: SpeechService | None = None,
     ):
         self._conversation = conversation
         self._copilot = copilot
+        self._speech = speech
         self._lang = lang
         self._processor = processor
         self._inbox = LineInbox(on_put=self._expect, on_shed=self._shed)
@@ -492,6 +494,27 @@ class TranslationWorker:
         if isinstance(output, Translated):
             self._count(output)
             self._note(published)
+            self._prewarm_speech(output)
+
+    def _prewarm_speech(self, output: Translated) -> None:
+        if (
+            self._speech is None
+            or output.unclear
+            or not output.translation.strip()
+            or len(self._conversation.participants) != 1
+        ):
+            return
+        participant_id = next(iter(self._conversation.participants))
+        if not self._speech.wants_prewarm(participant_id):
+            return
+        voices = self._conversation.voices
+        voice = voices.key(output.speaker) if voices is not None and output.speaker else ""
+        self._speech.prewarm(
+            text=output.translation,
+            language=self._lang,
+            rate=1.15,
+            voice=voice,
+        )
 
     def _without_held(self, partial: Partial) -> Partial:
         held = " ".join(piece.translation for _, piece in self._held)
