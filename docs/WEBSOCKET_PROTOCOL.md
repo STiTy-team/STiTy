@@ -35,7 +35,7 @@ The contract between the conversation server (`server/`, message models in
 | `partial` | `text`, `language`, `seq` | Uncommitted text so far; the next `partial` or `final` replaces it. An empty one with no `final` before it means the line was dropped |
 | `final` | `segmentId`, `start`, `end`, `original`, `translation`, `language`, `targetLang`, `commitReason`, `pending`? | Committed segment, one per requested target |
 | `fold` | `segmentId`, `targetLang`, `original`, `replacement` | A brig pipeline retracts a duplicate: the `final` with that `segmentId` shrinks to `replacement`, or disappears when `replacement` is empty |
-| `audio_hint` | `hint` | This phone's microphone: `move_closer`, `audio_clipping`, or `""` when it is fine again. Sent only on change, and only if the server has hints on |
+| `audio_hint` | `hint` | This phone's microphone: `move_closer`, `audio_clipping`, or `""` when it is fine again. Each hint is sent once per conversation, and only if the server has hints on |
 
 `topic` (up to 120 characters) and `glossary` (up to 32 terms of 48, `"term"` or `"term=translation"`)
 belong to the whole room and guide its translations; `""` and `[]` clear them.

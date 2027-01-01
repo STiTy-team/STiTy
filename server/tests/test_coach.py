@@ -49,11 +49,26 @@ class MicCoachTests(unittest.TestCase):
         self.assertEqual(self.say(mic, 10, 0.3), [])
         self.assertEqual(self.say(mic, 1.5, 0.012), [])
 
-    def test_a_hint_is_sent_again_after_a_pause(self):
+    def test_each_hint_is_given_only_once(self):
+        mic = MicCoach()
+        for _ in range(3):
+            self.say(mic, 12, 0.012)
+            heard = self.say(mic, 12, 0.3)
+        self.assertEqual(heard, [])
+        self.assertEqual(self.say(mic, 10, 8.0), ["audio_clipping"])
+
+    def test_a_hint_stays_long_enough_to_be_read(self):
+        mic = MicCoach()
+        while not self.say(mic, 0.2, 0.012):
+            pass
+        self.assertEqual(self.say(mic, 9, 0.3), [])
+        self.assertEqual(self.say(mic, 3, 0.3), [""])
+
+    def test_a_pause_takes_the_hint_away_for_good(self):
         mic = MicCoach()
         self.say(mic, 12, 0.012)
         self.now += 5
-        self.assertEqual(self.say(mic, 12, 0.012), ["move_closer"])
+        self.assertEqual(self.say(mic, 12, 0.012), [""])
 
     def test_odd_packet_sizes_give_the_same_answer(self):
         self.assertEqual(self.say(MicCoach(), 12, 0.012, frame=1999), ["move_closer"])

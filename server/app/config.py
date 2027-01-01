@@ -44,7 +44,7 @@ class CopilotSettings(BaseModel):
 
 
 class AudioHintSettings(BaseModel):
-    enabled: bool = False
+    enabled: bool = True
 
 
 class TtsSettings(BaseModel):

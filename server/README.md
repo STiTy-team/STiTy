@@ -190,8 +190,9 @@ seats run out. There is no limit on people per room or on connections.
 
 ## Microphone hints
 
-Off by default; `STITY_AUDIO_HINTS__ENABLED=true` turns them on. The server then tells a phone whose
-speech has been too quiet or clipped for most of the last 5 s, and tells it again when that ends.
+On by default; `STITY_AUDIO_HINTS__ENABLED=false` turns them off. The server tells a phone whose speech
+has been too quiet or clipped for most of the last 5 s, and tells it again when that ends, after 10 s at
+the earliest. Each of the two hints is given once per person and conversation, so people keep reading them.
 Loud background noise is not reported: the level meter cannot tell it from speech.
 
 ## Speech
