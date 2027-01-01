@@ -76,7 +76,6 @@ class RevisingTranslationProcessor(Processor):
         self.memory = ConversationMemory()
         self.memory.reset(languages=languages, target_lang=target_lang)
         self.controller = CommitController(self.cfg_settings)
-        self._unrepaired = ("", "")
 
     def set_emitter(self, emit) -> None:
         self._emit = emit
@@ -362,7 +361,7 @@ class RevisingTranslationProcessor(Processor):
             return []
         lang = item.language or detected or ""
         draft_text, numbers_kept = await self._keep_numbers(
-            open_src, draft_text, item.language, self.controller.spoken_tokens, context
+            open_src, draft_text, item.language, self.controller.spoken_tokens, context, self.controller.tried_numbers
         )
         new_tokens, provisional_tail = self.controller.evaluate_draft(
             open_src, n_words, draft_text, lang, clause_cut=clause_cut, hold=not numbers_kept
@@ -400,18 +399,25 @@ class RevisingTranslationProcessor(Processor):
         return out
 
     async def _keep_numbers(
-        self, source: str, draft: str, language: str, spoken: list[str], context: list[str]
+        self,
+        source: str,
+        draft: str,
+        language: str,
+        spoken: list[str],
+        context: list[str],
+        tried: set[float],
     ) -> tuple[str, bool]:
         already = " ".join(spoken)
         if (
             not self.cfg_settings["number_check"]
             or language == self.target_lang
             or not draft.strip()
-            or check_numbers(source, f"{already} {draft}").ok
         ):
             return draft, True
-        if (source, draft) == self._unrepaired:
-            return draft, False
+        missing = set(check_numbers(source, f"{already} {draft}").missing)
+        if missing <= tried:
+            return draft, True
+        tried |= missing
         kw = {"prefix": already} if self.cfg_settings["force_prefix"] and already else {}
         try:
             reply, _ = await asyncio.wait_for(
@@ -423,23 +429,28 @@ class RevisingTranslationProcessor(Processor):
         except Exception as e:
             log.warning("[NUMBER-CHECK] second try failed: %r", e)
             reply = ""
-        if reply.strip() and check_numbers(source, f"{already} {reply}").ok:
+        reply = reply.strip()
+        if spoken and not self.cfg_settings["force_prefix"]:
+            reply = " ".join(align_unspoken_suffix(spoken, reply.split()))
+        if reply and check_numbers(source, f"{already} {reply}").ok:
             log.info("[NUMBER-CHECK] repaired a %s line", language)
-            return reply.strip(), True
+            return reply, True
         log.info("[NUMBER-CHECK] could not repair a %s line", language)
-        self._unrepaired = (source, draft)
         return draft, False
 
     async def _final_numbers(
-        self, item: Transcribed, translated: Translated, spoken: list[str], context: list[str]
+        self,
+        item: Transcribed,
+        translated: Translated,
+        spoken: list[str],
+        context: list[str],
+        tried: set[float],
     ) -> Translated:
         text, _ = await self._keep_numbers(
-            item.original, translated.translation, item.language, spoken, context
+            item.original, translated.translation, item.language, spoken, context, tried
         )
         if text == translated.translation:
             return translated
-        if spoken and not self.cfg_settings["force_prefix"]:
-            text = " ".join(align_unspoken_suffix(spoken, text.split()))
         return dataclasses.replace(translated, translation=text, translated_elapsed_sec=timing.elapsed())
 
     async def _process_transcribed(self, item: Transcribed) -> Translated:
@@ -454,10 +465,11 @@ class RevisingTranslationProcessor(Processor):
             translated = await stages.translate(
                 self.parts, item, target_lang=self.target_lang, context=context
             )
-            translated = await self._final_numbers(item, translated, [], context)
+            translated = await self._final_numbers(item, translated, [], context, set())
             self.memory.record_translation(item.original, translated.translation)
             return translated
         spoken = list(self.controller.spoken_tokens)
+        tried = set(self.controller.tried_numbers)
         action = self.controller.reconcile_early_commit(item.original)
         last_src = self.controller.last_src
         last_draft = self.controller.last_draft_text
@@ -516,7 +528,7 @@ class RevisingTranslationProcessor(Processor):
                 translated_elapsed_sec=timing.elapsed(),
                 speaker=item.speaker,
             )
-            res = await self._final_numbers(item, res, spoken, context)
+            res = await self._final_numbers(item, res, spoken, context, tried)
             self.memory.record_translation(item.original, " ".join([*spoken, res.translation]).strip())
             return dataclasses.replace(res, unclear=True) if unclear and res.translation else res
         translator = self.parts.get("translation")
@@ -539,7 +551,7 @@ class RevisingTranslationProcessor(Processor):
                 translated_elapsed_sec=timing.elapsed(),
                 speaker=item.speaker,
             )
-            res = await self._final_numbers(item, res, spoken, context)
+            res = await self._final_numbers(item, res, spoken, context, tried)
             self.memory.record_translation(item.original, " ".join([*spoken, res.translation]).strip())
             return res
         translated = await stages.translate(
@@ -548,6 +560,6 @@ class RevisingTranslationProcessor(Processor):
         if spoken and translated.target_lang == self.target_lang:
             suffix = align_unspoken_suffix(spoken, translated.translation.split())
             translated = dataclasses.replace(translated, translation=" ".join(suffix))
-        translated = await self._final_numbers(item, translated, spoken, context)
+        translated = await self._final_numbers(item, translated, spoken, context, tried)
         self.memory.record_translation(item.original, " ".join([*spoken, translated.translation]).strip())
         return dataclasses.replace(translated, unclear=True) if unclear and translated.translation else translated

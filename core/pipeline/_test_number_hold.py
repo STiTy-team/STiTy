@@ -73,6 +73,20 @@ class NumberHoldTests(unittest.TestCase):
         self.assertEqual(len(asked), 2)
         self.assertEqual(said, [WRONG])
 
+    def test_a_number_that_stays_missing_holds_back_only_one_draft(self):
+        asked, said = _run(WRONG, _ready(), _ready(), _ready(), early_speak=True)
+        self.assertLessEqual(len(asked), 2)
+
+    def test_a_repair_never_empties_a_line_that_was_partly_spoken(self):
+        translator = _Translator("Three and two.")
+        processor = RevisingTranslationProcessor(
+            {"translation": translator}, settings={"number_check": True, "force_prefix": False}
+        )
+        processor.start(languages=["ko", "en"], target_lang="en")
+        processor.controller.spoken_tokens = ["Then", "I", "would", "like", "cold", "noodles,"]
+        out = asyncio.run(processor.process(_final()))
+        self.assertTrue(out[0].translation)
+
     def test_the_check_is_off_by_default(self):
         asked, said = _run(RIGHT, _final(), number_check=False)
         self.assertEqual((asked, said), ([SOURCE], [WRONG]))

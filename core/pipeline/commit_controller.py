@@ -196,6 +196,7 @@ class CommitController:
         self.seen_clause_src = ""
         self.seen_clause_step = -1
         self.held = False
+        self.tried_numbers: set[float] = set()
 
     def reconcile_early_commit(self, final_original: str) -> str:
         if not self.early_emitted_src or not final_original.strip():

@@ -66,8 +66,10 @@ SCALES = {"thousand": 10**3, "million": 10**6, "billion": 10**9, "trillion": 10*
 NUMBER_WORDS = {*ONES, *TENS, *SCALES, "hundred"}
 ALIASES = {
     "once": (1,), "single": (1,), "twice": (2,), "double": (2,), "both": (2,), "couple": (2,),
+    "doubled": (2,), "doubles": (2,), "twofold": (2,), "tripled": (3,), "other": (2,), "clock": (24,),
+    "yesterday": (2,), "tomorrow": (2,), "halved": (50, 0.5),
     "pair": (2,), "either": (2,), "triple": (3,), "thrice": (3,), "fortnight": (2, 14),
-    "dozen": (12,), "half": (0.5, 30, 6), "quarter": (15, 3, 4, 25), "hour": (60,), "day": (24,),
+    "dozen": (12,), "half": (0.5, 30, 6, 50), "quarter": (15, 3, 4, 25, 45), "hour": (60,), "day": (24,),
     "week": (7,), "year": (12, 365), "century": (100,), "noon": (12,), "midnight": (12, 24),
     "sophomore": (2,), "junior": (3,), "senior": (4,), "teens": (10,), "completely": (100,),
     "totally": (100,), "absolutely": (100,),
@@ -87,7 +89,7 @@ ORDINAL_WORDS = {
     )
 } | {"thirtieth": 30}  # fmt: skip
 KOREAN_ALIASES = {
-    "반": (0.5, 30, 6), "일주일": (7, 1), "하루": (24, 1), "양쪽": (2,), "둘다": (2,), "부부": (2,),
+    "반": (0.5, 30, 6, 50), "모레": (2,), "그저께": (2,), "격주": (2,), "일주일": (7, 1), "하루": (24, 1), "양쪽": (2,), "둘다": (2,), "부부": (2,),
     "두어": (2,), "정오": (12,), "자정": (12, 24), "세기": (100,), "다스": (12,), "시간": (60,),
 }  # fmt: skip
 SCALE_LETTERS = {"k": 10**3, "thousand": 10**3, "million": 10**6, "m": 10**6, "billion": 10**9, "b": 10**9, "hundred": 100, "trillion": 10**12}
@@ -98,8 +100,14 @@ NOT_A_QUANTITY = re.compile(
     r"\b0\d{1,2}[-. ]\d{3,4}[-. ]\d{4,5}\b|\b\d{5,}-\d+\b|\b24/7\b|\b[A-Za-z]+-?\d+\b|\b0\d+\b|\b\d+(?:\.\d+){2,}\b|(?<!\d)[12] ?차(?![가-힣]*로)"
 )
 HALF_PAST = re.compile(
-    r"\bhalf (?:past )?(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b", re.IGNORECASE
+    r"\bhalf (?:past )?(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b"
+    r"(?=\s*(?:$|[.,?!]|tomorrow|today|tonight|on|at|or|then|works|this|next|in the))",
+    re.IGNORECASE,
 )
+TO_HOUR = re.compile(r"\b([a-z]+) to ([a-z]+|\d{1,2})\b")
+AND_A_HALF = re.compile(r"\b([a-z]+|\d+) and a half(?: (hundred|thousand|million|billion))?")
+LIMITED_COUNTERS = {"시": 24, "월": 12, "일": 31}
+FOUR_NOT_YES = ("명", "시", "살", "마리", "개월")
 CLOCK = re.compile(r"(?<!\d)(\d{1,2}):(\d{2})(?!\d)")
 HOUR_24 = re.compile(r"(?<!\d)(1[3-9]|2[0-3]) ?시(?!간)")
 
@@ -111,6 +119,7 @@ class Reading:
     start: int = 0
     end: int = 0
     written: str = ""
+    parts: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -123,24 +132,31 @@ class NumberCheckResult:
 
 
 def check_numbers(source: str, translation: str) -> NumberCheckResult:
-    wanted = stated(source)
+    wanted = _certain(source)
     if not wanted or not translation.strip():
         return NumberCheckResult()
     found = possible(translation)
-    return NumberCheckResult(tuple(v for v in dict.fromkeys(wanted) if v not in found))
+    return NumberCheckResult(
+        tuple(dict.fromkeys(r.value for r in wanted if r.value not in found and not found.intersection(r.parts)))
+    )
 
 
 def stated(text: str) -> list[float]:
+    return [reading.value for reading in _certain(text)]
+
+
+def _certain(text: str) -> list[Reading]:
     text = NOT_A_QUANTITY.sub(" ", _without_commas(text))
     values: list[float] = []
     for match in CLOCK.finditer(text):
-        values += [float(match[1]), float(match[2])]
+        hour = float(match[1])
+        values += [hour - 12 if hour > 12 else hour, float(match[2])]
     text = CLOCK.sub(" ", text)
     text = _take_amounts(text, values)
     values += _digits(text)
-    values += [r.value for r in _korean(text) if r.certain]
-    values += [r.value for r in _english(text) if r.certain]
-    return [v for v in values if v >= 2]
+    readings = [Reading(v, True) for v in values]
+    readings += [r for r in [*_korean(text), *_english(text)] if r.certain]
+    return [r for r in readings if r.value >= 2]
 
 
 def with_digits(text: str) -> str:
@@ -167,6 +183,13 @@ def possible(text: str) -> set[float]:
     values += [float(run) for run in re.findall(r"\d+", text)]
     values += [r.value for r in _korean(rest)]
     values += [r.value for r in _english(rest)]
+    for minutes, hour in TO_HOUR.findall(text.lower()):
+        after = ONES.get(hour) or int(hour) if hour in ONES or hour.isdigit() else 0
+        before = {"quarter": 15, "half": 30}.get(minutes) or ONES.get(minutes) or TENS.get(minutes) or 0
+        values += [after - 1, 60 - before]
+    for whole, scale in AND_A_HALF.findall(text.lower()):
+        number = ONES.get(whole, int(whole) if whole.isdigit() else 0) + 0.5
+        values += [number * SCALE_LETTERS.get(scale, 1)]
     for word in re.findall(r"[a-z]+", text.lower()):
         singular = word[:-3] + "y" if word == "centuries" else word.removesuffix("s")
         values += [*ALIASES.get(word, ()), *ALIASES.get(singular, ())]
@@ -198,6 +221,13 @@ def _take_amounts(text: str, values: list[float]) -> str:
         lambda m: values.append(round(float(m[1]) * {**BIG, **SMALL}[m[2]], 2)) or " ",
         text,
     )
+    def take_mixed(match: re.Match) -> str:
+        if not _well_formed(match[3]):
+            return match[0]
+        values.append(float(int(match[1]) * BIG[match[2]] + sino_to_int(match[3])))
+        return " "
+
+    text = re.sub(rf"(\d+)([만억])\s*([{SINO_CHARS}]{{2,}})(?=\s*{COUNTER})", take_mixed, text)
     return AMOUNT.sub(take, text)
 
 
@@ -247,6 +277,7 @@ def _korean(text: str) -> list[Reading]:
 
 def _sino_run(tokens: list[tuple[str, bool]], at: int, found: list[Reading]) -> int:
     numeral, used = "", 0
+    pieces: list[str] = []
     while at + used < len(tokens):
         word, closed = tokens[at + used]
         if not word or not re.fullmatch(f"[{SINO_CHARS}]+", word):
@@ -254,6 +285,7 @@ def _sino_run(tokens: list[tuple[str, bool]], at: int, found: list[Reading]) -> 
         if numeral and not _well_formed(numeral + word):
             break
         numeral, used = numeral + word, used + 1
+        pieces.append(word)
         if closed:
             break
     after, _ = tokens[at + used] if at + used < len(tokens) and not (used and tokens[at + used - 1][1]) else ("", True)
@@ -263,6 +295,7 @@ def _sino_run(tokens: list[tuple[str, bool]], at: int, found: list[Reading]) -> 
     if glued and (not numeral or _well_formed(numeral + glued[1])):
         rest = after[len(glued[1]) :]
         numeral, used = numeral + glued[1], used + 1
+        pieces.append(glued[1])
         counter, split = (glued[2] if glued.re.groups > 1 else ""), False
     else:
         match = re.match(rf"{COUNTER}{ENDING}$", after)
@@ -283,7 +316,13 @@ def _sino_run(tokens: list[tuple[str, bool]], at: int, found: list[Reading]) -> 
         if not counter and numeral.endswith("일"):
             certain = False
             found.append(Reading(float(sino_to_int(numeral[:-1])), False))
-    found.append(Reading(value, certain, at, at + used, f"{value:.0f}{rest}"))
+    full_years = len(pieces) > 1 and pieces[0] == "만" and counter != "원"
+    this_one = len(pieces) > 1 and pieces[0] == "이"
+    too_big = value > LIMITED_COUNTERS.get(counter, value)
+    countless = numeral == "오만" and counter == "가지"
+    certain = certain and not (full_years or this_one or too_big or countless)
+    parts = tuple(float(sino_to_int(p) or 0) for p in pieces) if len(pieces) > 1 else ()
+    found.append(Reading(value, certain, at, at + used, f"{value:.0f}{rest}", parts))
     return used
 
 
@@ -302,10 +341,19 @@ def _native(tokens: list[tuple[str, bool]], at: int, found: list[Reading]) -> No
         if word.startswith(name):
             found.append(Reading(float(value), False))
             return
+    if word in NATIVE_TENS and not closed:
+        joined = re.fullmatch(rf"({'|'.join(NATIVE_ONES)}){COUNTER}?{ENDING}", after)
+        later = tokens[at + 2][0] if at + 2 < len(tokens) else ""
+        if joined and (joined[2] or re.match(rf"{COUNTER}{ENDING}$", later)):
+            value = NATIVE_TENS[word] + NATIVE_ONES[joined[1]]
+            tokens[at + 1] = ("", True)
+            found.append(Reading(float(value), True, at, at + 2, f"{value}{after[len(joined[1]) :]}"))
+            return
     value = _native_value(word)
     if value is not None:
         match = re.match(rf"{COUNTER}{ENDING}$", after)
         counted = bool(match) and match[1] not in NOT_COUNTED_NATIVELY
+        counted = counted and (word != "네" or match[1] in FOUR_NOT_YES)
         found.append(Reading(float(value), counted or word in STANDALONE, at, at + 1, str(value)))
         return
     match = re.fullmatch(rf"{NATIVE}{COUNTER}?(번째|째)?{ENDING}", word)
@@ -318,7 +366,7 @@ def _native(tokens: list[tuple[str, bool]], at: int, found: list[Reading]) -> No
             found.append(Reading(float(value), certain, at, at + 1, f"{value}{word[len(match[1]) :]}"))
         return
     match = GLUED_COUNT.fullmatch(word) or GLUED_ORDER.fullmatch(word)
-    if match and not LOANWORDS_IN_SET.search(word):
+    if match and not LOANWORDS_IN_SET.search(word) and not word[: match.start(1)].endswith("만"):
         value = _native_value(match[1])
         written = f"{word[: match.start(1)]} {value}{word[match.end(1) :]}"
         found.append(Reading(float(value), True, at, at + 1, written))
@@ -347,7 +395,10 @@ def _english(text: str) -> list[Reading]:
             end += 1
         before = words[at - 1] if at else ""
         after = words[end] if end < len(words) else ""
-        values, certain = _english_values(words[at:end], before=before, after=after)
+        values, certain = _english_values(words[at:end], after=after)
+        hyphenated = text[spans[end - 1].end() :].startswith("-") and end - at > 1
+        loose = before in ("or", "to", "cloud") or after in ("or", "to") or words[end : end + 3] == ["and", "a", "half"]
+        certain = certain and not hyphenated and not loose
         found += [
             Reading(float(v), certain, spans[at].start(), spans[end - 1].end(), f"{v:g}" if v < 10**6 else f"{v:.0f}")
             for v in values
@@ -365,7 +416,7 @@ def _continues(words: list[str], at: int) -> bool:
     )
 
 
-def _english_values(run: list[str], *, before: str, after: str) -> tuple[list[float], bool]:
+def _english_values(run: list[str], *, after: str) -> tuple[list[float], bool]:
     if "point" in run:
         cut = run.index("point")
         whole = _english_pieces(run[:cut])
@@ -377,7 +428,7 @@ def _english_values(run: list[str], *, before: str, after: str) -> tuple[list[fl
     pieces = _english_pieces(run)
     if len(pieces) == 1:
         bare_scale = run[0] not in ONES and run[0] not in TENS
-        return pieces, after not in ORDINAL_WORDS and (not bare_scale or before in ("a", "an"))
+        return pieces, after not in ORDINAL_WORDS and not bare_scale
     joined = [int("".join(map(str, pieces)))] if len(pieces) <= 4 else []
     return pieces + joined, False
 
