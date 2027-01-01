@@ -4,7 +4,8 @@ import inspect
 import time
 
 from core.components.registry import Partial, Transcribed, Translated
-from core.utils import timing, turns
+from core.components.translation.number_check import check_numbers, with_digits
+from core.utils import logging, timing, turns
 
 from . import stages
 from .base import Processor
@@ -26,6 +27,8 @@ from .quality_gate import (
 )
 
 DRAFT_PATIENCE_SEC = 4.0
+
+log = logging.getLogger(__name__)
 
 DEFAULTS = {
     "agree_k": 2,
@@ -54,7 +57,9 @@ DEFAULTS = {
     "context_with_translations": False,
     "context_with_speakers": False,
     "stream_drafts": False,
+    "number_check": False,
 }
+NUMBER_RETRY_SEC = 1.5
 
 
 class RevisingTranslationProcessor(Processor):
@@ -71,6 +76,7 @@ class RevisingTranslationProcessor(Processor):
         self.memory = ConversationMemory()
         self.memory.reset(languages=languages, target_lang=target_lang)
         self.controller = CommitController(self.cfg_settings)
+        self._unrepaired = ("", "")
 
     def set_emitter(self, emit) -> None:
         self._emit = emit
@@ -116,7 +122,7 @@ class RevisingTranslationProcessor(Processor):
         lang: str,
         now: float,
     ) -> Translated | None:
-        if not self.cfg_settings["early_speak"] or self.controller.early_emitted_src:
+        if not self.cfg_settings["early_speak"] or self.controller.early_emitted_src or self.controller.held:
             return None
         ready_end = item.ready_end.strip()
         if not ready_end and item.ready_end_eol.strip() and item.vad_silence_sec >= VAD_EARLY_SILENCE_SEC:
@@ -311,16 +317,17 @@ class RevisingTranslationProcessor(Processor):
                 )
 
             kw["on_delta"] = on_delta
+        context = self.memory.context_snapshot(
+            with_translations=self.cfg_settings["context_with_translations"],
+            with_speakers=self.cfg_settings["context_with_speakers"],
+        )
         try:
             draft_text, detected = await asyncio.wait_for(
                 translator.translate(
                     open_src,
                     self.target_lang,
                     item.language or None,
-                    context=self.memory.context_snapshot(
-                        with_translations=self.cfg_settings["context_with_translations"],
-                        with_speakers=self.cfg_settings["context_with_speakers"],
-                    ),
+                    context=context,
                     **kw,
                 ),
                 DRAFT_PATIENCE_SEC,
@@ -354,8 +361,11 @@ class RevisingTranslationProcessor(Processor):
                 ]
             return []
         lang = item.language or detected or ""
+        draft_text, numbers_kept = await self._keep_numbers(
+            open_src, draft_text, item.language, self.controller.spoken_tokens, context
+        )
         new_tokens, provisional_tail = self.controller.evaluate_draft(
-            open_src, n_words, draft_text, lang, clause_cut=clause_cut
+            open_src, n_words, draft_text, lang, clause_cut=clause_cut, hold=not numbers_kept
         )
         out: list = []
         if new_tokens:
@@ -389,6 +399,49 @@ class RevisingTranslationProcessor(Processor):
         )
         return out
 
+    async def _keep_numbers(
+        self, source: str, draft: str, language: str, spoken: list[str], context: list[str]
+    ) -> tuple[str, bool]:
+        already = " ".join(spoken)
+        if (
+            not self.cfg_settings["number_check"]
+            or language == self.target_lang
+            or not draft.strip()
+            or check_numbers(source, f"{already} {draft}").ok
+        ):
+            return draft, True
+        if (source, draft) == self._unrepaired:
+            return draft, False
+        kw = {"prefix": already} if self.cfg_settings["force_prefix"] and already else {}
+        try:
+            reply, _ = await asyncio.wait_for(
+                self.parts["translation"].translate(
+                    with_digits(source), self.target_lang, language or None, context=context, **kw
+                ),
+                NUMBER_RETRY_SEC,
+            )
+        except Exception as e:
+            log.warning("[NUMBER-CHECK] second try failed: %r", e)
+            reply = ""
+        if reply.strip() and check_numbers(source, f"{already} {reply}").ok:
+            log.info("[NUMBER-CHECK] repaired a %s line", language)
+            return reply.strip(), True
+        log.info("[NUMBER-CHECK] could not repair a %s line", language)
+        self._unrepaired = (source, draft)
+        return draft, False
+
+    async def _final_numbers(
+        self, item: Transcribed, translated: Translated, spoken: list[str], context: list[str]
+    ) -> Translated:
+        text, _ = await self._keep_numbers(
+            item.original, translated.translation, item.language, spoken, context
+        )
+        if text == translated.translation:
+            return translated
+        if spoken and not self.cfg_settings["force_prefix"]:
+            text = " ".join(align_unspoken_suffix(spoken, text.split()))
+        return dataclasses.replace(translated, translation=text, translated_elapsed_sec=timing.elapsed())
+
     async def _process_transcribed(self, item: Transcribed) -> Translated:
         if item.commit_reason == "overlap":
             context = self.memory.context_snapshot(
@@ -401,6 +454,7 @@ class RevisingTranslationProcessor(Processor):
             translated = await stages.translate(
                 self.parts, item, target_lang=self.target_lang, context=context
             )
+            translated = await self._final_numbers(item, translated, [], context)
             self.memory.record_translation(item.original, translated.translation)
             return translated
         spoken = list(self.controller.spoken_tokens)
@@ -451,7 +505,6 @@ class RevisingTranslationProcessor(Processor):
             text_out = last_draft
             if not use_prefix and spoken:
                 text_out = " ".join(align_unspoken_suffix(spoken, text_out.split()))
-            self.memory.record_translation(item.original, " ".join([*spoken, text_out]).strip())
             res = Translated(
                 original=item.original,
                 translation=text_out,
@@ -463,6 +516,8 @@ class RevisingTranslationProcessor(Processor):
                 translated_elapsed_sec=timing.elapsed(),
                 speaker=item.speaker,
             )
+            res = await self._final_numbers(item, res, spoken, context)
+            self.memory.record_translation(item.original, " ".join([*spoken, res.translation]).strip())
             return dataclasses.replace(res, unclear=True) if unclear and res.translation else res
         translator = self.parts.get("translation")
         if use_prefix and translator is not None and self.target_lang and item.language != self.target_lang:
@@ -473,8 +528,7 @@ class RevisingTranslationProcessor(Processor):
                 context=context,
                 prefix=" ".join(spoken),
             )
-            self.memory.record_translation(item.original, " ".join([*spoken, cont.strip()]).strip())
-            return Translated(
+            res = Translated(
                 original=item.original,
                 translation=cont.strip(),
                 language=item.language or detected or "",
@@ -485,11 +539,15 @@ class RevisingTranslationProcessor(Processor):
                 translated_elapsed_sec=timing.elapsed(),
                 speaker=item.speaker,
             )
+            res = await self._final_numbers(item, res, spoken, context)
+            self.memory.record_translation(item.original, " ".join([*spoken, res.translation]).strip())
+            return res
         translated = await stages.translate(
             self.parts, item, target_lang=self.target_lang, context=context
         )
         if spoken and translated.target_lang == self.target_lang:
             suffix = align_unspoken_suffix(spoken, translated.translation.split())
             translated = dataclasses.replace(translated, translation=" ".join(suffix))
+        translated = await self._final_numbers(item, translated, spoken, context)
         self.memory.record_translation(item.original, " ".join([*spoken, translated.translation]).strip())
         return dataclasses.replace(translated, unclear=True) if unclear and translated.translation else translated

@@ -82,6 +82,7 @@ class RevisingCascadePipeline(Pipeline):
         "context_with_translations": ("context_with_translations", bool),
         "context_with_speakers": ("context_with_speakers", bool),
         "stream_drafts": ("stream_drafts", bool),
+        "number_check": ("number_check", bool),
     }
 
     @classmethod

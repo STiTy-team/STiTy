@@ -195,6 +195,7 @@ class CommitController:
         self.clause_emitted_words = 0
         self.seen_clause_src = ""
         self.seen_clause_step = -1
+        self.held = False
 
     def reconcile_early_commit(self, final_original: str) -> str:
         if not self.early_emitted_src or not final_original.strip():
@@ -214,6 +215,7 @@ class CommitController:
         if (
             clause_cut <= self.clause_emitted_words
             or not self.last_draft_text
+            or self.held
             or has_unstable_number_tail(open_src)
         ):
             return []
@@ -236,15 +238,20 @@ class CommitController:
         lang: str,
         *,
         clause_cut: int = 0,
+        hold: bool = False,
     ) -> tuple[list[str], str]:
         self.last_src = open_src
         self.last_src_words = n_words
         self.last_draft_text = draft_text.strip()
         self.last_draft_lang = lang
+        self.held = hold
         if not self.last_draft_text:
             return [], ""
         force_prefix = self.settings.get("force_prefix", False)
         draft_tokens = self.last_draft_text.split()
+        if hold:
+            tail = draft_tokens if force_prefix else align_unspoken_suffix(self.spoken_tokens, draft_tokens)
+            return [], " ".join(tail)
         if clause_cut > 0 and not has_unstable_number_tail(open_src):
             new_tokens = draft_tokens if force_prefix else align_unspoken_suffix(self.spoken_tokens, draft_tokens)
             if turns.word_count(" ".join(new_tokens)) >= 2:

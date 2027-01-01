@@ -29,6 +29,7 @@ pipeline:
   translate_mixed: true
   context_with_translations: true
   context_with_speakers: true
+  number_check: true
   stream_drafts: true
   transcription:
     name: cohere
