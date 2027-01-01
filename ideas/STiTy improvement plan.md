@@ -17,22 +17,25 @@
 
 # Order of work from 1 January 2027
 
-Set after the merge, from both documents, the counts in ledger 230 to 234 and what one laptop without phones can test.
+Set again at 23:30 on 1 January, after the TinyASR research and ledger 235 to 246.
 
-**Rule since ledger 240:** STiTy is one system without choices. A tested idea joins it or is dropped, never added as an option. When results conflict, the simpler design wins.
+**Rule:** STiTy is one system without choices. A tested idea joins it or is dropped, never added as an option. When results conflict, the simpler design wins. That is why removals come first here and new models last.
 
-| Order | What | Items | Why here |
-| --- | --- | --- | --- |
-| 1 | Small faults: done but FA-16 | FA-4, FA-5, FA-13, FA-14, FA-16 | The rest of FA is done. These spoil tests |
-| 2 | Done: build number and one log row per line | F0-s1, F2-a | Otherwise the next test with people ends in guesses |
-| 3 | Main repairs done: one steady voice per person | F2-b to F2-i | The most striking fault people reported |
-| 4 | Short sounds and music: count the damage, then guards | F4-a, F4-c, F4-g, F11-a, F11-b | Also lowers false speakers |
-| 5 | Languages done (ledger 241). Several phones: test queued | F10-a to F10-k, F9-a to F9-k | Needed before visitors use their own phones |
-| 6 | Rejected: 30B translator for finished lines | 22 | Ledger 239 |
-| 7 | Display. Cut-off sentences are rejected (ledger 238) | F6, F8-a to F8-d | The late first words of a talk are solved (ledger 242); a screen recording is queued |
-| 8 | Lab tests on words and tokens | F12-k, F12-l, F13-b, F13-c, F17-E, F17-G | Each can end an idea cheaply |
-| 9 | The rest of the small ideas in the index | | |
-| Needs you or hardware | | 4, 8, 12, A-S3, F0-d and F0-q, F6-a, F7-e, F11-g, F14-a, F19 | |
+| Order | What | Items | Why here | State |
+| --- | --- | --- | --- | --- |
+| 1 | Take out settings that do nothing, then test the whole system without them, also into Korean | A-X1 to A-X6, EVAL-6, TIME-7, 11, 13 to 18 | Simpler, and every later test runs on the final system | Six single removals nearly done, no word changed by any. Joint run next |
+| 2 | One release of tonight's repairs | alpha 5, FA-13 | The team should test one build | Runs queued |
+| 3 | False lines: laughs, typing, songs, and speech in languages the recognizer can't write | F4-a, F4-c, F4-g, F11-a, F11-b, FA-16, **TA-1** | People reported it, and each false line can also create a false speaker. TA-1 is the best use of TinyASR: its 4 MB language model | One queued run counts all of them. Nothing is built if "unclear" already catches them |
+| 4 | Several phones in one room | FA-4, F9-a, F9-b, F9-e | Needed before visitors use their own phones | Test queued |
+| 5 | The screen: longest still time, drafts that contradict the final line | F6, F6-a | Measured in real time only | Test queued |
+| 6 | The system without a key or network | 20, F0-d9 | The part of the one system never tried in a real talk | Test queued |
+| 7 | Safety checks that need no new part: fast GPU path against the plain one, bad references | **TA-7**, **TA-3**, A-S1, EVAL-4 | Cheap. Bad references hide small gains | TA-7 after the queue; TA-3 has 50 turns ready for a Korean listener |
+| 8 | Lab tests on words | F12-k, F13-c, F17-E, F17-G | Each can end an idea, none is likely to add a part | |
+| 9 | The rest of the small ideas in the index | | | |
+| Low | More models beside the main recognizer | **TA-5**, **TA-6** | TinyASR reads 17.9% of letters wrong against 9.6% and repaired 22 of 140 wrong words. TA-6 only if the logs show outages | Stop rules in their rows |
+| Needs you or hardware | | 4, 8, 12, A-S3, F0-d and F0-q, F6-a, F7-e, F11-g, F14-a, F14-e, F19, TA-2 in shared rooms, **TA-4** (only if real phones show gaps), IMP-21 | |
+
+Done or closed since the first order: small faults (but FA-16), build number and line log, steady voices, language changes during a talk, late first words, awkward sentences, sound kept during a dropout; rejected: 30B translator, fragments for cut-off sentences, a Korean-only instruction.
 
 # Combined index of open work
 
