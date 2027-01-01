@@ -21,7 +21,16 @@ The app speaks at 1.15× to 1.45× depending on how many entries wait (`computeS
 | Counting the joined lines, speed set when the line starts | 26 (5.7%) | 2.3 s |
 | The same with a 0.12 s pause between lines | 21 (4.6%) | 2.1 s |
 
-The first change alone missed its mark (6.2% or less) and was not made. The gain needs audio that is already prepared to be played faster without changing its pitch, and someone has to listen to the result.
+The app now does the last row. Joined lines count one by one, prepared audio is made faster in the app without changing its pitch (`hurry-audio.ts`), and the pause is 0.12 s.
+
+| Check | Mark | Result |
+|---|---|---|
+| Skipped lines in the replay | 6.2% or less | 4.6% |
+| Letter errors when the recognizer reads the faster speech, against speech made at 1.45× | at most 1 point more | Korean 5.4% against 8.6%, English 4.2% against 4.0%; with noise 10.0 against 12.6 and 9.2 against 8.8 |
+| Echoes of faster speech still recognised as echo | 98% | 90 of 90; the app tells the server where it cut (`hurried`) |
+| Time to speed up 3 s of audio on a phone without a compiler | 150 ms | 88 ms |
+
+61 of 435 spoken lines reach 1.45×. No person has judged yet whether that is pleasant to follow.
 
 Limits: Korean only. The queue was simulated with real clip lengths; no one has listened to it in a real conversation. In the live test the backup translator did not fit on the GPU, because the desktop used 1.4 GB.
 

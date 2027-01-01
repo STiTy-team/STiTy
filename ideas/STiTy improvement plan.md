@@ -35,7 +35,6 @@ The number in front of each change is its name on every tab. The order is the ra
 | --- | --- | --- | --- | --- | --- | --- |
 | 4 | **4** Microphone-path check on phones | Edit | T1, T4 in noise | 3 points in Chrome; phones not measured | 1 | 0.70 |
 | 6 | **8** Echo: switch on the built check, then a gentle canceller and ducking | Edit, add | Echo, T3 during playback | At equal loudness, 17 → about 7 of 40 lines lost | 4.5 | 0.45 |
-| 14 | **15** Release when the meaning has settled: your SEG idea without SEG data | Edit | Delay on long speech, X4 | 0.1–0.3 s on average in the local and hybrid profiles; 0.5–1.5 s on the slowest tenth of long speech in all profiles | 7 | 0.22 |
 | 15 | **12** Noise self-distillation of the recognizer | Add | T1, T4 | 1.5–2 points on noisy chaos | 10 + rented GPU | 0.17 |
 | 16 | **20** Hybrid profile’s fallback translator on the CPU | Edit | Full GPU memory, late lines | Frees about 2 GB; late lines about 0.6 s sooner | 2 | 0.15 |
 | 17 | **14** Gates for the overlap separation merged today | Edit | Overlap | Fewer duplicates and wrong labels; 0.4–1.6 points at the table | 3 | 0.14 |
@@ -64,7 +63,6 @@ The gains overlap, so don’t add them up. The codes (T1, X1 and so on) are the 
 + Translator and release rule · DeepSeek V4.1 Flash or Hy-MT2 (shaded)
 + 11 Korean subject cue
 + 17 Scene phrase sets · 19, 20, 22 Local models
-+ 15 Release when settled
 + Voice queue and voice · Supertonic-3, optional cloning (shaded)
 + 2 Spoken-line lane
 + Loudspeaker · echo returns to the microphone
@@ -104,7 +102,6 @@ All these weights are my guesses about use, so I scored six situations. Changes 
 | 10 Second recognizer | 2.7 | .30 | 0.30 | 0.18 | 0.43 | 0.30 | 0.30 | 0.30 |
 | 17 Scene phrase sets | 1.05 | .50 | 0.28 | 0.28 | 0.28 | 0.28 | 0.28 | 0.75 |
 | 11 Korean subject cue | 1.2 | .40 | 0.28 | 0.28 | 0.28 | 0.28 | 0.28 | 0.28 |
-| 15 Release when settled | 1.7 | .35 | 0.22 | 0.22 | 0.22 | 0.22 | 0.22 | 0.32 |
 | 12 Noise self-distillation | 1.5 | .35 | 0.17 | 0.27 | 0.05 | 0.17 | 0.17 | 0.17 |
 | 20 Fallback translator on CPU | 0.35 | .60 | 0.15 | 0.15 | 0.15 | 0.15 | 0.15 | 0.15 |
 | 14 Gated separation | 0.7 | .35 | 0.14 | 0.28 | 0.04 | 0.14 | 0.14 | 0.14 |
@@ -303,7 +300,7 @@ There is a hopeful sign in your own repo. A probe on Qwen3 told commas where the
 | **Patience for long clauses** | After 3–5 s of waiting, where was the safest cut so far? | None | All |
 | **Remaining meaning** (tried, no help: `agent/idea_results/16_settled_meaning.md`) | How far can the finished sentence still be from here? | 3–8 ms on the CPU | All, cloud included |
 
-The first three are change 15. Costs are my estimates.
+The first three were tested without gain (`agent/idea_results/15_release_when_settled.md`). Costs are my estimates.
 
 - **Re-scoring** replaces a brake instead of adding one. Today two drafts must match word for word, so two wordings of the same meaning block each other.
 - **Imagined endings** are the one idea that reaches the largest block of delay, the 1.55 s of word order. Its nearest relative, [PsFuture](https://arxiv.org/pdf/2410.04075), matched trained policies without training, on older models and without Korean.
@@ -341,13 +338,6 @@ Settled is not the same as correct. This idea buys time and avoids early cuts. I
 3. Replay the winner, then one live run.
 
 **Not worth it:** a SEG token in Cohere (10+ days and a rented GPU), synthetic speech for SEG (your earlier model partly learned to hear silence), change-point statistics inside a sentence (a clause gives about five decodes, too few), and the paper’s prompted scorer live (seconds per call).
-
-## 2. Tighter voice queue
-
-- **How:** play audio that is already prepared faster when lines wait, without changing its pitch, and leave 0.12 s between lines.
-- **Why this one:** with a single speaker the catch-up speed never rises, because joined lines count as one. Counting them properly doesn’t help by itself, since the audio is prepared at normal speed before the backlog exists (`agent/idea_results/02_spoken_line.md`).
-- **Arithmetic:** skipped Korean lines fall from 7.2% to about 5.7%, or 4.6% with the shorter pause.
-- **Wrong if** people find 1.45× speech hard to follow. Someone has to listen.
 
 ## How the three fit together
 
@@ -408,14 +398,6 @@ Changes are listed by number, which is their name. For the order, see the rankin
 - **Cost:** 3 days, CPU only, after the overlap ends. **Risk:** real mixtures stay hard; 2026 systems still leave [47–64% errors](https://arxiv.org/pdf/2607.08111).
 - **Wrong if** duplicates and wrong labels don’t halve at equal recall. **Cheapest test:** the overlaps of the merged check, with and without gates. Compare [a speaker-aware Cohere fine-tune](https://huggingface.co/syvai/cohere-transcribe-diarize) on the same clips.
 
-## 15. Release when the meaning has settled
-
-- **How:** re-score the held draft under the new words instead of waiting for a second identical draft; test front pieces against imagined endings; and split long clauses at the safest point after 3–5 s. The **Your three ideas** tab explains each part.
-- **Close to earlier tries?** Seq 94–95 drafted on every word and spoke too early. Seq 55 released at clause ends and lost votes 5–9. Seq 155–165 learned a risk rule that broke its promise. The new part is evidence about what could still change.
-- **Cost:** 15–80 ms of GPU time per check, no extra memory, 7 days. Re-scoring needs Hy-MT2 on the GPU. In the cloud profile only the patience rule applies, which helps the slowest lines and hardly the average.
-- **Risk:** an early release can’t be taken back. A 0.1 s gain pays only if fewer than 0.4 in 100 early releases are wrong.
-- **Wrong if** the audit finds under 150 ms between “already right” and “released”. **Cheapest test:** that audit, half a day to a day on saved logs. 열흘 is the first regression case.
-
 ## 19. Reuse the last draft in Hy-MT2
 
 - **How:** give the last draft as a guess, check it in one pass, and keep the longest part the model would have written anyway. Output stays the same apart from rounding.
@@ -429,7 +411,7 @@ Changes are listed by number, which is their name. For the order, see the rankin
 - **How:** in the hybrid profile, run Hy-MT2 in 4-bit with llama.cpp on four fast cores. Start it after 0.7 s without a cloud answer, not 1.5 s.
 - **Gain:** about 2 GB of GPU memory (calculated, if the model sits there all the time), enough for a second recognizer on the GPU. Late lines arrive about 0.6 s sooner.
 - **Close to an earlier try?** Seq 19 saw 5 s on the CPU and was inconclusive, very likely unquantized. Here it is only a fallback.
-- **Cost:** 2 days, about 1 GB of ordinary memory. **Risk:** it takes memory speed from the voice while it runs, and it removes the model that change 15 uses for re-scoring.
+- **Cost:** 2 days, about 1 GB of ordinary memory. **Risk:** it takes memory speed from the voice while it runs.
 - **Wrong if** a line takes over 800 ms with the voice running, or COMET falls more than .005 below today’s build. **Cheapest test:** 200 saved lines, half a day.
 
 ## 21. Decode when a word ends
@@ -570,7 +552,7 @@ Your loop is better run than most published ones: paired tests, pass rules writt
 | 4. Echo subtraction | Switch on the check you built first, then measure for a day. Move it up if loudspeaker use is normal |
 | 9. Confucius4-R2T2 | Low. It targets waiting, and it is another model on a full card |
 | 7. Faster steps while a sentence waits | Low. At most about 80 ms |
-| 5. Combine signals to confirm a line | Only as change 15, and only if its audit finds at least 150 ms to win |
+| 5. Combine signals to confirm a line | Tested as change 15, no gain |
 
 All 92 seed ideas have a verdict under Every idea. From those, **HI-02 and HI-03** (omit fillers, compress when behind) go first as the spoken-line lane. **CP-10** is worth doing for numbers only. **RF-02** is worth logging silently. **AS-13** is the second recognizer. **SP-02** is an optional extra, **HI-04** and **HI-07** wait for a doubt signal, and **FE-05** has no counted failure behind it.
 
@@ -771,7 +753,7 @@ All 92 seed ideas, the five you marked out of scope, the next-steps report and t
 | --- | --- | --- | --- | --- |
 | DS-01 | Two hours or more of real Korean–English talk | 63 min built | Do | Add 30–60 sealed minutes with new speakers. Nothing else can confirm small gains. |
 | DS-02 | Slices for rare behaviours | Partly | Do | Add long fast speech and talks where names repeat. Both are missing today. |
-| DS-03 | Time-stamped event log for every run | Partly, no voice events | Do | The release audit in change 15 needs it. Add voice start, end and queue time. |
+| DS-03 | Time-stamped event log for every run | Partly, no voice events | Do | Add voice start, end and queue time. |
 | DS-04 | Failure tagger checked against 100 human labels | Rules only | Do | Without human labels the tagger's errors are invisible. About a day for two bilinguals. |
 | DS-05 | Spoken delay, voice backlog, time per stage | Not done | Do | The voice queue (3.2 s median) is longer than the caption delay. Measure it. |
 | DS-06 | Real-time replay harness | Kept, seq 6 | Already in | Add cached translations so unchanged lines score the same. |
@@ -827,15 +809,15 @@ All 92 seed ideas, the five you marked out of scope, the next-steps report and t
 
 | ID | Idea | What happened | Verdict | Why |
 | --- | --- | --- | --- | --- |
-| CP-01 | Sentence, clause or sense unit | Partly | Ranked #15 | Clause is in. The open part is splitting long clauses safely. |
+| CP-01 | Sentence, clause or sense unit | Partly | Not tested | Clause is in. The open part is splitting long clauses safely. |
 | CP-02 | Speak the common prefix of repeated drafts | Kept | Already in | This is your main rule, and it matches the best published one. |
-| CP-03 | Agree on meaning, not exact words | Not tried | Ranked #15 | Re-scoring the held draft does this. Allow it only if numbers and negation match. |
+| CP-03 | Agree on meaning, not exact words | Not tried | Tested, no gain | Re-scoring the held draft does this. Allow it only if numbers and negation match. |
 | CP-04 | Pace commits to the voice queue | Not tried | Ranked #2 | Belongs in the queue planner. Captions should not wait for the voice. |
 | CP-05 | Maximum wait | Kept | Already in | Change 15's patience rule asks "where is it safe", not only "how long". |
 | CP-06 | Pause thresholds by speaking rate | Built, not connected | Test first | Part of the per-speaker memory. Test on fast speakers only. |
-| CP-07 | Text end-of-turn model | Not tried | Later | Free text splitters are the baseline in change 15. |
+| CP-07 | Text end-of-turn model | Not tried | Later |  |
 | CP-08 | Small language model as boundary judge | Not tried | Later | Use offline to make labels. Live it costs more than it saves. |
-| CP-09 | Different policy per direction | Planned | Do | Word order differs, so thresholds should. Part of change 15. |
+| CP-09 | Different policy per direction | Planned | Do | Word order differs, so thresholds should. |
 | CP-10 | Check source support before speaking | Not tried | Ranked #1 | For numbers first. General checks by the same model share its errors. |
 | CP-11 | Track which source words are covered | Not tried | Test first | Good detector of dropped content. Run it offline as a metric first. |
 
@@ -858,14 +840,14 @@ All 92 seed ideas, the five you marked out of scope, the next-steps report and t
 
 | ID | Idea | What happened | Verdict | Why |
 | --- | --- | --- | --- | --- |
-| HI-01 | Cut long sentences into short ones | Partly | Ranked #15 | Patience rule for clauses over 3–5 s. |
+| HI-01 | Cut long sentences into short ones | Partly | Tested, no gain | Patience rule for clauses over 3–5 s. |
 | HI-02 | Drop fillers within a budget | Seq 27 reverted | Ranked #2 | For the voice only, after translation. |
 | HI-03 | Compress when behind | Lines skipped instead | Ranked #2 | The highest score in this plan. |
 | HI-04 | General word for an uncertain name | Not tried | Test first | Change 6 finally gives the signal: the name's state is "uncertain". |
-| HI-05 | Korean to English openings that stay true | Not tried | Ranked #15 | Release topic, time and place only. |
-| HI-06 | Translate only what guessed endings share | Not tried | Ranked #15 | The best new lever for SEG without data. |
+| HI-05 | Korean to English openings that stay true | Not tried | Not tested | Release topic, time and place only. |
+| HI-06 | Translate only what guessed endings share | Not tried | Tested, no gain | The best new lever for SEG without data. |
 | HI-07 | Short spoken correction for critical errors | Not tried | Later | Needs a reliable alarm, then a listener test. |
-| HI-08 | English to Korean word-order reformulation | Not tried | Ranked #15 | Ask for clause endings that can continue (-는데, -고). |
+| HI-08 | English to Korean word-order reformulation | Not tried | Not tested | Ask for clause endings that can continue (-는데, -고). |
 | HI-09 | Hold numbers and dates until complete | Number guard in | Ranked #1 | Extend to counters: 열 may become 열흘. |
 | HI-10 | One voice per speaker | Merged today | Already in | Labels decide how often it is the right voice. |
 | RF-01 | Quality estimate per spoken unit | Not connected | Not worth it | The 5% promise became 6.95%, then failed on 8 recordings. |
@@ -904,7 +886,7 @@ All 92 seed ideas, the five you marked out of scope, the next-steps report and t
 | LT-01 | Fine-tuned translator that continues a prefix | Later | The best training target if training is allowed: cut-off sentences that stop instead of guessing. |
 | LT-02 | Reinforcement learning for speak or wait | Not worth it | Rented GPUs, and the STAMP reward can be gamed by dropping content. |
 | LT-03 | SEG-tuned recognizer as a boundary hint | Not worth it | Needs labels per language; earlier tuning hurt other languages. Change 15 gives the hint without it. |
-| LT-04 | Hidden-state probe on Qwen3-ASR | Ranked #16 | Your probe reached .90 at layer 9 and .97 at layer 24, against .49 at the input. |
+| LT-04 | Hidden-state probe on Qwen3-ASR | Tested, no gain | Your probe reached .90 at layer 9 and .97 at layer 24, against .49 at the input. |
 | LT-05 | Learned commit scorer | Test first | Only with new signals. The last one gave 76 false full stops against 8. |
 
 ## The next-steps report
@@ -928,11 +910,11 @@ All 92 seed ideas, the five you marked out of scope, the next-steps report and t
 | R2T2 swap test | Not found | Later | It reports 6.8–7.5% Korean error; waiting is not the main loss. |
 | Fine-tune for stable text | Not tried | Needs training | $3–6 pilot by your report, but two ordinary LoRAs gained nothing. |
 | Extendable wording in the style of DeepL | Seq 127 | Rejected seq 127 | +200 ms. |
-| Hold numbers, negation and names longer | Numbers in | Ranked #15 | Hard rule, whatever the score says. |
+| Hold numbers, negation and names longer | Numbers in | Not tested | Hard rule, whatever the score says. |
 | A "rough early ear" from encoder layer 8 of 48 | Not tried | Ranked #21 | Use it to time decodes, not to write text. |
 | Two lengths per translation | Not tried | Ranked #2 | The spoken-line lane. |
 | Ask "Did you mean…?" | Not tried | Test first | On screen, at most once per two minutes, for names only. |
-| Guess the ending but never show it | Not tried | Ranked #15 | Used only to test whether a piece is safe. |
+| Guess the ending but never show it | Not tried | Not tested | Used only to test whether a piece is safe. |
 | Paper: a confirmation study | Open | Later | Your nine rejected variants are the data. |
 | Paper: a test set of 10–12 scenes | Open | Do | Also fixes the biggest weakness of the loop. |
 | Paper: quality at a deadline | Metric built | Later | Pairs well with SEG without labels. |
@@ -943,10 +925,10 @@ All 92 seed ideas, the five you marked out of scope, the next-steps report and t
 | --- | --- | --- |
 | Confirm by attention position | Already in | Seq 124. |
 | Faster ticks only while a sentence waits | Later | The note hoped for .6–.75 s. Later tests suggest 80 ms or less. |
-| Tolerant agreement on translations | Ranked #15 | Only with the same numbers, negation and names. |
-| Anticipation by voting over guessed endings | Ranked #15 | Use the vote to release, never to speak a guess. |
+| Tolerant agreement on translations | Tested, no gain | Only with the same numbers, negation and names. |
+| Anticipation by voting over guessed endings | Tested, no gain | Use the vote to release, never to speak a guess. |
 | Agreement counted in seconds, not matches | Test first | Lets decodes run at better moments without weaker evidence. |
-| Text end-of-sentence detector | Test first | Free splitter as the baseline in change 15. |
+| Text end-of-sentence detector | Test first |  |
 | Learned stability score | Rejected seq 165 | 14–22% in the lab, slower live. |
 | State flag for drafts | Test first | Ask for one marker; the unfinished-draft prompt cost 200 ms. |
 | Gated context for the translator | Already in | The sound-gated glossary cut prompt terms by 97.2%. |
@@ -1159,12 +1141,12 @@ How to read the verdicts is explained on the **Every idea** tab.
 | Idea | Verdict | Why | From |
 | --- | --- | --- | --- |
 | Never release a number without its unit | Ranked #1 | A half-heard number once came out as "two weeks" instead of "ten days". | 34; seq 94 |
-| Measure on saved runs how early each released piece was already right | Ranked #15 | Half a day to a day. Stop this work if the average gap is under 150 ms. | 34, 35 |
-| Re-score the held draft after new words instead of writing another | Ranked #15 | 15–30 ms against 276 ms for a new draft (estimate). Local and hybrid profiles only. | 35 |
-| Imagined endings: release only what survives several made-up sentence endings | Ranked #15 | Needs no labels; a published relative matched trained rules, 17.9 against 17.7 BLEU. Never tested on Korean. | 34, 35 |
-| List about twenty meaning-flipping endings per language | Ranked #15 | One offline request per language, checked by a speaker; carries the idea above to all 14 languages. | 34, 35 |
-| Release topic, time and place before the Korean verb | Ranked #15 | About 0.24 s faster if half the clauses allow it (estimate). | 34 |
-| Patience rule: after 3–5 s, cut a long clause at its best point | Ranked #15 | The slowest tenth could arrive 0.5–1.5 s sooner in long speech (estimate). | 34 |
+| Measure on saved runs how early each released piece was already right | Tested, no gain | Half a day to a day. Stop this work if the average gap is under 150 ms. | 34, 35 |
+| Re-score the held draft after new words instead of writing another | Tested, no gain | 15–30 ms against 276 ms for a new draft (estimate). Local and hybrid profiles only. | 35 |
+| Imagined endings: release only what survives several made-up sentence endings | Tested, no gain | Needs no labels; a published relative matched trained rules, 17.9 against 17.7 BLEU. Never tested on Korean. | 34, 35 |
+| List about twenty meaning-flipping endings per language | Not tested | One offline request per language, checked by a speaker; carries the idea above to all 14 languages. | 34, 35 |
+| Release topic, time and place before the Korean verb | Not tested | About 0.24 s faster if half the clauses allow it (estimate). | 34 |
+| Patience rule: after 3–5 s, cut a long clause at its best point | Tested, no gain | The slowest tenth could arrive 0.5–1.5 s sooner in long speech (estimate). | 34 |
 | Let every finished sentence label its own earlier drafts | Do | Free labels in any language: 10,000 sentences take about 4.8 GPU hours (estimate). | 34 |
 | Compare all release signals on the same saved logs | Do | A new signal must beat the old learned rule's inputs by .03 in separation, or stop. | 34; seq 155, 165 |
 | Search about five rule settings against those free labels | Do | One day once the labels exist; no model needed. | 34 |
@@ -1227,8 +1209,8 @@ How to read the verdicts is explained on the **Every idea** tab.
 
 | Idea | Verdict | Why | From |
 | --- | --- | --- | --- |
-| Small CPU model predicts how much the meaning can still change | Ranked #16 | 3–8 ms, trained on plain text; saves 60–100 ms (estimates). Must beat simple Korean ending rules. | 32, 35 |
-| Use a small multilingual sentence model for it (E5-small type) | Ranked #16 | 118 million parameters; about 120 MB of RAM, 35 MB with a trimmed vocabulary (estimates). | 35 |
+| Small CPU model predicts how much the meaning can still change | Tested, no gain | 3–8 ms, trained on plain text; saves 60–100 ms (estimates). Must beat simple Korean ending rules. | 32, 35 |
+| Use a small multilingual sentence model for it (E5-small type) | Tested, no gain | 118 million parameters; about 120 MB of RAM, 35 MB with a trimmed vocabulary (estimates). | 35 |
 | Compare each released line with the finished sentence's meaning | Do | Logging only; the built meaning score separated .9375 in its own test. | 35; seq 154 |
 | Train small heads on uncertainty, never on "was it right" | Do | Carried over to new data 2–10 points better in print. | 35 |
 | Train it on how much sampled endings differ | Test first | Handles surprises better than using the real ending alone; costs offline model time. Do the simple version first. | 35 |
@@ -1801,7 +1783,7 @@ How to read the verdicts is explained on the **Every idea** tab.
 | Combine word age, margin, distance and speaker change | Not worth it | Same signals as the learned rule; 60–100 ms realistic. Backlog 5. | 25, plan, backlog 5 |
 | Small network picks which words must wait | Not worth it | Even a perfect one barely won: 6.3 against 6.5% error. | 25, plan |
 | Statistical word-stability model | Not worth it | The combined model added almost nothing on one test. | 25 |
-| Release only what all likely continuations share | Ranked #15 | One study favoured immediate release, 18 against 16 of 30. Change #15 tests it with made-up endings on saved drafts. | 25, 34, 35 |
+| Release only what all likely continuations share | Tested, no gain | One study favoured immediate release, 18 against 16 of 30. Made-up endings on saved drafts gave no usable rule. | 25, 34, 35 |
 | Accept almost-equal drafts as agreement | Not worth it | 0.3–1 s faster, but its authors dropped it for quality. | 04 |
 | Use the translator's stop-or-continue probability | Later | Strong in print (48.2 to 75.1), untested on top of agreement; delay is near its floor. | 04, 25 |
 | Watch the translator's attention to decide | Not worth it | Needs a patched engine per language pair; mixed results. | 04 |
