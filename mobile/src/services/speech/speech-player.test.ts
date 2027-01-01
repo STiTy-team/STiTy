@@ -162,6 +162,26 @@ describe('SpeechPlayer', () => {
     });
   });
 
+  it('says which lines the voice is reading, also when it joins them, and when it goes quiet', () => {
+    const onSpeaking = jest.fn();
+    const player = new SpeechPlayer(jest.fn(), { onSpeaking });
+    const [first, second, third] = ['One.', 'Two.', 'Three.'].map((text) => ({
+      text,
+      language: 'en',
+      route: 'speaker' as const,
+    }));
+    player.enqueue(first!);
+    player.enqueue(second!);
+    player.enqueue(third!);
+    expect(onSpeaking).toHaveBeenLastCalledWith([first]);
+
+    mockAudio.__emit('onSpeechFinished', { utteranceId: '1' });
+    expect(onSpeaking).toHaveBeenLastCalledWith([second, third]);
+
+    player.stop();
+    expect(onSpeaking).toHaveBeenLastCalledWith([]);
+  });
+
   it('avoids re-entrancy when onSpeakingChange stops playback and handles failure/CJK coalescing', () => {
     const states: boolean[] = [];
     const player = new SpeechPlayer(jest.fn(), {

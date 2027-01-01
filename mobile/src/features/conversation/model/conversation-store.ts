@@ -24,6 +24,7 @@ type ConversationState = {
   events: FeedEvent[];
   partial: LivePartial | null;
   closingLines: LivePartial[];
+  speakingLines: readonly string[];
   /** Speech was heard but the server has not answered yet. */
   speechPending: boolean;
   readiness: Readiness;
@@ -63,6 +64,7 @@ const INITIAL_STATE: ConversationState = {
   events: [],
   partial: null,
   closingLines: [],
+  speakingLines: [],
   speechPending: false,
   readiness: NOT_READY,
   error: null,
@@ -206,6 +208,7 @@ export const conversationActions = {
   setTopic: (topic: string) => set({ topic: sanitizeTopic(topic) }),
   markSpeechPending: () => set({ speechPending: true }),
   stopWaitingForSpeech: () => set({ speechPending: false }),
+  setSpeaking: (speakingLines: readonly string[]) => set({ speakingLines }),
   setLive: (lines: LivePartial[]) =>
     set({
       partial: lines.at(-1) ?? null,

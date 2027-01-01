@@ -8,6 +8,7 @@ import {
 } from '@/api';
 import { joinRoom, newRoom } from '@/domain/rooms';
 import { MicrophonePermissionError } from '@/services/audio/microphone';
+import type { Utterance } from '@/services/speech/speech-player';
 import type { ServerSpeechPort } from '@/services/speech/server-tts-engine';
 
 import { AUDIO_HINT_MIN_MS } from './audio-hint';
@@ -145,6 +146,7 @@ const setup = (overrides: Overrides = {}) => {
     server: serverEvents,
   } satisfies SpeechPort;
   let speechServer!: ServerSpeechPort;
+  let onSpeaking!: (utterances: readonly Utterance[]) => void;
   const monitor = {
     waitUntilReady: jest.fn(async () => overrides.ready ?? true),
     start: jest.fn(),
@@ -183,8 +185,9 @@ const setup = (overrides: Overrides = {}) => {
       onMicrophoneFailure = options.onFailure;
       return microphone;
     },
-    createSpeechPlayer: (_onSpoken, server) => {
+    createSpeechPlayer: (_onSpoken, server, speaking) => {
       speechServer = server;
+      onSpeaking = speaking;
       return speech;
     },
   });
@@ -196,6 +199,7 @@ const setup = (overrides: Overrides = {}) => {
     microphone,
     speech,
     speechServer,
+    speaking: (...utterances: Utterance[]) => onSpeaking(utterances),
     monitor,
     output,
     openSession,
@@ -536,6 +540,31 @@ describe('ConversationController', () => {
       language: 'en',
       route: 'speaker',
     });
+  });
+
+  it('marks the line being read aloud, from its first piece until the voice stops', async () => {
+    const { controller, speech, handlers, speaking } = setup();
+    await controller.start();
+    const message = { type: 'final' as const, language: 'ko', targetLang: 'en', segmentId: '1' };
+    handlers().onPartial({ type: 'partial', text: '어제', language: 'ko' });
+    handlers().onFinal({
+      ...message,
+      original: '',
+      translation: 'Yesterday',
+      commitReason: 'early',
+    });
+    const spoken = () => speech.enqueue.mock.calls.map(([utterance]) => utterance);
+    speaking(spoken()[0]!);
+    const { partial, speakingLines } = useConversationStore.getState();
+    expect(speakingLines).toEqual([partial!.lineId]);
+
+    handlers().onFinal({ ...message, original: '어제 갔어요', translation: 'I went.' });
+    speaking(spoken()[1]!);
+    expect(useConversationStore.getState().speakingLines).toEqual([
+      useConversationStore.getState().entries[0]!.lineId,
+    ]);
+    speaking();
+    expect(useConversationStore.getState().speakingLines).toEqual([]);
   });
 
   it('shows a final without a translation as said and does not speak it', async () => {

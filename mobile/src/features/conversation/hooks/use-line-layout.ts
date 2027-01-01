@@ -1,5 +1,6 @@
 import { useWindowDimensions, type TextStyle } from 'react-native';
 
+import { useConversationPreferences } from '@/features/conversation/model/conversation-preferences';
 import { typography } from '@/theme';
 
 const WIDE_MIN_WIDTH = 1_000;
@@ -10,6 +11,7 @@ export type LineLayout = {
   wide: boolean;
   reader: TextStyle & { lineHeight: number };
   other: TextStyle;
+  table?: TextStyle & { lineHeight: number };
   margin: number;
   liveHeight: number;
 };
@@ -30,5 +32,25 @@ const WIDE: LineLayout = {
   liveHeight: 196,
 };
 
-export const useLineLayout = (): LineLayout =>
-  useWindowDimensions().width >= WIDE_MIN_WIDTH ? WIDE : PHONE;
+const PHONE_LARGER: LineLayout = {
+  ...PHONE,
+  reader: typography.readerLarger,
+  other: typography.otherLarger,
+  table: typography.readerLarger,
+};
+
+const WIDE_LARGER: LineLayout = {
+  ...WIDE,
+  reader: typography.readerWideLarger,
+  other: typography.otherWideLarger,
+  table: typography.readerWideLarger,
+};
+
+export const useWideScreen = (): boolean => useWindowDimensions().width >= WIDE_MIN_WIDTH;
+
+export const useLineLayout = (): LineLayout => {
+  const wide = useWideScreen();
+  const larger = useConversationPreferences((state) => state.largerText);
+  if (larger) return wide ? WIDE_LARGER : PHONE_LARGER;
+  return wide ? WIDE : PHONE;
+};

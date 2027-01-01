@@ -120,7 +120,8 @@
     "gap": "{{from}}–{{to}} Connexion perdue : ce qui a été dit manque",
     "newSentence": "{{count}} nouvelle phrase",
     "newSentences": "{{count}} nouvelles phrases",
-    "backToLive": "Revenir au direct"
+    "backToLive": "Revenir au direct",
+    "speaking": "Lecture en cours"
   },
   "conversationSettings": {
     "running": "La conversation continue",
@@ -160,10 +161,12 @@
     "title": "Options",
     "holdToTalk": "Maintenir pour parler",
     "holdToTalkHint": "Le micro n’envoie le son que lorsque vous maintenez le bouton. Pratique dans les lieux bruyants.",
-    "largeText": "Grand texte",
+    "largeText": "Une phrase en plein écran",
     "largeTextHint": "Affiche une phrase à la fois, aussi grande que l’écran le permet.",
     "vibrate": "Vibrer à chaque traduction",
-    "vibrateHint": "Une brève vibration quand les paroles de l’autre arrivent dans votre langue."
+    "vibrateHint": "Une brève vibration quand les paroles de l’autre arrivent dans votre langue.",
+    "largerText": "Texte agrandi",
+    "largerTextHint": "Toutes les lignes de la conversation s’affichent en plus grand."
   },
   "present": {
     "start": "Présenter",
@@ -174,7 +177,7 @@
   "errors": {
     "title": "Erreur",
     "sameLanguage": "Ma langue et celle de l'autre doivent être différentes.",
-    "serverUnreachable": "Connexion échouée",
+    "serverUnreachable": "Le serveur ne répond pas. Vérifiez votre connexion Internet, puis réessayez.",
     "serverFull": "Le serveur est complet. Réessayez dans un instant.",
     "connectionLost": "La connexion au serveur a été perdue.",
     "microphoneDenied": "La traduction en direct nécessite l'accès au micro. Autorisez-le dans les Réglages.",

@@ -7,7 +7,10 @@ import { languageName } from '@/features/conversation/language-name';
 import { speakerBadge, speakerLabel } from '@/features/conversation/speaker-label';
 import { makeStyles, spacing, typography, useColors } from '@/theme';
 
+import { SpeakingMark } from './speaking-mark';
+
 type Props = {
+  line?: string;
   language: string;
   live: boolean;
   unclear?: boolean;
@@ -24,6 +27,7 @@ type Props = {
 
 /** Who said a line, in what language, and whether it may be misheard. */
 export const LineHeader = ({
+  line,
   language,
   live,
   unclear,
@@ -66,6 +70,7 @@ export const LineHeader = ({
           <Ionicons name="pencil" size={11} color={colors.textTertiary} />
         )}
       </Pressable>
+      <SpeakingMark line={line} showLabel t={t} />
       {unclear && <Text style={styles.unclearLabel}>{t('conversation.unclear')}</Text>}
     </View>
   );

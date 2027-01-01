@@ -9,7 +9,12 @@ import {
   type ServerSpeechPort,
   type SpeechPlayback,
 } from './server-tts-engine';
-import { createNativeTtsEngine, SpeechPlayer, type SpokenUtterance } from './speech-player';
+import {
+  createNativeTtsEngine,
+  SpeechPlayer,
+  type SpokenUtterance,
+  type Utterance,
+} from './speech-player';
 
 const log = createLogger('speech-playback');
 
@@ -31,6 +36,7 @@ export const createServerSpeechPlayer = (
   onSpoken: (utterance: SpokenUtterance) => void,
   server: ServerSpeechPort,
   onFallback: (reason: FallbackReason) => void,
+  onSpeaking: (utterances: readonly Utterance[]) => void,
 ): SpeechPlayer & { server: ServerSpeechEvents } => {
   const engine = new ServerTtsEngine(
     createNativeTtsEngine(),
@@ -38,5 +44,5 @@ export const createServerSpeechPlayer = (
     createSpeechPlayback(),
     onFallback,
   );
-  return Object.assign(new SpeechPlayer(onSpoken, { engine }), { server: engine });
+  return Object.assign(new SpeechPlayer(onSpoken, { engine, onSpeaking }), { server: engine });
 };

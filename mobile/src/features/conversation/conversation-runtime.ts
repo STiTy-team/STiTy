@@ -37,10 +37,13 @@ export const getConversationController = (): ConversationController =>
     device: deviceInfo,
     onCapacity: (capacity) => useServerStore.getState().setCapacity(capacity),
     createMicrophone: (options) => new Microphone(options),
-    createSpeechPlayer: (onSpoken, server) =>
+    createSpeechPlayer: (onSpoken, server, onSpeaking) =>
       features.speech
-        ? createServerSpeechPlayer(onSpoken, server, (reason) =>
-            track({ name: 'server_speech_fallback', reason }),
+        ? createServerSpeechPlayer(
+            onSpoken,
+            server,
+            (reason) => track({ name: 'server_speech_fallback', reason }),
+            onSpeaking,
           )
         : noSpeech,
     saveSpeakerNames: (recordId, names) => getApi().conversations.nameSpeakers(recordId, names),

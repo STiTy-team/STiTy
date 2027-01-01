@@ -22,7 +22,7 @@ import { createLogger } from '@/lib/logger';
 import { MicrophonePermissionError } from '@/services/audio/microphone';
 import { AdaptiveEchoGuard, hasSpeechEnergy, silenceFrame } from '@/services/audio/speech-energy';
 import type { ServerSpeechPort } from '@/services/speech/server-tts-engine';
-import type { SpokenUtterance } from '@/services/speech/speech-player';
+import type { SpokenUtterance, Utterance } from '@/services/speech/speech-player';
 import type { TelemetryEvent } from '@/services/telemetry';
 
 import { AudioHintDisplay } from './audio-hint';
@@ -116,6 +116,7 @@ export type ConversationDependencies = {
   createSpeechPlayer: (
     onSpoken: (utterance: SpokenUtterance) => void,
     server: ServerSpeechPort,
+    onSpeaking: (utterances: readonly Utterance[]) => void,
   ) => SpeechPort;
   saveSpeakerNames: (recordId: string, names: SpeakerNames) => Promise<void>;
   track: (event: TelemetryEvent) => void;
@@ -187,6 +188,7 @@ export class ConversationController {
   private segmentEntries = new Map<string, string>();
   /** Lines shown before their translation, by segment and target, and when. */
   private pendingLines = new Map<string, { entryId: string; shownAt: number }>();
+  private readonly utteranceLines = new WeakMap<Utterance, string>();
   private shownLanguages = new Set<string>();
   private lines: LiveLines = NO_LIVE_LINES;
   private gap: Gap | null = null;
@@ -228,6 +230,8 @@ export class ConversationController {
         shorten: (request) => this.session?.shorten(request),
         stopSpeaking: () => this.session?.stopSpeaking(),
       },
+      (utterances) =>
+        actions.setSpeaking(utterances.flatMap((each) => this.utteranceLines.get(each) ?? [])),
     );
   }
 
@@ -812,20 +816,24 @@ export class ConversationController {
     const language = normalizeLanguageCode(message.language || 'auto');
     const translation = message.translation.trim();
     const late = this.pendingLines.get(pendingKeyOf(message));
+    let line = late && lineKeyOf(late.entryId);
     if (late) {
       actions.continueTranslation(late.entryId, targetLang, translation);
     } else if (segmentId && this.segmentEntries.has(segmentId)) {
       return;
     } else {
-      const { state, added } = hearPiece(this.lines, {
+      const { state, added, lineId } = hearPiece(this.lines, {
         ...message,
         language,
         targetLang,
       });
       if (!added) return;
       this.setLines(state);
+      line = lineId;
     }
-    if (!message.unclear) this.announceTranslation(language, targetLang, translation, speaker);
+    if (!message.unclear) {
+      this.announceTranslation({ language, targetLang, translation, speaker, line });
+    }
   }
 
   private setLines(next: LiveLines): void {
@@ -859,6 +867,14 @@ export class ConversationController {
       return;
     }
 
+    const announce = (entryId: string) =>
+      this.announceTranslation({
+        language,
+        targetLang,
+        translation,
+        speaker: message.speaker,
+        line: lineKeyOf(entryId),
+      });
     const pendingKey = pendingKeyOf(message);
     const pending = this.pendingLines.get(pendingKey);
     if (pending) {
@@ -869,7 +885,7 @@ export class ConversationController {
       }
       actions.fillTranslation(pending.entryId, targetLang, translation, unclear);
       if (unclear || Date.now() - pending.shownAt > LATE_SPEECH_LIMIT_MS) return;
-      this.announceTranslation(language, targetLang, translation, message.speaker);
+      announce(pending.entryId);
       return;
     }
 
@@ -881,7 +897,7 @@ export class ConversationController {
       if (message.pending) this.awaitTranslation(pendingKey, known, targetLang);
       if (!translation) return;
       actions.fillTranslation(known, targetLang, translation, unclear);
-      if (!unclear) this.announceTranslation(language, targetLang, translation, message.speaker);
+      if (!unclear) announce(known);
       return;
     }
     const closed = closeLine(this.lines, { ...message, targetLang, original: text });
@@ -910,7 +926,7 @@ export class ConversationController {
       if (oldest !== undefined) this.segmentEntries.delete(oldest);
     }
     if (!translation || unclear) return;
-    this.announceTranslation(language, targetLang, translation, message.speaker);
+    announce(this.lastFinal.entryId);
   }
 
   private awaitTranslation(key: string, entryId: string, language?: string): void {
@@ -918,21 +934,17 @@ export class ConversationController {
     this.pendingLines.set(key, { entryId, shownAt: Date.now() });
   }
 
-  private announceTranslation(
-    language: string,
-    targetLanguage: string | undefined,
-    translation: string,
-    speaker?: string,
-  ): void {
+  private announceTranslation(heard: HeardTranslation): void {
+    const { language, targetLang } = heard;
     if (!this.firstTranslationTracked && this.startedAt !== null && !this.isDemo) {
       this.firstTranslationTracked = true;
       this.deps.track({ name: 'first_translation_shown', ms: Date.now() - this.startedAt });
     }
     const { vibrate, myLanguage } = this.deps.preferences();
-    if (vibrate && language !== myLanguage && (targetLanguage ?? myLanguage) === myLanguage) {
+    if (vibrate && language !== myLanguage && (targetLang ?? myLanguage) === myLanguage) {
       this.deps.feedback.translationArrived();
     }
-    this.speak(language, targetLanguage, translation, speaker?.trim());
+    this.speak(heard);
   }
 
   /** A brig fold edits exactly one committed line; empty replacement removes it. */
@@ -1002,22 +1014,31 @@ export class ConversationController {
     if (this.transition('interrupt')) this.stopCapture();
   }
 
-  private speak(
-    detected: string,
-    targetLanguage: string | undefined,
-    translation: string,
-    speaker?: string,
-  ): void {
+  private speak({ language, targetLang, translation, speaker, line }: HeardTranslation): void {
     const { muted, outputMode, ...pair } = this.deps.preferences();
     // Every phone in a room is listening, so one speaking aloud would be transcribed again.
     if (muted || this.phase !== 'recording' || selectInRoom(useConversationStore.getState())) {
       return;
     }
-    const plan = planPlayback(detected, pair, outputMode);
-    if (!plan || (targetLanguage ?? plan.language) !== plan.language) return;
-    this.speech.enqueue({ text: translation, ...plan, ...(speaker && { speaker }) });
+    const plan = planPlayback(language, pair, outputMode);
+    if (!plan || (targetLang ?? plan.language) !== plan.language) return;
+    const voice = speaker?.trim();
+    const utterance = { text: translation, ...plan, ...(voice && { speaker: voice }) };
+    if (line) this.utteranceLines.set(utterance, line);
+    this.speech.enqueue(utterance);
   }
 }
+
+type HeardTranslation = {
+  language: string;
+  targetLang?: string;
+  translation: string;
+  speaker?: string;
+  line?: string;
+};
+
+const lineKeyOf = (entryId: string): string =>
+  useConversationStore.getState().entries.find(({ id }) => id === entryId)?.lineId ?? entryId;
 
 type Gap = { startedAt: number; spoke: boolean };
 

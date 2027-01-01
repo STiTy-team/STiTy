@@ -5,7 +5,10 @@ import { useTranslation } from 'react-i18next';
 import { Text, View } from 'react-native';
 
 import { PrimaryButton } from '@/components/button';
-import { getServerMonitor } from '@/features/conversation/conversation-runtime';
+import {
+  getConversationController,
+  getServerMonitor,
+} from '@/features/conversation/conversation-runtime';
 import { useLiveSpace } from '@/features/conversation/hooks/use-live-space';
 import { useConversationStore } from '@/features/conversation/model/conversation-store';
 import { makeStyles, spacing, typography, useColors } from '@/theme';
@@ -43,6 +46,17 @@ export const LiveSpace = ({ hasLine = false, t: readerT }: Props) => {
       </View>
     );
   }
+  if (space === 'failed') {
+    return (
+      <View style={styles.button}>
+        <PrimaryButton
+          label={t('conversation.retry')}
+          icon="refresh"
+          onPress={() => void getConversationController().start()}
+        />
+      </View>
+    );
+  }
   return <Text style={styles.title}>{t(`conversation.${space}`)}</Text>;
 };
 
@@ -76,7 +90,7 @@ const ConnectingSteps = ({ t }: { t: TFunction }) => {
           <PrimaryButton
             variant="secondary"
             label={t('conversation.retry')}
-            onPress={() => getServerMonitor().retryNow()}
+            onPress={() => getServerMonitor().tryAgain()}
           />
         </View>
       )}
@@ -114,5 +128,6 @@ const useStyles = makeStyles((colors) => ({
   steps: { gap: spacing.sm },
   step: { ...typography.body, color: colors.textTertiary },
   stepNow: { ...typography.bodyStrong, color: colors.text },
+  button: { alignItems: 'flex-start' },
   slow: { gap: spacing.md, marginTop: spacing.sm, alignItems: 'flex-start' },
 }));

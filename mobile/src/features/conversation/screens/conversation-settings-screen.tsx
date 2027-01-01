@@ -43,6 +43,7 @@ export const ConversationSettingsScreen = () => {
   const addOns = useConversationPreferences(
     useShallow((state): AddOns => ({
       holdToTalk: state.holdToTalk,
+      largerText: state.largerText,
       largeText: state.largeText,
       vibrate: state.vibrate,
     })),

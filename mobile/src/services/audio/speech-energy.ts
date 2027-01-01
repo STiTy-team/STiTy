@@ -44,10 +44,7 @@ export const hasBargeInEnergy = (pcm: ArrayBuffer): boolean => {
 /** Zero-filled PCM frame matching an input chunk's byte length so server VAD timing stays intact. */
 export const silenceFrame = (byteLength: number): ArrayBuffer => new ArrayBuffer(byteLength);
 
-export type EchoDecision =
-  | { action: 'pass' }
-  | { action: 'suppress' }
-  | { action: 'barge_in' };
+export type EchoDecision = { action: 'pass' } | { action: 'suppress' } | { action: 'barge_in' };
 
 /**
  * Adaptive single-mic half-duplex loudspeaker echo guard.
@@ -88,8 +85,14 @@ export class AdaptiveEchoGuard {
     if (!playingOnSpeaker) this.tailChunks -= 1;
 
     const { rms, peak, count } = measureEnergy(pcm);
-    const adaptiveThreshold = Math.max(BARGE_IN_RMS_THRESHOLD, this.echoRmsEma * ECHO_BARGE_MULTIPLIER);
-    const instant = count > 0 && rms >= Math.max(INSTANT_BARGE_IN_RMS, adaptiveThreshold) && peak >= BARGE_IN_PEAK_THRESHOLD;
+    const adaptiveThreshold = Math.max(
+      BARGE_IN_RMS_THRESHOLD,
+      this.echoRmsEma * ECHO_BARGE_MULTIPLIER,
+    );
+    const instant =
+      count > 0 &&
+      rms >= Math.max(INSTANT_BARGE_IN_RMS, adaptiveThreshold) &&
+      peak >= BARGE_IN_PEAK_THRESHOLD;
     const loud = count > 0 && rms >= adaptiveThreshold && peak >= SUSTAINED_BARGE_IN_PEAK;
 
     if (instant || (loud && this.loudStreak >= 1)) {

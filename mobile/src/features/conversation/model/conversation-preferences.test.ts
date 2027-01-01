@@ -51,6 +51,14 @@ describe('conversation preferences', () => {
     expect(saved).not.toHaveProperty('muted');
   });
 
+  it('remembers larger text apart from one sentence at a time', () => {
+    const { partialize, merge } = store.persist.getOptions();
+    store.getState().setAddOn('largerText', true);
+    const saved = partialize!(store.getState());
+    store.getState().reset();
+    expect(merge?.(saved, store.getState())).toMatchObject({ largerText: true, largeText: false });
+  });
+
   it('drops an invalid saved field to its default', () => {
     const restored = store.persist
       .getOptions()

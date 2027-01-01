@@ -120,7 +120,8 @@
     "gap": "{{from}}–{{to}} 연결이 끊겨 이 사이의 말은 빠졌어요",
     "newSentence": "새 문장 {{count}}개",
     "newSentences": "새 문장 {{count}}개",
-    "backToLive": "지금 대화로"
+    "backToLive": "지금 대화로",
+    "speaking": "읽는 중"
   },
   "conversationSettings": {
     "running": "대화는 계속 이어지고 있어요",
@@ -160,10 +161,12 @@
     "title": "추가 기능",
     "holdToTalk": "눌러서 말하기",
     "holdToTalkHint": "버튼을 누르고 있는 동안만 소리를 보내요. 시끄러운 곳에서 좋아요.",
-    "largeText": "큰 글씨",
+    "largeText": "한 문장씩 화면 가득",
     "largeTextHint": "한 번에 한 문장을 화면 가득 크게 보여 줘요.",
     "vibrate": "번역 오면 진동",
-    "vibrateHint": "상대방 말이 내 언어로 번역되면 짧게 진동해요."
+    "vibrateHint": "상대방 말이 내 언어로 번역되면 짧게 진동해요.",
+    "largerText": "더 큰 글자",
+    "largerTextHint": "대화의 모든 줄을 더 크게 보여 줘요."
   },
   "present": {
     "start": "발표 화면",
@@ -174,7 +177,7 @@
   "errors": {
     "title": "오류",
     "sameLanguage": "내 언어와 상대방 언어가 달라야 합니다.",
-    "serverUnreachable": "연결 실패",
+    "serverUnreachable": "서버가 답하지 않아요. 인터넷 연결을 확인하고 다시 시도해 주세요.",
     "serverFull": "서버가 가득 찼어요. 잠시 후 다시 시도해 주세요.",
     "connectionLost": "서버와의 연결이 끊어졌습니다.",
     "microphoneDenied": "실시간 번역에는 마이크 권한이 필요합니다. 설정에서 허용해 주세요.",

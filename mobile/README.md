@@ -174,15 +174,18 @@ microphone or a socket open.
    (only while held, with the hold-to-talk add-on), and the output route is set from the mode.
    Until someone speaks, the live space says what is true (`model/live-space.ts`): the steps of
    connecting, that the microphone is starting, or "Start speaking" once its first sound has
-   arrived. A server that hasn't answered after 5 s is named, with a button to try again.
+   arrived. A server that hasn't answered after 5 s is named, with a button to try again at once, and a start
+   that failed says why and offers the same.
 3. `partial` messages update the live line: words that stopped changing are dark, the rest grey. A
    `final` takes over that line in place. `model/live-lines.ts` holds the rules, with no drawing in it: a `final`
    without an `original` is an early piece that is kept until the line closes, an empty `partial`
    only marks a line as finished, and a finished line whose `final` doesn't come within 3.5 s is
    taken away. The next line can start while the one before still waits for its `final`. The server records the same sentence as it sends it; the app never
-   uploads a transcript.
+   uploads a transcript. A line holds one translation per language, and pieces and finals are matched by
+   `segmentId` and `targetLang`, so one for a language this phone doesn't show changes nothing.
 4. The translation comes from the server and is spoken by `SpeechPlayer` on the route chosen by
-   `planPlayback`. A `final` without a translation is shown as said and isn't spoken.
+   `planPlayback`. A `final` without a translation is shown as said and isn't spoken. The line being
+   read has a speaker icon.
    When the server's `ready` says `speech: true`, Conversation settings offers **Server voice** (off by default on
    phones). `ServerTtsEngine` then asks the server for the audio with `speak`, one sentence at a
    time and up to one line ahead of the one playing, and plays it through `stity-audio`. The phone's
@@ -241,7 +244,7 @@ who the transcript is laid out for:
   that language. "Mine" is the near half, so changing my language swaps the sides.
 
 `model/table-line.ts` decides what goes in each language's place. A late translation shows "Translating …", a
-line without one says that none came, unclear lines have a dotted underline and a label, and words in a third language get a tagged row of their own in the shared table. With large text each
+line without one says that none came, unclear lines have a dotted underline and a label, and words in a third language get a tagged row of their own in the shared table. With one sentence at a time each
 language shows one sentence at a time. Present shows two columns for either shared layout. The demo always plays in Standard.
 
 **Nothing moves while someone talks.** The newest line has its own space at the bottom (`TalkList`) and grows
@@ -255,8 +258,8 @@ steps from the press of Start until the page has loaded.
 **Screen readers** hear each finished line once, in the phone owner's language, and hear when the connection is
 lost and when it is back (`TalkAnnouncer`). Words that may still change are not announced.
 
-**Add-ons** (hold to talk, large text, vibrate on translation) are switches in Conversation
-settings, kept in `conversation-preferences.ts`; the controller reads them per chunk and per
+**Add-ons** (hold to talk, larger text, one sentence full screen, vibrate on translation) are switches in Conversation
+settings, kept in `conversation-preferences.ts`. `largerText` makes every line bigger; `largeText` leaves one sentence, filling the screen; the controller reads them per chunk and per
 translation. **Present mode** (`/present`) shows the same conversation in landscape for a
 mirrored TV or projector. It runs on top of the live screen, so the session never restarts; while
 it shows, hold to talk is ignored. Its controls are the live screen's `SessionControls` on a dark

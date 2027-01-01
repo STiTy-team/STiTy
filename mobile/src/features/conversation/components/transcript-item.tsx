@@ -16,6 +16,7 @@ import type { LivePartial, TranscriptEntry } from '@/features/conversation/model
 import { makeStyles, spacing, typography } from '@/theme';
 
 import { SpeakerMark } from './speaker-mark';
+import { SpeakingMark } from './speaking-mark';
 import { WaitingDots } from './waiting-dots';
 import { Words } from './words';
 
@@ -51,6 +52,7 @@ export const TranscriptItem = memo(function TranscriptItem({
 
   return (
     <Row
+      line={entry.lineId ?? entry.id}
       mark={
         !sameSpeaker && (
           <SpeakerMark
@@ -90,7 +92,7 @@ export const TranscriptItem = memo(function TranscriptItem({
 export const LiveTranscriptItem = ({ line }: { line: LivePartial }) => {
   const settings = useLanguageSettings();
   return (
-    <Row>
+    <Row line={line.lineId}>
       <Places
         line={readerLine(partialTableLine(line, settings), settings.myLanguage)}
         newest
@@ -100,12 +102,25 @@ export const LiveTranscriptItem = ({ line }: { line: LivePartial }) => {
   );
 };
 
-const Row = ({ mark, children }: { mark?: ReactNode; children: ReactNode }) => {
+const Row = ({
+  line,
+  mark,
+  children,
+}: {
+  line?: string;
+  mark?: ReactNode;
+  children: ReactNode;
+}) => {
   const styles = useStyles();
-  const { margin } = useLineLayout();
+  const { margin, wide } = useLineLayout();
   return (
     <View style={styles.row}>
-      <View style={{ width: margin }}>{mark}</View>
+      <View style={{ width: margin }}>
+        {mark}
+        <View style={styles.speaking}>
+          <SpeakingMark line={line} showLabel={wide} />
+        </View>
+      </View>
       <View style={styles.texts}>{children}</View>
     </View>
   );
@@ -174,6 +189,7 @@ const UnclearLabel = () => {
 
 const useStyles = makeStyles((colors) => ({
   row: { flexDirection: 'row', paddingHorizontal: spacing.lg, paddingBottom: 22 },
+  speaking: { position: 'absolute', top: 32, left: spacing.xs },
   texts: { flex: 1, minWidth: 0, gap: spacing.xs },
   places: { gap: spacing.xs },
   large: { color: colors.text },

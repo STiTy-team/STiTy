@@ -25,7 +25,7 @@ export type Utterance = {
  * `text` is what the voice says: the full line, or a shorter wording once one arrived. While
  * `mayShorten`, its audio is not asked for ahead, so no finished audio is ever thrown away.
  */
-type Line = { text: string; queuedAt: number; mayShorten: boolean };
+type Line = { text: string; queuedAt: number; mayShorten: boolean; source: Utterance };
 
 type QueuedUtterance = Omit<Utterance, 'text'> & { lines: Line[] };
 
@@ -93,6 +93,7 @@ const speakerArgument = ({ speaker }: Pick<Utterance, 'speaker'>): [] | [string]
 
 export type SpeechPlayerOptions = {
   onSpeakingChange?: (speaking: boolean) => void;
+  onSpeaking?: (utterances: readonly Utterance[]) => void;
   engine?: TtsEngine;
 };
 
@@ -143,7 +144,7 @@ export class SpeechPlayer {
     const text = utterance.text.trim();
     if (!text) return;
     const { language, route, speaker } = utterance;
-    const line: Line = { text, queuedAt: Date.now(), mayShorten: false };
+    const line: Line = { text, queuedAt: Date.now(), mayShorten: false, source: utterance };
     const added = { language, route, speaker, lines: [line] };
     const last = this.queue[this.queue.length - 1];
     const sameVoice = !this.engine.distinguishesSpeakers || last?.speaker === speaker;
@@ -169,12 +170,17 @@ export class SpeechPlayer {
     this.queue = [];
     this.current = null;
     this.engine.stopSpeaking();
-    if (wasSpeaking) this.options.onSpeakingChange?.(false);
+    if (wasSpeaking) this.reportSilence();
   }
 
   dispose(): void {
     this.stop();
     this.subscriptions.forEach((subscription) => subscription.remove());
+  }
+
+  private reportSilence(): void {
+    this.options.onSpeaking?.([]);
+    this.options.onSpeakingChange?.(false);
   }
 
   private shorten(line: Line, language: string): void {
@@ -239,7 +245,7 @@ export class SpeechPlayer {
     const queued = this.queue.shift();
     if (!queued) {
       this.current = null;
-      if (wasSpeaking) this.options.onSpeakingChange?.(false);
+      if (wasSpeaking) this.reportSilence();
       return;
     }
     const { language, route, speaker } = queued;
@@ -259,9 +265,10 @@ export class SpeechPlayer {
       );
     } catch {
       this.current = null;
-      if (wasSpeaking) this.options.onSpeakingChange?.(false);
+      if (wasSpeaking) this.reportSilence();
       return;
     }
+    this.options.onSpeaking?.(queued.lines.map(({ source }) => source));
     if (!wasSpeaking) this.options.onSpeakingChange?.(true);
     this.prefetchHead();
   }

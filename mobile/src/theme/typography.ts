@@ -15,6 +15,15 @@ export const typography = {
   reader: { fontFamily: fonts.semibold, fontSize: 20, lineHeight: 30, letterSpacing: -0.2 },
   readerWide: { fontFamily: fonts.semibold, fontSize: 24, lineHeight: 35, letterSpacing: -0.3 },
   other: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22 },
+  readerLarger: { fontFamily: fonts.semibold, fontSize: 25, lineHeight: 37, letterSpacing: -0.3 },
+  readerWideLarger: {
+    fontFamily: fonts.semibold,
+    fontSize: 31,
+    lineHeight: 45,
+    letterSpacing: -0.4,
+  },
+  otherLarger: { fontFamily: fonts.regular, fontSize: 18, lineHeight: 27 },
+  otherWideLarger: { fontFamily: fonts.regular, fontSize: 20, lineHeight: 30 },
   otherWide: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24 },
   /** One sentence filling the screen, under the large text add-on. */
   display: { fontFamily: fonts.bold, fontSize: 34, lineHeight: 42, letterSpacing: -0.6 },

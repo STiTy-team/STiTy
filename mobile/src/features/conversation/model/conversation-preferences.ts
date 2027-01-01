@@ -15,6 +15,7 @@ import type { SessionPreferences } from './ports';
 export type AddOns = {
   /** The mic sends audio only while the button is held. */
   holdToTalk: boolean;
+  largerText: boolean;
   /** The live screen shows one sentence at a time, filling the screen. */
   largeText: boolean;
   /** A short vibration when a translation into my language arrives. */
@@ -32,11 +33,17 @@ export type ScreenLayout = (typeof SCREEN_LAYOUTS)[number];
 
 export const ADD_ONS = [
   'holdToTalk',
+  'largerText',
   'largeText',
   'vibrate',
 ] as const satisfies readonly (keyof AddOns)[];
 
-const DEFAULT_ADD_ONS: AddOns = { holdToTalk: false, largeText: false, vibrate: false };
+const DEFAULT_ADD_ONS: AddOns = {
+  holdToTalk: false,
+  largerText: false,
+  largeText: false,
+  vibrate: false,
+};
 
 type ConversationPreferencesState = AddOns & {
   screenLayout: ScreenLayout;
@@ -75,6 +82,7 @@ const DEFAULTS: AddOns &
 const savedSchema = z
   .object({
     holdToTalk: savedField(z.boolean()),
+    largerText: savedField(z.boolean()),
     largeText: savedField(z.boolean()),
     vibrate: savedField(z.boolean()),
     screenLayout: savedField(z.enum(SCREEN_LAYOUTS)),
@@ -107,6 +115,7 @@ export const useConversationPreferences = create<ConversationPreferencesState>()
         return {
           ...current,
           holdToTalk: restored.holdToTalk ?? current.holdToTalk,
+          largerText: restored.largerText ?? current.largerText,
           largeText: restored.largeText ?? current.largeText,
           vibrate: restored.vibrate ?? current.vibrate,
           screenLayout: restored.screenLayout ?? current.screenLayout,
@@ -119,6 +128,7 @@ export const useConversationPreferences = create<ConversationPreferencesState>()
       // conversation, so neither is saved.
       partialize: ({
         holdToTalk,
+        largerText,
         largeText,
         vibrate,
         screenLayout,
@@ -127,6 +137,7 @@ export const useConversationPreferences = create<ConversationPreferencesState>()
         serverRecording,
       }) => ({
         holdToTalk,
+        largerText,
         largeText,
         vibrate,
         screenLayout,

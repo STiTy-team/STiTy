@@ -20,6 +20,7 @@ import { speakerLabel } from '@/features/conversation/speaker-label';
 import { makeStyles, spacing, typography } from '@/theme';
 
 import { LiveSpace } from './live-space';
+import { SpeakingMark } from './speaking-mark';
 import { CellText, TableCells } from './table-cells';
 
 /**
@@ -86,6 +87,7 @@ export const LargeFeed = ({ table = false }: { table?: boolean }) => {
         {who}
         {last.unclear && <Text style={styles.unclear}> · {t('conversation.unclear')}</Text>}
       </Text>
+      <SpeakingMark line={last.lineId ?? last.id} showLabel />
       {table ? (
         <TableCells
           line={entryTableLine(last, settings)}

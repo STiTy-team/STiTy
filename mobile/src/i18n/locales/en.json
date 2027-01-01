@@ -120,7 +120,8 @@
     "gap": "{{from}}–{{to}} Connection lost, so what was said then is missing",
     "newSentence": "{{count}} new sentence",
     "newSentences": "{{count}} new sentences",
-    "backToLive": "Back to live"
+    "backToLive": "Back to live",
+    "speaking": "Speaking"
   },
   "conversationSettings": {
     "running": "The conversation is still running",
@@ -160,10 +161,12 @@
     "title": "Add-ons",
     "holdToTalk": "Hold to talk",
     "holdToTalkHint": "The mic sends audio only while you hold the button. Good for loud places.",
-    "largeText": "Large text",
+    "largeText": "One sentence, full screen",
     "largeTextHint": "Shows one sentence at a time, as big as the screen allows.",
     "vibrate": "Vibrate on translation",
-    "vibrateHint": "A short buzz when the other side’s words arrive in your language."
+    "vibrateHint": "A short buzz when the other side’s words arrive in your language.",
+    "largerText": "Larger text",
+    "largerTextHint": "Every line of the talk is shown bigger."
   },
   "present": {
     "start": "Present",
@@ -174,7 +177,7 @@
   "errors": {
     "title": "Error",
     "sameLanguage": "My language and peer language must be different.",
-    "serverUnreachable": "Connection failed",
+    "serverUnreachable": "The server isn’t answering. Check your internet connection, then try again.",
     "serverFull": "The server is full. Try again in a moment.",
     "connectionLost": "The connection to the server was lost.",
     "microphoneDenied": "Microphone access is needed for live translation. Allow it in Settings.",

@@ -88,7 +88,10 @@ const setup = ({ available = true, shortens = false } = {}) => {
     texts: () => requests.map(({ text }) => text),
     waiting,
     shortened: (text: string, short: string) =>
-      engine.onShortened({ lineId: waiting.find((line) => line.text === text)!.lineId, text: short }),
+      engine.onShortened({
+        lineId: waiting.find((line) => line.text === text)!.lineId,
+        text: short,
+      }),
     chunk: (text: string, seq: number, last: boolean, ms = 1_000) =>
       engine.onSpeech({
         utteranceId: requestFor(text),

@@ -36,4 +36,5 @@ it('says what is happening', () => {
   expect(liveSpaceState({ ...listening, speechPending: true })).toBe('hearing');
   expect(liveSpaceState({ ...listening, holdToTalk: true, talking: true })).toBe('talking');
   expect(liveSpaceState({ ...listening, phase: 'paused' })).toBe('paused');
+  expect(liveSpaceState({ ...listening, phase: 'failed' })).toBe('failed');
 });

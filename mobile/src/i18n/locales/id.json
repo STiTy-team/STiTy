@@ -120,7 +120,8 @@
     "gap": "{{from}}–{{to}} Koneksi terputus, ucapan saat itu tidak ada",
     "newSentence": "{{count}} kalimat baru",
     "newSentences": "{{count}} kalimat baru",
-    "backToLive": "Kembali ke percakapan"
+    "backToLive": "Kembali ke percakapan",
+    "speaking": "Sedang dibacakan"
   },
   "conversationSettings": {
     "running": "Percakapan masih berlangsung",
@@ -160,10 +161,12 @@
     "title": "Fitur tambahan",
     "holdToTalk": "Tahan untuk bicara",
     "holdToTalkHint": "Mikrofon hanya mengirim suara selama tombol ditahan. Cocok untuk tempat yang bising.",
-    "largeText": "Teks besar",
+    "largeText": "Satu kalimat, layar penuh",
     "largeTextHint": "Menampilkan satu kalimat sekaligus, sebesar layar.",
     "vibrate": "Getar saat terjemahan masuk",
-    "vibrateHint": "Getaran singkat saat ucapan lawan bicara masuk dalam bahasa Anda."
+    "vibrateHint": "Getaran singkat saat ucapan lawan bicara masuk dalam bahasa Anda.",
+    "largerText": "Teks lebih besar",
+    "largerTextHint": "Setiap baris percakapan ditampilkan lebih besar."
   },
   "present": {
     "start": "Presentasi",
@@ -174,7 +177,7 @@
   "errors": {
     "title": "Kesalahan",
     "sameLanguage": "Bahasa saya dan bahasa mitra harus berbeda.",
-    "serverUnreachable": "Koneksi gagal",
+    "serverUnreachable": "Server tidak merespons. Periksa koneksi internet, lalu coba lagi.",
     "serverFull": "Server penuh. Coba lagi sebentar lagi.",
     "connectionLost": "Koneksi ke server terputus.",
     "microphoneDenied": "Terjemahan langsung memerlukan akses mikrofon. Izinkan di Pengaturan.",

@@ -120,7 +120,8 @@
     "gap": "{{from}}–{{to}} 接続が切れたため、この間の発言は抜けています",
     "newSentence": "新しい文 {{count}}件",
     "newSentences": "新しい文 {{count}}件",
-    "backToLive": "今の会話へ"
+    "backToLive": "今の会話へ",
+    "speaking": "読み上げ中"
   },
   "conversationSettings": {
     "running": "会話は続いています",
@@ -160,10 +161,12 @@
     "title": "追加機能",
     "holdToTalk": "押して話す",
     "holdToTalkHint": "ボタンを押している間だけ音声を送ります。騒がしい場所に便利です。",
-    "largeText": "大きな文字",
+    "largeText": "1文ずつ全画面",
     "largeTextHint": "一度に1文を画面いっぱいに表示します。",
     "vibrate": "翻訳時に振動",
-    "vibrateHint": "相手の言葉が自分の言語で届くと短く振動します。"
+    "vibrateHint": "相手の言葉が自分の言語で届くと短く振動します。",
+    "largerText": "文字を大きく",
+    "largerTextHint": "会話のすべての行を大きく表示します。"
   },
   "present": {
     "start": "プレゼン表示",
@@ -174,7 +177,7 @@
   "errors": {
     "title": "エラー",
     "sameLanguage": "自分と相手の言語が異なる必要があります。",
-    "serverUnreachable": "接続失敗",
+    "serverUnreachable": "サーバーから応答がありません。インターネット接続を確認して、もう一度お試しください。",
     "serverFull": "サーバーが満員です。しばらくしてからもう一度お試しください。",
     "connectionLost": "サーバーとの接続が切れました。",
     "microphoneDenied": "リアルタイム翻訳にはマイクへのアクセスが必要です。設定で許可してください。",

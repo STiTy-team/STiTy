@@ -120,7 +120,8 @@
     "gap": "{{from}}–{{to}} Mất kết nối nên thiếu lời nói lúc đó",
     "newSentence": "{{count}} câu mới",
     "newSentences": "{{count}} câu mới",
-    "backToLive": "Về hội thoại hiện tại"
+    "backToLive": "Về hội thoại hiện tại",
+    "speaking": "Đang đọc"
   },
   "conversationSettings": {
     "running": "Hội thoại vẫn đang tiếp tục",
@@ -160,10 +161,12 @@
     "title": "Tiện ích bổ sung",
     "holdToTalk": "Giữ để nói",
     "holdToTalkHint": "Micrô chỉ gửi âm thanh khi bạn giữ nút. Phù hợp với nơi ồn ào.",
-    "largeText": "Chữ lớn",
+    "largeText": "Từng câu, toàn màn hình",
     "largeTextHint": "Hiển thị từng câu một, lớn nhất có thể trên màn hình.",
     "vibrate": "Rung khi có bản dịch",
-    "vibrateHint": "Rung ngắn khi lời của người kia được dịch sang ngôn ngữ của bạn."
+    "vibrateHint": "Rung ngắn khi lời của người kia được dịch sang ngôn ngữ của bạn.",
+    "largerText": "Chữ lớn hơn",
+    "largerTextHint": "Mọi dòng của cuộc trò chuyện đều hiển thị lớn hơn."
   },
   "present": {
     "start": "Trình chiếu",
@@ -174,7 +177,7 @@
   "errors": {
     "title": "Lỗi",
     "sameLanguage": "Ngôn ngữ của tôi và đối tác phải khác nhau.",
-    "serverUnreachable": "Kết nối thất bại",
+    "serverUnreachable": "Máy chủ không phản hồi. Hãy kiểm tra kết nối mạng rồi thử lại.",
     "serverFull": "Máy chủ đã đầy. Hãy thử lại sau giây lát.",
     "connectionLost": "Mất kết nối với máy chủ.",
     "microphoneDenied": "Dịch trực tiếp cần quyền truy cập micrô. Hãy cho phép trong Cài đặt.",

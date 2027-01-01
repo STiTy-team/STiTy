@@ -120,7 +120,8 @@
     "gap": "{{from}}–{{to}} Verbindung verloren, das Gesagte fehlt",
     "newSentence": "{{count}} neuer Satz",
     "newSentences": "{{count}} neue Sätze",
-    "backToLive": "Zurück zum Live-Gespräch"
+    "backToLive": "Zurück zum Live-Gespräch",
+    "speaking": "Wird vorgelesen"
   },
   "conversationSettings": {
     "running": "Das Gespräch läuft weiter",
@@ -160,10 +161,12 @@
     "title": "Zusatzfunktionen",
     "holdToTalk": "Zum Sprechen halten",
     "holdToTalkHint": "Das Mikrofon sendet nur, solange du die Taste hältst. Praktisch an lauten Orten.",
-    "largeText": "Große Schrift",
+    "largeText": "Ein Satz, ganzer Bildschirm",
     "largeTextHint": "Zeigt jeweils einen Satz, so groß wie der Bildschirm erlaubt.",
     "vibrate": "Bei Übersetzung vibrieren",
-    "vibrateHint": "Kurzes Vibrieren, wenn die Worte der anderen Seite in deiner Sprache ankommen."
+    "vibrateHint": "Kurzes Vibrieren, wenn die Worte der anderen Seite in deiner Sprache ankommen.",
+    "largerText": "Größere Schrift",
+    "largerTextHint": "Alle Zeilen des Gesprächs werden größer angezeigt."
   },
   "present": {
     "start": "Präsentieren",
@@ -174,7 +177,7 @@
   "errors": {
     "title": "Fehler",
     "sameLanguage": "Meine Sprache und die des anderen müssen unterschiedlich sein.",
-    "serverUnreachable": "Verbindung fehlgeschlagen",
+    "serverUnreachable": "Der Server antwortet nicht. Prüfe deine Internetverbindung und versuche es erneut.",
     "serverFull": "Der Server ist voll. Versuche es gleich noch einmal.",
     "connectionLost": "Die Verbindung zum Server wurde unterbrochen.",
     "microphoneDenied": "Für die Live-Übersetzung wird Mikrofonzugriff benötigt. Erlaube ihn in den Einstellungen.",

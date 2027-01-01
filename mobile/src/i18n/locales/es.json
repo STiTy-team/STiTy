@@ -120,7 +120,8 @@
     "gap": "{{from}}–{{to}} Sin conexión: falta lo que se dijo entonces",
     "newSentence": "{{count}} frase nueva",
     "newSentences": "{{count}} frases nuevas",
-    "backToLive": "Volver al directo"
+    "backToLive": "Volver al directo",
+    "speaking": "Leyendo en voz alta"
   },
   "conversationSettings": {
     "running": "La conversación sigue en curso",
@@ -160,10 +161,12 @@
     "title": "Complementos",
     "holdToTalk": "Mantener para hablar",
     "holdToTalkHint": "El micrófono envía audio solo mientras mantienes pulsado el botón. Útil en lugares ruidosos.",
-    "largeText": "Texto grande",
+    "largeText": "Una frase a pantalla completa",
     "largeTextHint": "Muestra una frase a la vez, tan grande como permita la pantalla.",
     "vibrate": "Vibrar al traducir",
-    "vibrateHint": "Una vibración breve cuando las palabras del otro llegan en tu idioma."
+    "vibrateHint": "Una vibración breve cuando las palabras del otro llegan en tu idioma.",
+    "largerText": "Texto más grande",
+    "largerTextHint": "Todas las líneas de la conversación se ven más grandes."
   },
   "present": {
     "start": "Presentar",
@@ -174,7 +177,7 @@
   "errors": {
     "title": "Error",
     "sameLanguage": "Mi idioma y el del otro deben ser distintos.",
-    "serverUnreachable": "Conexión fallida",
+    "serverUnreachable": "El servidor no responde. Comprueba tu conexión a internet y vuelve a intentarlo.",
     "serverFull": "El servidor está lleno. Inténtalo de nuevo en un momento.",
     "connectionLost": "Se perdió la conexión con el servidor.",
     "microphoneDenied": "La traducción en vivo necesita acceso al micrófono. Actívalo en Ajustes.",

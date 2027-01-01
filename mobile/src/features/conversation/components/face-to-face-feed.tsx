@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { View } from 'react-native';
 
+import { useLineLayout } from '@/features/conversation/hooks/use-line-layout';
 import { useNameSpeaker } from '@/features/conversation/hooks/use-name-speaker';
 import {
   useLanguageSettings,
@@ -69,7 +70,8 @@ const Half = ({
   const closingLines = useConversationStore((state) => state.closingLines);
   const speakerNames = useConversationStore((state) => state.speakerNames);
   const nameSpeaker = useNameSpeaker();
-  const size = large ? typography.display : undefined;
+  const { table } = useLineLayout();
+  const size = large ? typography.display : table;
 
   const saved = entries.flatMap((entry) => {
     const cell = cellFor(entryTableLine(entry, settings), language);
@@ -84,9 +86,10 @@ const Half = ({
   const lines: HalfLine[] = [...saved, ...live];
   const newest = lines[lines.length - 1];
 
-  const renderLine = ({ entry, cell, live }: HalfLine) => (
+  const renderLine = ({ key, entry, cell, live }: HalfLine) => (
     <View style={styles.item}>
       <LineHeader
+        line={key}
         language={entry.language}
         live={live}
         unclear={entry.unclear}

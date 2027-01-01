@@ -3,7 +3,12 @@ import type { Room } from '@/domain/rooms';
 import type { SpeakerNames } from '@/domain/speakers';
 
 import type { AsrSessionHandlers, SessionLanguages, StartOptions } from '@/api/live/ws/asr-session';
-import type { ConversationContext, DeviceInfo, ShortenRequest, SpeakRequest } from '@/api/live/ws/protocol';
+import type {
+  ConversationContext,
+  DeviceInfo,
+  ShortenRequest,
+  SpeakRequest,
+} from '@/api/live/ws/protocol';
 import type { ServerMonitor } from '@/api/live/ws/server-monitor';
 
 export type FeatureFlags = {
@@ -68,7 +73,7 @@ export type ConversationsApi = {
 
 export type LiveMonitor = Pick<
   ServerMonitor,
-  'current' | 'subscribe' | 'start' | 'stop' | 'retryNow' | 'waitUntilReady'
+  'current' | 'subscribe' | 'start' | 'stop' | 'retryNow' | 'tryAgain' | 'waitUntilReady'
 >;
 
 export type LiveOpenOptions = {

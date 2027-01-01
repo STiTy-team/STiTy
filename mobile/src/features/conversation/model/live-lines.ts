@@ -253,7 +253,7 @@ export const hearPartial = (state: LiveLines, message: HeardPartial): LiveLines 
 export const hearPiece = (
   state: LiveLines,
   message: HeardPiece,
-): { state: LiveLines; added: boolean } => {
+): { state: LiveLines; added: boolean; lineId: string } => {
   const { language, translation, segmentId, targetLang } = message;
   const piece = oneSpaced(translation);
   const key = pieceKeyOf(message);
@@ -263,7 +263,9 @@ export const hearPiece = (
   const opened = known ? { state, line: known } : openLine(closeAllLines(state), language);
   const { line } = opened;
   const { pieces, draft } = translationOf(line, targetLang);
-  if (!piece || pieces.some((each) => each.key === key)) return { state, added: false };
+  if (!piece || pieces.some((each) => each.key === key)) {
+    return { state, added: false, lineId: line.id };
+  }
   return {
     state: replaceLine(
       opened.state,
@@ -273,6 +275,7 @@ export const hearPiece = (
       }),
     ),
     added: true,
+    lineId: line.id,
   };
 };
 

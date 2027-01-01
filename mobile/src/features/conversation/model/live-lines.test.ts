@@ -180,7 +180,11 @@ describe('early pieces', () => {
   it('holds a piece that is delivered twice only once', () => {
     const message = { language: 'ko', translation: 'I went', segmentId: '3', end: '0:00:04.00' };
     const once = hearPiece(hear(heard('네')), message).state;
-    expect(hearPiece(once, message)).toEqual({ state: once, added: false });
+    expect(hearPiece(once, message)).toEqual({
+      state: once,
+      added: false,
+      lineId: newest(once).id,
+    });
   });
 
   it('keeps words that were really said twice', () => {

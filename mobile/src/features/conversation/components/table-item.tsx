@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 
+import { useLineLayout } from '@/features/conversation/hooks/use-line-layout';
 import {
   useLanguageSettings,
   useTableColumns,
@@ -32,11 +33,13 @@ export const TableItem = memo(function TableItem({
   const styles = useStyles();
   const settings = useLanguageSettings();
   const columns = useTableColumns();
+  const { table: size } = useLineLayout();
   const pin = () => onPinTerm?.(entry.text);
 
   return (
     <View style={styles.item}>
       <LineHeader
+        line={entry.lineId ?? entry.id}
         language={entry.language}
         live={false}
         unclear={entry.unclear}
@@ -58,6 +61,7 @@ export const TableItem = memo(function TableItem({
           line={entryTableLine(entry, settings)}
           columns={columns}
           unclear={entry.unclear}
+          size={size}
         />
       </Pressable>
     </View>
@@ -68,10 +72,11 @@ export const LiveTableItem = ({ partial }: { partial: LivePartial }) => {
   const styles = useStyles();
   const settings = useLanguageSettings();
   const columns = useTableColumns();
+  const { table: size } = useLineLayout();
   return (
     <View style={styles.item}>
-      <LineHeader language={partial.language} live />
-      <TableCells line={partialTableLine(partial, settings)} columns={columns} live />
+      <LineHeader line={partial.lineId} language={partial.language} live />
+      <TableCells line={partialTableLine(partial, settings)} columns={columns} live size={size} />
     </View>
   );
 };

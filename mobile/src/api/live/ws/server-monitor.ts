@@ -65,6 +65,11 @@ export class ServerMonitor {
     this.connect();
   }
 
+  tryAgain(): void {
+    this.stop();
+    this.start();
+  }
+
   waitUntilReady(timeoutMs: number): Promise<boolean> {
     if (this.snapshot.status === 'ready') return Promise.resolve(true);
     this.retryNow();

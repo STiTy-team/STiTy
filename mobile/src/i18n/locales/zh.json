@@ -120,7 +120,8 @@
     "gap": "{{from}}–{{to}} 连接断开，这段时间说的话已缺失",
     "newSentence": "{{count}} 条新句子",
     "newSentences": "{{count}} 条新句子",
-    "backToLive": "回到当前对话"
+    "backToLive": "回到当前对话",
+    "speaking": "正在朗读"
   },
   "conversationSettings": {
     "running": "对话仍在进行",
@@ -160,10 +161,12 @@
     "title": "附加功能",
     "holdToTalk": "按住说话",
     "holdToTalkHint": "仅在按住按钮时发送声音，适合嘈杂的地方。",
-    "largeText": "大字",
+    "largeText": "逐句全屏显示",
     "largeTextHint": "每次只显示一句话，尽量铺满屏幕。",
     "vibrate": "翻译到达时振动",
-    "vibrateHint": "对方的话翻译成你的语言时短促振动。"
+    "vibrateHint": "对方的话翻译成你的语言时短促振动。",
+    "largerText": "更大的文字",
+    "largerTextHint": "对话的每一行都显示得更大。"
   },
   "present": {
     "start": "演示模式",
@@ -174,7 +177,7 @@
   "errors": {
     "title": "错误",
     "sameLanguage": "我的语言和对方语言必须不同。",
-    "serverUnreachable": "连接失败",
+    "serverUnreachable": "服务器没有响应。请检查网络连接后重试。",
     "serverFull": "服务器已满，请稍后重试。",
     "connectionLost": "与服务器的连接已断开。",
     "microphoneDenied": "实时翻译需要麦克风权限，请在设置中允许。",
