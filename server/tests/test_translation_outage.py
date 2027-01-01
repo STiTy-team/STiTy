@@ -132,6 +132,16 @@ class OutageTests(unittest.IsolatedAsyncioTestCase):
         for person in (self.new_app, self.old_app):
             self.assertEqual(self.shown(person), [("a", "A"), ("b", "B"), ("c", "C")])
 
+    async def test_a_late_line_stops_waiting_when_its_language_is_dropped(self):
+        self.translator.open.clear()
+        self.say("a")
+        await asyncio.sleep(0.08)
+        self.assertEqual(self.shown(self.new_app), [("a", "", "...")])
+        self.room.change_languages(self.new_app, None, "fr", None)
+        self.translator.open.set()
+        await self.worker.settle()
+        self.assertEqual(self.shown(self.new_app), [("a", "")])
+
     async def test_too_many_lines_shed_the_oldest_and_translation_goes_on(self):
         self.translator.open.clear()
         self.say("a")

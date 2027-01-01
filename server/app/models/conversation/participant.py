@@ -125,7 +125,7 @@ class Delivery:
     translation as a second `final` of the same segment. Any other client keeps waiting.
 
     New languages count from `LanguagesChanged` on: what was said before it keeps the old ones,
-    and lines that wait for a language no longer read are shown as said.
+    and lines that wait for a language no longer read, late ones included, are shown as said.
     """
 
     def __init__(self, participant: Participant):
@@ -134,7 +134,7 @@ class Delivery:
         self._queues: dict[str, deque[int]] = {}
         self._ready: dict[str, dict[int, ConversationEvent]] = {}
         self._lines: dict[str, dict[int, ConversationEvent]] = {}
-        self._late: dict[str, set[int]] = {}
+        self._late: dict[str, dict[int, ConversationEvent]] = {}
 
     @property
     def _languages(self) -> Languages:
@@ -187,7 +187,7 @@ class Delivery:
             ):
                 return [FinalOutput.of(item)]
             if number in self._late.get(record.target_lang, ()):
-                self._late[record.target_lang].remove(number)
+                del self._late[record.target_lang][number]
                 return [FinalOutput.of(item)] if record.original.strip() else []
             if number in self._queues.get(record.target_lang, ()):
                 self._ready[record.target_lang][number] = item
@@ -205,7 +205,7 @@ class Delivery:
         self._queues.setdefault(target, deque()).append(number)
         self._ready.setdefault(target, {})
         self._lines.setdefault(target, {})
-        self._late.setdefault(target, set())
+        self._late.setdefault(target, {})
 
     def _show_late(self, target: str, number: int) -> list:
         lines = self._lines.get(target, {})
@@ -221,13 +221,16 @@ class Delivery:
                 if translated.record.original.strip():
                     out.append(FinalOutput.of(translated))
             else:
-                self._late[target].add(waiting)
+                self._late[target][waiting] = line
                 out.append(FinalOutput.untranslated(line, target, pending=True))
         return [*out, *self._flush()]
 
     def _show_waiting(self, targets: list[str]) -> list:
         out = []
         for target in targets:
+            late = self._late[target]
+            out += [FinalOutput.untranslated(late[n], target, pending=False) for n in sorted(late)]
+            late.clear()
             queue = self._queues[target]
             while queue:
                 number = queue.popleft()
