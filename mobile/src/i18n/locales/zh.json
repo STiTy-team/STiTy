@@ -132,6 +132,7 @@
     "noTranslationOriginalBelow": "没有收到译文。原文在下方。",
     "connectionLost": "连接已断开。正在重新连接。",
     "connectionLostDetail": "现在说的话不会被翻译。",
+    "connectionLostKept": "会保留最多 20 秒的讲话，重新连接后再翻译。",
     "connectionRestored": "已重新连接。",
     "gap": "{{from}}–{{to}} 连接断开，这段时间说的话已缺失",
     "newSentence": "{{count}} 条新句子",

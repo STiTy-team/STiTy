@@ -132,6 +132,7 @@
     "noTranslationOriginalBelow": "Không nhận được bản dịch. Bản gốc ở bên dưới.",
     "connectionLost": "Mất kết nối. Đang kết nối lại.",
     "connectionLostDetail": "Lời nói lúc này sẽ không được dịch.",
+    "connectionLostKept": "Giữ lại tối đa 20 giây lời nói và dịch sau khi kết nối lại.",
     "connectionRestored": "Đã kết nối lại.",
     "gap": "{{from}}–{{to}} Mất kết nối nên thiếu lời nói lúc đó",
     "newSentence": "{{count}} câu mới",

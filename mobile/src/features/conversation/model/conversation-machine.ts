@@ -1,7 +1,8 @@
 /**
  * The conversation's one state. `failed` is idle with an error from the last start; `resuming`
  * is a start from `paused`, which falls back to `paused` instead of `failed`. `reconnecting` is
- * `recording` without its server: the microphone stays on, but nothing is sent or kept.
+ * `recording` without its server: the microphone stays on, and a phone used alone
+ * keeps what it hears for the return.
  *
  *   idle/failed → starting → recording ⇄ paused → resuming → recording
  *   recording → reconnecting → recording/paused

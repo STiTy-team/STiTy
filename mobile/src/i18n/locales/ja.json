@@ -132,6 +132,7 @@
     "noTranslationOriginalBelow": "翻訳が届きませんでした。原文は下にあります。",
     "connectionLost": "接続が切れました。再接続しています。",
     "connectionLostDetail": "今話している内容は翻訳されません。",
+    "connectionLostKept": "今の話は20秒まで保存し、再接続後に翻訳します。",
     "connectionRestored": "再接続しました。",
     "gap": "{{from}}–{{to}} 接続が切れたため、この間の発言は抜けています",
     "newSentence": "新しい文 {{count}}件",
