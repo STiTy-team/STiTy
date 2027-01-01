@@ -225,7 +225,7 @@ The code of M1–M14 runs and its tests pass. These claims in section 11 need co
 
 Not verified by anyone: how the server voice sounds (30 clips to listen to in `agent/logs/m31_voice_samples/`), a real phone, and the iPhone code, which has never been compiled.
 
-## 14. Single-Channel Multi-Speaker Multilingual Alpha Loop (2027-01-01, ledger 194–241)
+## 14. Single-Channel Multi-Speaker Multilingual Alpha Loop (2027-01-01, ledger 194–242)
 
 - **Closed-loop automated verification stack established (zero human-in-the-loop):**
   - **Tier 0:** Real-server FastAPI WebSocket A/B harness + streaming overlap/clean/AMI/noise benchmarks + VRAM/RSS/latency/RTF gates.

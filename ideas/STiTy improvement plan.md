@@ -28,7 +28,7 @@ Set after the merge, from both documents, the counts in ledger 230 to 234 and wh
 | 4 | Short sounds and music: count the damage, then guards | F4-a, F4-c, F4-g, F11-a, F11-b | Also lowers false speakers |
 | 5 | Languages done (ledger 241). Several phones: test queued | F10-a to F10-k, F9-a to F9-k | Needed before visitors use their own phones |
 | 6 | Rejected: 30B translator for finished lines | 22 | Ledger 239 |
-| 7 | Display. Cut-off sentences are rejected (ledger 238) | F6, F8-a to F8-d | The first words of a talk come about 2.5 s late, cause being found |
+| 7 | Display. Cut-off sentences are rejected (ledger 238) | F6, F8-a to F8-d | The late first words of a talk are solved (ledger 242); a screen recording is queued |
 | 8 | Lab tests on words and tokens | F12-k, F12-l, F13-b, F13-c, F17-E, F17-G | Each can end an idea cheaply |
 | 9 | The rest of the small ideas in the index | | |
 | Needs you or hardware | | 4, 8, 12, A-S3, F0-d and F0-q, F6-a, F7-e, F11-g, F14-a, F19 | |
