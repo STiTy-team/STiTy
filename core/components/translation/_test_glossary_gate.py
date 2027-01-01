@@ -1,6 +1,7 @@
 import unittest
 
 from core.components.translation.glossary_gate import (
+    _edits,
     english_phonetic_key,
     hangul_to_jamo,
     select_glossary_terms,
@@ -28,6 +29,17 @@ class GlossaryGateTests(unittest.TestCase):
         self.assertLessEqual(len(hit), 2)
         unrelated = select_glossary_terms("How is the weather tomorrow morning?", glossary, top_k=2, min_similarity=0.72)
         self.assertEqual(unrelated, ())
+
+    def test_a_name_with_another_number_is_another_thing(self):
+        for term, heard in (("갤럭시 S25", "어제 갤럭시 S24 샀어요"), ("3번 출구", "4번 출구로 나오세요"),
+                            ("1번 출구", "11번 출구에서 봐요"), ("KE081", "We are on KE085")):
+            self.assertEqual(select_glossary_terms(heard, [term]), (), heard)
+        for term, heard in (("갤럭시 S25", "갤럭시 S25 샀어요"), ("2차", "3명이 이차 가요"), ("KE081", "flight KE 81")):
+            self.assertEqual(select_glossary_terms(heard, [term]), (term,), heard)
+
+    def test_edit_counts(self):
+        self.assertEqual([_edits("kitten", "sitting"), _edits("", "ab"), _edits("ab", ""), _edits("ab", "ab")], [3, 2, 2, 0])
+        self.assertEqual([_edits("abc", "xxabcxx", anywhere=True), _edits("abc", "xxabxx", anywhere=True)], [0, 1])
 
 
 if __name__ == "__main__":

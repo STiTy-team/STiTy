@@ -10,6 +10,7 @@ from app.main import load_env
 
 
 CLOSE_CONNECTIONS_SEC = 6
+LARGEST_MESSAGE_BYTES = 256 * 1024
 CANNOT_START = 2
 
 
@@ -42,6 +43,7 @@ def main() -> None:
         port=server_config.server.port,
         log_config=None,
         timeout_graceful_shutdown=CLOSE_CONNECTIONS_SEC,
+        ws_max_size=LARGEST_MESSAGE_BYTES,
     )
 
 

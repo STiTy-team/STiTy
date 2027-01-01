@@ -6,6 +6,7 @@ JONGSEONG = ("", "ㄱ", "ㄲ", "ㄳ", "ㄴ", "ㄵ", "ㄶ", "ㄷ", "ㄹ", "ㄺ", 
 VOWEL_FOLD = {"ㅐ": "ㅔ", "ㅒ": "ㅖ", "ㅙ": "ㅔ", "ㅚ": "ㅔ", "ㅞ": "ㅔ", "ㅛ": "ㅗ", "ㅠ": "ㅜ"}
 SINO_MAP = {"0": "영", "1": "일", "2": "이", "3": "삼", "4": "사", "5": "오", "6": "육", "7": "칠", "8": "팔", "9": "구"}
 NON_ALNUM_RE = re.compile(r"[^\w\s]", re.UNICODE)
+NUMBER_RE = re.compile(r"\d+")
 HAS_HANGUL_RE = re.compile(r"[\uac00-\ud7a3]")
 
 
@@ -55,28 +56,32 @@ def english_phonetic_key(text: str) -> str:
     return "".join(out)
 
 
-def _levenshtein(a: str, b: str) -> int:
-    if a == b:
-        return 0
-    if not a:
-        return len(b)
-    if not b:
-        return len(a)
-    if len(a) > len(b):
-        a, b = b, a
-    prev = list(range(len(a) + 1))
-    for j, cb in enumerate(b, 1):
-        curr = [j] + [0] * len(a)
-        for i, ca in enumerate(a, 1):
-            curr[i] = min(prev[i] + 1, curr[i - 1] + 1, prev[i - 1] + (0 if ca == cb else 1))
-        prev = curr
-    return prev[-1]
+def _edits(pattern: str, text: str, *, anywhere: bool = False) -> int:
+    """Edits between two texts, or to the closest part of `text`. Myers 1999: one row per letter, as bits."""
+    if not pattern or not text:
+        return len(pattern) or (0 if anywhere else len(text))
+    size = len(pattern)
+    full, last = (1 << size) - 1, 1 << (size - 1)
+    places: dict[str, int] = {}
+    for i, ch in enumerate(pattern):
+        places[ch] = places.get(ch, 0) | 1 << i
+    more, less, edits = full, 0, size
+    fewest = size
+    for ch in text:
+        hit = places.get(ch, 0)
+        diagonal = (((hit & more) + more) ^ more) | hit | less
+        up, down = less | ~(diagonal | more) & full, more & diagonal
+        edits += bool(up & last) - bool(down & last)
+        up = up << 1 | (not anywhere)
+        more, less = (down << 1 | ~(diagonal | up)) & full, up & diagonal & full
+        fewest = min(fewest, edits)
+    return fewest if anywhere else edits
 
 
 def _sim(a: str, b: str) -> float:
     if not a or not b:
         return 0.0
-    return 1.0 - _levenshtein(a, b) / max(len(a), len(b))
+    return 1.0 - _edits(a, b) / max(len(a), len(b))
 
 
 def _term_key(term: str) -> tuple[str, str]:
@@ -86,7 +91,18 @@ def _term_key(term: str) -> tuple[str, str]:
     return "en", english_phonetic_key(clean)
 
 
-def term_similarity(source_text: str, term: str) -> float:
+def numbers_conflict(source_text: str, term: str) -> bool:
+    """A name with a number only fits where that number was heard: S24 is not S25."""
+    wanted = [number.lstrip("0") for number in NUMBER_RE.findall(term)]
+    heard = [number.lstrip("0") for number in NUMBER_RE.findall(source_text)]
+    if not heard or all(number in heard for number in wanted):
+        return False
+    in_words = "".join(NON_ALNUM_RE.sub("", NUMBER_RE.sub("", source_text)).split())
+    return _fold_sino_digits("".join(NON_ALNUM_RE.sub("", term).split())) not in in_words
+
+
+def term_similarity(source_text: str, term: str, at_least: float = 0.0) -> float:
+    """How well the term fits the closest part of the text; 0 where it can't reach `at_least`."""
     src_raw = "".join(NON_ALNUM_RE.sub("", (source_text or "").lower()).split())
     term_raw = "".join(NON_ALNUM_RE.sub("", (term or "").lower()).split())
     if not src_raw or not term_raw:
@@ -104,6 +120,8 @@ def term_similarity(source_text: str, term: str) -> float:
         src_jamo = hangul_to_jamo(src_raw)
         n = len(target_key)
         if not src_jamo or n == 0:
+            return 0.0
+        if 1.0 - _edits(target_key, src_jamo, anywhere=True) / (n + 1) < at_least:
             return 0.0
         best = 0.0
         win_sizes = sorted({max(1, n - 1), n, n + 1})
@@ -126,7 +144,8 @@ def term_similarity(source_text: str, term: str) -> float:
         for i in range(0, len(src_tokens) - span + 1):
             cand = " ".join(src_tokens[i : i + span])
             cand_key = english_phonetic_key(cand)
-            if cand_key:
+            longer, shorter = max(len(cand_key), len(target_key)), min(len(cand_key), len(target_key))
+            if cand_key and shorter / longer >= at_least:
                 s = _sim(cand_key, target_key)
                 if s > best:
                     best = s
@@ -152,7 +171,9 @@ def select_glossary_terms(
             continue
         seen.add(term)
         hint_term = term.split("=", 1)[0].strip() if "=" in term else term
-        sim = term_similarity(source_text, hint_term)
+        if numbers_conflict(source_text, hint_term):
+            continue
+        sim = term_similarity(source_text, hint_term, min_similarity)
         if sim >= min_similarity:
             scored.append((sim, -idx, term))
     scored.sort(reverse=True)

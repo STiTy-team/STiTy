@@ -29,9 +29,9 @@ Set at 07:30 on 2 January, after Part C was added. It replaces the order of 1 Ja
 | 1 | The release: last speed pair, full check, merge into codeep | A-X1 to A-X6, FA-13 | Everything after it compares with this version | Running |
 | 2 | A voice that sounds better | C13.2, then C13.6, C13.12, C13.4, C13.17 | The voice was called robotic by the first person who listened | C13.2 in test |
 | 3 | Comparisons that tell the truth | C16.18 | Two hours; every later decision uses them | |
-| 4 | Small confirmed faults | C8.2, C10.1, C10.14, C11.1, C11.2, C11.4, C14.12, CF-14, C12.31, C8.17, C4.1 | Hours each. Names and numbers wrong, sound loop blocked, limits missing | |
+| 4 | Small confirmed faults | C8.2, C10.1, C10.14, C11.1, C11.2, C11.4, C14.12, CF-14, C8.17, C4.1 | Hours each. Names and numbers wrong, sound loop blocked, limits missing | |
 | 5 | The cloud translator: connection, limits, honest failures | C12.1 to C12.4, C12.18, C12.19 | Drafts come earlier, and a failure is no longer silence | |
-| 6 | Nothing gets lost | C8.4, C8.5, C8.1, C2.8, C15.1, C15.2, C16.17 | A recognizer that hangs does not recover today | |
+| 6 | Nothing gets lost | C8.4, C8.5, C8.1, C2.8, C15.1, C15.2 | A recognizer that hangs does not recover today | |
 | 7 | Talking over our own voice | C10.13, C3.7, C3.3 | Seen in our code; a real loudspeaker test is needed at the end | |
 | 8 | Delay inside one decode | C7.9, C8.42, C7.8 | Measure first: under 5 ms means stop | |
 | 9 | Who is speaking | C7.5, C7.3, C7.13, then C7.1, C7.2 | Phantom speakers are still unsolved. Stop if the replay gains under 5 points | |
@@ -39,7 +39,7 @@ Set at 07:30 on 2 January, after Part C was added. It replaces the order of 1 Ja
 | 11 | Left from 1 January | TA-7, TA-3, F12-k, F13-c, F17-E, F17-G, F4-c, F4-g | | |
 | 12 | The rest of the index | | | |
 | Low | More models beside the main ones | TA-5, TA-6, C8.8, C8.9, C2.4, C12.23, C12.25 | More memory and more parts | |
-| Needs you or hardware | | Kernel work (C8.20 to C8.47 as marked, C12.10 to C12.12), phones (C1.2, C1.3, C1.6, C1.11, C3.1, C3.2, C3.11, C4.10), privacy (C14.2, C14.6, C15.3 to C15.5), CD-1 to CD-3, and the list of 1 January | Kernels: not confident. Phones: no device here. Privacy: your decision | |
+| Needs you or hardware | | Kernel work (C8.20 to C8.47 as marked, C12.10 to C12.12, C12.31, C16.17), phones (C1.2, C1.3, C1.6, C1.11, C3.1, C3.2, C3.11, C4.10), privacy (C14.2, C14.6, C15.3 to C15.5), CD-1 to CD-3, and the list of 1 January | Kernels: not confident. Phones: no device here. Privacy: your decision | |
 
 ## The order of 1 January 2027, replaced
 

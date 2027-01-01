@@ -1,6 +1,8 @@
+import os
+from collections.abc import Iterable
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -18,29 +20,35 @@ BASE_FILE = CONFIG_DIR / "application.yml"
 LOCAL_OVERLAY = CONFIG_DIR / "application.local.yml"
 
 
-class CorsSettings(BaseModel):
+class Section(BaseModel):
+    """A misspelt name stops the start instead of leaving a feature off without a word."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class CorsSettings(Section):
     allow_origins: list[str] = ["http://localhost:8081"]
     allow_origin_regex: str | None = None
     allow_methods: list[str] = ["*"]
     allow_headers: list[str] = ["*"]
 
 
-class ServerSettings(BaseModel):
+class ServerSettings(Section):
     host: str = "127.0.0.1"
     port: int = 8765
     cors: CorsSettings = CorsSettings()
 
 
-class RecordingSettings(BaseModel):
+class RecordingSettings(Section):
     allowed: bool = False
     dir: Path = get_project_root() / "server" / "logs" / "recordings"
 
 
-class CopilotSettings(BaseModel):
+class CopilotSettings(Section):
     enabled: bool = False
 
 
-class TtsSettings(BaseModel):
+class TtsSettings(Section):
     enabled: bool = False
     max_queue: int = Field(default=8, ge=1)
     max_wait_ms: int = Field(default=1500, ge=0)
@@ -49,15 +57,15 @@ class TtsSettings(BaseModel):
     python_bin: Path | None = None
 
 
-class ResumeSettings(BaseModel):
+class ResumeSettings(Section):
     hold_sec: float = Field(default=45.0, ge=0)
 
 
-class RoomSettings(BaseModel):
+class RoomSettings(Section):
     max_open: int | None = Field(default=None, ge=1)
 
 
-class StitySettings(BaseModel):
+class StitySettings(Section):
     pipeline: str
 
 
@@ -102,7 +110,15 @@ class ServerConfig(ConfigBody):
     stity: PipelineConfig
 
 
+def _unknown_sections(names: Iterable[str]) -> list[str]:
+    known = {f"STITY_{section}".upper() for section in AppSettings.model_fields}
+    return sorted(name for name in names if name.upper().startswith("STITY_") and "__" in name
+                  and name.upper().split("__", 1)[0] not in known)
+
+
 def load_config() -> ServerConfig:
+    if unknown := _unknown_sections(os.environ):
+        raise ValueError(f"unknown settings in the environment: {', '.join(unknown)}")
     settings = AppSettings()
     return ServerConfig.parse(
         {
