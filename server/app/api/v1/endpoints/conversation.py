@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Awaitable
 from typing import AsyncIterator, Literal
 
@@ -130,8 +131,7 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
         try:
             await super().run()
         finally:
-            if self.recording:
-                self.recording.close()
+            await self._close_recording()
 
     async def handle_connect(self) -> None:
         self.session = self.service.open_session()
@@ -214,7 +214,7 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
         if isinstance(message, StartMessage | ConfigMessage):
             self.session.set_speaker_names(message.speaker_names)
         if isinstance(message, StartMessage | ConfigMessage) and message.recording is not None:
-            self._set_recording(message.recording)
+            await self._set_recording(message.recording)
         self._record(message)
         match message:
             case StartMessage():
@@ -282,14 +282,19 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
         if await self.session.disconnect():
             self.stop_sending()
 
-    def _set_recording(self, on: bool) -> None:
+    async def _set_recording(self, on: bool) -> None:
         if on and self.recording is None:
             participant = self.session.participant
             self.recording = self.recorder.open(participant.id, participant.device)
         elif not on and self.recording is not None:
-            self.recording.close()
-            self.recording = None
+            await self._close_recording()
         self.session.set_recording(self.recording is not None)
+
+    async def _close_recording(self) -> None:
+        """In a thread: the rows of a long talk take seconds, and the other rooms must not wait."""
+        recording, self.recording = self.recording, None
+        if recording is not None:
+            await asyncio.to_thread(recording.close)
 
     def _record(self, message: ClientMessage | bytes) -> None:
         if self.recording is None:
