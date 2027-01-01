@@ -47,12 +47,24 @@ def item_pairs(base: Path, cand: Path, metric: str) -> list[tuple[float, float]]
 def comet_pairs(base: Path, cand: Path) -> list[tuple[float, float]]:
     ia, ib = jsonl(base / "comet_inputs.jsonl"), jsonl(cand / "comet_inputs.jsonl")
     sa, sb = jsonl(base / "comet_scores.jsonl"), jsonl(cand / "comet_scores.jsonl")
-    if not (ia and ib and sa and sb) or len(ia) != len(sa) or len(ib) != len(sb):
+    ia, ib = ([s for s in x if s["src"].strip()] for x in (ia, ib))
+    if len(ia) != len(sa) or len(ib) != len(sb) or not (ia and ib):
         return []
     key = lambda s: (s["pair"], s["src"], s["ref"])  # noqa: E731
     if [key(s) for s in ia] != [key(s) for s in ib]:
         sys.exit("comet_inputs differ in (pair, src, ref): the runs did not score the same sentences")
     return [(x["comet"], y["comet"]) for x, y in zip(sa, sb)]
+
+
+SMALLEST_RELEVANT = {"avg_fsl_sec": 0.020, "token_emission_ms": 20, "token_emission_ca_ms": 20,
+                     "laal_ms": 20, "laal_ca_ms": 20, "yaal_ms": 20, "yaal_ca_ms": 20}
+
+
+def call(lo: float, hi: float, metric: str) -> str:
+    """Better or worse only when the whole interval lies beyond what a clock can wobble."""
+    sign, band = (-1 if metric in LOWER_IS_BETTER else 1), SMALLEST_RELEVANT.get(metric, 0.0)
+    worst, best = sorted((sign * lo, sign * hi))
+    return "better" if worst > band else "worse" if best < -band else "no-difference"
 
 
 def main() -> None:
@@ -68,11 +80,11 @@ def main() -> None:
     for metric in ["comet", *ITEM_METRICS]:
         pairs = comet_pairs(args.base, args.cand) if metric == "comet" else item_pairs(args.base, args.cand, metric)
         if len(pairs) < 2:
+            if metric == "comet":
+                out["metrics"][metric] = {"n": len(pairs), "verdict": "NOT COMPARED: scores are missing or do not fit the inputs"}
             continue
         mean, lo, hi = bootstrap([b - a for a, b in pairs], args.resamples)
-        sign = -1 if metric in LOWER_IS_BETTER else 1
-        verdict = "better" if sign * lo > 0 and sign * hi > 0 else (
-            "worse" if sign * lo < 0 and sign * hi < 0 else "no-difference")
+        verdict = call(lo, hi, metric)
         out["metrics"][metric] = {"n": len(pairs), "delta": mean, "ci95": [lo, hi], "verdict": verdict}
     for key in ("empty_transcription_output", "errored", "items", "realtime_factor"):
         out["guards"][key] = [sa["counts"].get(key), sb["counts"].get(key)]
