@@ -253,6 +253,7 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
                     language=message.language,
                     rate=message.rate,
                     speaker=message.speaker or "",
+                    unfinished=message.unfinished,
                 )
             case ShortenMessage():
                 self.session.shorten(

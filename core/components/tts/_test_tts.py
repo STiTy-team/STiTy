@@ -35,6 +35,35 @@ class TtsUnitTests(unittest.TestCase):
         audio = np.ones(1000, dtype=np.float32)
         self.assertEqual(trim_silence(audio, 10000, tail_sec=0.25).size, 3500)
 
+    def test_trim_keeps_quiet_sibilant_ending_and_fades_cleanly(self):
+        sr = 10000
+        speech = np.ones(2000, dtype=np.float32) * 0.5
+        sibilant = np.ones(400, dtype=np.float32) * 0.008
+        silence = np.zeros(4000, dtype=np.float32)
+        audio = np.concatenate([silence[:1000], speech, sibilant, silence])
+        out = trim_silence(audio, sr, tail_sec=0.0, lead_sec=0.0)
+        self.assertGreaterEqual(out.size, 2400)
+        self.assertLess(abs(float(out[-1])), 0.002)
+
+    def test_unfinished_piece_uses_comma_and_shorter_clause_pause(self):
+        from core.components.tts.clauses import PAUSE_SEC, split_clauses
+        from core.components.tts.supertonic import _UnicodeProcessor
+
+        proc = object.__new__(_UnicodeProcessor)
+        proc.indexer = []
+        self.assertTrue(proc.preprocess("That contract is still", "en", unfinished=True).endswith(",</en>"))
+        self.assertTrue(proc.preprocess("That contract is still", "en", unfinished=False).endswith(".</en>"))
+        self.assertTrue(proc.preprocess("That contract is done.", "en", unfinished=True).endswith(".</en>"))
+        c_open = split_clauses("That contract is still", unfinished=True)
+        c_done = split_clauses("That contract is still", unfinished=False)
+        self.assertEqual(c_open[-1].tail_sec, PAUSE_SEC["clause"])
+        self.assertEqual(c_done[-1].tail_sec, PAUSE_SEC["sentence"])
+
+    def test_voice_seed_is_deterministic_per_voice(self):
+        self.assertEqual(SupertonicTts._voice_seed("F1", None), SupertonicTts._voice_seed("F1", None))
+        self.assertNotEqual(SupertonicTts._voice_seed("F1", None), SupertonicTts._voice_seed("M1", None))
+        self.assertEqual(SupertonicTts._voice_seed("F1", 123), 123)
+
     def test_the_last_step_is_computed_without_the_half_that_has_no_text(self):
         sizes = []
 

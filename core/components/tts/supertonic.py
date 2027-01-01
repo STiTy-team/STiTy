@@ -1,6 +1,7 @@
 import json
 import re
 import time
+import zlib
 from pathlib import Path
 from unicodedata import normalize
 
@@ -101,7 +102,7 @@ class _UnicodeProcessor:
     def __init__(self, indexer_path: Path):
         self.indexer = json.loads(indexer_path.read_text())
 
-    def preprocess(self, text: str, lang: str) -> str:
+    def preprocess(self, text: str, lang: str, *, unfinished: bool = False) -> str:
         code = (lang or "en").lower().split("-")[0]
         out = normalize("NFKD", spoken_text(text, code))
         out = _EMOJI_RE.sub("", out)
@@ -116,13 +117,13 @@ class _UnicodeProcessor:
                 out = out.replace(dup, dup[0])
         out = re.sub(r"\s+", " ", out).strip()
         if out and not _END_PUNCT_RE.search(out):
-            out += "."
+            out += "," if unfinished else "."
         if code not in AVAILABLE_LANGS:
             code = "na"
         return f"<{code}>{out}</{code}>"
 
-    def encode(self, text: str, lang: str) -> tuple[np.ndarray, np.ndarray]:
-        proc = self.preprocess(text, lang)
+    def encode(self, text: str, lang: str, *, unfinished: bool = False) -> tuple[np.ndarray, np.ndarray]:
+        proc = self.preprocess(text, lang, unfinished=unfinished)
         vals = [ord(ch) for ch in proc]
         max_idx = len(self.indexer) - 1
         mapped = [self.indexer[v] if v <= max_idx and self.indexer[v] >= 0 else 0 for v in vals]
@@ -287,6 +288,12 @@ class SupertonicTts(TtsBackend):
         )[0]
         return TEXT_PULL * found[:1] - (TEXT_PULL - 1) * found[1:] if is_full else found
 
+    @staticmethod
+    def _voice_seed(voice_id: str, seed: int | None) -> int:
+        if seed is not None:
+            return int(seed)
+        return zlib.crc32((voice_id or "default").encode("utf-8")) & 0xFFFFFFFF
+
     def _infer_chunk(
         self,
         text: str,
@@ -294,8 +301,11 @@ class SupertonicTts(TtsBackend):
         ttl: np.ndarray,
         dp: np.ndarray,
         speed: float,
+        *,
+        unfinished: bool = False,
+        seed: int = 0,
     ) -> np.ndarray:
-        text_ids, text_mask = self._processor.encode(text, lang)
+        text_ids, text_mask = self._processor.encode(text, lang, unfinished=unfinished)
         dur = self._dp.run(None, {"text_ids": text_ids, "style_dp": dp, "text_mask": text_mask})[0]
         dur = _clip_sec(dur, speed)
         text_emb = self._enc.run(None, {"text_ids": text_ids, "style_ttl": ttl, "text_mask": text_mask})[0]
@@ -304,7 +314,8 @@ class SupertonicTts(TtsBackend):
         chunk_size = self._base_chunk * self._compress
         latent_len = int((wav_len_max + chunk_size - 1) // chunk_size)
         latent_dim = self._ldim * self._compress
-        xt = np.random.randn(1, latent_dim, latent_len).astype(np.float32)
+        rng = np.random.default_rng(seed)
+        xt = rng.standard_normal((1, latent_dim, latent_len), dtype=np.float32)
         latent_lengths = (wav_lengths + chunk_size - 1) // chunk_size
         latent_mask = _length_to_mask(latent_lengths, max_len=latent_len)
         xt = xt * latent_mask
@@ -324,6 +335,8 @@ class SupertonicTts(TtsBackend):
         profile: SpeakerAcousticProfile | None = None,
         speaker_id: str = "",
         override_voice: str = "",
+        unfinished: bool = False,
+        seed: int | None = None,
     ) -> SynthesisResult:
         self.load()
         t0 = time.perf_counter()
@@ -331,15 +344,26 @@ class SupertonicTts(TtsBackend):
         max_len = 120 if code in ("ko", "ja") else 260
         chunks = _chunk_text(text, max_len=max_len)
         if not chunks:
-            return SynthesisResult(np.zeros(0, dtype=np.float32), self.sample_rate, 0.0, "", False, 0.0, 0.0)
+            return SynthesisResult(np.zeros(0, dtype=np.float32), self.sample_rate, 0.0, "", 0.0, 0.0)
         ttl, dp, voice_id = self._resolve_style(profile, override_voice, speaker_id)
         eff_speed = self.speed_scale * max(0.7, min(1.5, float(speed)))
+        base_seed = self._voice_seed(voice_id, seed)
         parts = []
         sil = np.zeros(int(self.silence_duration * self.sample_rate), dtype=np.float32)
         for idx, ch in enumerate(chunks):
             if idx > 0 and sil.size > 0:
                 parts.append(sil)
-            parts.append(self._infer_chunk(ch, code, ttl, dp, eff_speed))
+            parts.append(
+                self._infer_chunk(
+                    ch,
+                    code,
+                    ttl,
+                    dp,
+                    eff_speed,
+                    unfinished=(unfinished and idx == len(chunks) - 1),
+                    seed=base_seed,
+                )
+            )
         wav = np.concatenate(parts).astype(np.float32, copy=False)
 
         ms = (time.perf_counter() - t0) * 1000.0

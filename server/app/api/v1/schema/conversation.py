@@ -208,6 +208,7 @@ class SpeakMessage(Message):
     language: str
     rate: float = 1.0
     speaker: str | None = None
+    unfinished: bool = False
 
 
 class ShortenMessage(Message):

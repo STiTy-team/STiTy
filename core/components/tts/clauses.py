@@ -85,7 +85,7 @@ def _cut(text: str, limit: int) -> tuple[int, int, str] | None:
     return fitting[-1] if fitting else (usable[0] if usable else None)
 
 
-def split_clauses(text: str) -> list[Clause]:
+def split_clauses(text: str, *, unfinished: bool = False) -> list[Clause]:
     rest = text
     if not any(ch.isalnum() for ch in text):
         return []
@@ -94,5 +94,6 @@ def split_clauses(text: str) -> list[Clause]:
         _, end, kind = cut
         clauses.append(Clause(rest[:end], PAUSE_SEC[kind]))
         rest = rest[end:]
-    clauses.append(Clause(rest, PAUSE_SEC["sentence"]))
+    tail_kind = "clause" if (unfinished and not rest.rstrip(CLOSERS + " \t\n").endswith(tuple(SENTENCE_END))) else "sentence"
+    clauses.append(Clause(rest, PAUSE_SEC[tail_kind]))
     return clauses

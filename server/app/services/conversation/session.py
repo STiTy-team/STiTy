@@ -170,7 +170,14 @@ class ConversationSession:
         await self._service.remove_participant(self._started(), self.participant, participant_id)
 
     def speak(
-        self, *, utterance_id: str, text: str, language: str, rate: float, speaker: str
+        self,
+        *,
+        utterance_id: str,
+        text: str,
+        language: str,
+        rate: float,
+        speaker: str,
+        unfinished: bool = False,
     ) -> None:
         voices = self._started().voices
         self._service.speech.speak(
@@ -181,6 +188,7 @@ class ConversationSession:
             language=language,
             rate=rate,
             voice=voices.key(speaker) if voices is not None else "",
+            unfinished=unfinished,
         )
 
     def shorten(self, *, line_id: str, text: str, language: str) -> None:

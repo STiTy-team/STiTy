@@ -230,22 +230,24 @@ class SubprocessTtsClient:
         voice: str = "",
         sample_rate: int = 0,
         tail_sec: float | None = None,
+        unfinished: bool = False,
     ) -> dict:
         with self._lock:
             if self.auto_start:
                 self._start_locked()
-            return self._send_locked(
-                {
-                    "cmd": "synthesize",
-                    "text": text,
-                    "lang": lang,
-                    "speaker_id": speaker_id,
-                    "speed": speed,
-                    "voice": voice,
-                    "sample_rate": sample_rate,
-                    "tail_sec": tail_sec,
-                }
-            )
+            payload = {
+                "cmd": "synthesize",
+                "text": text,
+                "lang": lang,
+                "speaker_id": speaker_id,
+                "speed": speed,
+                "voice": voice,
+                "sample_rate": sample_rate,
+                "tail_sec": tail_sec,
+            }
+            if unfinished:
+                payload["unfinished"] = True
+            return self._send_locked(payload)
 
     def clear_speakers(self, speaker_id: str = "") -> dict:
         with self._lock:

@@ -55,6 +55,7 @@ class Utterance:
     clauses: deque[Clause]
     asked_at: float
     turn_at: float
+    unfinished: bool = False
     seq: int = 0
     dropped: bool = False
 
@@ -108,9 +109,9 @@ class SpeechService:
         self._references: dict[str, bytes] = {}
         self._known_voices: set[str] = set()
         self._forgotten: deque[str] = deque()
-        self._prewarm_queue: deque[tuple[str, str, float, str, float]] = deque()
-        self._prewarm_pending: set[tuple[str, str, float, str, float]] = set()
-        self._cache: dict[tuple[str, str, float, str, float], tuple[float, dict]] = {}
+        self._prewarm_queue: deque[tuple[str, str, float, str, float, bool]] = deque()
+        self._prewarm_pending: set[tuple[str, str, float, str, float, bool]] = set()
+        self._cache: dict[tuple[str, str, float, str, float, bool], tuple[float, dict]] = {}
         self._wake = asyncio.Event()
         self._thread = ThreadPoolExecutor(1, thread_name_prefix="tts")
         self._task: asyncio.Task | None = None
@@ -166,6 +167,7 @@ class SpeechService:
         language: str,
         rate: float = 1.0,
         voice: str = "",
+        unfinished: bool = False,
     ) -> None:
         language = langs.norm_code(language.split("-")[0])
         listener = self._listeners.get(participant_id) or Listener(inbox)
@@ -177,7 +179,7 @@ class SpeechService:
             refusal = "text_too_long"
         elif language not in SPOKEN_LANGS:
             refusal = "unsupported_language"
-        elif not (clauses := split_clauses(text)):
+        elif not (clauses := split_clauses(text, unfinished=unfinished)):
             refusal = "empty_text"
         elif len(listener.waiting) >= self._settings.max_queue:
             refusal = "queue_full"
@@ -200,6 +202,7 @@ class SpeechService:
                 clauses=deque(clauses),
                 asked_at=now,
                 turn_at=now,
+                unfinished=unfinished,
             )
         )
         self._wake.set()
@@ -229,18 +232,21 @@ class SpeechService:
     def wants_prewarm(self, participant_id: str) -> bool:
         return self.ready and participant_id in self._ever_spoke
 
-    def prewarm(self, *, text: str, language: str, rate: float = 1.15, voice: str = "") -> None:
+    def prewarm(
+        self, *, text: str, language: str, rate: float = 1.15, voice: str = "", unfinished: bool = False
+    ) -> None:
         if not self.ready or len(text) > MAX_TEXT_LENGTH:
             return
         language = langs.norm_code(language.split("-")[0])
         if language not in SPOKEN_LANGS:
             return
-        clauses = split_clauses(text)
+        clauses = split_clauses(text, unfinished=unfinished)
         if not clauses:
             return
         first = clauses[0]
+        clause_unfinished = unfinished or len(clauses) > 1
         clamped = round(min(MAX_RATE, max(MIN_RATE, rate)) if math.isfinite(rate) else 1.15, 2)
-        key = (first.spoken, language, clamped, voice, first.tail_sec)
+        key = (first.spoken, language, clamped, voice, first.tail_sec, clause_unfinished)
         if key in self._cache or key in self._prewarm_pending:
             return
         while len(self._prewarm_queue) >= MAX_PREWARM_QUEUE:
@@ -300,7 +306,7 @@ class SpeechService:
             return True
         return False
 
-    def _take_cached(self, key: tuple[str, str, float, str, float]) -> dict | None:
+    def _take_cached(self, key: tuple[str, str, float, str, float, bool]) -> dict | None:
         now = time.monotonic()
         stale = [k for k, (at, _) in self._cache.items() if now - at > PREWARM_TTL_SEC]
         for k in stale:
@@ -308,21 +314,22 @@ class SpeechService:
         hit = self._cache.pop(key, None)
         return hit[1] if hit is not None else None
 
-    async def _synthesize_prewarm(self, key: tuple[str, str, float, str, float]) -> None:
+    async def _synthesize_prewarm(self, key: tuple[str, str, float, str, float, bool]) -> None:
         self._prewarm_pending.discard(key)
         if key in self._cache:
             return
-        spoken, language, rate, voice, tail_sec = key
+        spoken, language, rate, voice, tail_sec, unfinished = key
         try:
-            reply = await self._call(
-                self._engine.synthesize,
-                spoken,
-                lang=language,
-                speed=rate,
-                speaker_id=voice,
-                sample_rate=SAMPLE_RATE,
-                tail_sec=tail_sec,
-            )
+            synth_kw = {
+                "lang": language,
+                "speed": rate,
+                "speaker_id": voice,
+                "sample_rate": SAMPLE_RATE,
+                "tail_sec": tail_sec,
+            }
+            if unfinished:
+                synth_kw["unfinished"] = True
+            reply = await self._call(self._engine.synthesize, spoken, **synth_kw)
         except Exception:
             return
         if not reply.get("ok") or not reply.get("pcm16_b64"):
@@ -355,7 +362,15 @@ class SpeechService:
             self._give_up(listener, utterance, "too_late", "dropped")
             return
         clause = utterance.clauses.popleft()
-        key = (clause.spoken, utterance.language, round(utterance.rate, 2), utterance.voice, clause.tail_sec)
+        clause_unfinished = utterance.unfinished or bool(utterance.clauses)
+        key = (
+            clause.spoken,
+            utterance.language,
+            round(utterance.rate, 2),
+            utterance.voice,
+            clause.tail_sec,
+            clause_unfinished,
+        )
         cached = self._take_cached(key)
         if cached is not None:
             METRICS.inc("stity_tts_cache_hits_total")
@@ -363,15 +378,16 @@ class SpeechService:
             return
         started = time.monotonic()
         try:
-            reply = await self._call(
-                self._engine.synthesize,
-                clause.spoken,
-                lang=utterance.language,
-                speed=utterance.rate,
-                speaker_id=utterance.voice,
-                sample_rate=SAMPLE_RATE,
-                tail_sec=clause.tail_sec,
-            )
+            synth_kw = {
+                "lang": utterance.language,
+                "speed": utterance.rate,
+                "speaker_id": utterance.voice,
+                "sample_rate": SAMPLE_RATE,
+                "tail_sec": clause.tail_sec,
+            }
+            if clause_unfinished:
+                synth_kw["unfinished"] = True
+            reply = await self._call(self._engine.synthesize, clause.spoken, **synth_kw)
         except Exception as e:
             if not utterance.dropped:
                 reason = "engine_failed" if isinstance(e, TtsProcessError) else "synthesis_failed"

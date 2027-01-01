@@ -420,6 +420,9 @@ class TranslationWorker:
         setter = getattr(translator, "set_context", None)
         if setter is not None:
             setter(topic=topic, glossary=glossary)
+        forget = getattr(self._processor, "forget_draft", None)
+        if forget is not None:
+            forget()
 
     @property
     def lines_waiting(self) -> int:
@@ -648,6 +651,7 @@ class TranslationWorker:
             language=self._lang,
             rate=1.15,
             voice=voice,
+            unfinished=not output.original.strip(),
         )
 
     def _without_held(self, partial: Partial) -> Partial:

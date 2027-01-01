@@ -73,6 +73,7 @@ def serve_stdio(*, num_threads: int) -> None:
                 lang = str(req.get("lang", "en"))
                 speed = float(req.get("speed", 1.0))
                 override = str(req.get("voice", ""))
+                unfinished = bool(req.get("unfinished", False))
                 profile = profiles.get(spk)
                 res = tts.synthesize(
                     text,
@@ -81,6 +82,7 @@ def serve_stdio(*, num_threads: int) -> None:
                     profile=profile,
                     speaker_id=spk,
                     override_voice=override,
+                    unfinished=unfinished,
                 )
                 audio = res.audio
                 if not spk:
