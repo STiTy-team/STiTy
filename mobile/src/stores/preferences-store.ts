@@ -38,6 +38,8 @@ const DEFAULT_DISPLAY: DisplaySettings = { uiLanguage: 'system', theme: 'system'
 type PreferencesState = LanguageSettings &
   DisplaySettings & {
     setMyLanguage: (language: LanguageCode) => void;
+    /** Reads in `language`, which takes the place of mine if it isn't in the list yet. */
+    readIn: (language: LanguageCode) => void;
     addLanguage: (language: LanguageCode) => void;
     removeLanguage: (language: LanguageCode) => void;
     setUiLanguage: (uiLanguage: UiLanguagePreference) => void;
@@ -89,6 +91,13 @@ export const usePreferencesStore = create<PreferencesState>()(
       ...DEFAULT_DISPLAY,
       setMyLanguage: (myLanguage) =>
         set(({ languages }) => (languages.includes(myLanguage) ? { myLanguage } : {})),
+      readIn: (language) =>
+        set(({ languages, myLanguage }) => ({
+          languages: languages.includes(language)
+            ? languages
+            : languages.map((code) => (code === myLanguage ? language : code)),
+          myLanguage: language,
+        })),
       addLanguage: (language) =>
         set(({ languages }) =>
           languages.includes(language) ? {} : { languages: [...languages, language] },

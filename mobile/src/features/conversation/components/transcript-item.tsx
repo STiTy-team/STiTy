@@ -5,6 +5,7 @@ import { Pressable, Text, View, type TextStyle } from 'react-native';
 import { useLineLayout } from '@/features/conversation/hooks/use-line-layout';
 import { useRecent } from '@/features/conversation/hooks/use-recent';
 import { useLanguageSettings } from '@/features/conversation/hooks/use-table-settings';
+import { languageName } from '@/features/conversation/language-name';
 import {
   entryTableLine,
   partialTableLine,
@@ -85,7 +86,7 @@ export const TranscriptItem = memo(function TranscriptItem({
           highlight={highlight}
         />
       </Pressable>
-      {entry.unclear && <UnclearLabel />}
+      <Note language={entry.unexpected ? entry.language : undefined} unclear={entry.unclear} />
     </Row>
   );
 });
@@ -182,10 +183,17 @@ const Place = ({ cell, style, live, large = false, corrected, ...marks }: PlaceP
   );
 };
 
-const UnclearLabel = () => {
+const Note = ({ language, unclear }: { language?: string; unclear?: boolean }) => {
   const { t } = useTranslation();
   const styles = useStyles();
-  return <Text style={styles.unclear}>{t('conversation.unclear')}</Text>;
+  if (!language && !unclear) return null;
+  return (
+    <Text style={styles.note}>
+      {language && languageName(t, language)}
+      {language && unclear && ' · '}
+      {unclear && <Text style={styles.unclear}>{t('conversation.unclear')}</Text>}
+    </Text>
+  );
 };
 
 const useStyles = makeStyles((colors) => ({
@@ -200,5 +208,6 @@ const useStyles = makeStyles((colors) => ({
     fontSize: typography.body.fontSize,
     color: colors.textTertiary,
   },
-  unclear: { ...typography.small, color: colors.warning },
+  note: { ...typography.small, color: colors.textTertiary },
+  unclear: { color: colors.warning },
 }));

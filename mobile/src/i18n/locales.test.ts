@@ -9,18 +9,23 @@ import th from './locales/th.json';
 import vi from './locales/vi.json';
 import zh from './locales/zh.json';
 
+const prefixed = (name: string, group: object) =>
+  Object.fromEntries(Object.entries(group).map(([key, value]) => [`${name}.${key}`, value]));
+
 const shape = ({
   conversation,
   glossary,
   screenLayout,
-}: Pick<typeof en, 'conversation' | 'glossary' | 'screenLayout'>) =>
+  home,
+  languages,
+}: Pick<typeof en, 'conversation' | 'glossary' | 'screenLayout' | 'home' | 'languages'>) =>
   Object.entries({
     ...conversation,
     ...conversation.audioHints,
     ...glossary,
-    ...Object.fromEntries(
-      Object.entries(screenLayout).map(([key, value]) => [`screenLayout.${key}`, value]),
-    ),
+    ...prefixed('home', home),
+    ...prefixed('languages', languages),
+    ...prefixed('screenLayout', screenLayout),
   })
     .map(([key, value]) => [
       key,
@@ -31,7 +36,7 @@ const shape = ({
     .sort();
 
 it.each(Object.entries({ de, es, fr, id, ja, ko, th, vi, zh }))(
-  '%s has every conversation, glossary and screen layout string, with the same variables',
+  '%s has every conversation, home, language, glossary and screen layout string, with the same variables',
   (_, locale) => {
     expect(shape(locale)).toEqual(shape(en));
   },

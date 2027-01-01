@@ -12,7 +12,15 @@
     "ja": "Japanese",
     "zh": "Chinese",
     "es": "Spanish",
-    "en": "English"
+    "en": "English",
+    "fr": "French",
+    "de": "German",
+    "it": "Italian",
+    "pt": "Portuguese",
+    "nl": "Dutch",
+    "pl": "Polish",
+    "vi": "Vietnamese",
+    "ar": "Arabic"
   },
   "home": {
     "languagesTitle": "Conversation languages",
@@ -36,7 +44,13 @@
     "justReadHint": "No microphone needed.",
     "speakToo": "Speak too",
     "speakTooHint": "Turns this phone’s microphone on.",
-    "add": "Add"
+    "add": "Add",
+    "textOnly": "Text only",
+    "languagesWait": "You can change the languages again in a few seconds.",
+    "languagesHintGuest": "The host chooses which languages are spoken. You choose the one you read.",
+    "addALanguage": "Add a language",
+    "readAnotherLanguage": "Read in another language",
+    "read": "Read"
   },
   "outputModes": {
     "speaker": "Speaker",
@@ -131,7 +145,10 @@
     "turnMicrophoneOff": "Turn off microphone",
     "readingWithoutMicrophone": "The microphone is off, so you are reading only. To speak, allow it in the browser or phone settings.",
     "languages": "Languages",
-    "applying": "Applying…"
+    "applying": "Applying…",
+    "suggestLanguage": "Add {{language}}?",
+    "suggestLanguageHint": "It sounds like someone is speaking {{language}}.",
+    "suggestLanguageNo": "Not now"
   },
   "conversationSettings": {
     "running": "The conversation is still running",

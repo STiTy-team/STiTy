@@ -12,7 +12,15 @@
     "ja": "Jepang",
     "zh": "Mandarin",
     "es": "Spanyol",
-    "en": "Inggris"
+    "en": "Inggris",
+    "fr": "Prancis",
+    "de": "Jerman",
+    "it": "Italia",
+    "pt": "Portugis",
+    "nl": "Belanda",
+    "pl": "Polandia",
+    "vi": "Vietnam",
+    "ar": "Arab"
   },
   "home": {
     "languagesTitle": "Bahasa percakapan",
@@ -36,7 +44,13 @@
     "justReadHint": "Tidak memakai mikrofon.",
     "speakToo": "Berbicara juga",
     "speakTooHint": "Menyalakan mikrofon ponsel ini.",
-    "add": "Tambah"
+    "add": "Tambah",
+    "textOnly": "Hanya teks",
+    "languagesWait": "Bahasa bisa diubah lagi dalam beberapa detik.",
+    "languagesHintGuest": "Tuan rumah memilih bahasa yang dipakai. Anda memilih bahasa yang Anda baca.",
+    "addALanguage": "Tambah bahasa",
+    "readAnotherLanguage": "Baca dalam bahasa lain",
+    "read": "Baca"
   },
   "outputModes": {
     "speaker": "Speaker",
@@ -131,7 +145,10 @@
     "turnMicrophoneOff": "Matikan mikrofon",
     "readingWithoutMicrophone": "Mikrofon tidak bisa dipakai, jadi Anda hanya membaca. Untuk berbicara, izinkan di pengaturan browser atau ponsel.",
     "languages": "Bahasa",
-    "applying": "Menerapkan…"
+    "applying": "Menerapkan…",
+    "suggestLanguage": "Tambah bahasa {{language}}?",
+    "suggestLanguageHint": "Sepertinya ada yang berbicara bahasa {{language}}.",
+    "suggestLanguageNo": "Jangan sekarang"
   },
   "conversationSettings": {
     "running": "Percakapan masih berlangsung",

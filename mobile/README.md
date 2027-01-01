@@ -254,10 +254,25 @@ in the room and the QR code, beside the talk and never over it.
 the phone, at most the last 10 seconds (`model/held-audio.ts`), and sent in order once the server is ready. Nothing is held when
 joining someone else's room, because late sound would cut into what the others say, or with hold-to-talk.
 
-**Languages** are in a sheet on a phone and in the side panel on a laptop. Only languages the server can transcribe
-(`SUPPORTED_LANGUAGES`) can be added, and two always stay. With three or more the app sends `langMap`
-(`model/session-languages.ts`): each further language is translated into both languages on screen. "Applying" shows until the
-server's `config_ok`, and the change counts from the next sentence. In a room, a line that this phone heard best says "Me".
+**Languages** are in a sheet on a phone and in the side panel on a laptop, and can change during a talk. The 13 in
+`SUPPORTED_LANGUAGES` can be added (the recognizer also hears Greek, which the server can't translate), and two always
+stay. During a talk the list changes at most once every 5 s (`model/language-changes.ts`), because each change starts or stops
+translators. With three or more the app sends `langMap`
+(`model/session-languages.ts`): each further language is translated into both languages on screen, but those two are not
+translated into it. Someone who reads a third language joins with their own phone. A guest in a room only chooses what they read;
+the list of spoken languages is the host's. Where only the server's voice is available, a language it can't speak (Chinese) is
+marked "Text only" (`hasVoice` in `src/config/features.ts`). "Applying" shows until the server's
+`config_ok`, and the change counts from the next sentence. Translations already on their way still
+arrive, except into a language nobody on this phone reads any more. In a room, a line that this phone heard best says "Me".
+
+**A language that isn't in the list** is suggested, never added by itself. "Add Japanese?" floats over the oldest lines
+for 20 s after two clear lines of four words or more within 3 minutes. Japanese and Chinese don't space their words, so two
+characters count as one. After "Not now", after 20 s without an answer, or when the language was just taken out of the list, it
+takes five more such lines. Only the host is asked. A line counts once its translation is there, because only then is it known
+whether it may be misheard. The rule is `hearLine` in `model/language-suggestion.ts`; the server takes no part in it.
+
+A line in a language that wasn't in the list when it was said has the language's name under it. In the shared table, face
+to face and with one sentence at a time the name is already in the line's header.
 
 **Nothing moves while someone talks.** The newest line has its own space at the bottom (`TalkList`) and grows
 down into it. It stays there when it is finished, and steps up once when the next line begins. `useFollow` makes that

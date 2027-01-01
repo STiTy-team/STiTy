@@ -1,4 +1,3 @@
-import { CONVERSATION_LANGUAGES } from '@/domain/languages';
 import type { UiLanguage } from '@/i18n/device-language';
 
 const GREETINGS: Record<UiLanguage, string> = {
@@ -14,9 +13,11 @@ const GREETINGS: Record<UiLanguage, string> = {
   de: 'Hallo',
 };
 
-/** Greetings in the conversation languages, ending on the one the app is shown in. */
+const GREETED = ['ko', 'ja', 'zh', 'es', 'en'] as const;
+
+/** A few greetings, ending on the one the app is shown in. */
 export const greetingSequence = (uiLanguage: UiLanguage): string[] => [
-  ...CONVERSATION_LANGUAGES.filter((code) => code !== uiLanguage).map((code) => GREETINGS[code]),
+  ...GREETED.filter((code) => code !== uiLanguage).map((code) => GREETINGS[code]),
   GREETINGS[uiLanguage],
 ];
 

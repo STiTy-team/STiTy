@@ -12,7 +12,15 @@
     "ja": "Tiếng Nhật",
     "zh": "Tiếng Trung",
     "es": "Tiếng Tây Ban Nha",
-    "en": "Tiếng Anh"
+    "en": "Tiếng Anh",
+    "fr": "Tiếng Pháp",
+    "de": "Tiếng Đức",
+    "it": "Tiếng Ý",
+    "pt": "Tiếng Bồ Đào Nha",
+    "nl": "Tiếng Hà Lan",
+    "pl": "Tiếng Ba Lan",
+    "vi": "Tiếng Việt",
+    "ar": "Tiếng Ả Rập"
   },
   "home": {
     "languagesTitle": "Ngôn ngữ hội thoại",
@@ -36,7 +44,13 @@
     "justReadHint": "Không cần micrô.",
     "speakToo": "Nói nữa",
     "speakTooHint": "Bật micrô của điện thoại này.",
-    "add": "Thêm"
+    "add": "Thêm",
+    "textOnly": "Chỉ có chữ",
+    "languagesWait": "Bạn có thể đổi ngôn ngữ lại sau vài giây.",
+    "languagesHintGuest": "Chủ phòng chọn các ngôn ngữ được nói. Bạn chọn ngôn ngữ mình đọc.",
+    "addALanguage": "Thêm ngôn ngữ",
+    "readAnotherLanguage": "Đọc bằng ngôn ngữ khác",
+    "read": "Đọc"
   },
   "outputModes": {
     "speaker": "Loa",
@@ -131,7 +145,10 @@
     "turnMicrophoneOff": "Tắt micrô",
     "readingWithoutMicrophone": "Không dùng được micrô nên bạn chỉ đọc. Để nói, hãy cho phép micrô trong cài đặt trình duyệt hoặc điện thoại.",
     "languages": "Ngôn ngữ",
-    "applying": "Đang áp dụng…"
+    "applying": "Đang áp dụng…",
+    "suggestLanguage": "Thêm {{language}}?",
+    "suggestLanguageHint": "Có vẻ ai đó đang nói {{language}}.",
+    "suggestLanguageNo": "Để sau"
   },
   "conversationSettings": {
     "running": "Hội thoại vẫn đang tiếp tục",

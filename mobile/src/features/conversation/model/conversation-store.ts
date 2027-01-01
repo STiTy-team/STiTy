@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 
+import type { LanguageCode } from '@/domain/languages';
 import type { Room, Roster } from '@/domain/rooms';
 import { numberSpeaker, type SpeakerNames, type SpeakerNumbers } from '@/domain/speakers';
 
@@ -43,6 +44,10 @@ type ConversationState = {
   reading: boolean;
   /** A change of languages was sent and the server has not taken it yet. */
   applyingLanguages: boolean;
+  /** When the list of languages last changed in this conversation. */
+  languagesChangedAt: number | null;
+  /** Someone keeps speaking this language, which isn't in the list. */
+  suggestedLanguage: LanguageCode | null;
   microphoneRefused: boolean;
   /** Who this phone is in the roster. */
   participantId: string | null;
@@ -82,6 +87,8 @@ const INITIAL_STATE: ConversationState = {
   guest: false,
   reading: false,
   applyingLanguages: false,
+  languagesChangedAt: null,
+  suggestedLanguage: null,
   microphoneRefused: false,
   participantId: null,
   serverSpeech: false,
@@ -113,12 +120,16 @@ export const selectMicOff = ({ roster, participantId }: ConversationState) =>
 export const selectCanInvite = (state: ConversationState) =>
   state.room?.code != null && state.conversationId === null;
 
+/** Which languages are spoken is the host's to say; a guest only chooses what they read. */
+export const selectChoosesLanguages = (state: ConversationState) =>
+  !selectInRoom(state) || selectIsHost(state);
+
 /**
  * The topic and terms belong to the whole room and the last ones sent win, so only the host sets
  * them. A demo has no translator to tell.
  */
 export const selectCanSetContext = (state: ConversationState) =>
-  !state.demo && (!selectInRoom(state) || selectIsHost(state));
+  !state.demo && selectChoosesLanguages(state);
 
 let nextEntryId = 0;
 let nextEventId = 0;
@@ -220,6 +231,8 @@ export const conversationActions = {
   setSpeaking: (speakingLines: readonly string[]) => set({ speakingLines }),
   setGuest: (guest: boolean) => set({ guest }),
   setApplyingLanguages: (applyingLanguages: boolean) => set({ applyingLanguages }),
+  markLanguagesChanged: () => set({ languagesChangedAt: Date.now() }),
+  suggestLanguage: (suggestedLanguage: LanguageCode | null) => set({ suggestedLanguage }),
   setReading: (reading: boolean, microphoneRefused = false) => set({ reading, microphoneRefused }),
   setLive: (lines: LivePartial[]) =>
     set({
@@ -237,7 +250,13 @@ export const conversationActions = {
     speaker?: string,
     details: Pick<
       TranscriptEntry,
-      'translationLanguage' | 'pending' | 'otherTranslations' | 'lineId' | 'corrected' | 'mine'
+      | 'translationLanguage'
+      | 'pending'
+      | 'otherTranslations'
+      | 'lineId'
+      | 'corrected'
+      | 'mine'
+      | 'unexpected'
     > = {},
   ): string => {
     nextEntryId += 1;

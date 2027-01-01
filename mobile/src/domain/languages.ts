@@ -1,9 +1,40 @@
-export const CONVERSATION_LANGUAGES = ['ko', 'ja', 'zh', 'es', 'en'] as const;
+/** Languages the server can both recognize and translate; only these can be chosen. */
+export const SUPPORTED_LANGUAGES = [
+  'ko',
+  'en',
+  'ja',
+  'zh',
+  'es',
+  'fr',
+  'de',
+  'it',
+  'pt',
+  'nl',
+  'pl',
+  'vi',
+  'ar',
+] as const;
 
-export type LanguageCode = (typeof CONVERSATION_LANGUAGES)[number];
+export type LanguageCode = (typeof SUPPORTED_LANGUAGES)[number];
 
-/** Languages the ASR server can transcribe today; only these can be chosen. */
-export const SUPPORTED_LANGUAGES: readonly LanguageCode[] = ['ko', 'en'];
+/** Each language named in itself, for someone who can't read the app's own language. */
+export const NATIVE_LANGUAGE_NAMES = {
+  en: 'English',
+  ko: '한국어',
+  ja: '日本語',
+  zh: '中文',
+  es: 'Español',
+  fr: 'Français',
+  de: 'Deutsch',
+  it: 'Italiano',
+  pt: 'Português',
+  nl: 'Nederlands',
+  pl: 'Polski',
+  vi: 'Tiếng Việt',
+  ar: 'العربية',
+  id: 'Bahasa Indonesia',
+  th: 'ไทย',
+} as const satisfies Record<LanguageCode, string> & Record<string, string>;
 
 /** A conversation needs at least two languages to translate between. */
 export const MIN_CONVERSATION_LANGUAGES = 2;
@@ -19,6 +50,11 @@ const BCP47: Record<string, string> = {
   id: 'id-ID',
   vi: 'vi-VN',
   th: 'th-TH',
+  it: 'it-IT',
+  pt: 'pt-BR',
+  nl: 'nl-NL',
+  pl: 'pl-PL',
+  ar: 'ar-SA',
 };
 
 const ENGLISH_NAMES: Record<string, string> = {
@@ -32,10 +68,12 @@ const ENGLISH_NAMES: Record<string, string> = {
   indonesian: 'id',
   vietnamese: 'vi',
   thai: 'th',
+  italian: 'it',
+  portuguese: 'pt',
+  dutch: 'nl',
+  polish: 'pl',
+  arabic: 'ar',
 };
-
-export const isConversationLanguage = (code: string): code is LanguageCode =>
-  (CONVERSATION_LANGUAGES as readonly string[]).includes(code);
 
 export const isSupportedLanguage = (code: string): code is LanguageCode =>
   (SUPPORTED_LANGUAGES as readonly string[]).includes(code);

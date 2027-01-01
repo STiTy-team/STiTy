@@ -12,7 +12,15 @@
     "ja": "Japonés",
     "zh": "Chino",
     "es": "Español",
-    "en": "Inglés"
+    "en": "Inglés",
+    "fr": "Francés",
+    "de": "Alemán",
+    "it": "Italiano",
+    "pt": "Portugués",
+    "nl": "Neerlandés",
+    "pl": "Polaco",
+    "vi": "Vietnamita",
+    "ar": "Árabe"
   },
   "home": {
     "languagesTitle": "Idiomas de la conversación",
@@ -36,7 +44,13 @@
     "justReadHint": "No se usa el micrófono.",
     "speakToo": "También hablar",
     "speakTooHint": "Enciende el micrófono de este teléfono.",
-    "add": "Añadir"
+    "add": "Añadir",
+    "textOnly": "Solo texto",
+    "languagesWait": "Podrás volver a cambiar los idiomas en unos segundos.",
+    "languagesHintGuest": "El anfitrión elige los idiomas que se hablan. Tú eliges el que lees.",
+    "addALanguage": "Añadir un idioma",
+    "readAnotherLanguage": "Leer en otro idioma",
+    "read": "Leer"
   },
   "outputModes": {
     "speaker": "Altavoz",
@@ -131,7 +145,10 @@
     "turnMicrophoneOff": "Apagar micrófono",
     "readingWithoutMicrophone": "No se puede usar el micrófono, así que solo estás leyendo. Para hablar, permítelo en los ajustes del navegador o del teléfono.",
     "languages": "Idiomas",
-    "applying": "Aplicando…"
+    "applying": "Aplicando…",
+    "suggestLanguage": "¿Añadir {{language}}?",
+    "suggestLanguageHint": "Parece que alguien habla otro idioma: {{language}}.",
+    "suggestLanguageNo": "Ahora no"
   },
   "conversationSettings": {
     "running": "La conversación sigue en curso",
