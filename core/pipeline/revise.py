@@ -487,20 +487,23 @@ class RevisingCascadePipeline(Pipeline):
         return self._gate().is_unclear(confidence)
 
     def _mt_context(self) -> list[str]:
-        if hasattr(self, "memory") and self.settings.get("context_with_translations", False):
-            return self.memory.context_snapshot(with_translations=True)
+        if hasattr(self, "memory"):
+            return self.memory.context_snapshot(
+                with_translations=self.settings.get("context_with_translations", False),
+                with_speakers=self.settings.get("context_with_speakers", False),
+            )
         return list(self.said_so_far)
 
     def _remember(self, item: Transcribed, original: str) -> None:
+        if hasattr(self, "memory"):
+            self.memory.remember(item, original, self._gate())
+            self.met_languages = self.memory.met_languages
+            return
         if not original or self._is_doubtful(item.original, item.confidence, []) or self._is_unproven(item, self.met_languages):
             return
         self.said_so_far.append(original)
-        if hasattr(self, "memory"):
-            self.memory.turn_pairs.append((original, ""))
         if item.language:
             self.met_languages |= {item.language}
-            if hasattr(self, "memory"):
-                self.memory.met_languages = self.met_languages
 
     @staticmethod
     def _has_language_turn(tr, text: str) -> bool:

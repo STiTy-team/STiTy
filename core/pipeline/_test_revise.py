@@ -401,6 +401,19 @@ class RevisingPipelineEndToEndTest(unittest.TestCase):
         self.assertEqual(emitted[1].translation, "my aunt worked as a Korean teacher in Poland.")
         self.assertEqual(mt.calls[-1], (s3, "And just then,"))
 
+    def test_the_translator_sees_earlier_lines_as_on_the_server(self):
+        settings = {"context_with_translations": True, "context_with_speakers": True}
+        pipe = RevisingCascadePipeline(
+            RevisingCascadePipeline.validate(settings), parts={}, cfg=SimpleNamespace()
+        )
+        pipe.start(languages=["ko", "en"], target_lang="en")
+        pipe._remember(
+            Transcribed("밥 먹었어요?", "ko", "dot", 1.0, 1.0, speaker="Speaker 2"), "밥 먹었어요?"
+        )
+        pipe.memory.record_translation("밥 먹었어요?", "Have you eaten?")
+        self.assertEqual(pipe._mt_context(), ["[S2 (ko): 밥 먹었어요? => Have you eaten?]"])
+        self.assertIn("ko", pipe.met_languages)
+
     def test_force_prefix_passes_spoken_prefix_and_continues_cleanly(self):
         s1 = "그리고 마침 이모가 폴란드에서"
         s2 = "그리고 마침 이모가 폴란드에서 한국어 선생님을"
