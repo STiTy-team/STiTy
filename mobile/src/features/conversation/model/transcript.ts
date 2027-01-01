@@ -1,6 +1,8 @@
 import type { OutputMode } from '@/domain/output-modes';
 import type { SpeakerNames } from '@/domain/speakers';
 
+export type OtherTranslation = { language: string; text: string; pending?: boolean };
+
 export type TranscriptEntry = {
   id: string;
   language: string;
@@ -10,6 +12,7 @@ export type TranscriptEntry = {
   translationLanguage?: string;
   /** The translation is late and still coming. */
   pending?: boolean;
+  otherTranslations?: readonly OtherTranslation[];
   /** Shrunk by a fold: `text` and `translation` are both the rest of the translation. */
   folded?: boolean;
   /** When it was committed, in epoch ms. */
@@ -36,6 +39,7 @@ export type LivePartial = {
   /** Already-committed mid-sentence translation prefix locked in by the commit controller. */
   committedTranslation?: string;
   translationLanguage?: string;
+  otherTranslations?: readonly (OtherTranslation & { draft?: string })[];
   closing?: boolean;
 };
 

@@ -65,10 +65,17 @@ export const entryTableLine = (
     translation,
     translationLanguage,
     pending,
+    otherTranslations = [],
     folded,
   }: Pick<
     TranscriptEntry,
-    'language' | 'text' | 'translation' | 'translationLanguage' | 'pending' | 'folded'
+    | 'language'
+    | 'text'
+    | 'translation'
+    | 'translationLanguage'
+    | 'pending'
+    | 'otherTranslations'
+    | 'folded'
   >,
   settings: LanguageSettings,
 ): TableLine => {
@@ -77,8 +84,17 @@ export const entryTableLine = (
     [
       ...(folded ? [] : [{ language, state: 'said' as const, text }]),
       { language: target, state: 'translated', text: translation },
+      ...otherTranslations.map(({ language: code, text: words }) => ({
+        language: code,
+        state: 'translated' as const,
+        text: words,
+      })),
     ],
-    (code) => (folded ? 'folded' : pending && code === target ? 'waiting' : 'missing'),
+    (code) => {
+      if (folded) return 'folded';
+      const awaited = [{ language: target, pending }, ...otherTranslations];
+      return awaited.some((each) => each.language === code && each.pending) ? 'waiting' : 'missing';
+    },
     settings,
   );
 };
@@ -91,6 +107,7 @@ export const partialTableLine = (
     translation = '',
     committedTranslation = '',
     translationLanguage,
+    otherTranslations = [],
   }: LivePartial,
   settings: LanguageSettings,
 ): TableLine =>
@@ -108,6 +125,7 @@ export const partialTableLine = (
         text: committedTranslation,
         draft: translation,
       },
+      ...otherTranslations.map((each) => ({ state: 'translated' as const, ...each })),
     ],
     () => 'waiting',
     settings,

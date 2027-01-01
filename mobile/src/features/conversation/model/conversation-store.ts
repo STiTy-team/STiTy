@@ -14,6 +14,7 @@ import {
   type LivePartial,
   type SettingChange,
   type TranscriptEntry,
+  type OtherTranslation,
 } from './transcript';
 
 type ConversationState = {
@@ -113,6 +114,49 @@ let nextEventId = 0;
 
 const set = useConversationStore.setState;
 
+type TranslationState = Pick<OtherTranslation, 'text' | 'pending'>;
+
+const withPending = ({ text, pending }: TranslationState): TranslationState => ({
+  text,
+  ...(pending && { pending }),
+});
+
+const changeTranslation = (
+  entry: TranscriptEntry,
+  language: string | undefined,
+  change: (before: TranslationState) => TranslationState,
+): TranscriptEntry => {
+  const { translationLanguage, otherTranslations: others = [] } = entry;
+  if (!language || !translationLanguage || language === translationLanguage) {
+    const { text, pending } = change({ text: entry.translation, pending: entry.pending });
+    return { ...entry, translation: text, pending };
+  }
+  const before = others.find((each) => each.language === language);
+  const after = { language, ...withPending(change(before ?? { text: '' })) };
+  return {
+    ...entry,
+    otherTranslations: before
+      ? others.map((each) => (each === before ? after : each))
+      : [...others, after],
+  };
+};
+
+const isAwaiting = ({ pending, otherTranslations = [] }: TranscriptEntry): boolean =>
+  Boolean(pending) || otherTranslations.some((each) => each.pending);
+
+const awaitingNothing = (entry: TranscriptEntry): TranscriptEntry => ({
+  ...entry,
+  pending: undefined,
+  ...(entry.otherTranslations && {
+    otherTranslations: entry.otherTranslations.map(({ language, text }) => ({ language, text })),
+  }),
+});
+
+const changeEntry = (id: string, change: (entry: TranscriptEntry) => TranscriptEntry): void =>
+  set(({ entries }) => ({
+    entries: entries.map((entry) => (entry.id === id ? change(entry) : entry)),
+  }));
+
 export const conversationActions = {
   /** Clears the conversation's data; the phase is the controller's to change. */
   reset: () => set(({ phase }) => ({ ...INITIAL_STATE, phase })),
@@ -176,7 +220,10 @@ export const conversationActions = {
     translation: string,
     unclear = false,
     speaker?: string,
-    details: Pick<TranscriptEntry, 'translationLanguage' | 'pending' | 'lineId' | 'corrected'> = {},
+    details: Pick<
+      TranscriptEntry,
+      'translationLanguage' | 'pending' | 'otherTranslations' | 'lineId' | 'corrected'
+    > = {},
   ): string => {
     nextEntryId += 1;
     const id = String(nextEntryId);
@@ -221,50 +268,42 @@ export const conversationActions = {
     set(({ entries }) => ({ entries: entries.filter((entry) => entry.id !== id) })),
 
   /** The translation a line was shown without; it continues what was said of it before. */
-  fillTranslation: (id: string, translation: string, unclear: boolean): void =>
-    set(({ entries }) => ({
-      entries: entries.map((entry) =>
-        entry.id !== id
-          ? entry
-          : {
-              ...entry,
-              pending: undefined,
-              translation: [entry.translation, translation].filter(Boolean).join(' '),
-              ...(unclear ? { unclear: true } : {}),
-            },
-      ),
+  fillTranslation: (
+    id: string,
+    language: string | undefined,
+    translation: string,
+    unclear: boolean,
+  ): void =>
+    changeEntry(id, (entry) => ({
+      ...changeTranslation(entry, language, ({ text, pending }) => ({
+        text:
+          !pending && text === translation ? text : [text, translation].filter(Boolean).join(' '),
+      })),
+      ...(unclear && { unclear: true }),
     })),
 
-  continueTranslation: (id: string, piece: string): void =>
-    set(({ entries }) => ({
-      entries: entries.map((entry) =>
-        entry.id === id
-          ? { ...entry, translation: [entry.translation, piece].filter(Boolean).join(' ') }
-          : entry,
-      ),
-    })),
+  awaitTranslation: (id: string, language: string | undefined): void =>
+    changeEntry(id, (entry) =>
+      changeTranslation(entry, language, ({ text }) => ({ text, pending: true })),
+    ),
+
+  continueTranslation: (id: string, language: string | undefined, piece: string): void =>
+    changeEntry(id, (entry) =>
+      changeTranslation(entry, language, ({ text, pending }) => ({
+        text: [text, piece].filter(Boolean).join(' '),
+        pending,
+      })),
+    ),
 
   /** No translation is coming for this line, or for any line when no id is given. */
-  stopAwaitingTranslation: (id?: string): void =>
+  stopAwaitingTranslation: (id?: string, language?: string): void =>
     set(({ entries }) => ({
-      entries: entries.map((entry) =>
-        entry.pending && (id === undefined || entry.id === id)
-          ? { ...entry, pending: undefined }
-          : entry,
-      ),
-    })),
-
-  /** A later final for the same segment (another target language) joins its bubble. */
-  appendTranslation: (id: string, translation: string): void =>
-    set(({ entries }) => ({
-      entries: entries.map((entry) =>
-        entry.id !== id
-          ? entry
-          : {
-              ...entry,
-              translation: entry.translation ? `${entry.translation}\n${translation}` : translation,
-            },
-      ),
+      entries: entries.map((entry) => {
+        if (id === undefined) return isAwaiting(entry) ? awaitingNothing(entry) : entry;
+        return entry.id === id
+          ? changeTranslation(entry, language, ({ text }) => ({ text }))
+          : entry;
+      }),
     })),
 
   recordChange: (change: SettingChange) => {

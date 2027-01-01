@@ -187,6 +187,7 @@ export class ConversationController {
   private segmentEntries = new Map<string, string>();
   /** Lines shown before their translation, by segment and target, and when. */
   private pendingLines = new Map<string, { entryId: string; shownAt: number }>();
+  private shownLanguages = new Set<string>();
   private lines: LiveLines = NO_LIVE_LINES;
   private gap: Gap | null = null;
   private gapTimer: ReturnType<typeof setTimeout> | null = null;
@@ -370,6 +371,7 @@ export class ConversationController {
     if (!isInConversation(this.phase)) return;
     const { myLanguage, peerLanguage } = this.deps.preferences();
     if (myLanguage === peerLanguage) return;
+    this.shownLanguages.add(myLanguage).add(peerLanguage);
     this.session?.configure({ lang: myLanguage, targetLang: peerLanguage });
   }
 
@@ -473,6 +475,8 @@ export class ConversationController {
     if (!this.session?.isOpen) {
       const { room } = useConversationStore.getState();
       const generation = ++this.generation;
+      const { myLanguage, peerLanguage } = this.deps.preferences();
+      this.shownLanguages = new Set([myLanguage, peerLanguage]);
       const canSetContext = selectCanSetContext(useConversationStore.getState());
       const context = conversationContext(useConversationStore.getState());
       const current = () => generation === this.generation;
@@ -515,6 +519,7 @@ export class ConversationController {
       this.saveSpeakerNames();
       if (!session.resumed) {
         this.pendingLines.clear();
+        this.segmentEntries.clear();
         actions.stopAwaitingTranslation();
         this.restartSpeakers();
       }
@@ -784,35 +789,43 @@ export class ConversationController {
     this.session?.sendAudio(pcm);
   }
 
+  private isShown(targetLanguage?: string): boolean {
+    return !targetLanguage || this.isDemo || this.shownLanguages.has(targetLanguage);
+  }
+
   private handlePartial(message: PartialMessage): void {
     this.lastHeardAt = Date.now();
-    const { targetLang } = message;
+    const targetLang = targetOf(message);
+    if (!this.isShown(targetLang)) return;
     this.setLines(
       hearPartial(this.lines, {
         ...message,
         language: normalizeLanguageCode(message.language || 'auto'),
-        targetLang: targetLang && normalizeLanguageCode(targetLang),
+        targetLang,
       }),
     );
   }
 
   private handlePiece(message: FinalMessage): void {
-    const { targetLang, speaker } = message;
+    const { segmentId, speaker } = message;
+    const targetLang = targetOf(message);
     const language = normalizeLanguageCode(message.language || 'auto');
     const translation = message.translation.trim();
     const late = this.pendingLines.get(pendingKeyOf(message));
     if (late) {
-      actions.continueTranslation(late.entryId, translation);
+      actions.continueTranslation(late.entryId, targetLang, translation);
+    } else if (segmentId && this.segmentEntries.has(segmentId)) {
+      return;
     } else {
       const { state, added } = hearPiece(this.lines, {
         ...message,
         language,
-        targetLang: targetLang && normalizeLanguageCode(targetLang),
+        targetLang,
       });
       if (!added) return;
       this.setLines(state);
     }
-    if (!message.unclear) this.announceTranslation(language, translation, speaker);
+    if (!message.unclear) this.announceTranslation(language, targetLang, translation, speaker);
   }
 
   private setLines(next: LiveLines): void {
@@ -838,6 +851,8 @@ export class ConversationController {
     const language = normalizeLanguageCode(message.language || 'auto');
     const translation = message.translation.trim();
     const unclear = Boolean(message.unclear);
+    const targetLang = targetOf(message);
+    if (!this.isShown(targetLang)) return;
 
     if (!text) {
       if (isEarlyPiece(message)) this.handlePiece(message);
@@ -849,22 +864,27 @@ export class ConversationController {
     if (pending) {
       this.pendingLines.delete(pendingKey);
       if (!translation) {
-        actions.stopAwaitingTranslation(pending.entryId);
+        actions.stopAwaitingTranslation(pending.entryId, targetLang);
         return;
       }
-      actions.fillTranslation(pending.entryId, translation, unclear);
+      actions.fillTranslation(pending.entryId, targetLang, translation, unclear);
       if (unclear || Date.now() - pending.shownAt > LATE_SPEECH_LIMIT_MS) return;
-      this.announceTranslation(language, translation, message.speaker);
+      this.announceTranslation(language, targetLang, translation, message.speaker);
       return;
     }
 
     const segment = `${message.start ?? ''}|${message.end ?? ''}|${language}|${text}`;
-    if (this.lastFinal && this.lastFinal.segment === segment) {
-      if (translation) actions.appendTranslation(this.lastFinal.entryId, translation);
-      if (message.pending) this.awaitTranslation(pendingKey, this.lastFinal.entryId);
+    const known =
+      (message.segmentId && this.segmentEntries.get(message.segmentId)) ||
+      (this.lastFinal?.segment === segment && this.lastFinal.entryId);
+    if (known) {
+      if (message.pending) this.awaitTranslation(pendingKey, known, targetLang);
+      if (!translation) return;
+      actions.fillTranslation(known, targetLang, translation, unclear);
+      if (!unclear) this.announceTranslation(language, targetLang, translation, message.speaker);
       return;
     }
-    const closed = closeLine(this.lines, { ...message, original: text });
+    const closed = closeLine(this.lines, { ...message, targetLang, original: text });
     const corrected = correctedWords(closed.shown, closed.translation);
     this.lastFinal = {
       segment,
@@ -875,10 +895,8 @@ export class ConversationController {
         unclear,
         message.speaker?.trim() || undefined,
         {
-          ...(message.targetLang && {
-            translationLanguage: normalizeLanguageCode(message.targetLang),
-          }),
-          ...(message.pending && { pending: true }),
+          ...(targetLang && { translationLanguage: targetLang }),
+          ...(closed.others.length > 0 && { otherTranslations: closed.others }),
           ...(closed.lineId && { lineId: closed.lineId }),
           ...(corrected.length > 0 && { corrected }),
         },
@@ -886,29 +904,35 @@ export class ConversationController {
     };
     this.setLines(closed.state);
     if (message.segmentId) this.segmentEntries.set(message.segmentId, this.lastFinal.entryId);
-    if (message.pending) this.awaitTranslation(pendingKey, this.lastFinal.entryId);
+    if (message.pending) this.awaitTranslation(pendingKey, this.lastFinal.entryId, targetLang);
     if (this.segmentEntries.size > 200) {
       const oldest = this.segmentEntries.keys().next().value;
       if (oldest !== undefined) this.segmentEntries.delete(oldest);
     }
     if (!translation || unclear) return;
-    this.announceTranslation(language, translation, message.speaker);
+    this.announceTranslation(language, targetLang, translation, message.speaker);
   }
 
-  private awaitTranslation(key: string, entryId: string): void {
+  private awaitTranslation(key: string, entryId: string, language?: string): void {
+    actions.awaitTranslation(entryId, language);
     this.pendingLines.set(key, { entryId, shownAt: Date.now() });
   }
 
-  private announceTranslation(language: string, translation: string, speaker?: string): void {
+  private announceTranslation(
+    language: string,
+    targetLanguage: string | undefined,
+    translation: string,
+    speaker?: string,
+  ): void {
     if (!this.firstTranslationTracked && this.startedAt !== null && !this.isDemo) {
       this.firstTranslationTracked = true;
       this.deps.track({ name: 'first_translation_shown', ms: Date.now() - this.startedAt });
     }
     const { vibrate, myLanguage } = this.deps.preferences();
-    if (vibrate && language !== myLanguage) {
+    if (vibrate && language !== myLanguage && (targetLanguage ?? myLanguage) === myLanguage) {
       this.deps.feedback.translationArrived();
     }
-    this.speak(language, translation, speaker?.trim());
+    this.speak(language, targetLanguage, translation, speaker?.trim());
   }
 
   /** A brig fold edits exactly one committed line; empty replacement removes it. */
@@ -978,14 +1002,20 @@ export class ConversationController {
     if (this.transition('interrupt')) this.stopCapture();
   }
 
-  private speak(detected: string, translation: string, speaker?: string): void {
+  private speak(
+    detected: string,
+    targetLanguage: string | undefined,
+    translation: string,
+    speaker?: string,
+  ): void {
     const { muted, outputMode, ...pair } = this.deps.preferences();
     // Every phone in a room is listening, so one speaking aloud would be transcribed again.
     if (muted || this.phase !== 'recording' || selectInRoom(useConversationStore.getState())) {
       return;
     }
     const plan = planPlayback(detected, pair, outputMode);
-    if (plan) this.speech.enqueue({ text: translation, ...plan, ...(speaker && { speaker }) });
+    if (!plan || (targetLanguage ?? plan.language) !== plan.language) return;
+    this.speech.enqueue({ text: translation, ...plan, ...(speaker && { speaker }) });
   }
 }
 
@@ -993,19 +1023,32 @@ type Gap = { startedAt: number; spoke: boolean };
 
 const toSeconds = (ms: number): number => Math.floor(ms / 1_000);
 
-const pendingKeyOf = ({ segmentId, targetLang }: FinalMessage): string =>
-  `${segmentId}|${targetLang ?? ''}`;
+const targetOf = ({ targetLang }: PartialMessage | FinalMessage): string | undefined =>
+  targetLang ? normalizeLanguageCode(targetLang) : undefined;
 
-const livePartialOf = (line: LiveLine): LivePartial => ({
-  lineId: line.id,
-  text: line.text,
-  settledLength: line.settledLength,
-  language: line.language,
-  ...(line.draft && { translation: line.draft }),
-  ...(line.translation && { committedTranslation: line.translation }),
-  ...(line.targetLanguage && { translationLanguage: line.targetLanguage }),
-  ...(line.closing && { closing: true }),
-});
+const pendingKeyOf = (message: FinalMessage): string =>
+  `${message.segmentId}|${targetOf(message) ?? ''}`;
+
+const livePartialOf = (line: LiveLine): LivePartial => {
+  const [first, ...others] = line.translations;
+  return {
+    lineId: line.id,
+    text: line.text,
+    settledLength: line.settledLength,
+    language: line.language,
+    ...(first?.draft && { translation: first.draft }),
+    ...(first?.text && { committedTranslation: first.text }),
+    ...(first?.language && { translationLanguage: first.language }),
+    ...(others.length > 0 && {
+      otherTranslations: others.map(({ language = '', text, draft }) => ({
+        language,
+        text,
+        draft,
+      })),
+    }),
+    ...(line.closing && { closing: true }),
+  };
+};
 
 const ROOM_NOT_FOUND = 'conversation_not_found';
 const SERVER_FULL = 'server_full';

@@ -1037,7 +1037,7 @@ describe('ConversationController', () => {
     it('continues the part that was already spoken, and leaves the live line alone', async () => {
       const { controller, handlers } = setup();
       await controller.start();
-      handlers().onFinal(line('0', 'I went,', { original: '', commitReason: 'lcp' }));
+      handlers().onFinal(line('1', 'I went,', { original: '', commitReason: 'lcp' }));
       handlers().onFinal(line('1', '', { pending: true }));
       handlers().onPartial({ type: 'partial', text: '다음', language: 'ko' });
 
@@ -1102,6 +1102,112 @@ describe('ConversationController', () => {
     line('2', '');
     expect(waiting()).toEqual([false, false, false]);
     expect(useConversationStore.getState().entries[0]?.translationLanguage).toBe('en');
+  });
+
+  describe('two target languages', () => {
+    const into = (
+      targetLang: string,
+      segmentId: string,
+      translation: string,
+      extra: Partial<FinalMessage> = {},
+    ): FinalMessage => ({
+      type: 'final',
+      original: `話 ${segmentId}`,
+      language: 'ja',
+      translation,
+      targetLang,
+      segmentId,
+      ...extra,
+    });
+    const early = (targetLang: string, segmentId: string, translation: string) =>
+      into(targetLang, segmentId, translation, {
+        original: '',
+        commitReason: 'early',
+        start: translation,
+      });
+    const entries = () => useConversationStore.getState().entries;
+    const begin = async () => {
+      const test = setup({ preferences: { myLanguage: 'ko', peerLanguage: 'en', vibrate: true } });
+      await test.controller.start();
+      return test;
+    };
+
+    it('fills each language’s own place of the same line, in any order', async () => {
+      const { handlers, speech, feedback } = await begin();
+      const { onPartial, onFinal } = handlers();
+      onPartial({ type: 'partial', text: '話 1', language: 'ja', seq: 1 });
+      onFinal(early('en', '1', 'The'));
+      onFinal(early('ko', '1', '첫'));
+      onFinal(into('en', '1', 'first'));
+      onPartial({ type: 'partial', text: '話 2', language: 'ja', seq: 2 });
+      onFinal(early('ko', '2', '둘째'));
+      onFinal(into('ko', '1', '말'));
+      onFinal(into('ko', '2', '말'));
+      onFinal(into('en', '2', 'The second'));
+
+      expect(entries()).toMatchObject([
+        {
+          text: '話 1',
+          translation: 'The first',
+          translationLanguage: 'en',
+          otherTranslations: [{ language: 'ko', text: '첫 말' }],
+        },
+        {
+          text: '話 2',
+          translation: '둘째 말',
+          translationLanguage: 'ko',
+          otherTranslations: [{ language: 'en', text: 'The second' }],
+        },
+      ]);
+      expect(useConversationStore.getState().partial).toBeNull();
+      expect(speech.enqueue.mock.calls.map(([{ text }]) => text)).toEqual([
+        '첫',
+        '둘째',
+        '말',
+        '말',
+      ]);
+      expect(feedback.translationArrived).toHaveBeenCalledTimes(4);
+    });
+
+    it('waits for each late translation on its own', async () => {
+      const { handlers } = await begin();
+      const { onFinal } = handlers();
+      onFinal(into('ko', '1', '', { pending: true }));
+      onFinal(into('en', '1', '', { pending: true }));
+      onFinal(into('en', '1', 'First'));
+      expect(entries()).toMatchObject([
+        { translation: '', pending: true, otherTranslations: [{ language: 'en', text: 'First' }] },
+      ]);
+      expect(entries()[0]!.otherTranslations![0]).not.toHaveProperty('pending');
+      onFinal(into('ko', '1', '첫째'));
+      expect(entries()).toHaveLength(1);
+      expect(entries()[0]).toMatchObject({ translation: '첫째', pending: undefined });
+    });
+
+    it('ignores a language this person isn’t shown', async () => {
+      const { handlers, speech } = await begin();
+      const { onPartial, onFinal } = handlers();
+      onPartial({ type: 'partial', text: '話 1', language: 'ja', seq: 1 });
+      onFinal(early('es', '1', 'La'));
+      onPartial({
+        type: 'partial',
+        text: '話 1',
+        language: 'ja',
+        seq: 1,
+        targetLang: 'es',
+        translation: 'primera',
+      });
+      onFinal(into('es', '1', 'La primera'));
+      expect(entries()).toEqual([]);
+      expect(useConversationStore.getState().partial).toMatchObject({ text: '話 1' });
+      expect(useConversationStore.getState().partial).not.toHaveProperty('committedTranslation');
+
+      onFinal(into('ko', '1', '첫째', { pending: false }));
+      onFinal(into('es', '1', 'La primera'));
+      expect(entries()).toMatchObject([{ text: '話 1', translation: '첫째' }]);
+      expect(entries()[0]).not.toHaveProperty('otherTranslations');
+      expect(speech.enqueue).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('early pieces of a translation', () => {

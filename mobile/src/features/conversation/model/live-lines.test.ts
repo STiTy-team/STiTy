@@ -7,6 +7,7 @@ import {
   hearPiece,
   isEarlyPiece,
   NO_LIVE_LINES,
+  translationOf,
   type HeardPartial,
   type HeardPiece,
   type LiveLines,
@@ -24,7 +25,13 @@ const hear = (...messages: HeardPartial[]): LiveLines =>
 const piece = (state: LiveLines, translation: string, segmentId?: string) =>
   hearPiece(state, { language: 'ko', translation, segmentId });
 
-const newest = (state: LiveLines) => state.lines[state.lines.length - 1]!;
+const shownLines = (state: LiveLines) =>
+  state.lines.map((line) => {
+    const { text: translation, draft } = translationOf(line);
+    return { ...line, translation, draft };
+  });
+
+const newest = (state: LiveLines) => shownLines(state).at(-1)!;
 
 const settledWords = (state: LiveLines) => {
   const { text, settledLength } = newest(state);
@@ -112,7 +119,7 @@ describe('translations of a live line', () => {
       heard('둘째 줄', { seq: 3 }),
       heard('첫 줄', { seq: 1, translation: 'First line' }),
     );
-    expect(state.lines.map(({ text, draft }) => [text, draft])).toEqual([
+    expect(shownLines(state).map(({ text, draft }) => [text, draft])).toEqual([
       ['첫 줄', 'First line'],
       ['둘째 줄', ''],
     ]);
@@ -197,7 +204,7 @@ describe('early pieces', () => {
 
   it('goes to the line being translated, not to the next one', () => {
     const state = piece(hear(heard('첫 줄'), heard(''), heard('둘째 줄')), 'First').state;
-    expect(state.lines.map(({ translation }) => translation)).toEqual(['First', '']);
+    expect(shownLines(state).map(({ translation }) => translation)).toEqual(['First', '']);
   });
 });
 
@@ -267,6 +274,67 @@ describe('a settled translation and the pieces it is made of', () => {
   });
 });
 
+describe('a line translated into two languages', () => {
+  const into = (targetLang: string, translation: string, segmentId: string, end = '1') => ({
+    language: 'ja',
+    translation,
+    segmentId,
+    targetLang,
+    end,
+  });
+  const texts = ({ translations }: LiveLines['lines'][number]) =>
+    Object.fromEntries(translations.map(({ language, text, draft }) => [language, [text, draft]]));
+
+  it('keeps each language’s pieces and drafts apart, however they are mixed', () => {
+    const heardFirst = hear({ text: '昨日カフェに', language: 'ja', seq: 1 });
+    const state = [
+      into('en', 'Yesterday I', '1'),
+      into('ko', '어제 저는', '1'),
+      into('en', 'went to a cafe', '1', '2'),
+    ].reduce((lines, message) => hearPiece(lines, message).state, heardFirst);
+    const drafted = hearPartial(state, {
+      text: '昨日カフェに',
+      language: 'ja',
+      seq: 1,
+      targetLang: 'ko',
+      translation: '카페에',
+      committedTranslation: '어제 저는',
+    });
+    expect(drafted.lines).toHaveLength(1);
+    expect(texts(drafted.lines[0]!)).toEqual({
+      en: ['Yesterday I went to a cafe', ''],
+      ko: ['어제 저는', '카페에'],
+    });
+  });
+
+  it('closes the segment it is for and hands over the other language’s words', () => {
+    const state = [
+      into('en', 'First', '1'),
+      into('ko', '첫째', '1'),
+      into('ko', '둘째', '2'),
+      into('en', 'Second', '2'),
+    ].reduce((lines, message) => hearPiece(lines, message).state, NO_LIVE_LINES);
+    expect(state.lines.map(({ segmentId }) => segmentId)).toEqual(['1', '2']);
+    const closed = closeLine(state, {
+      original: '一番目',
+      translation: 'line',
+      segmentId: '1',
+      targetLang: 'en',
+    });
+    expect(closed).toMatchObject({
+      translation: 'First line',
+      others: [{ language: 'ko', text: '첫째' }],
+    });
+    expect(closed.state.lines.map(texts)).toEqual([{ ko: ['둘째', ''], en: ['Second', ''] }]);
+  });
+
+  it('leaves a line alone that belongs to another segment', () => {
+    const state = hearPiece(NO_LIVE_LINES, into('en', 'Second', '2')).state;
+    const closed = closeLine(state, { original: 'x', translation: 'First', segmentId: '1' });
+    expect(closed).toMatchObject({ translation: 'First', state });
+  });
+});
+
 describe('closing a line', () => {
   it('leaves the next speaker’s line open', () => {
     const state = hear(heard('첫 줄'), heard(''), heard('둘째 줄'));
@@ -297,6 +365,7 @@ describe('closing a line', () => {
       state: NO_LIVE_LINES,
       translation: 'Yes',
       shown: '',
+      others: [],
     });
   });
 

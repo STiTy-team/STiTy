@@ -100,6 +100,23 @@ it('settles the words that stopped changing', () => {
   });
 });
 
+it('gives a third language’s line both translations, and a reader the original below', () => {
+  const line = {
+    language: 'ja',
+    text: 'はい',
+    translation: 'Yes',
+    translationLanguage: 'en',
+    otherTranslations: [{ language: 'ko', text: '', pending: true }],
+  };
+  const waiting = entryTableLine(line, settings);
+  expect(brief(waiting)).toEqual({
+    cells: ['ko waiting', 'en translated Yes'],
+    others: ['ja はい'],
+  });
+  const reader = readerLine(waiting, 'ko');
+  expect([reader.large.state, reader.small?.text]).toEqual(['waiting', 'はい']);
+});
+
 describe('readerLine', () => {
   const read = (
     line: Parameters<typeof entryTableLine>[0],

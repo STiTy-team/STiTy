@@ -1,15 +1,19 @@
 type Piece = { key: string; text: string };
 
+export type LineTranslation = {
+  language?: string;
+  pieces: readonly Piece[];
+  settled: string;
+  text: string;
+  draft: string;
+};
+
 export type LiveLine = {
   id: string;
   language: string;
   text: string;
   settledLength: number;
-  pieces: readonly Piece[];
-  settledTranslation: string;
-  translation: string;
-  draft: string;
-  targetLanguage?: string;
+  translations: readonly LineTranslation[];
   segmentId?: string;
   firstSeq?: number;
   lastSeq?: number;
@@ -40,6 +44,7 @@ export type HeardFinal = {
   original: string;
   translation: string;
   segmentId?: string;
+  targetLang?: string;
   commitReason?: string;
 };
 
@@ -70,6 +75,8 @@ const bare = (word = ''): string => word.toLowerCase().replace(/[\s.,!?…。、
 const startsAlike = (a: string, b: string, language: string): boolean =>
   bare(tokensOf(a, language)[0]) === bare(tokensOf(b, language)[0]);
 
+const oneSpaced = (text: string): string => text.trim().replace(/\s+/g, ' ');
+
 const pieceKeyOf = ({ segmentId, start, end, translation }: HeardPiece): string =>
   JSON.stringify([segmentId, start, end, translation.trim()]);
 
@@ -88,13 +95,35 @@ const heldTranslation = (settled: string, pieces: readonly Piece[]): string => {
   return joinWords(settled, ...pieces.slice(included).map(({ text }) => text));
 };
 
-const withHeld = (
+const NO_TRANSLATION: LineTranslation = { pieces: [], settled: '', text: '', draft: '' };
+
+const sameTarget = (a: LineTranslation, language?: string): boolean =>
+  !a.language || !language || a.language === language;
+
+export const translationOf = (line: LiveLine, language?: string): LineTranslation =>
+  line.translations.find((each) => sameTarget(each, language)) ?? {
+    ...NO_TRANSLATION,
+    ...(language && { language }),
+  };
+
+const withTranslation = (
   line: LiveLine,
-  held: Partial<Pick<LiveLine, 'pieces' | 'settledTranslation'>>,
+  language: string | undefined,
+  change: Partial<LineTranslation>,
 ): LiveLine => {
-  const next = { ...line, ...held };
-  return { ...next, translation: heldTranslation(next.settledTranslation, next.pieces) };
+  const before = translationOf(line, language);
+  const next = { ...before, ...(language && { language }), ...change };
+  const held = { ...next, text: heldTranslation(next.settled, next.pieces) };
+  return {
+    ...line,
+    translations: line.translations.includes(before)
+      ? line.translations.map((each) => (each === before ? held : each))
+      : [...line.translations, held],
+  };
 };
+
+const hasTranslation = (line: LiveLine, language?: string): boolean =>
+  Boolean(translationOf(line, language).text);
 
 export const isEarlyPiece = ({
   original,
@@ -114,10 +143,7 @@ const openLine = (state: LiveLines, language: string): { state: LiveLines; line:
     language,
     text: '',
     settledLength: 0,
-    pieces: [],
-    settledTranslation: '',
-    translation: '',
-    draft: '',
+    translations: [],
     closing: false,
   };
   return { state: { lines: [...state.lines, line], nextId: state.nextId + 1 }, line };
@@ -172,18 +198,16 @@ const withWords = (line: LiveLine, { text, seq, language }: HeardPartial): LiveL
   };
 };
 
-const withTranslation = (
+const withTranslated = (
   line: LiveLine,
   { translation, committedTranslation, targetLang }: HeardPartial,
 ): LiveLine => {
-  const settled = (committedTranslation ?? '').trim().replace(/\s+/g, ' ');
-  return {
-    ...(settled.length > line.settledTranslation.length
-      ? withHeld(line, { settledTranslation: settled })
-      : line),
-    draft: translation === undefined ? line.draft : translation.trim(),
-    ...(targetLang && { targetLanguage: targetLang }),
-  };
+  const before = translationOf(line, targetLang);
+  const settled = oneSpaced(committedTranslation ?? '');
+  return withTranslation(line, targetLang, {
+    settled: settled.length > before.settled.length ? settled : before.settled,
+    draft: translation === undefined ? before.draft : translation.trim(),
+  });
 };
 
 const hearEmpty = (state: LiveLines, message: HeardPartial): LiveLines => {
@@ -209,7 +233,7 @@ const hearTranslated = (state: LiveLines, message: HeardPartial): LiveLines => {
     alreadyHeard || (opened.line.closing && opened.line.text)
       ? opened.line
       : withWords(opened.line, message);
-  return replaceLine(opened.state, withTranslation(heard, message));
+  return replaceLine(opened.state, withTranslated(heard, message));
 };
 
 export const hearPartial = (state: LiveLines, message: HeardPartial): LiveLines => {
@@ -231,51 +255,69 @@ export const hearPiece = (
   message: HeardPiece,
 ): { state: LiveLines; added: boolean } => {
   const { language, translation, segmentId, targetLang } = message;
-  const piece = translation.trim().replace(/\s+/g, ' ');
+  const piece = oneSpaced(translation);
   const key = pieceKeyOf(message);
   const known =
     (segmentId && state.lines.find((line) => line.segmentId === segmentId)) ||
-    state.lines.find((line) => !line.segmentId) ||
-    state.lines[0];
-  const opened = known ? { state, line: known } : openLine(state, language);
+    state.lines.find((line) => !line.segmentId || !segmentId);
+  const opened = known ? { state, line: known } : openLine(closeAllLines(state), language);
   const { line } = opened;
-  if (!piece || line.pieces.some((each) => each.key === key)) return { state, added: false };
+  const { pieces, draft } = translationOf(line, targetLang);
+  if (!piece || pieces.some((each) => each.key === key)) return { state, added: false };
   return {
-    state: replaceLine(opened.state, {
-      ...withHeld(line, { pieces: [...line.pieces, { key, text: piece }] }),
-      draft: line.draft.startsWith(piece) ? line.draft.slice(piece.length).trim() : '',
-      ...(segmentId && { segmentId }),
-      ...(targetLang && { targetLanguage: targetLang }),
-    }),
+    state: replaceLine(
+      opened.state,
+      withTranslation(segmentId ? { ...line, segmentId } : line, targetLang, {
+        pieces: [...pieces, { key, text: piece }],
+        draft: draft.startsWith(piece) ? draft.slice(piece.length).trim() : '',
+      }),
+    ),
     added: true,
   };
 };
 
 export const closeLine = (
   state: LiveLines,
-  { original, translation, segmentId, commitReason }: HeardFinal,
-): { state: LiveLines; lineId?: string; translation: string; shown: string } => {
+  { original, translation, segmentId, targetLang, commitReason }: HeardFinal,
+): {
+  state: LiveLines;
+  lineId?: string;
+  translation: string;
+  shown: string;
+  others: { language: string; text: string }[];
+} => {
   const rest = translation.trim();
   const { lines } = state;
+  const isOtherSegment = (each: LiveLine) =>
+    Boolean(segmentId && each.segmentId && each.segmentId !== segmentId);
   const line =
     commitReason === SEPARATE_LINE_REASON
       ? undefined
       : (segmentId && lines.find((each) => each.segmentId === segmentId)) ||
-        lines.find((each) => each.translation) ||
-        lines.find((each) => each.text && startsAlike(each.text, original, each.language)) ||
-        lines[0];
-  if (!line) return { state, translation: rest, shown: '' };
+        lines.find((each) => !isOtherSegment(each) && hasTranslation(each, targetLang)) ||
+        lines.find(
+          (each) =>
+            !isOtherSegment(each) && each.text && startsAlike(each.text, original, each.language),
+        ) ||
+        lines.find((each) => !isOtherSegment(each));
+  if (!line) return { state, translation: rest, shown: '', others: [] };
+  const held = translationOf(line, targetLang);
   return {
     state: { ...state, lines: lines.slice(lines.indexOf(line) + 1) },
     lineId: line.id,
-    translation: joinWords(line.translation, rest),
-    shown: joinWords(line.translation, line.draft),
+    translation: joinWords(held.text, rest),
+    shown: joinWords(held.text, held.draft),
+    others: line.translations.flatMap(({ language, text }) =>
+      language && text && language !== held.language ? [{ language, text }] : [],
+    ),
   };
 };
 
 export const giveUpLine = (state: LiveLines, id: string): LiveLines => ({
   ...state,
-  lines: state.lines.filter((line) => line.id !== id || !line.closing || line.translation),
+  lines: state.lines.filter(
+    (line) => line.id !== id || !line.closing || line.translations.some(({ text }) => text),
+  ),
 });
 
 const NEGATIVE =
