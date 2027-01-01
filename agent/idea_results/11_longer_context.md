@@ -28,3 +28,17 @@ All rounds: same saved source lines, DeepSeek, blind judges, order shuffled, pas
 - The Korean note was one fixed paragraph in the instructions.
 - The cue per line (who the left-out subject is, guessed from the ending and the turn before) is rejected: right on 24 of 35 lines where it speaks (69%, needed 85%), and it speaks on 23% of the 152 lines without a subject (needed a third).
 - No other number of turns was tried on held-out.
+
+## 20 turns, and "keep the person open" (2 January)
+
+**Result: neither goes in; 10 turns stay.** Finished lines of the open field recordings, blind judges.
+
+| Round | Arm against 10 turns | Better : worse | Serious errors | Wrong person |
+|---|---|---|---|---|
+| 1, 300 lines into English | 20 turns | 22 : 10 | 19 to 15 | 11 to 8 |
+| | 10 turns and the sentence "keep the person open if the talk does not show who is meant" | 13 : 15 | 19 to 23 | 11 to 11 |
+| 2, 360 new lines into English | 20 turns | 24 : 20 | 13 to 16 | 4 to 7 |
+| 2, 170 of the 387 changed lines into Korean | 20 turns | 33 : 24 | 4 to 6 | 0 to 1 |
+
+Round 1 met its mark with small counts, so round 2 was asked for before any change. It did not hold.
+Material: `/mnt/T7/skkai/scratch/who/`.

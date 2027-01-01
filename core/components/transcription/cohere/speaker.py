@@ -19,6 +19,7 @@ MIN_VOICED_SEC = 0.5
 MAX_EMBED_SEC = 3.0
 MATCH_LIKENESS = 0.42
 LEARN_LIKENESS_ABOVE_MATCH = 0.13
+MAX_VOICES = 30
 
 
 def voiced_slice(
@@ -187,7 +188,7 @@ class OnlineSpeakerTracker:
         embedder: CamPlusEmbedder | None = None,
         *,
         threshold: float = MATCH_LIKENESS,
-        max_speakers: int = 8,
+        max_speakers: int = MAX_VOICES,
         learn_margin: float = 4.0,
     ):
         self.embedder = embedder

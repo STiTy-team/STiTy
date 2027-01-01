@@ -81,6 +81,11 @@ class OnlineSpeakerTrackerTest(unittest.TestCase):
         bad_audio = np.concatenate([np.full(16000, np.inf, dtype=np.float32), np.full(16000, 0.2, dtype=np.float32)])
         self.assertEqual(len(voiced_slice(bad_audio)), 16000)
 
+    def test_the_ninth_voice_still_gets_its_own_label(self):
+        tracker = OnlineSpeakerTracker()
+        labels = [tracker.assign_vector(voice) for voice in np.eye(20, dtype=np.float32)]
+        self.assertEqual(labels, [f"Speaker {number}" for number in range(1, 21)])
+
     def test_voiced_slice_and_margin_helpers(self):
         sil = np.zeros(16000, dtype=np.float32)
         tone = np.full(16000, 0.2, dtype=np.float32)

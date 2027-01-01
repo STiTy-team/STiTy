@@ -79,3 +79,23 @@ It is mostly sensible: half of the samples hold 2.5 s of voice or more, 1% under
 One run of the alpha pipeline on `northstar_ko+en-en_devlong` and `northstar-chaos_open-en_devlong`, then `python agent/speaker_lines.py RUN_DIR...`. Expected about 467 of 575, before 438. Word error must stay at .1149 and .2200, as the language lean now uses the new model.
 
 Material: `/mnt/T7/skkai/scratch/speaker-model/` (`slices.py` finds the sound, `sep.py` step 1, `vecs.py` and `rep.py` step 2, `cost.py`).
+
+## Long talks and phantom speakers (2 January)
+
+**Result: the limit goes from 8 to 30 voices. No rule against phantom speakers passed.**
+
+In two-minute field talks the app names 4.7 speakers on average; 129 of 379 have a single line, and after the eighth voice 31 of 169 lines had no speaker.
+
+| Six noisy clips in a row, 12 random orders | Right speaker | Mixed | No speaker |
+|---|---|---|---|
+| Limit 8 | 62.1% | 13.7% | 20.5% |
+| Limit 16 | 75.7% | 9.0% | 6.4% |
+| **Limit 30** | **78.8%** | 6.7% | 1.1% |
+| Limit 8, give up the oldest voice heard once | 55.1% | 4.9% | 0 |
+
+- Short talks: 474 of 576 lines right with either limit. Northstar scenes in a row: 84.9 and 84.8%.
+- The long talk is put together from saved voice samples, not a real long recording. The guest turns are left out of the count, because several people share one name there.
+- The first count of this table was wrong: it took the same voice in two clips for two people, which made forgetting voices look best (65.9%).
+- Rules against phantoms, 18 settings (a new speaker needs 2 or 3 alike samples, a lower limit for "new", joining similar voices, nearest voice instead of none): the asked third fewer phantoms costs 12 or more right lines, 3 were allowed.
+
+Material: `/mnt/T7/skkai/scratch/phantom/`.
