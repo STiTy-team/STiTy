@@ -36,7 +36,6 @@ The number in front of each change is its name on every tab. The order is the ra
 | 4 | **4** Microphone-path check on phones | Edit | T1, T4 in noise | 3 points in Chrome; phones not measured | 1 | 0.70 |
 | 6 | **8** Echo: switch on the built check, then a gentle canceller and ducking | Edit, add | Echo, T3 during playback | At equal loudness, 17 → about 7 of 40 lines lost | 4.5 | 0.45 |
 | 15 | **12** Noise self-distillation of the recognizer | Add | T1, T4 | 1.5–2 points on noisy chaos | 10 + rented GPU | 0.17 |
-| 16 | **20** Hybrid profile’s fallback translator on the CPU | Edit | Full GPU memory, late lines | Frees about 2 GB; late lines about 0.6 s sooner | 2 | 0.15 |
 | 17 | **14** Gates for the overlap separation merged today | Edit | Overlap | Fewer duplicates and wrong labels; 0.4–1.6 points at the table | 3 | 0.14 |
 | 18 | **22** 30B translator in ordinary memory, for finished lines | Add | X3, X6 | Unknown in Korean; test decides | 4 | 0.12 |
 | 19 | **21** Decode when a word ends, not every 0.5 s | Edit | Delay | 0.08–0.15 s of hearing delay | 4 | 0.12 |
@@ -61,7 +60,7 @@ The gains overlap, so don’t add them up. The codes (T1, X1 and so on) are the 
 + Language and speaker labels · CAM++ and the language slot (shaded)
 + Translator and release rule · DeepSeek V4.1 Flash or Hy-MT2 (shaded)
 + 11 Korean subject cue
-+ 17 Scene phrase sets · 20, 22 Local models
++ 17 Scene phrase sets · 22 Local models
 + Voice queue and voice · Supertonic-3, optional cloning (shaded)
 + 2 Spoken-line lane
 + Loudspeaker · echo returns to the microphone
@@ -102,7 +101,6 @@ All these weights are my guesses about use, so I scored six situations. Changes 
 | 17 Scene phrase sets | 1.05 | .50 | 0.28 | 0.28 | 0.28 | 0.28 | 0.28 | 0.75 |
 | 11 Korean subject cue | 1.2 | .40 | 0.28 | 0.28 | 0.28 | 0.28 | 0.28 | 0.28 |
 | 12 Noise self-distillation | 1.5 | .35 | 0.17 | 0.27 | 0.05 | 0.17 | 0.17 | 0.17 |
-| 20 Fallback translator on CPU | 0.35 | .60 | 0.15 | 0.15 | 0.15 | 0.15 | 0.15 | 0.15 |
 | 14 Gated separation | 0.7 | .35 | 0.14 | 0.28 | 0.04 | 0.14 | 0.14 | 0.14 |
 | 22 30B translator in RAM | 1.0 | .25 | 0.12 | 0.12 | 0.12 | 0.12 | 0.12 | 0.30 |
 | 21 Decode at word ends | 0.77 | .30 | 0.12 | 0.12 | 0.12 | 0.12 | 0.12 | 0.12 |
@@ -223,7 +221,7 @@ All pure speed work together is worth about 65–90 ms on ns and 170–220 ms on
 
 1. **Wake on the result instead of waiting for the next check** (change 18). Picking up a finished decode still takes 44.6 ms on average (seq 108), almost as long as the decode. An event should bring it under 5 ms on every release.
 2. **Give the CPU models fixed cores** (also 18). ONNX Runtime [starts one busy-waiting thread per core for each model](https://onnxruntime.ai/docs/performance/tune-performance/threading.html) by default. Four or five models can then starve the thread that feeds the GPU. This helps the slowest cases, not the average.
-3. **Move the hybrid profile’s fallback translator to the CPU** (change 20). It speaks only when the cloud stalls, yet I calculate it holds about 2 GB of GPU memory. In 4-bit on the CPU it should take about 0.4–0.55 s per line. Seq 19 saw 5 s on the CPU, very likely without quantization.
+3. **Fallback translator on the CPU.** Too slow to replace the GPU one; it is now the second backup (`agent/idea_results/20_cpu_backup.md`).
 4. **Use the last draft as a guess for the next one.** Tested: 12.6% faster, but 19% of the outputs changed (`agent/idea_results/19_reuse_last_draft.md`).
 5. **Test a 30B translator in ordinary memory** (change 22), for finished lines only. More below.
 
@@ -342,7 +340,6 @@ Settled is not the same as correct. This idea buys time and avoids early cuts. I
 - **They share parts.** The small sentence model that watches for settled meaning can also fetch the right memory entry. The unboosted audio score serves both the memory and change 9.
 - **They share a home.** Memory, sentence vectors and the second recognizer all belong on the CPU. Change 20 frees GPU memory in the hybrid profile for what doesn’t.
 - **Memory can fool the commit rule.** If two drafts agree only because both read the same entry, that is one opinion. So memory may lengthen a wait, never shorten it.
-- **Re-scoring needs Hy-MT2 on the GPU.** That conflicts with change 20 in the hybrid profile. Test re-scoring first in the local profile, then choose.
 - **Order:** pickup and threads can go first, because nothing depends on them. Then both counts, since each can cancel days of work. Then scene sets, the memory’s safe half, and re-scoring last.
 
 ## How sure I am
@@ -395,14 +392,6 @@ Changes are listed by number, which is their name. For the order, see the rankin
 - **Close to an earlier try?** Seq 76 used overlap as a gate on false lines and dropped it. Here it only decides when separation runs.
 - **Cost:** 3 days, CPU only, after the overlap ends. **Risk:** real mixtures stay hard; 2026 systems still leave [47–64% errors](https://arxiv.org/pdf/2607.08111).
 - **Wrong if** duplicates and wrong labels don’t halve at equal recall. **Cheapest test:** the overlaps of the merged check, with and without gates. Compare [a speaker-aware Cohere fine-tune](https://huggingface.co/syvai/cohere-transcribe-diarize) on the same clips.
-
-## 20. Fallback translator on the CPU
-
-- **How:** in the hybrid profile, run Hy-MT2 in 4-bit with llama.cpp on four fast cores. Start it after 0.7 s without a cloud answer, not 1.5 s.
-- **Gain:** about 2 GB of GPU memory (calculated, if the model sits there all the time), enough for a second recognizer on the GPU. Late lines arrive about 0.6 s sooner.
-- **Close to an earlier try?** Seq 19 saw 5 s on the CPU and was inconclusive, very likely unquantized. Here it is only a fallback.
-- **Cost:** 2 days, about 1 GB of ordinary memory. **Risk:** it takes memory speed from the voice while it runs.
-- **Wrong if** a line takes over 800 ms with the voice running, or COMET falls more than .005 below today’s build. **Cheapest test:** 200 saved lines, half a day.
 
 ## 21. Decode when a word ends
 
@@ -852,7 +841,7 @@ All 92 seed ideas, the five you marked out of scope, the next-steps report and t
 | --- | --- | --- | --- | --- |
 | PX-01 | Concurrent stages | Kept | Already in | Seq 39. |
 | PX-02 | Translate unconfirmed text | Kept | Already in | Seq 54, 77, 101. |
-| PX-03 | Race local model and API | Delayed fallback | Ranked #20 | Start the CPU translator at 0.7 s, not on every line. |
+| PX-03 | Race local model and API | Delayed fallback | Already in | Starts when the cloud is late, not on every line. |
 | PX-04 | Sample several drafts, pick by agreement | Not tried | Test first | Only local: a batch of 4–8 costs almost the same time there. |
 | PX-05 | Prefix cache and quantization | Done in own engine | Already in | 4-bit weights are the next step that can add speed. |
 | PX-06 | Share one GPU | Partly | Later | One job queue with priorities matters for two rooms. |
@@ -888,7 +877,7 @@ All 92 seed ideas, the five you marked out of scope, the next-steps report and t
 | Ignore punctuation when matching | Seq 124 | Rejected seq 124 | Word error +.0029. |
 | Several signals to confirm a word | Margin and edge merged | Not worth it | The learned version failed on 8 recordings. |
 | Cheaper decode, then shorter steps | Cheaper done | Rejected seq 143 | Try decoding at word ends instead (change 21). |
-| Local fallback translator | Merged | Ranked #20 | Move it to the CPU. |
+| Local fallback translator | Merged | Already in | The CPU is the second backup. |
 | Better evaluation | Partly | Do | Key-fact questions are still missing. |
 | Speaker change as evidence | Not matched | Later | Use as a release hint, never a cut. |
 | Second recognizer as witness | Not found | Ranked #10 | Test first, 1.5 days. |
@@ -961,7 +950,7 @@ How to read the verdicts is explained on the **Every idea** tab.
 | Let several versions of the same moment's draft vote, in one batch | Test first | Could save 50–150 ms of waiting (estimate). Parallel cloud drafts queued for 7.3 s; local ones would not. | 31; seq 122 |
 | Nudge the translator toward its last draft so wording stops flipping | Test first | Flicker fell 33% in print, but two agreeing drafts then prove less. | 31 |
 | Squeeze the local translator to 4-bit, calculating in 8-bit | Test first | Saves about 0.8 GB and 100 ms per call (estimates), but loses 0.8–2 points out of 100. | 31; seq 32, 130 |
-| Second recognizer on the GPU, in the memory change #20 frees | Test first | Under 50 ms per line against about 280 ms on the CPU (estimates). | 31, 32 |
+| Second recognizer on the GPU | Test first | Under 50 ms per line against about 280 ms on the CPU (estimates). | 31, 32 |
 | Use a faster, rougher sum in part of the recognizer | Test first | 1.65 times faster multiplication in print; realistically 3–8 ms, on long windows only (estimate). | 31 |
 | Send 20–50 ms pieces of microphone audio instead of 200 ms | Test first | Some decodes may wait up to 100 ms for a piece (estimate). Check what the app sends first. | 31 |
 | One queue for all GPU work, with pauses between translated words | Test first | 0–5 ms for one room (estimate); it mainly protects the slowest lines and a second room. | 31; seq 171 |
@@ -1020,10 +1009,10 @@ How to read the verdicts is explained on the **Every idea** tab.
 | Run that recognizer with sherpa-onnx or parakeet.cpp | Ranked #10 | Ready-made; parakeet.cpp ran a small model about 35 times faster than real time. | 32 |
 | Give each CPU model fixed cores and stop idle threads from spinning | Ranked #18 | Each model may start 24 threads; could cut the slowest first-voice times by 100–300 ms (estimate). | 32 |
 | Reserve two fast cores for feeding the GPU | Ranked #18 | Protects decode time. Drop it if the slowest decodes change by less than 10%. | 32 |
-| Move the hybrid profile's backup translator from GPU to CPU | Ranked #20 | Frees about 2 GB; a backup line takes 0.4–1.3 s instead of about .28 s (estimate). | 31, 32, 33 |
-| Start the backup translator after 0.7 s instead of 1.5 s | Ranked #20 | Late lines arrive about 0.6 s sooner; that is under 10% of lines (estimate). | 32 |
-| Give the cloud profile the same CPU backup translator | Ranked #20 | Covers internet outages without using GPU memory. | 33 |
-| Use llama.cpp, or its faster variant ik\_llama.cpp, for CPU translation | Ranked #20 | Ready-made 4-bit support; the variant wrote 1.15 times faster on another chip. | 32 |
+| Move the hybrid profile's backup translator from GPU to CPU | Tested, too slow | Frees about 2 GB; a backup line takes 0.4–1.3 s instead of about .28 s (estimate). | 31, 32, 33 |
+| Start the backup translator after 0.7 s instead of 1.5 s | Not tested | Late lines arrive about 0.6 s sooner; that is under 10% of lines (estimate). | 32 |
+| Give the cloud profile the same CPU backup translator | Not tested | Covers internet outages without using GPU memory. | 33 |
+| Use llama.cpp, or its faster variant ik\_llama.cpp, for CPU translation | Merged as second backup | Ready-made 4-bit support; the variant wrote 1.15 times faster on another chip. | 32 |
 | Turn off slow handling of near-zero numbers in audio code | Do | Minutes of work; fading audio can otherwise slow filters many times over. | 32 |
 | Run the desktop on the Intel graphics, not the NVIDIA card | Do | May free 0.1–0.5 GB of GPU memory (estimate); one minute to check. | 32 |
 | Check the laptop's memory sticks and their speed | Do | One stick instead of two halves CPU translation speed; every CPU estimate here depends on it. | 32 |
@@ -1115,7 +1104,7 @@ How to read the verdicts is explained on the **Every idea** tab.
 | One looped model for translating, checking and repairing | Not worth it | The GPU does one job at a time, and the model would share its own mistakes. | 33 |
 | Looped model that repairs transcripts | Not worth it | Small models made transcripts worse, 42.0 to 49.1% error. | 33 |
 | Train your own small looped translator | Not worth it | Costs what a big lab spends, and saves memory, not time. | 33 |
-| Turn today's local translator into a looped one | Not worth it | Saves about 0.9 GB (estimate), no time, and needs training; change #20 frees more. | 33 |
+| Turn today's local translator into a looped one | Not worth it | Saves about 0.9 GB (estimate), no time, and needs training. | 33 |
 | Train shallow answers from deep ones, as Dory did | Not worth it | Helps only models that loop. | 33 |
 | Looped recognizer instead of Cohere | Not worth it | No Korean model exists. | 33 |
 | Loop Cohere's layers again on doubtful audio | Not worth it | It was never trained to loop; a second recognizer is a better witness. | 33 |
@@ -1990,7 +1979,7 @@ How to read the verdicts is explained on the **Every idea** tab.
 | Ready-made engines (vLLM realtime, SGLang, TensorRT, CTranslate2) | Not worth it | Their gains appear at 32 or more streams; vLLM serves only one timing head. | 05, 21 |
 | llama.cpp version of the recognizer for the CPU | Later | 1.3 times real time on 4 old cores; fine for offline labels. | 05, 21 |
 | Unload models when idle | Not worth it | All models run within the same second. | 05 |
-| Local translator takes over when the cloud fails | Already in | 0 of 8 lines lost in a 30 s outage. Change #20 moves it to the CPU and frees about 2 GB. | 05, 32, 33; seq 109, 120 |
+| Local translator takes over when the cloud fails | Already in | 0 of 8 lines lost in a 30 s outage. The CPU is the second backup. | 05, 32, 33; seq 109, 120 |
 | Survive outages and reconnect | Already in | 40 s outage: 1–5 to 38 of about 40 lines. Leave it. | 05, plan; seq 97, 180, 181, 182, 183, 184, 185 |
 | Fixed order of cloud providers | Already in | Wafer first; about 4,446 to 4,258 ms with retry elsewhere. | seq 89, 90, 93, 121 |
 | Fully local profile | Already in | First build: COMET .7435 at 3,485 ms; now .7489 at 2,719 ms. | seq 123, 163 |

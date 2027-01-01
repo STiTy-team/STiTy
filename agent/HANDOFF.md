@@ -225,7 +225,7 @@ The code of M1–M14 runs and its tests pass. These claims in section 11 need co
 
 Not verified by anyone: how the server voice sounds (30 clips to listen to in `agent/logs/m31_voice_samples/`), a real phone, and the iPhone code, which has never been compiled.
 
-## 14. Single-Channel Multi-Speaker Multilingual Alpha Loop (2027-01-01, ledger 194–227)
+## 14. Single-Channel Multi-Speaker Multilingual Alpha Loop (2027-01-01, ledger 194–228)
 
 - **Closed-loop automated verification stack established (zero human-in-the-loop):**
   - **Tier 0:** Real-server FastAPI WebSocket A/B harness + streaming overlap/clean/AMI/noise benchmarks + VRAM/RSS/latency/RTF gates.
@@ -262,7 +262,7 @@ Not verified by anyone: how the server voice sounds (30 clips to listen to in `a
   - The speaker model no longer spins its CPU threads (CPU per call −59%, same output).
   - Listening again to skipped turns is closed: even alone and with perfect boundaries the recognizer reads 3 of 27. Details in `agent/idea_results/`.
 - **Plan ideas 2, 3, 4, 6, 10, 11 and 17 and the alpha re-check (seq 205–216; details in `agent/idea_results/`):**
-  - Alpha is version 4. Overlap recovery and quiet leveling are off: alpha made 0.3 to 1 point more word errors than hybrid on all three dev sets. Recovery helps only with long equal-loudness overlap; quiet leveling missed its mark narrowly. Version 4 makes exactly as many word errors as hybrid on all three sets.
+  - Overlap recovery and quiet leveling are off: alpha made 0.3 to 1 point more word errors than hybrid on all three dev sets. Recovery helps only with long equal-loudness overlap; quiet leveling missed its mark narrowly. Version 4 makes exactly as many word errors as hybrid on all three sets.
   - The translator sees 10 earlier turns in alpha, hybrid v2 and cloud v2. Lines translated as the wrong person still happen.
   - Waiting Korean lines are spoken in a shorter wording (alpha). The browser's noise suppression is off in the web app.
   - Closed: name memory, scene phrases, a subject cue, a second recognizer as reader or as a sign of doubt, the timing head as a sign of doubt. Confidence is already a good sign of wrong lines (AUC .94 to .95).
@@ -271,6 +271,6 @@ Not verified by anyone: how the server voice sounds (30 clips to listen to in `a
   - The live talk interface is merged (220); open points in `agent/idea_results/live_talk_interface.md`.
   - Kept: no early speech in the wrong language on the live server (224), prepared audio played faster when lines wait (225).
   - Closed: reusing the last draft in the local translator (227), re-scoring and patience rules for earlier release (226), a small sentence model for it (221) and every tested change to the speaker tracker (223). An exact replay of the speaker decisions is in `/mnt/T7/skkai/scratch/idea5/exact.py`.
-  - Decided, not yet in the config: alpha 5 switches `overlap_detection` off (222): same word errors, 438 instead of 428 of 575 lines with the right speaker. It waits for the runs that still use version 4.
-  - On a 6 GB GPU the local backup translator does not load when the desktop uses about 1.4 GB. Check the log for `TRANS-FALLBACK-LOAD-ERROR`.
+  - Alpha is version 5: `overlap_detection` is off (222): same word errors, 438 instead of 428 of 575 lines with the right speaker. The local backup translator moves to the CPU when the GPU has no room (228).
+  - On a 6 GB GPU the local backup translator does not load on the GPU when the desktop uses about 1.4 GB (`TRANS-FALLBACK-LOAD-ERROR` in the log); it then runs on the CPU, which needs `llama-server`.
 - **Recommended next steps (if continuing):** (1) Real physical phone/table-mic live conversation test (`agent/PHONE_TEST.md`) with `STITY_PROFILE=alpha`, (2) server-side acoustic echo reference attenuation on hardware-AEC-less phones for extreme `+3 dB` echo cases where residual echo gets misheard with `<0.50` text match, (3) `Qwen3-TTS-12Hz-0.6B-Base` cross-lingual voice cloning when targeting `>=12 GB` GPU deployment tiers.
