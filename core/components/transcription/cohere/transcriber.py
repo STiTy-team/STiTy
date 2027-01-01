@@ -267,6 +267,7 @@ class CohereTranscriber(Transcriber):
         out.setdefault("speaker_lang_prior", 0.0)
         out.setdefault("speaker_match_threshold", 0.38)
         out.setdefault("overlap_detection", False)
+        out.setdefault("overlap_recovery", False)
         out.setdefault("min_voiced_sec", 0.0)
         for key, value in POLICY_DEFAULTS.items():
             out.setdefault(key, value)
@@ -287,7 +288,7 @@ class CohereTranscriber(Transcriber):
                 "speaking to tell the language.",
                 f"curl -L --create-dirs -o {DEFAULT_SPEAKER_MODEL} {SPEAKER_MODEL_URL}",
             )
-        if settings["overlap_detection"]:
+        if settings["overlap_detection"] or settings["overlap_recovery"]:
             folder = DEFAULT_OVERLAP_MODEL.parent.parent
             missing += needs.file(
                 DEFAULT_OVERLAP_MODEL,
@@ -532,7 +533,8 @@ class CohereTranscriber(Transcriber):
         policy["speculative_decode"] = self.settings["speculative_decode"]
         policy["early_speak"] = self.settings["early_speak"]
         policy["speaker_diarization"] = self.settings["speaker_diarization"]
-        policy["overlap_detection"] = self.settings["overlap_detection"]
+        policy["overlap_detection"] = self.settings["overlap_detection"] or self.settings["overlap_recovery"]
+        policy["overlap_recovery"] = self.settings["overlap_recovery"]
         policy["speaker_lang_prior"] = self.settings["speaker_lang_prior"]
         policy["speaker_match_threshold"] = self.settings["speaker_match_threshold"]
         start = {
@@ -578,6 +580,19 @@ class CohereTranscriber(Transcriber):
         self.ready_end = (reply.get("ready_end") or "").strip()
         self.ready_end_eol = (reply.get("ready_end_eol") or "").strip()
         self.decode_step = int(reply.get("step") or self.decode_step)
+        for sec in reply.get("secondary") or ():
+            text = (sec.get("text") or "").strip()
+            if not text:
+                continue
+            self.out.append(
+                Transcribed(
+                    original=text,
+                    language=sec.get("language") or self.heard_language,
+                    commit_reason="overlap",
+                    confidence=sec.get("confidence"),
+                    speaker=sec.get("speaker") or "",
+                )
+            )
 
     def word_language_heard(self) -> str:
         if self.settings["open_languages"] and self.heard_language not in turns.LATIN_LANGUAGES:

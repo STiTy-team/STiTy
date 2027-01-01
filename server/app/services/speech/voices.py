@@ -46,7 +46,10 @@ class RoomVoices:
         if self._closed:
             return
         try:
-            lines = [e for e in events if isinstance(e.record, Transcribed)]
+            lines = [
+                e for e in events
+                if isinstance(e.record, Transcribed) and e.record.commit_reason != "overlap"
+            ]
             speakers = {e.record.speaker for e in lines}
             if len(speakers) != 1 or "" in speakers:
                 return

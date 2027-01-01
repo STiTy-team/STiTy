@@ -582,6 +582,11 @@ class LocalAgreementStream:
         speaker_tracker=None,
         overlap_detection: bool = False,
         overlap_detector=None,
+        overlap_recovery: bool = False,
+        overlap_separator=None,
+        overlap_recovery_threshold: float = 0.45,
+        overlap_min_sec: float = 0.6,
+        overlap_min_confidence: float = -0.15,
     ):
         self.model, self.lang = model, lang
         self.escape_loops = escape_loops
@@ -596,10 +601,22 @@ class LocalAgreementStream:
         self.speaker_lang_prior = max(0.0, float(speaker_lang_prior or 0.0))
         self.speaker_match_threshold = float(0.38 if speaker_match_threshold is None else speaker_match_threshold)
         self.speaker_tracker = speaker_tracker
-        self.overlap_detection = bool(overlap_detection)
+        self.overlap_detection = bool(overlap_detection or overlap_recovery)
         self.overlap_detector = overlap_detector
+        self.overlap_recovery = bool(overlap_recovery)
+        self.overlap_separator = overlap_separator
+        self.overlap_recovery_threshold = float(overlap_recovery_threshold)
+        self.overlap_min_sec = max(0.3, float(overlap_min_sec))
+        self.overlap_min_confidence = float(overlap_min_confidence)
         self.overlap = False
         self.overlap_prob = 0.0
+        self._ov_start: int | None = None
+        self._ov_end: int = 0
+        self._ov_last_end: int = 0
+        self._ov_quiet_hops: int = 0
+        self._ov_primary_from: int = 0
+        self._recent_secondary: list[str] = []
+        self._secondary_queue: list[dict] = []
         self.speaker = ""
         self._last_spk_learn_len = 0
         self.languages = languages or []
@@ -726,13 +743,16 @@ class LocalAgreementStream:
             confirmed, scores, spans = self._fill_gaps(window, words, n, scores, alignment, cached_spans)
         self._add_final(confirmed, scores, spans)
         self.in_window += confirmed
-        if self.overlap_detection and self.overlap_detector is not None and confirmed:
-            ov = self.overlap_detector.detect(window)
+        if self.overlap_detection and self.overlap_detector is not None and (confirmed or self.overlap_recovery):
+            ov_win = window[-int(3.0 * SR) :] if len(window) > int(3.0 * SR) else window
+            ov = self.overlap_detector.detect(ov_win)
             self.overlap = ov.overlap
             self.overlap_prob = ov.overlap_prob
         else:
             self.overlap = False
             self.overlap_prob = 0.0
+        if self.overlap_recovery and self.overlap_separator is not None and self.languages:
+            self._track_overlap(t, last)
         if (
             confirmed
             and self.speaker_tracker is not None
@@ -1023,8 +1043,136 @@ class LocalAgreementStream:
                 spans[i] = previous
         return spans
 
+    def pop_secondary(self) -> list[dict]:
+        out, self._secondary_queue = self._secondary_queue, []
+        return out
+
+    def _track_overlap(self, t: int, last: bool) -> None:
+        thr = self.overlap_recovery_threshold
+        if self.overlap_prob >= thr:
+            if self._ov_start is None:
+                floor = max(self.offset, self._ov_last_end - int(0.3 * SR))
+                self._ov_start = max(floor, t - int(2.5 * SR))
+                self._ov_primary_from = len(self.final)
+            self._ov_end = t
+            self._ov_quiet_hops = 0
+        elif self._ov_start is not None:
+            if self.overlap_prob < thr * 0.7:
+                self._ov_quiet_hops += 1
+            else:
+                self._ov_quiet_hops = 0
+        if self._ov_start is None:
+            return
+        span_samples = self._ov_end - self._ov_start
+        ended = self._ov_quiet_hops >= 2
+        too_long = (t - self._ov_start) >= int(6.5 * SR)
+        if not (last or too_long or (ended and span_samples >= int(self.overlap_min_sec * SR))):
+            return
+        if span_samples < int(self.overlap_min_sec * SR):
+            self._ov_start = None
+            self._ov_quiet_hops = 0
+            return
+        start_s = max(self.offset, self._ov_start)
+        end_s = min(t, self._ov_end + int(0.5 * SR))
+        primary_from = self._ov_primary_from
+        self._ov_start = None
+        self._ov_quiet_hops = 0
+        self._ov_last_end = max(self._ov_last_end, end_s)
+        if end_s - start_s < int(self.overlap_min_sec * SR):
+            return
+        clip = self.audio[start_s - self.offset : end_s - self.offset]
+        self._recover_overlap(clip, start_s / SR, end_s / SR, primary_from)
+
+    def _script_language(self, text: str, detected: str) -> str:
+        hangul = sum(1 for ch in text if "\uac00" <= ch <= "\ud7a3")
+        latin = sum(1 for ch in text if ("a" <= ch <= "z") or ("A" <= ch <= "Z"))
+        cjk = sum(1 for ch in text if ("\u3040" <= ch <= "\u30ff") or ("\u4e00" <= ch <= "\u9fff"))
+        if hangul >= 2 and hangul >= latin:
+            return "ko"
+        if latin >= 4 and hangul == 0 and cjk == 0:
+            if detected in LATIN_LANGUAGES:
+                return detected
+            return self.model.latin_language or "en"
+        return detected
+
+    def _recover_overlap(
+        self, clip: np.ndarray, start_sec: float, end_sec: float, primary_from: int
+    ) -> None:
+        repo = str(Path(__file__).resolve().parents[4])
+        if repo not in sys.path:
+            sys.path.append(repo)
+        from core.components.overlap.separator import is_novel_overlap_text
+
+        sep = self.overlap_separator.separate(clip, sample_rate=SR)
+        if not sep.tracks:
+            return
+        primary_window = self._join(self.final[max(0, primary_from - 24) :] + self.partial)
+        if not primary_window.strip():
+            return
+        primary_text = " ".join([primary_window] + self._recent_secondary[-8:]).strip()
+        primary_lang = self.lang or ""
+        saved_lang, saved_latin, saved_spk = self.lang, self.latin_language, self.speaker
+        spk_kw = (
+            {
+                "speaker_tracker": self.speaker_tracker,
+                "speaker_lang_prior": self.speaker_lang_prior,
+                "speaker_diarization": self.speaker_diarization,
+                "speaker_learn": False,
+            }
+            if self.speaker_tracker is not None
+            and (self.speaker_diarization or self.speaker_lang_prior > 0.0)
+            else {}
+        )
+        try:
+            for track in sep.tracks:
+                words, _, lang = self.model.hypothesis_in(
+                    track, self.languages, [], False, 0.0, self.num_beams, **spk_kw
+                )
+                if not words:
+                    continue
+                scores = self.model.word_scores if words else []
+                tokens = sum(n for _, n in scores)
+                conf = sum(s for s, _ in scores) / tokens if tokens else -1.0
+                text = self._join(words).strip()
+                if conf < self.overlap_min_confidence:
+                    continue
+                if not is_real_speech(text, conf) or ends_in_loop([i for _, ids in words for i in ids]):
+                    continue
+                cand_lang = self._script_language(text, lang or "")
+                if not is_novel_overlap_text(
+                    text,
+                    primary_text,
+                    candidate_lang=cand_lang,
+                    primary_lang=primary_lang,
+                ):
+                    continue
+                spk = getattr(self.model, "speaker", "") or ""
+                self._secondary_queue.append(
+                    {
+                        "text": text,
+                        "language": cand_lang,
+                        "speaker": spk,
+                        "confidence": round(conf, 3),
+                        "start": round(start_sec, 2),
+                        "end": round(end_sec, 2),
+                    }
+                )
+                self._recent_secondary.append(text)
+                if len(self._recent_secondary) > 16:
+                    self._recent_secondary = self._recent_secondary[-16:]
+                primary_text = f"{primary_text} {text}".strip()
+                print(
+                    f"[OVERLAP] {len(clip) / SR:.1f}s {cand_lang} {spk or '-'} {conf:.2f} kept: {said(text)}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+        finally:
+            self.lang, self.latin_language, self.speaker = saved_lang, saved_latin, saved_spk
+
     def _drop_read_audio(self) -> None:
         unused = self.cut - self.offset
+        if self._ov_start is not None:
+            unused = min(unused, self._ov_start - self.offset)
         if unused > 30 * SR:
             self.audio = self.audio[unused:]
             self.offset += unused
@@ -1042,13 +1190,26 @@ def load_overlap_detector():
     return detector
 
 
+def load_overlap_separator():
+    repo = str(Path(__file__).resolve().parents[4])
+    if repo not in sys.path:
+        sys.path.append(repo)
+    from core.components.overlap.separator import TigerSeparator
+
+    separator = TigerSeparator()
+    if not separator.available:
+        raise RuntimeError(f"overlap_recovery is on, but {separator.model_dir} does not load")
+    return separator
+
+
 async def serve(model: CohereModel, host: str, port: int) -> None:
     gpu = ThreadPoolExecutor(max_workers=1)
     embedder = CamPlusEmbedder()
     overlap_detector = None
+    overlap_separator = None
 
     async def session(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        nonlocal overlap_detector
+        nonlocal overlap_detector, overlap_separator
         loop = asyncio.get_running_loop()
 
         async def reply(**fields) -> None:
@@ -1065,8 +1226,10 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                 if op == b"S":
                     start = json.loads(payload)
                     policy = start["policy"]
-                    if policy.get("overlap_detection") and overlap_detector is None:
+                    if (policy.get("overlap_detection") or policy.get("overlap_recovery")) and overlap_detector is None:
                         overlap_detector = load_overlap_detector()
+                    if policy.get("overlap_recovery") and overlap_separator is None:
+                        overlap_separator = load_overlap_separator()
                     if start.get("reset_speakers"):
                         speaker_tracker.reset(
                             threshold=policy.get("speaker_match_threshold", 0.38)
@@ -1078,6 +1241,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         language_tail=start.get("language_tail") or 0.0,
                         speaker_tracker=speaker_tracker,
                         overlap_detector=overlap_detector,
+                        overlap_separator=overlap_separator,
                         **policy,
                     )
                     await reply(final="", pending="", language=stream.lang)
@@ -1096,6 +1260,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         speaker=stream.speaker,
                         overlap=stream.overlap,
                         overlap_prob=stream.overlap_prob,
+                        secondary=stream.pop_secondary(),
                     )
                 elif op == b"F":
                     final = await loop.run_in_executor(gpu, stream.close)
@@ -1106,6 +1271,7 @@ async def serve(model: CohereModel, host: str, port: int) -> None:
                         latin=stream.latin_language,
                         **stream.new_words(),
                         speaker=stream.speaker,
+                        secondary=stream.pop_secondary(),
                     )
                     stream = None
         except (asyncio.IncompleteReadError, ConnectionError):
