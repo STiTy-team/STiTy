@@ -78,6 +78,7 @@ class RevisingTranslationProcessor(Processor):
         self.memory = ConversationMemory()
         self.memory.reset(languages=languages, target_lang=target_lang)
         self.controller = CommitController(self.cfg_settings)
+        self.after_song = False
 
     def set_languages(self, languages: list[str]) -> None:
         super().set_languages(languages)
@@ -99,6 +100,7 @@ class RevisingTranslationProcessor(Processor):
 
     def skip(self, item) -> None:
         if isinstance(item, Transcribed):
+            self._note_song(item)
             self.memory.remember(item, item.original, self.gate)
             self.controller.reset()
         elif isinstance(item, Partial) and not item.text.strip():
@@ -110,6 +112,10 @@ class RevisingTranslationProcessor(Processor):
         source, draft = self._drafting
         if not same_utterance(source, item.original):
             draft.cancel()
+
+    def _note_song(self, item: Transcribed) -> None:
+        if item.commit_reason != "overlap":
+            self.after_song = self.gate.is_sung(item.singing)
 
     def forget_line(self) -> None:
         self.controller.reset()
@@ -356,7 +362,7 @@ class RevisingTranslationProcessor(Processor):
         draft_text, detected, numbers_kept = draft
         lang = item.language or detected or ""
         new_tokens, provisional_tail = self.controller.evaluate_draft(
-            open_src, n_words, draft_text, lang, clause_cut=clause_cut, hold=not numbers_kept
+            open_src, n_words, draft_text, lang, clause_cut=clause_cut, hold=not numbers_kept or self.after_song
         )
         out: list = []
         if new_tokens:
@@ -481,6 +487,7 @@ class RevisingTranslationProcessor(Processor):
         return dataclasses.replace(translated, translation=text, translated_elapsed_sec=timing.elapsed())
 
     async def _process_transcribed(self, item: Transcribed) -> Translated:
+        self._note_song(item)
         if item.commit_reason == "overlap":
             context = self.memory.context_snapshot(
                 with_translations=self.cfg_settings["context_with_translations"],
@@ -513,7 +520,9 @@ class RevisingTranslationProcessor(Processor):
         shows_unproven = self.cfg_settings["unclear_confidence"] is not None and self.gate.is_unproven(
             item, self.memory.met_languages, self.memory.home_languages
         )
-        unclear = not spoken and (self.gate.is_unclear(item.confidence) or shows_unproven)
+        unclear = not spoken and (
+            self.gate.is_unclear(item.confidence) or shows_unproven or self.gate.is_sung(item.singing)
+        )
         if not spoken and self.cfg_settings["min_confidence"] is not None and is_looping(item.original):
             rest = outside_loops(item.original)
             if turns.word_count(rest) >= MIN_WORDS_OUTSIDE_LOOP:

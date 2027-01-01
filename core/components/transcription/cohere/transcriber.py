@@ -5,6 +5,7 @@ import re
 import struct
 import tempfile
 from collections import Counter, deque
+from dataclasses import replace
 from difflib import SequenceMatcher
 from pathlib import Path
 from statistics import median
@@ -20,6 +21,7 @@ from .. import transcribers
 from ... import needs
 from ...overlap.powerset import DEFAULT_OVERLAP_MODEL, OVERLAP_MODEL_URL
 from ...registry import Partial, Speech, Transcribed
+from ...singing import detector as singing
 from ...telemetry.acoustic import AcousticTelemetryBus, vad_gated_quiet_level
 from ..base import Transcriber
 from .speaker import DEFAULT_SPEAKER_MODEL, SPEAKER_MODEL_URL
@@ -37,6 +39,7 @@ WORKER_NAME = "cohere-worker"
 REPLY_TIMEOUT_SEC = 30.0
 REPLAY_MAX_SEC = 30.0
 REPLAY_TAIL_SEC = 2.0
+HEARD_KEPT_SEC = 30.0
 SAID_WORDS_KEPT = 8
 MAX_MISHEARD_AT_END = 2
 MIN_NEWCOMER_WORDS = 2
@@ -297,6 +300,11 @@ class CohereTranscriber(Transcriber):
                 "speaking to tell the language.",
                 f"curl -L --create-dirs -o {DEFAULT_SPEAKER_MODEL} {SPEAKER_MODEL_URL}",
             )
+        missing += needs.file(
+            singing.SINGING_MODEL,
+            "Songs playing nearby would be shown and spoken as if a guest had said them.",
+            f"curl -L --create-dirs -o {singing.SINGING_MODEL} {singing.SINGING_MODEL_URL}",
+        )
         if settings["overlap_detection"] or settings["overlap_recovery"]:
             folder = DEFAULT_OVERLAP_MODEL.parent.parent
             missing += needs.file(
@@ -309,6 +317,7 @@ class CohereTranscriber(Transcriber):
 
     async def load(self) -> None:
         kw = self.settings
+        await asyncio.to_thread(singing.detector.load)
         await cache.load(
             ("cohere-worker", kw["port"], kw["model"], kw.get("quant") or "none"),
             self._start_shared_worker,
@@ -354,6 +363,8 @@ class CohereTranscriber(Transcriber):
         self.decode_step = 0
         self.fed_samples = 0
         self.unsettled = b""
+        self.heard = b""
+        self.line_audio: dict[int, np.ndarray] = {}
         self.said: list[str] = []
         self.partial_seq = 0
         self.partial_text = ""
@@ -402,6 +413,7 @@ class CohereTranscriber(Transcriber):
         self.fed_samples += len(audio) // 2
         if self.over_own_voice:
             self.own_voice.append((began, self.fed_samples / audio_mod.SAMPLING_RATE))
+        self.heard = (self.heard + audio)[-seconds(HEARD_KEPT_SEC) :]
         audio = self._level_quiet_pcm(audio)
         self.unsettled = (self.unsettled + audio)[-seconds(REPLAY_MAX_SEC) :]
         self._take(await self._heard(b"A", audio))
@@ -410,7 +422,7 @@ class CohereTranscriber(Transcriber):
         if not self.confirmed and not self.pending:
             self._settle()
         self._offer_partial()
-        return self._drain()
+        return await self._drain_judged()
 
     async def flush(self, reason: str, speech: Speech | None = None) -> list:
         return await self.finish(reason, speech)
@@ -424,7 +436,7 @@ class CohereTranscriber(Transcriber):
         self._commit_confirmed(reason)
         self._settle()
         self._offer_partial(at_end=True)
-        return self._drain()
+        return await self._drain_judged()
 
     def _is_unproven(self) -> bool:
         limit = self.settings["rehear_confidence"]
@@ -795,7 +807,10 @@ class CohereTranscriber(Transcriber):
         if timed and self._is_line_unvoiced(timed[0][0], timed[-1][1]):
             self._drop_line(text)
             return
-        self.line_ended_at = timed[-1][1] if timed else self.fed_samples / audio_mod.SAMPLING_RATE
+        now = self.fed_samples / audio_mod.SAMPLING_RATE
+        began, ended = (timed[0][0], timed[-1][1]) if timed else (self.line_ended_at, now)
+        self.line_audio[len(self.out)] = self._audio_between(*singing.judged_span(began, ended))
+        self.line_ended_at = ended
         speaker = ""
         if self.settings["speaker_diarization"]:
             counts = Counter(s for s in word_speakers if s)
@@ -813,6 +828,11 @@ class CohereTranscriber(Transcriber):
             )
         )
         self.partial_text = ""
+
+    def _audio_between(self, start: float, end: float) -> np.ndarray:
+        kept_from = self.fed_samples - len(self.heard) // 2
+        first, last = (max(0, round(at * audio_mod.SAMPLING_RATE) - kept_from) for at in (start, end))
+        return audio_mod.from_pcm_bytes(self.heard[2 * first : 2 * last])
 
     def _heard_between(self, start: float, end: float) -> list:
         found = []
@@ -938,6 +958,13 @@ class CohereTranscriber(Transcriber):
         words = f"{self.confirmed} {self.pending}".split()
         heard = [*self.confirmed_languages, *[self.word_language_heard()] * len(words)]
         return bool(turns.language_turns(words, heard[: len(words)]))
+
+    async def _drain_judged(self) -> list:
+        lines, self.line_audio = self.line_audio, {}
+        out = self._drain()
+        for i, audio in lines.items():
+            out[i] = replace(out[i], singing=await asyncio.to_thread(singing.detector.score, audio))
+        return out
 
     def _drain(self) -> list:
         out, self.out = self.out, []

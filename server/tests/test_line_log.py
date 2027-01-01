@@ -31,12 +31,12 @@ class LineRowTests(unittest.TestCase):
         [row] = line_rows([
             final(translation="The English came out", at=1.0, speaker="Speaker 2"),
             final(original="영어는 나왔어요", translation="out right now.", at=2.5,
-                  facts={"confidence": -0.2, "speakerScores": [0.7, 0.3]}),
+                  facts={"confidence": -0.2, "speakerScores": [0.7, 0.3], "singing": -0.6}),
         ])
         self.assertEqual(row["translation"], "The English came out out right now.")
         self.assertEqual([part["early"] for part in row["parts"]], [True, False])
         self.assertEqual((row["speakerFirst"], row["speakerLast"]), ("Speaker 2", "Speaker 1"))
-        self.assertEqual((row["confidence"], row["voiceScores"]), (-0.2, [0.7, 0.3]))
+        self.assertEqual((row["confidence"], row["voiceScores"], row["singing"]), (-0.2, [0.7, 0.3], -0.6))
         self.assertEqual((row["shownAt"], row["translatedAt"], row["missing"]), (2.5, 2.5, ""))
 
     def test_a_late_translation_fills_the_same_row(self):
