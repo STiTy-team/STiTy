@@ -132,7 +132,7 @@ class StityAudioModule extends NativeModule<StityAudioEvents> {
   async startCaptureAsync(sampleRate: number, chunkSamples: number): Promise<void> {
     this.stopCapture();
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false },
     });
     const cancels = cancelsEcho(stream);
     const context = new AudioContext();

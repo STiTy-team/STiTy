@@ -34,7 +34,7 @@ The number in front of each change is its name on every tab. The order is the ra
 | Rank | Change | Type | Failures it targets | Expected effect | Days | Score |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | **2** Spoken-line lane: a short spoken version while a line queues, plus a queue planner | Add, edit | Voice backlog, X2–X5 | 39 skipped lines → about 10–20 | 9 | 1.10 |
-| 4 | **4** Microphone-path check: is the phone or browser already denoising? | Edit | T1, T4 in noise | Unknown until looked at; large if it is on | 1 | 0.70 |
+| 4 | **4** Microphone-path check on phones | Edit | T1, T4 in noise | 3 points in Chrome; phones not measured | 1 | 0.70 |
 | 5 | **7** “Move the phone closer” hint: switch on what is built | Edit | T4, T1 in noise | Avoids the worst sessions | 0.75 | 0.46 |
 | 6 | **8** Echo: switch on the built check, then a gentle canceller and ducking | Edit, add | Echo, T3 during playback | At equal loudness, 17 → about 7 of 40 lines lost | 4.5 | 0.45 |
 | 7 | **5** Speaker labels: re-measure today’s merge, then finish it | Edit | Wrong voice, wrong colour | 142 of 165 lines right before today; aim for at least 8 more | 1.5 | 0.44 |
@@ -444,11 +444,11 @@ Changes are listed by number, which is their name. For the order, see the rankin
 - **Needs:** the number check, so the short form can’t drop a quantity. Cloud only: Hy-MT2 has no tested length control.
 - **Wrong if** over 3% of short forms lose a fact, or skips stay above 25 of 299. **Cheapest test:** replay the 299 stored lines through a queue simulation, and have a person check 60 short forms.
 
-## 4. Microphone-path check
+## 4. Microphone-path check on phones
 
-- **How:** log what the phone or browser really applied, then record the same minute with its noise suppression on and off.
-- **Why it matters:** Chrome, Firefox and Safari were [observed to switch noise suppression on by default](https://lists.w3.org/Archives/Public/public-webrtc/2021Mar/0003.html) (2021), and Android’s voice-call microphone source [may do the same](https://source.android.com/docs/core/audio/implement-pre-processing). Your bench feeds files straight in, with no phone or browser in between, so it would never show this. Your own lab found denoised audio doubled the error (.243 → .489).
-- **Cost:** 1 day. Keep echo cancelling on and turn the suppression and gain control off. **Wrong if** both recordings score the same.
+- **How:** record the same minute on an Android phone and an iPhone with the call-mode microphone and with the plain one, next to a computer playing the conversation.
+- **Why it matters:** Android’s voice-call microphone source [may switch noise suppression on](https://source.android.com/docs/core/audio/implement-pre-processing), and in Chrome that raised errors from 14.3% to 17.3% (`agent/idea_results/04_microphone_path.md`).
+- **Cost:** 1 day and two phones. Echo cancelling must stay on. **Wrong if** both recordings score the same.
 
 ## 5. Speaker labels
 

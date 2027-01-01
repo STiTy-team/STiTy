@@ -60,7 +60,10 @@ a pause; it loses 9% of them when nothing plays. No real loudspeaker was used.
 - Playing through a local WebRTC connection, as a call's remote voice, lost about as many words
   (Chrome 16%, 44% and 83%, Firefox 18%, 47% and 82% at 8 dB below, 2 dB above and 6 to 8 dB above)
   and added about 60 ms, so playback is plain Web Audio.
-- Turning off noise suppression or gain control changed the loss by at most 4 points when as loud,
-  so both stay on.
+- Gain control stays on. Noise suppression is off: when as loud, 35% of the words were lost without it
+  in Chrome and 38% in Firefox, against 38% and 39% in the table, which was measured with it on, and
+  none of our words were recognized.
+- With nothing playing, Chrome's suppression raised the recognizer's errors from 14.3% to 17.3% over
+  six recorded conversations, most in noise and for a distant speaker.
 - Safari, iOS and Android browsers were not measured. WebKit bug 326286 reports crackling playback on
   iOS 27 while an echo-cancelled microphone is open.

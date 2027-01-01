@@ -93,6 +93,13 @@ beforeAll(() => {
 
 beforeEach(() => jest.clearAllMocks());
 
+it('opens the microphone with echo cancelling and without noise suppression', async () => {
+  await load(true);
+  expect(globalThis.navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false },
+  });
+});
+
 describe('the microphone while the page speaks', () => {
   it.each([true, 'all'])('stays open when echo cancellation is %s', async (setting) => {
     const { module, hear } = await load(setting);
