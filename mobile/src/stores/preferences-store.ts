@@ -136,8 +136,7 @@ export const usePreferencesStore = create<PreferencesState>()(
 );
 
 /**
- * The wire protocol carries one source and one target language, so the peer is the first
- * conversation language that is not mine.
+ * The other language on screen: the first conversation language that is not mine.
  */
 export const peerLanguageOf = ({ languages, myLanguage }: LanguageSettings): LanguageCode =>
   languages.find((code) => code !== myLanguage) ?? myLanguage;

@@ -22,6 +22,7 @@ export const RoomSection = () => {
   const inRoom = useConversationStore(selectInRoom);
   const roster = useConversationStore((state) => state.roster);
   const me = useConversationStore((state) => state.participantId);
+  const reading = useConversationStore((state) => state.reading);
   const isHost = useConversationStore(selectIsHost);
 
   if (!inRoom || !roster) return null;
@@ -41,7 +42,7 @@ export const RoomSection = () => {
     [
       participant.id === roster.hostId && t('room.host'),
       participant.id === me && t('room.you'),
-      t(participant.canSpeak ? 'room.micOn' : 'room.micOff'),
+      t(participant.canSpeak && !(participant.id === me && reading) ? 'room.micOn' : 'room.micOff'),
     ]
       .filter(Boolean)
       .join(' · ');

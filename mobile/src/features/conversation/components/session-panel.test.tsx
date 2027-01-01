@@ -40,3 +40,17 @@ it('says whether the microphone is on, and offers the room once it has a code', 
   expect(screen.getByText('conversation.micOff')).toBeTruthy();
   expect(screen.getByLabelText('conversation.inviteQr')).toBeTruthy();
 });
+
+it('says that my own microphone is off in the list of people, too', async () => {
+  const person = (id: string, number: number) => ({ id, number, canSpeak: true });
+  conversationActions.setRoom({ ...newRoom(), code: 'ABC234', shared: true });
+  conversationActions.setParticipantId('me');
+  conversationActions.setRoster({
+    hostId: 'host',
+    participants: [person('host', 1), person('me', 2)],
+  });
+  conversationActions.setReading(true);
+  await render(<SessionPanel />);
+  expect(screen.getByText('room.host · room.micOn')).toBeTruthy();
+  expect(screen.getByText('room.you · room.micOff')).toBeTruthy();
+});
