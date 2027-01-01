@@ -1,12 +1,20 @@
 # Datasets the agent uses (read this first)
 
-All sets live in `$STITY_DATA_ROOT` = `~/Desktop/skkai/datasets` (local clone of STiTy-team/datasets; the
-northstar-v3 directory and its `recipes.yml` line are local only, never committed or pushed there).
+All sets live in `$STITY_DATA_ROOT` = `/home/hyoungjoojin/Desktop/projects/skkai/datasets` (local clone of
+STiTy-team/datasets; every YouTube set and its `recipes.yml` line are local only, never committed or pushed there).
+
+**Start with `northstar-field`**: it is the main set for finding failures and regressions. How to use it:
+[FIELD_LOOP.md](FIELD_LOOP.md). The older sets stay as regression checks.
 
 | Set | What it is for | Size | References | Licence | Held out |
 |---|---|---|---|---|---|
+| `northstar-field` | Real recordings in 7 languages, tagged by situation: streets, markets, restaurants, transport, clinics, children, meetings, music, overlap, accents, dialect | 80 recordings, 2.6 h of audio, 1,465 items | machine drafts settled by a reviewer, a trust label per item, **not checked by ear** | CC-BY | separate set `northstar-field-sealed`, 38 recordings, 666 items |
+| `northstar-field-silent` | Noise, background chatter and songs: nothing to translate | 12 recordings, 22 min | none, any caption is invented | CC-BY | no |
 | `northstar-260928` | The team's acted Korean–English business dinner, 5 speakers, code-switching inside scenes | 6 scenes, ~10 min, 120 items | written from the recording, word alignments | team recording | scenes 3-4, **contaminated** (AS-02); use v3 test instead |
 | `northstar-v3` | Real conversations from YouTube: street interviews, small-group talk, two-person podcasts | 8 videos (one excerpt each), 63 min of audio, 852 items | human subtitles in both languages (see below), word alignments | 4 standard-licence videos (team allowed internal research), 4 CC-BY | 4 videos (`_test`, `_testlong`) |
+| `northstar-chaos` | 12 conversations from northstar dev joined by ja/zh/es/fr/vi guests, each calm and noisy | 24 sessions, 31 min, 304 items | from northstar and FLEURS | mixed | no, built from dev |
+| `hike-longform` | Korean talk with English words, 8 topics | 8 sessions, 124 min, 1,121 items | transcript only | see the dataset | no |
+| `northstar-wild` | Street interviews for reading output by eye (`agent/wild_run.py`) | 7 recordings | none | CC-BY | no, already seen |
 
 ## northstar-v3 (DS-01, 2026-12-15)
 

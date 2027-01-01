@@ -31,7 +31,10 @@ Hard rules:
   reports/index.md, agent/ledger.jsonl lines (append only), a journal entry at the top of agent/JOURNAL.md.
 - Commit messages end with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`. No API keys or .env
   contents anywhere. Use `python3 -I` for agent scripts.
-- Screening data: `configs/datasets/northstar_ko+en-en_dev30.yml` (30 items, fixed). Confirmation:
+- Main data: `northstar-field`, worked through as described in agent/FIELD_LOOP.md (read it before any experiment).
+  `northstar-field_open-{en,ko}_devlong` and `_silentlong` show failures and regressions by situation. Never open
+  `northstar-field-sealed` or `/mnt/T7/skkai/scratch/field/work`.
+- Regression data: `configs/datasets/northstar_ko+en-en_dev30.yml` (30 items, fixed). Confirmation:
   `northstar_ko+en-en_dev.yml` (89 items) and, for a change accepted on dev, `northstar_ko+en-en_test.yml`.
   Current mainline pipeline: `configs/pipelines/asr.cohere-2b+mt.deepseek-v4.1-flash_lid_ep0_fm4_sguard_beam2_reg_revise_async_commit_open_gate50_loopesc_gap15_newc25_mixed_runon30c_unclear25_dpend_try2_uend_prov_hop05a3.yml`.
   Original B0-P: `asr.cohere-nano+mt.hy-mt2-1.8b.yml` (@v2). Re-run the mainline base yourself (fast) on the
@@ -52,9 +55,9 @@ Hard rules:
 - Quality first. Latency is measured on the audio clock in fast runs and reported, but it only blocks a change
   if it rises by more than ~1 s (laal/longyaal, either direction). No real-time runs during screening; one
   real-time check only when a latency claim is the point.
-- No new data. Decide on northstar dev (`northstar_ko+en-en_dev`, `_ko` variant if useful) + northstar v3 dev
-  (`northstar-v3_ko+en-en_dev`, `northstar-v3_ko+en-ko_dev`). v3 test is the held-out check for winners
-  (fast, numbers only). Longform only for the final confirmation of a combined winner.
+- Decide on northstar-field dev by situation (user, 2027-01-01), with northstar dev (`northstar_ko+en-en_dev`, `_ko`
+  variant if useful) and northstar v3 dev (`northstar-v3_ko+en-en_dev`, `northstar-v3_ko+en-ko_dev`) as regression checks.
+  v3 test and `northstar-field_open-*_sealedlong` are the held-out checks for winners (fast, numbers only). Longform only for the final confirmation of a combined winner.
 - Iterate fast: screen many ideas, each one change against the same mainline, fast pacing, item level; drop
   losers quickly with a one-line ledger entry and a short report; combine winners afterwards and confirm.
 - The 3-inconclusive stop rule is suspended for screening batches; still stop and report if the hardware runs

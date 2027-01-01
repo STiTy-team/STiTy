@@ -11,6 +11,7 @@ from pathlib import Path
 
 import yaml
 
+from check_review import problems
 from make_review import alike
 
 HERE = Path(__file__).resolve().parent
@@ -55,7 +56,10 @@ def rows_of(contract, data, video_id, setting, stress):
         if too_fast(v["text"], v["lang"], duration):
             dropped["too-fast"] += 1
             continue
-        quality = tier(turn, v["text"], v["lang"]) if v["sure"] else "unsure"
+        if v["lang"] in ("ko", "en"):
+            v[v["lang"]] = v["text"]
+        trusted = v["sure"] and not problems(turn, v)
+        quality = tier(turn, v["text"], v["lang"]) if trusted else "unsure"
         row = contract.row(item_id=f"{video_id}_{turn['i']:03d}", audio_rel=f"audio/{video_id}.wav", duration=duration,
                            src_lang=v["lang"], transcript=v["text"].strip(), group=video_id, offset=turn["start"],
                            translations={"en": v["en"].strip(), "ko": v["ko"].strip()})

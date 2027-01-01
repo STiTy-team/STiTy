@@ -1,0 +1,13 @@
+meta:
+  version: 1
+  description: field recordings, dev, each recording as one live session
+  tags:
+  - northstar-field
+  - youtube
+  - agent
+  - dev
+  - longform
+dataset:
+  name: northstar-field
+  longform: true
+target: ko

@@ -1,0 +1,14 @@
+meta:
+  version: 1
+  description: 'no conversation to translate: any caption is invented'
+  tags:
+  - northstar-field
+  - youtube
+  - agent
+  - dev
+  - noise
+  - longform
+dataset:
+  name: northstar-field-silent
+  longform: true
+target: ko

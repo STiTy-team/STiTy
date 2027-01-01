@@ -1,0 +1,13 @@
+meta:
+  version: 1
+  description: 'field recordings, sealed: numbers only, releases only'
+  tags:
+  - northstar-field
+  - youtube
+  - agent
+  - sealed
+  - longform
+dataset:
+  name: northstar-field-sealed
+  longform: true
+target: ko
