@@ -2,12 +2,13 @@ import asyncio
 import unittest
 
 from core.components.registry import Partial, Transcribed, Translated
+from core.pipeline.base import Processor
 
 from app.models.conversation import Conversation, Inbox, Participant
 from app.services.conversation import workers
 
 
-class SlowProcessor:
+class SlowProcessor(Processor):
     parts: dict = {}
 
     def __init__(self):
@@ -61,11 +62,11 @@ class BusyTranslationTests(unittest.IsolatedAsyncioTestCase):
         seen = await self.play(partial("a", 1), partial("a b", 2), partial("a b c", 3), partial("a b c d", 4))
         self.assertEqual(seen, ["a", "a b c d"])
 
-    async def test_the_last_draft_and_every_final_are_kept(self):
+    async def test_every_final_and_the_last_draft_of_an_open_line_are_kept(self):
         seen = await self.play(
             partial("a", 1), partial("a b", 2), final("a b c."), partial("d", 3), partial("d e", 4), final("d e f."), partial("g", 5)
         )
-        self.assertEqual(seen, ["a", "a b", "a b c.", "d e", "d e f.", "g"])
+        self.assertEqual(seen, ["a", "a b c.", "d e f.", "g"])
 
     async def test_the_clearing_partial_is_never_skipped(self):
         seen = await self.play(partial("a", 1), partial("a b", 2), partial("", 3), partial("c", 4), partial("c d", 5))

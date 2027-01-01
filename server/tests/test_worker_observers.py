@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from core.components.registry import Partial, Transcribed, Translated
+from core.pipeline.base import Processor
 
 from app.models.conversation import Conversation, Inbox, Participant
 from app.services.conversation import workers
@@ -12,9 +13,7 @@ from app.services.copilot import CopilotCollector
 from app.services.metrics import WaterfallMetrics
 
 
-class PiecewiseProcessor:
-    parts: dict = {}
-
+class PiecewiseProcessor(Processor):
     def start(self, **_):
         pass
 
@@ -42,14 +41,14 @@ async def run_room(copilot):
     room = Conversation("ROOM", copilot=copilot)
     participant = Participant(id="p1", inbox=Inbox(), lang="ko", target_lang="en")
     room.add(participant)
-    worker = workers.TranslationWorker(room, "en", PiecewiseProcessor(), copilot=copilot)
+    worker = workers.TranslationWorker(room, "en", PiecewiseProcessor({}), copilot=copilot)
     for record in (
         Partial("11월 3일까지", "ko", 1),
         Transcribed("11월 3일까지 보내드릴게요.", "ko", "dot", 2.0, 2.1, speaker="Speaker 1"),
         Transcribed("Sounds good.", "en", "dot", 3.0, 3.1, speaker="Speaker 2"),
     ):
         room.publish(room.stamp(record, 0.0, 2.0))
-    await asyncio.sleep(0)
+        await worker.settle()
     await worker.settle()
     await worker.close()
     return room, participant

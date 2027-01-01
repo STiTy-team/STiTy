@@ -533,6 +533,7 @@ class TranslationWorker:
                 self._processor.skip(event.record)
 
     def _expect(self, event: ConversationEvent) -> None:
+        self._processor.overtake(event.record)
         if isinstance(event.record, Transcribed) and self._is_wanted(event):
             self._waiting.add(event)
 
@@ -599,8 +600,7 @@ class TranslationWorker:
             is_partial(event)
             and bool(event.record.text.strip())
             and self._inbox.holds(
-                lambda later: is_partial(later)
-                and later.segment.number == event.segment.number
+                lambda later: later.segment.number == event.segment.number
             )
         )
 

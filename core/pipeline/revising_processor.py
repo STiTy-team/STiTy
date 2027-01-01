@@ -2,6 +2,7 @@ import asyncio
 import dataclasses
 import inspect
 import time
+from collections.abc import Coroutine
 
 from core.components.registry import Partial, Transcribed, Translated
 from core.components.translation.number_check import check_numbers, with_digits
@@ -61,6 +62,8 @@ NUMBER_TRIES = 2
 
 
 class RevisingTranslationProcessor(Processor):
+    _drafting: tuple[str, asyncio.Task] | None = None
+
     def start(self, *, languages: list[str], target_lang: str = "") -> None:
         super().start(languages=languages, target_lang=target_lang)
         self.cfg_settings = {**DEFAULTS, **self.settings}
@@ -99,6 +102,13 @@ class RevisingTranslationProcessor(Processor):
             self.controller.reset()
         elif isinstance(item, Partial) and not item.text.strip():
             self.controller.reset()
+
+    def overtake(self, item) -> None:
+        if self._drafting is None or not isinstance(item, Transcribed) or item.commit_reason == "overlap":
+            return
+        source, draft = self._drafting
+        if not same_utterance(source, item.original):
+            draft.cancel()
 
     def forget_line(self) -> None:
         self.controller.reset()
@@ -322,48 +332,28 @@ class RevisingTranslationProcessor(Processor):
             with_speakers=self.cfg_settings["context_with_speakers"],
         )
         try:
-            draft_text, detected = await asyncio.wait_for(
-                translator.translate(
-                    open_src,
-                    self.target_lang,
-                    item.language or None,
-                    context=context,
-                    **kw,
-                ),
-                DRAFT_PATIENCE_SEC,
+            draft = await self._unless_overtaken(
+                open_src, self._draft(translator, open_src, item.language, context, kw)
             )
         except Exception:
-            if emitted_stream:
-                return [
-                    Partial(
-                        text=item.text,
-                        language=stream_lang,
-                        seq=item.seq,
-                        translation=self.controller.last_draft_text,
-                        committed_translation=committed_str,
-                        target_lang=self.target_lang,
-                    )
-                ]
-            return []
+            draft = None
         finally:
             stream_done = True
-        if not draft_text.strip() or (not item.language and detected == self.target_lang):
-            if emitted_stream:
-                return [
-                    Partial(
-                        text=item.text,
-                        language=stream_lang,
-                        seq=item.seq,
-                        translation=self.controller.last_draft_text,
-                        committed_translation=committed_str,
-                        target_lang=self.target_lang,
-                    )
-                ]
-            return []
+        if draft is None:
+            if not emitted_stream:
+                return []
+            return [
+                Partial(
+                    text=item.text,
+                    language=stream_lang,
+                    seq=item.seq,
+                    translation=self.controller.last_draft_text,
+                    committed_translation=committed_str,
+                    target_lang=self.target_lang,
+                )
+            ]
+        draft_text, detected, numbers_kept = draft
         lang = item.language or detected or ""
-        draft_text, numbers_kept = await self._keep_numbers(
-            open_src, draft_text, item.language, self.controller.spoken_tokens, context, self.controller.tried_numbers
-        )
         new_tokens, provisional_tail = self.controller.evaluate_draft(
             open_src, n_words, draft_text, lang, clause_cut=clause_cut, hold=not numbers_kept
         )
@@ -398,6 +388,30 @@ class RevisingTranslationProcessor(Processor):
             )
         )
         return out
+
+    async def _draft(
+        self, translator, source: str, language: str, context: list[str], kw: dict
+    ) -> tuple[str, str, bool] | None:
+        text, detected = await asyncio.wait_for(
+            translator.translate(source, self.target_lang, language or None, context=context, **kw),
+            DRAFT_PATIENCE_SEC,
+        )
+        if not text.strip() or (not language and detected == self.target_lang):
+            return None
+        text, numbers_kept = await self._keep_numbers(
+            source, text, language, self.controller.spoken_tokens, context, self.controller.tried_numbers
+        )
+        return text, detected, numbers_kept
+
+    async def _unless_overtaken(self, source: str, work: Coroutine) -> tuple[str, str, bool] | None:
+        task = asyncio.create_task(work)
+        self._drafting = (source, task)
+        try:
+            await asyncio.wait({task})
+        finally:
+            self._drafting = None
+            task.cancel()
+        return None if task.cancelled() else task.result()
 
     @staticmethod
     def _missing_numbers(source: str, translation: str) -> tuple[float, ...]:

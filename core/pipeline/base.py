@@ -22,7 +22,8 @@ class Processor:
     stage produced, once per target language. `process` returns what the stage made
     of one item, `finish` whatever it was still holding when the stream ended.
     `skip` is an item the caller chose not to process, which a stage that keeps
-    context may still want to see. `forget_line` means the line whose partials it was
+    context may still want to see. `overtake` hears at once of every item that is put in
+    line behind the one being processed. `forget_line` means the line whose partials it was
     fed will never be committed.
     """
 
@@ -44,6 +45,9 @@ class Processor:
         raise NotImplementedError
 
     def skip(self, item) -> None:
+        pass
+
+    def overtake(self, item) -> None:
         pass
 
     def forget_line(self) -> None:

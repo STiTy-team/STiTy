@@ -78,6 +78,20 @@ class WordByWord:
         return " ".join(words), source_lang or ""
 
 
+class StuckOnDrafts(WordByWord):
+    """Never answers open words, unless they are a whole line already or never become one."""
+
+    ANSWERED = {record.original for chunk in TALK for record in chunk if isinstance(record, Transcribed)} | {"지금 잘 안 들리는"}
+
+    async def translate(self, text, target_lang, *args, **kw):
+        if text not in self.ANSWERED:
+            if "on_delta" in kw:
+                kw["on_delta"]("half a")
+            self.asked.append((text, target_lang, "never answered"))
+            await asyncio.Event().wait()
+        return await super().translate(text, target_lang, *args, **kw)
+
+
 class Recorded:
     def __init__(self, chunks):
         self.chunks = list(chunks)
@@ -103,10 +117,10 @@ async def until_quiet():
         await asyncio.sleep(0)
 
 
-async def on_the_server(chunks, lang):
+async def on_the_server(chunks, lang, translator):
     room = Conversation("ROOM")
     room.add(Participant(id="p", inbox=Inbox(size=None), lang="ko", target_lang="en"))
-    translator, appeared = WordByWord(), []
+    appeared = []
     processor = RevisingTranslationProcessor({"translation": translator}, settings=SETTINGS)
     worker = TranslationWorker(room, lang, processor)
     room.subscribe(inbox := Inbox(size=None), [lang])
@@ -124,8 +138,7 @@ async def on_the_server(chunks, lang):
     return appeared, translator.asked
 
 
-async def on_the_bench(chunks, lang):
-    translator = WordByWord()
+async def on_the_bench(chunks, lang, translator):
     pipe = RevisingCascadePipeline(
         SETTINGS, parts={"transcription": Recorded(chunks), "translation": translator}, cfg=None
     )
@@ -144,11 +157,15 @@ async def on_the_bench(chunks, lang):
 class BenchRunsTheServerTest(unittest.TestCase):
     def test_the_same_talk_gives_the_same_requests_and_the_same_text_in_the_same_order(self):
         all_at_once = [[record for chunk in TALK for record in chunk]]
-        for name, chunks in (("as spoken", TALK), ("translator behind", all_at_once)):
+        for name, chunks, translator in (
+            ("as spoken", TALK, WordByWord),
+            ("translator behind", all_at_once, WordByWord),
+            ("drafts overtaken", TALK, StuckOnDrafts),
+        ):
             for lang in ("en", "ko"):
                 with self.subTest(name, lang=lang):
-                    server = asyncio.run(on_the_server(chunks, lang))
-                    bench = asyncio.run(on_the_bench(chunks, lang))
+                    server = asyncio.run(on_the_server(chunks, lang, translator()))
+                    bench = asyncio.run(on_the_bench(chunks, lang, translator()))
                     self.assertGreater(len(server[0]), 1)
                     self.assertEqual(server[1], bench[1])
                     self.assertEqual(server[0], bench[0])

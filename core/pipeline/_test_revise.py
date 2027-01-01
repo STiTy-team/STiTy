@@ -15,6 +15,7 @@ from core.pipeline.commit_controller import (
 )
 from core.pipeline.quality_gate import QualityGate, is_looping, outside_loops
 from core.pipeline.revise import RevisingCascadePipeline
+from core.pipeline.revising_processor import RevisingTranslationProcessor
 
 CHUNK = b"\x00" * 32000
 
@@ -262,13 +263,13 @@ class DriverTest(unittest.TestCase):
 
         class Recognizer(_Recognizer):
             async def transcribe(self, audio):
-                if len(self.chunks) == 1:
+                if len(self.chunks) == 2:
                     gate.set()
                 return await super().transcribe(audio)
 
         with patch(f"{__name__}._Recognizer", Recognizer):
             out = talk(
-                [[(s1, "")], [(s2, "")], [], [line(s3)]], mt,
+                [[(s1, "")], [(s2, "")], [], [], [line(s3)]], mt,
                 min_emit_words=3, clause_snap=True, force_prefix=True, tail_mask=True,
             )
         self.assertEqual(said(out[:2]), [])
@@ -321,6 +322,92 @@ class DriverTest(unittest.TestCase):
         self.assertNotIn("async_revise", settings)
         with self.assertRaises(ConfigError):
             RevisingCascadePipeline.validate({"async_everything": True})
+
+
+class OvertakenDraftTest(unittest.TestCase):
+    OPEN = "내일 아침에 회사로 다시"
+    LINE = "내일 아침에 회사로 다시 가야 해요."
+
+    def play(self, drafted, line_, **settings):
+        class Stuck(_Translator):
+            given_up = 0
+
+            async def translate(self, text, *args, on_delta=None, **kw):
+                if not self.calls:
+                    self.calls.append((text, ""))
+                    if on_delta:
+                        on_delta("Tomorrow mor")
+                    try:
+                        await asyncio.sleep(0.05)
+                    except asyncio.CancelledError:
+                        self.given_up += 1
+                        raise
+                    return "ready", "ko"
+                return await super().translate(text, *args, **kw)
+
+        mt = Stuck()
+        out = talk([[(drafted, "")], [line_]], mt, **settings)
+        return out, mt
+
+    def test_a_finished_line_does_not_wait_for_a_draft_of_other_words(self):
+        out, mt = self.play(self.OPEN, line(self.LINE))
+        self.assertEqual([x.translation for x in said(out)], [f"MT:{self.LINE}"])
+        self.assertEqual((mt.given_up, len(mt.calls)), (1, 2))
+
+    def test_it_waits_for_a_draft_of_its_own_words(self):
+        out, mt = self.play(self.LINE, line(self.LINE[:-1]))
+        self.assertEqual([x.translation for x in said(out)], ["ready"])
+        self.assertEqual((mt.given_up, len(mt.calls)), (0, 1))
+
+    def test_speech_over_another_line_leaves_the_draft_of_that_line(self):
+        _, mt = self.play(self.OPEN, line("같이 말한 줄.", reason="overlap"))
+        self.assertEqual(mt.given_up, 0)
+
+    def test_half_a_draft_does_not_stay_on_screen(self):
+        out, _ = self.play(self.OPEN, line(self.LINE), stream_drafts=True)
+        shown = [(type(x), x.translation) for made in out for x in made if isinstance(x, (Draft, Translated))]
+        self.assertEqual(shown, [(Draft, "Tomorrow mor"), (Translated, f"MT:{self.LINE}")])
+
+    def test_words_that_are_finished_already_are_not_drafted(self):
+        mt = _Translator(delay=0.02)
+        talk([[line("첫 문장입니다.")], [(self.OPEN, "")], [line(self.LINE)]], mt)
+        self.assertEqual([text for text, _ in mt.calls], ["첫 문장입니다.", self.LINE])
+
+    def test_the_second_try_for_a_lost_number_is_given_up_too(self):
+        started = []
+
+        class MT(_Translator):
+            async def translate(self, text, *args, **kw):
+                if "3" in text and "사람" not in text and started:
+                    await asyncio.sleep(1)
+                started.append(text)
+                return ("We meet tomorrow" if "사람" not in text else "We meet 3 people."), "ko"
+
+        out = talk([[("우리는 내일 3 시에", "")], [line("우리는 내일 3 시에 사람 만나요.")]], MT(), number_check=True, between=0.01)
+        self.assertEqual([x.translation for x in said(out)], ["We meet 3 people."])
+
+    def test_closing_passes_through_and_stops_the_request(self):
+        async def run():
+            stopped, asked = [], asyncio.Event()
+
+            class Hanging(_Translator):
+                async def translate(self, *_, **__):
+                    asked.set()
+                    try:
+                        await asyncio.Event().wait()
+                    finally:
+                        stopped.append(1)
+
+            processor = RevisingTranslationProcessor({"translation": Hanging()})
+            processor.start(languages=["ko", "en"], target_lang="en")
+            work = asyncio.create_task(processor.process(Partial(self.OPEN, "ko", 1)))
+            await asyncio.wait_for(asked.wait(), 1)
+            work.cancel()
+            await asyncio.wait({work})
+            await asyncio.sleep(0)
+            return work.cancelled(), stopped
+
+        self.assertEqual(asyncio.run(run()), (True, [1]))
 
 
 class LineRulesTest(unittest.TestCase):

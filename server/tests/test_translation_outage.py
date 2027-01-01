@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from core.components.registry import Partial, Transcribed, Translated
+from core.pipeline.base import Processor
 
 from app.models.conversation import Conversation, Inbox, Participant
 from app.models.conversation import conversation as rooms
@@ -15,7 +16,7 @@ def said(text):
     return Transcribed(text, "ko", "dot", 1.0, 0.0)
 
 
-class Translator:
+class Translator(Processor):
     """Answers at once, hangs while `open` is cleared, and fails on lines in `broken`."""
 
     parts: dict = {}

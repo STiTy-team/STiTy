@@ -37,7 +37,7 @@ class TranslationLane:
     """Translates into one language beside the listening, as the server's `TranslationWorker` does.
 
     One record at a time and in order; open words are left out when newer words of the same
-    line already wait.
+    line, or the finished line, already wait.
     """
 
     def __init__(self, processor: Processor, wants: Callable[[str], bool], made: list):
@@ -49,6 +49,7 @@ class TranslationLane:
 
     def put(self, heard: Heard) -> None:
         self._waiting.append(heard)
+        self._processor.overtake(heard.record)
         if self._task is None:
             self._task = asyncio.create_task(self._work())
 
@@ -75,7 +76,7 @@ class TranslationLane:
         return (
             isinstance(heard.record, Partial)
             and bool(heard.record.text.strip())
-            and any(isinstance(x.record, Partial) and x.line == heard.line for x in self._waiting)
+            and any(x.line == heard.line for x in self._waiting)
         )
 
     async def _answer(self, heard: Heard) -> None:
