@@ -30,7 +30,7 @@ Recognizer output of the ALPHA4 and ALPHA5 dev runs, simulated time. The two set
 More than half of the lines wait for nothing, because their translation is ready at the cut. That is why the average moves little.
 
 - No line lost, doubled or moved. The server's `TranslationWorker` and the benchmark gave the same text, order, requests and times in 64 of 64 talks.
-- With real reply times, 12 of 2,276 lines have other text: 8 from the two faults below and the rest of the piece rules, 2 from other early pieces, 2 by a full stop.
+- With real reply times, 12 of 2,276 lines have other text: 8 because of the two faults below, 2 because of other early pieces, 2 by a full stop.
 - With a slow translator a third fewer early pieces are spoken. First words still come earlier on average, because the finished line comes sooner.
 
 Tried and rejected: giving up a draft for much newer open words. Three words or more: average 0.138 s, but 2.4% more requests, and 27% more with the slow translator, where first words come later (0.73 instead of 0.38 s). Six words or more: no gain.
@@ -41,7 +41,7 @@ Per line on average, real reply times / 1.2 s translator, before the two fixes b
 
 | Wait | Real | 1.2 s |
 |---|---|---|
-| Its own request | 0.064 s (168 of 1,138 lines) | 0.373 s |
+| Its own request | 0.064 s (168 of 1,138 lines) | 0.374 s |
 | The draft of its own words | 0.010 s (62 lines) | 0.182 s |
 | The line before it | 0.003 s (10 lines) | 0.073 s |
 | Second try for a lost number, 1.5 s at most | 0.005 s (12 lines) | 0.043 s |
@@ -50,7 +50,7 @@ Echo check, only while the phone plays our speech: 8 ms for a line of 2 s, 26 ms
 
 ## Two faults fixed
 
-- **Spoken start said twice.** The recognizer sometimes reads nothing for about a second in the middle of speech and then the same words again. The empty reading is now held back while a voice is heard and the open line has three words or more. It is sent when other words come, when the voice stops, and at the end. In the ALPHA5 dev runs: 5 of 9 such places came back with the same words; in the other 4 the old words stay up to about a second longer (one up to 3 s). `calm06` is said once.
+- **Spoken start said twice.** The recognizer sometimes reads nothing for about a second in the middle of speech and then the same words again. The empty reading is now held back while a voice is heard and the open line has three words or more. It is sent when other words come, when the voice stops, and at the end. In the replay this holds 4 places per set of runs: 3 come back with the same words, 1 is cleared when other words come. The dev runs have 5 more such places whose records do not show whether the rule applies. Words that do not come back can stay as long as the voice goes on; the longest gap in those runs is 3 s. `calm06` is said once.
 - **Piece counted to the wrong line.** A finished line that shares no word with the last draft is translated whole. 5 different places in the saved alpha dev runs, all wrong before (`chaos07` among them). The piece that was spoken too early stays spoken, and its own line says it again.
 
 ## To confirm
