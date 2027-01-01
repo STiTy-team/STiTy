@@ -8,6 +8,7 @@ import {
   isEarlyPiece,
   NO_LIVE_LINES,
   type HeardPartial,
+  type HeardPiece,
   type LiveLines,
 } from './live-lines';
 
@@ -197,6 +198,72 @@ describe('early pieces', () => {
   it('goes to the line being translated, not to the next one', () => {
     const state = piece(hear(heard('첫 줄'), heard(''), heard('둘째 줄')), 'First').state;
     expect(state.lines.map(({ translation }) => translation)).toEqual(['First', '']);
+  });
+});
+
+describe('a settled translation and the pieces it is made of', () => {
+  const settled = (committedTranslation: string, translation = '') =>
+    heard('옛날에', { committedTranslation, translation });
+  const pieceAt = (translation: string, end: string) => ({
+    language: 'ko',
+    segmentId: '4',
+    translation,
+    end,
+  });
+  const A = pieceAt('I used to learn Spanish,', '0:04.00');
+  const B = pieceAt('but now', '0:06.00');
+
+  type Step = HeardPartial | HeardPiece;
+  const play = (...steps: Step[]) =>
+    steps.reduce<LiveLines>(
+      (state, step) => ('text' in step ? hearPartial(state, step) : hearPiece(state, step).state),
+      NO_LIVE_LINES,
+    );
+  const shown = (...steps: Step[]) => newest(play(...steps)).translation;
+  const AB = 'I used to learn Spanish, but now';
+
+  it.each<[string, Step[], string]>([
+    ['piece first', [A, settled(A.translation), B, settled(AB)], AB],
+    ['partial first', [settled(A.translation), A, settled(AB), B], AB],
+    ['partial ahead of both pieces', [settled(AB), A, B], AB],
+    ['pieces only', [A, B], AB],
+    ['partials only', [settled(A.translation), settled(AB)], AB],
+  ])('shows every word once, %s', (_, steps, expected) => {
+    expect(shown(...steps)).toBe(expected);
+  });
+
+  it('adds a piece to what was settled before this phone joined', () => {
+    expect(shown(settled(A.translation), B)).toBe(AB);
+    expect(shown(settled(A.translation), B, settled(AB))).toBe(AB);
+  });
+
+  it('goes on after a reconnect in the middle of a line', () => {
+    const before = play(A, settled(A.translation));
+    const closing = closeAllLines(before);
+    const replayed = hearPiece(hearPiece(closing, A).state, B).state;
+    expect(newest(replayed).translation).toBe(AB);
+    const closed = closeLine(hearPartial(replayed, settled(AB)), {
+      original: '옛날에 스페인어를 배웠는데 지금은 아니에요.',
+      translation: 'I do not.',
+      segmentId: '4',
+    });
+    expect(closed.translation).toBe(`${AB} I do not.`);
+  });
+
+  it('holds a piece that is delivered again after a later one only once', () => {
+    expect(shown(A, B, A, B)).toBe(AB);
+  });
+
+  it('keeps words that were really said twice, in either order', () => {
+    const first = pieceAt('오, 오, 괜찮아요.', '1:03.00');
+    const second = pieceAt('괜찮아요.', '1:03.40');
+    const both = '오, 오, 괜찮아요. 괜찮아요.';
+    expect(shown(first, settled(first.translation), second, settled(both))).toBe(both);
+    expect(shown(first, settled(first.translation), second)).toBe(both);
+    expect(shown(settled(first.translation), first, settled(both), second)).toBe(both);
+    const yes = pieceAt('네.', '0:01.00');
+    const yesAgain = pieceAt('네.', '0:02.00');
+    expect(shown(yes, settled('네.'), yesAgain)).toBe('네. 네.');
   });
 });
 
