@@ -1,125 +1,155 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, Text } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { Pressable, Text, View, type TextStyle } from 'react-native';
 
-import { useEntrance, type ItemEntrance } from '@/features/conversation/hooks/use-entrance';
-import { makeStyles, radius, spacing, typography } from '@/theme';
+import { useLineLayout } from '@/features/conversation/hooks/use-line-layout';
+import { useLanguageSettings } from '@/features/conversation/hooks/use-table-settings';
+import {
+  entryTableLine,
+  partialTableLine,
+  readerLine,
+  type ReaderLine,
+  type TableCell,
+} from '@/features/conversation/model/table-line';
+import type { LivePartial, TranscriptEntry } from '@/features/conversation/model/transcript';
+import { makeStyles, spacing, typography } from '@/theme';
 
-import { LineHeader } from './line-header';
+import { SpeakerMark } from './speaker-mark';
+import { WaitingDots } from './waiting-dots';
+import { Words } from './words';
 
-type Props = {
-  language: string;
-  text: string;
-  translation: string;
-  committedTranslation?: string;
-  unclear?: boolean;
-  /** The server's label; `speakerName` is what the user calls them, `speakerNumber` what shows. */
-  speaker?: string;
-  speakerNumber?: number;
+const ROWS_KEPT = 2;
+
+type ItemProps = {
+  entry: TranscriptEntry;
   speakerName?: string;
-  mine: boolean;
-  /** False in a room: its mics are mixed, so my language doesn't mean I said it. */
-  speakerKnown: boolean;
-  entrance: ItemEntrance;
+  sameSpeaker: boolean;
+  /** The line is in the live space, which keeps its height until the next line begins. */
+  newest: boolean;
   onNameSpeaker?: (speaker: string) => void;
   /** Long press: pick a term out of what was said. */
   onPinTerm?: (text: string) => void;
 };
 
-/**
- * Someone else's sentence leads with the translation, since that is what this phone's owner
- * reads. My own sentence leads with what I said, so I can check it was heard right.
- */
 export const TranscriptItem = memo(function TranscriptItem({
-  language,
-  text,
-  translation,
-  committedTranslation,
-  unclear,
-  speaker,
-  speakerNumber,
+  entry,
   speakerName,
-  mine,
-  speakerKnown,
-  entrance,
+  sameSpeaker,
+  newest,
   onNameSpeaker,
   onPinTerm,
-}: Props) {
+}: ItemProps) {
   const { t } = useTranslation();
   const styles = useStyles();
-  const live = entrance === 'partial';
-
-  const animated = useEntrance(entrance);
-
-  const hasLiveTranslation = live && Boolean(committedTranslation || translation);
-  const liveCombinedTranslation = [committedTranslation, translation].filter(Boolean).join(' ');
-  const headline = mine ? text : liveCombinedTranslation || text;
-  const secondary = mine ? liveCombinedTranslation : liveCombinedTranslation ? text : '';
-  const me = mine && speakerKnown && !speaker;
+  const settings = useLanguageSettings();
+  const layout = useLineLayout();
+  const pin = () => onPinTerm?.(entry.text);
 
   return (
-    <Animated.View style={[styles.item, me && styles.mine, animated]}>
-      <LineHeader
-        language={language}
-        live={live}
-        unclear={unclear}
-        speaker={speaker}
-        speakerNumber={speakerNumber}
-        speakerName={speakerName}
-        me={me}
-        onNameSpeaker={onNameSpeaker}
-      />
+    <Row
+      mark={
+        !sameSpeaker && (
+          <SpeakerMark
+            language={entry.language}
+            speaker={entry.speaker}
+            number={entry.speakerNumber}
+            name={speakerName}
+            showName={layout.wide}
+            onNameSpeaker={onNameSpeaker}
+          />
+        )
+      }
+    >
       <Pressable
-        disabled={live || !onPinTerm}
-        onLongPress={() => onPinTerm?.(text)}
-        accessible={!live}
+        style={styles.places}
+        disabled={!onPinTerm}
+        onLongPress={pin}
+        accessible
         accessibilityActions={
-          live || !onPinTerm ? undefined : [{ name: 'longpress', label: t('glossary.add') }]
+          onPinTerm ? [{ name: 'longpress', label: t('glossary.add') }] : undefined
         }
-        onAccessibilityAction={() => onPinTerm?.(text)}
+        onAccessibilityAction={pin}
       >
-        {hasLiveTranslation && !mine ? (
-          <Text style={styles.translation} accessibilityLiveRegion="polite">
-            {!!committedTranslation && <Text>{committedTranslation}</Text>}
-            {!!committedTranslation && !!translation && ' '}
-            {!!translation && <Text style={styles.live}>{translation}</Text>}
-            <Text style={styles.ellipsis}> …</Text>
-          </Text>
-        ) : (
-          <Text
-            style={[
-              mine ? styles.spoken : styles.translation,
-              live && styles.live,
-              unclear && styles.unclear,
-            ]}
-            accessibilityLiveRegion={live ? 'polite' : 'none'}
-          >
-            {headline}
-            {live && <Text style={styles.ellipsis}> …</Text>}
-          </Text>
-        )}
-        {!!secondary && (
-          <Text style={[styles.secondary, unclear && styles.unclear]}>{secondary}</Text>
-        )}
+        <Places
+          line={readerLine(entryTableLine(entry, settings), settings.myLanguage)}
+          newest={newest}
+        />
       </Pressable>
-    </Animated.View>
+      {entry.unclear && <UnclearLabel />}
+    </Row>
   );
 });
 
+export const LiveTranscriptItem = ({ line }: { line: LivePartial }) => {
+  const settings = useLanguageSettings();
+  return (
+    <Row>
+      <Places
+        line={readerLine(partialTableLine(line, settings), settings.myLanguage)}
+        newest
+        live
+      />
+    </Row>
+  );
+};
+
+const Row = ({ mark, children }: { mark?: ReactNode; children: ReactNode }) => {
+  const styles = useStyles();
+  const { margin } = useLineLayout();
+  return (
+    <View style={styles.row}>
+      <View style={{ width: margin }}>{mark}</View>
+      <View style={styles.texts}>{children}</View>
+    </View>
+  );
+};
+
+const Places = ({
+  line: { large, small },
+  newest,
+  live = false,
+}: {
+  line: ReaderLine;
+  newest: boolean;
+  live?: boolean;
+}) => {
+  const styles = useStyles();
+  const { reader, other } = useLineLayout();
+  return (
+    <>
+      <View style={newest && { minHeight: reader.lineHeight * ROWS_KEPT }}>
+        <Place cell={large} style={{ ...styles.large, ...reader }} dots={live} />
+      </View>
+      {small && <Place cell={small} style={{ ...styles.small, ...other }} dots={false} />}
+    </>
+  );
+};
+
+const Place = ({ cell, style, dots }: { cell: TableCell; style: TextStyle; dots: boolean }) => {
+  const { t } = useTranslation();
+  const styles = useStyles();
+  if (cell.state === 'folded') return null;
+  if (cell.state === 'missing') {
+    return <Text style={styles.missing}>{t('conversation.noTranslation')}</Text>;
+  }
+  if (!cell.text && !cell.draft) {
+    return dots ? <WaitingDots height={style.lineHeight} /> : <Text style={style}>…</Text>;
+  }
+  return <Words language={cell.language} text={cell.text} draft={cell.draft} style={style} />;
+};
+
+const UnclearLabel = () => {
+  const { t } = useTranslation();
+  const styles = useStyles();
+  return <Text style={styles.unclear}>{t('conversation.unclear')}</Text>;
+};
+
 const useStyles = makeStyles((colors) => ({
-  item: { marginHorizontal: spacing.lg, marginBottom: spacing.xl },
-  mine: {
-    marginLeft: spacing.xxxl + spacing.xs,
-    backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    paddingVertical: spacing.md,
-    paddingHorizontal: 14,
-  },
-  translation: { ...typography.translation, color: colors.text },
-  spoken: { ...typography.bodyStrong, color: colors.text },
-  live: { color: colors.textTertiary },
-  unclear: { color: colors.textTertiary, fontStyle: 'italic' },
-  ellipsis: { color: colors.textTertiary },
-  secondary: { ...typography.caption, color: colors.textTertiary, marginTop: spacing.xs },
+  row: { flexDirection: 'row', paddingHorizontal: spacing.lg, paddingBottom: 22 },
+  texts: { flex: 1, minWidth: 0, gap: spacing.xs },
+  places: { gap: spacing.xs },
+  large: { color: colors.text },
+  small: { color: colors.textSecondary },
+  missing: { ...typography.body, color: colors.textTertiary },
+  unclear: { ...typography.small, color: colors.warning },
 }));

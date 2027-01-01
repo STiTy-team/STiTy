@@ -191,7 +191,6 @@ export const conversationActions = {
             language,
             text,
             translation,
-            fromPartial: details.lineId !== undefined,
             time: Date.now(),
             ...(unclear ? { unclear: true } : {}),
             ...(speaker ? { speaker } : {}),

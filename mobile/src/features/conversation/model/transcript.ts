@@ -6,8 +6,6 @@ export type TranscriptEntry = {
   language: string;
   text: string;
   translation: string;
-  /** The sentence was already on screen as a dimmed partial, so it must not animate in again. */
-  fromPartial: boolean;
   /** What `translation` is in, when the server said so. */
   translationLanguage?: string;
   /** The translation is late and still coming. */

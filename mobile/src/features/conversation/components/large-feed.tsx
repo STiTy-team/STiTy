@@ -10,13 +10,17 @@ import {
   selectInRoom,
   useConversationStore,
 } from '@/features/conversation/model/conversation-store';
-import { entryTableLine, partialTableLine } from '@/features/conversation/model/table-line';
+import {
+  entryTableLine,
+  partialTableLine,
+  readerLine,
+} from '@/features/conversation/model/table-line';
 import { speakerNameOf } from '@/features/conversation/model/transcript';
 import { speakerLabel } from '@/features/conversation/speaker-label';
 import { makeStyles, spacing, typography } from '@/theme';
 
 import { LiveSpace } from './live-space';
-import { TableCells } from './table-cells';
+import { CellText, TableCells } from './table-cells';
 
 /**
  * One sentence at a time, as large as the screen allows, for when the phone is held up between
@@ -36,7 +40,7 @@ export const LargeFeed = ({ table = false }: { table?: boolean }) => {
 
   if (partial && table) {
     return (
-      <ScrollView contentContainerStyle={styles.stage} accessibilityLiveRegion="polite">
+      <ScrollView contentContainerStyle={styles.stage}>
         <Text style={styles.who}>{t('conversation.transcribing')}</Text>
         <TableCells
           line={partialTableLine(partial, settings)}
@@ -50,34 +54,13 @@ export const LargeFeed = ({ table = false }: { table?: boolean }) => {
   }
 
   if (partial) {
-    const partialMine = partial.language === myLanguage;
-    const hasLiveTrans = Boolean(partial.committedTranslation || partial.translation);
+    const { large, small } = readerLine(partialTableLine(partial, settings), myLanguage);
     return (
-      <View style={styles.stage}>
+      <ScrollView contentContainerStyle={styles.stage}>
         <Text style={styles.who}>{t('conversation.transcribing')}</Text>
-        {!partialMine && hasLiveTrans ? (
-          <>
-            <Text style={styles.headline} accessibilityLiveRegion="polite">
-              {!!partial.committedTranslation && <Text>{partial.committedTranslation}</Text>}
-              {!!partial.committedTranslation && !!partial.translation && ' '}
-              {!!partial.translation && <Text style={styles.live}>{partial.translation}</Text>}
-              <Text style={styles.live}> …</Text>
-            </Text>
-            {!!partial.text && <Text style={styles.secondary}>{partial.text}</Text>}
-          </>
-        ) : (
-          <>
-            <Text style={[styles.headline, styles.live]} accessibilityLiveRegion="polite">
-              {partial.text} …
-            </Text>
-            {hasLiveTrans && (
-              <Text style={styles.secondary}>
-                {[partial.committedTranslation, partial.translation].filter(Boolean).join(' ')}
-              </Text>
-            )}
-          </>
-        )}
-      </View>
+        <CellText {...large} live size={typography.display} />
+        {small && <CellText {...small} live size={styles.secondary} />}
+      </ScrollView>
     );
   }
 
@@ -90,9 +73,7 @@ export const LargeFeed = ({ table = false }: { table?: boolean }) => {
   }
 
   const mine = last.language === myLanguage;
-  const headline = mine ? last.text : last.translation || last.text;
-  const secondary = mine ? last.translation : last.translation ? last.text : '';
-
+  const { large, small } = readerLine(entryTableLine(last, settings), myLanguage);
   const who = last.speaker
     ? `${speakerLabel(t, last.speaker, { name: speakerNameOf(last, speakerNames), number: last.speakerNumber })} · ${languageName(t, last.language)}`
     : mine && !inRoom && !table
@@ -100,7 +81,7 @@ export const LargeFeed = ({ table = false }: { table?: boolean }) => {
       : languageName(t, last.language);
 
   return (
-    <ScrollView contentContainerStyle={styles.stage} accessibilityLiveRegion="polite">
+    <ScrollView contentContainerStyle={styles.stage}>
       <Text style={styles.who}>
         {who}
         {last.unclear && <Text style={styles.unclear}> · {t('conversation.unclear')}</Text>}
@@ -115,8 +96,8 @@ export const LargeFeed = ({ table = false }: { table?: boolean }) => {
         />
       ) : (
         <>
-          <Text style={[styles.headline, last.unclear && styles.live]}>{headline}</Text>
-          {!!secondary && <Text style={styles.secondary}>{secondary}</Text>}
+          <CellText {...large} unclear={last.unclear} size={typography.display} />
+          {small && <CellText {...small} unclear={last.unclear} size={styles.secondary} />}
         </>
       )}
     </ScrollView>
@@ -132,8 +113,6 @@ const useStyles = makeStyles((colors) => ({
     gap: spacing.md,
   },
   who: { ...typography.label, color: colors.textSecondary },
-  headline: { ...typography.display, color: colors.text },
   unclear: { color: colors.warning },
-  live: { color: colors.textSecondary },
   secondary: { ...typography.body, fontSize: 17, lineHeight: 25, color: colors.textSecondary },
 }));

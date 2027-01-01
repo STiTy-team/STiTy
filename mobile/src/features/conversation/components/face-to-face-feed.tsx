@@ -1,27 +1,26 @@
-import { useRef, type ReactNode } from 'react';
-import { FlatList, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { Fragment } from 'react';
+import { View } from 'react-native';
 
-import { useEntrance, type ItemEntrance } from '@/features/conversation/hooks/use-entrance';
 import { useNameSpeaker } from '@/features/conversation/hooks/use-name-speaker';
 import {
   useLanguageSettings,
   useReaderTranslation,
 } from '@/features/conversation/hooks/use-table-settings';
-import { useTypewriter } from '@/features/conversation/hooks/use-typewriter';
 import { useConversationStore } from '@/features/conversation/model/conversation-store';
 import {
   entryTableLine,
   partialTableLine,
+  type TableCell,
   type TableLine,
 } from '@/features/conversation/model/table-line';
-import { speakerNameOf } from '@/features/conversation/model/transcript';
+import { speakerNameOf, type TranscriptEntry } from '@/features/conversation/model/transcript';
 import { peerLanguageOf } from '@/stores/preferences-store';
 import { makeStyles, spacing, typography } from '@/theme';
 
 import { LineHeader } from './line-header';
 import { LiveSpace } from './live-space';
 import { CellText } from './table-cells';
+import { TalkList } from './talk-list';
 
 /**
  * The phone lies between two sides: the near half is in this phone's language, the far half in the
@@ -38,6 +37,17 @@ export const FaceToFaceFeed = ({ large }: { large: boolean }) => {
     </View>
   );
 };
+
+type HalfLine = {
+  key: string;
+  entry: Pick<TranscriptEntry, 'language' | SpeakerField>;
+  cell: TableCell;
+  live: boolean;
+};
+
+type SpeakerField = 'speaker' | 'speakerNumber' | 'formerSpeaker' | 'unclear';
+
+const LIVE_HEIGHT = 120;
 
 const cellFor = (line: TableLine, language: string) =>
   line.cells.find((cell) => cell.language === language);
@@ -56,80 +66,53 @@ const Half = ({
   const t = useReaderTranslation(language);
   const entries = useConversationStore((state) => state.entries);
   const partial = useConversationStore((state) => state.partial);
-  const speechPending = useConversationStore((state) => state.speechPending);
+  const closingLines = useConversationStore((state) => state.closingLines);
   const speakerNames = useConversationStore((state) => state.speakerNames);
   const nameSpeaker = useNameSpeaker();
-  const { shown } = useTypewriter(partial?.text ?? '');
-  const listRef = useRef<FlatList>(null);
   const size = large ? typography.display : undefined;
 
-  const lines = entries.flatMap((entry) => {
+  const saved = entries.flatMap((entry) => {
     const cell = cellFor(entryTableLine(entry, settings), language);
-    return cell && cell.state !== 'folded' ? [{ entry, cell }] : [];
+    return cell && cell.state !== 'folded'
+      ? [{ key: entry.lineId ?? entry.id, entry, cell, live: false }]
+      : [];
   });
-  const liveCell =
-    partial && cellFor(partialTableLine({ ...partial, text: shown }, settings), language);
+  const live = (partial ? [...closingLines, partial] : []).flatMap((line) => {
+    const cell = cellFor(partialTableLine(line, settings), language);
+    return cell ? [{ key: line.lineId ?? 'live', entry: line, cell, live: true }] : [];
+  });
+  const lines: HalfLine[] = [...saved, ...live];
+  const newest = lines[lines.length - 1];
 
-  const live =
-    partial && liveCell ? (
-      <HalfLine entrance="partial">
-        <LineHeader language={partial.language} live t={t} />
-        <CellText {...liveCell} live size={size} />
-      </HalfLine>
-    ) : speechPending ? (
-      <View style={styles.pending}>
-        <LiveSpace hasLine t={t} />
-      </View>
-    ) : null;
+  const renderLine = ({ entry, cell, live }: HalfLine) => (
+    <View style={styles.item}>
+      <LineHeader
+        language={entry.language}
+        live={live}
+        unclear={entry.unclear}
+        speaker={entry.speaker}
+        speakerNumber={entry.speakerNumber}
+        speakerName={speakerNameOf(entry, speakerNames)}
+        onNameSpeaker={far || entry.formerSpeaker ? undefined : nameSpeaker}
+        t={t}
+      />
+      <CellText {...cell} live={live} unclear={entry.unclear} size={size} />
+    </View>
+  );
 
   return (
     <View style={[styles.half, far && styles.far]}>
-      <FlatList
-        ref={listRef}
-        data={large ? (live ? [] : lines.slice(-1)) : lines}
-        keyExtractor={({ entry }) => entry.id}
-        renderItem={({ item: { entry, cell } }) => (
-          <HalfLine entrance={entry.fromPartial ? 'firm' : 'appear'}>
-            <LineHeader
-              language={entry.language}
-              live={false}
-              unclear={entry.unclear}
-              speaker={entry.speaker}
-              speakerNumber={entry.speakerNumber}
-              speakerName={speakerNameOf(entry, speakerNames)}
-              onNameSpeaker={far || entry.formerSpeaker ? undefined : nameSpeaker}
-              t={t}
-            />
-            <CellText {...cell} unclear={entry.unclear} size={size} />
-          </HalfLine>
-        )}
-        contentContainerStyle={styles.content}
-        onContentSizeChange={(_, height) =>
-          listRef.current?.scrollToOffset({ offset: height, animated: true })
-        }
-        ListEmptyComponent={
-          live ? undefined : (
-            <View style={styles.empty}>
-              <LiveSpace t={t} />
-            </View>
-          )
-        }
-        ListFooterComponent={live ?? undefined}
-      />
+      <TalkList
+        history={large ? [] : lines.slice(0, -1)}
+        renderItem={renderLine}
+        liveHeight={LIVE_HEIGHT}
+      >
+        {newest && <Fragment key={newest.key}>{renderLine(newest)}</Fragment>}
+        <View style={styles.space}>
+          <LiveSpace hasLine={newest !== undefined} t={t} />
+        </View>
+      </TalkList>
     </View>
-  );
-};
-
-const HalfLine = ({ entrance, children }: { entrance: ItemEntrance; children: ReactNode }) => {
-  const styles = useStyles();
-  const animated = useEntrance(entrance);
-  return (
-    <Animated.View
-      style={[styles.item, animated]}
-      accessibilityLiveRegion={entrance === 'partial' ? 'polite' : 'none'}
-    >
-      {children}
-    </Animated.View>
   );
 };
 
@@ -138,8 +121,6 @@ const useStyles = makeStyles((colors) => ({
   half: { flex: 1, minHeight: 0 },
   far: { transform: [{ rotate: '180deg' }], backgroundColor: colors.surface },
   fold: { height: 1, backgroundColor: colors.border },
-  content: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: spacing.lg },
   item: { marginHorizontal: spacing.lg, marginBottom: spacing.xl },
-  pending: { marginHorizontal: spacing.lg, marginBottom: spacing.xl },
-  empty: { margin: 'auto' },
+  space: { marginHorizontal: spacing.lg },
 }));

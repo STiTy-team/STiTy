@@ -84,14 +84,26 @@ export const entryTableLine = (
 };
 
 export const partialTableLine = (
-  { language, text, translation = '', committedTranslation = '' }: LivePartial,
+  {
+    language,
+    text,
+    settledLength = 0,
+    translation = '',
+    committedTranslation = '',
+    translationLanguage,
+  }: LivePartial,
   settings: LanguageSettings,
 ): TableLine =>
   arrange(
     [
-      { language, state: 'said', text: '', draft: text },
       {
-        language: translationLanguageOf(language, settings),
+        language,
+        state: 'said',
+        text: text.slice(0, settledLength).trimEnd(),
+        draft: text.slice(settledLength).trimStart(),
+      },
+      {
+        language: translationLanguage || translationLanguageOf(language, settings),
         state: 'translated',
         text: committedTranslation,
         draft: translation,
@@ -100,3 +112,17 @@ export const partialTableLine = (
     () => 'waiting',
     settings,
   );
+
+export type ReaderLine = { large: TableCell; small: TableCell | null };
+
+/** Large is always what this phone's owner reads, whoever spoke; small is the other language. */
+export const readerLine = ({ cells, others }: TableLine, myLanguage: string): ReaderLine => {
+  const mine = cells.find(({ language }) => language === myLanguage);
+  const other = cells.find(({ language }) => language !== myLanguage);
+  const [third] = others;
+  const small: TableCell | undefined = third ? { state: 'said', ...third } : other;
+  return {
+    large: mine ?? { language: myLanguage, state: 'missing', text: '' },
+    small: small && small.state !== 'folded' ? small : null,
+  };
+};

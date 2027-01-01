@@ -19,14 +19,14 @@ export const INTRO_SCRIPT: readonly ScriptLine[] = [
   ['en', 'So I can just keep speaking English?', '그럼 저는 그냥 영어로 계속 말하면 되나요?'],
   [
     'ko',
-    '맞아요. 번역은 크게, 원래 말한 문장은 그 아래에 작게 나와요.',
-    'Right. The translation is large, and what was actually said sits smaller below it.',
+    '맞아요. 내가 읽는 언어는 늘 크게, 상대방 언어는 그 아래에 작게 나와요.',
+    'Right. The language you read is always large, and the other one sits smaller below it.',
   ],
-  ['en', 'What are the grey cards?', '회색 카드는 뭐예요?'],
+  ['en', 'What are the grey words?', '회색 글자는 뭐예요?'],
   [
     'ko',
-    '이 휴대폰 주인이 한 말이에요. 제대로 들렸는지 확인할 수 있게요.',
-    "Those are what this phone's owner said, so they can check it was heard right.",
+    '아직 바뀔 수 있는 말이에요. 확실해지면 진해져요.',
+    'Those may still change. They turn dark once they are settled.',
   ],
 ];
 

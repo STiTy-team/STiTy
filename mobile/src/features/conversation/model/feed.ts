@@ -1,18 +1,48 @@
-import type { FeedEvent, TranscriptEntry } from './transcript';
+import type { FeedEvent, LivePartial, TranscriptEntry } from './transcript';
 
 export type FeedItem =
-  { kind: 'entry'; entry: TranscriptEntry } | { kind: 'event'; event: FeedEvent };
+  | { kind: 'entry'; key: string; entry: TranscriptEntry }
+  | { kind: 'live'; key: string; line: LivePartial }
+  | { kind: 'event'; key: string; event: FeedEvent };
 
 /** Interleaves setting changes with sentences, each change after the sentences before it. */
-export const buildFeed = (entries: TranscriptEntry[], events: FeedEvent[]): FeedItem[] => {
+export const buildFeed = (
+  entries: TranscriptEntry[],
+  events: FeedEvent[],
+  live: LivePartial[] = [],
+): FeedItem[] => {
   const items: FeedItem[] = [];
   let next = 0;
-  entries.forEach((entry, index) => {
-    while (next < events.length && events[next]!.after <= index) {
-      items.push({ kind: 'event', event: events[next++]! });
+  const placeEvents = (before: number) => {
+    while (next < events.length && events[next]!.after <= before) {
+      const event = events[next++]!;
+      items.push({ kind: 'event', key: event.id, event });
     }
-    items.push({ kind: 'entry', entry });
+  };
+  entries.forEach((entry, index) => {
+    placeEvents(index);
+    items.push({ kind: 'entry', key: entry.lineId ?? entry.id, entry });
   });
-  while (next < events.length) items.push({ kind: 'event', event: events[next++]! });
+  placeEvents(Infinity);
+  live.forEach((line) => items.push({ kind: 'live', key: line.lineId ?? 'live', line }));
   return items;
+};
+
+/**
+ * The newest line keeps the live space, also once it is finished, until the next one begins.
+ * Changes made after it stay below it.
+ */
+export const splitFeed = (items: FeedItem[]): { history: FeedItem[]; newest: FeedItem[] } => {
+  const start = items.findLastIndex(({ kind }) => kind !== 'event');
+  return start === -1
+    ? { history: items, newest: [] }
+    : { history: items.slice(0, start), newest: items.slice(start) };
+};
+
+const speakerOf = (item: FeedItem | undefined): string | undefined =>
+  item?.kind === 'entry' && !item.entry.formerSpeaker ? item.entry.speaker : undefined;
+
+export const continuesSpeaker = (item: FeedItem, previous: FeedItem | undefined): boolean => {
+  const speaker = speakerOf(item);
+  return speaker !== undefined && speaker === speakerOf(previous);
 };

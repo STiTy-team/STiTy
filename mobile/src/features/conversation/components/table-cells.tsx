@@ -1,6 +1,7 @@
 import { Text, View, type TextStyle } from 'react-native';
 
 import { useReaderTranslation } from '@/features/conversation/hooks/use-table-settings';
+import { wordGap } from '@/features/conversation/model/live-lines';
 import type { TableLine } from '@/features/conversation/model/table-line';
 import { makeStyles, spacing, typography, type ColorScheme } from '@/theme';
 
@@ -36,7 +37,7 @@ export const CellText = ({
   return (
     <Text style={[styles.text, size, unclear && styles.unclear]}>
       {text}
-      {!!text && !!draft && ' '}
+      {!!text && !!draft && wordGap(language)}
       {!!draft && <Text style={styles.dim}>{draft}</Text>}
       {(live || state === 'waiting') && (
         <Text style={styles.dim}>{text || draft ? ' …' : '…'}</Text>

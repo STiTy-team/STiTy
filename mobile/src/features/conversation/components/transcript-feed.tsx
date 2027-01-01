@@ -1,19 +1,23 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { FlatList, Text, View, type ListRenderItem } from 'react-native';
+import { Fragment, useCallback, useMemo, useState } from 'react';
+import { Text, View } from 'react-native';
 
+import { useLineLayout } from '@/features/conversation/hooks/use-line-layout';
 import { useNameSpeaker } from '@/features/conversation/hooks/use-name-speaker';
 import {
   useLanguageSettings,
   useReaderTranslation,
   useTableColumns,
 } from '@/features/conversation/hooks/use-table-settings';
-import { useTypewriter } from '@/features/conversation/hooks/use-typewriter';
 import {
   selectCanSetContext,
-  selectInRoom,
   useConversationStore,
 } from '@/features/conversation/model/conversation-store';
-import { buildFeed, type FeedItem } from '@/features/conversation/model/feed';
+import {
+  buildFeed,
+  continuesSpeaker,
+  splitFeed,
+  type FeedItem,
+} from '@/features/conversation/model/feed';
 import { languageName } from '@/features/conversation/language-name';
 import { tableLanguages } from '@/features/conversation/model/table-line';
 import { speakerNameOf } from '@/features/conversation/model/transcript';
@@ -23,75 +27,56 @@ import { AddTermSheet } from './add-term-sheet';
 import { FeedEventRow } from './feed-event';
 import { LiveSpace } from './live-space';
 import { LiveTableItem, TableItem } from './table-item';
-import { TranscriptItem } from './transcript-item';
+import { TalkList } from './talk-list';
+import { LiveTranscriptItem, TranscriptItem } from './transcript-item';
 
 /** Every line so far. `table` gives both languages the same size and a fixed place. */
 export const TranscriptFeed = ({ table = false }: { table?: boolean }) => {
   const styles = useStyles();
-  const listRef = useRef<FlatList<FeedItem>>(null);
   const entries = useConversationStore((state) => state.entries);
   const events = useConversationStore((state) => state.events);
+  const closingLines = useConversationStore((state) => state.closingLines);
   const partial = useConversationStore((state) => state.partial);
-  const speechPending = useConversationStore((state) => state.speechPending);
   const settings = useLanguageSettings();
-  const { myLanguage } = settings;
   const columns = useTableColumns();
-  const inRoom = useConversationStore(selectInRoom);
+  const { liveHeight, margin } = useLineLayout();
   const speakerNames = useConversationStore((state) => state.speakerNames);
   const canPin = useConversationStore(selectCanSetContext);
   const nameSpeaker = useNameSpeaker();
   const [pinning, setPinning] = useState({ open: false, text: '' });
   const pinTerm = useCallback((text: string) => setPinning({ open: true, text }), []);
-  const { shown } = useTypewriter(partial?.text ?? '');
 
-  const items = useMemo(() => buildFeed(entries, events), [entries, events]);
+  const { history, newest } = useMemo(
+    () => splitFeed(buildFeed(entries, events, partial ? [...closingLines, partial] : [])),
+    [entries, events, closingLines, partial],
+  );
 
-  const renderItem: ListRenderItem<FeedItem> = ({ item }) =>
-    item.kind === 'event' ? (
-      <FeedEventRow event={item.event} />
-    ) : table ? (
-      <TableItem
-        entry={item.entry}
-        speakerName={speakerNameOf(item.entry, speakerNames)}
-        entrance={item.entry.fromPartial ? 'firm' : 'appear'}
-        onNameSpeaker={item.entry.formerSpeaker ? undefined : nameSpeaker}
-        onPinTerm={canPin ? pinTerm : undefined}
-      />
+  const renderItem = (item: FeedItem, previous: FeedItem | undefined, isNewest = false) => {
+    if (item.kind === 'event') return <FeedEventRow event={item.event} />;
+    if (item.kind === 'live') {
+      return table ? (
+        <LiveTableItem partial={item.line} />
+      ) : (
+        <LiveTranscriptItem line={item.line} />
+      );
+    }
+    const { entry } = item;
+    const shared = {
+      entry,
+      speakerName: speakerNameOf(entry, speakerNames),
+      onNameSpeaker: entry.formerSpeaker ? undefined : nameSpeaker,
+      onPinTerm: canPin ? pinTerm : undefined,
+    };
+    return table ? (
+      <TableItem {...shared} />
     ) : (
       <TranscriptItem
-        language={item.entry.language}
-        text={item.entry.text}
-        translation={item.entry.translation}
-        unclear={item.entry.unclear}
-        speaker={item.entry.speaker}
-        speakerNumber={item.entry.speakerNumber}
-        speakerName={speakerNameOf(item.entry, speakerNames)}
-        mine={item.entry.language === myLanguage}
-        speakerKnown={!inRoom}
-        entrance={item.entry.fromPartial ? 'firm' : 'appear'}
-        onNameSpeaker={item.entry.formerSpeaker ? undefined : nameSpeaker}
-        onPinTerm={canPin ? pinTerm : undefined}
+        {...shared}
+        sameSpeaker={continuesSpeaker(item, previous)}
+        newest={isNewest}
       />
     );
-
-  const live =
-    partial && table ? (
-      <LiveTableItem partial={{ ...partial, text: shown }} />
-    ) : partial ? (
-      <TranscriptItem
-        language={partial.language}
-        text={shown}
-        translation={partial.translation ?? ''}
-        committedTranslation={partial.committedTranslation}
-        mine={partial.language === myLanguage}
-        speakerKnown={!inRoom}
-        entrance="partial"
-      />
-    ) : speechPending ? (
-      <View style={styles.pending}>
-        <LiveSpace hasLine />
-      </View>
-    ) : null;
+  };
 
   return (
     <>
@@ -102,25 +87,16 @@ export const TranscriptFeed = ({ table = false }: { table?: boolean }) => {
           ))}
         </View>
       )}
-      <FlatList
-        ref={listRef}
-        data={items}
-        keyExtractor={(item) => (item.kind === 'entry' ? item.entry.id : item.event.id)}
-        renderItem={renderItem}
-        style={styles.list}
-        contentContainerStyle={styles.content}
-        onContentSizeChange={(_, height) =>
-          listRef.current?.scrollToOffset({ offset: height, animated: true })
-        }
-        ListEmptyComponent={
-          live ? undefined : (
-            <View style={styles.empty}>
-              <LiveSpace />
-            </View>
-          )
-        }
-        ListFooterComponent={live ?? undefined}
-      />
+      <TalkList history={history} renderItem={renderItem} liveHeight={liveHeight}>
+        {newest.map((item, index) => (
+          <Fragment key={item.key}>
+            {renderItem(item, newest[index - 1] ?? history[history.length - 1], true)}
+          </Fragment>
+        ))}
+        <View style={[styles.space, !table && { marginLeft: spacing.lg + margin }]}>
+          <LiveSpace hasLine={newest.length > 0} />
+        </View>
+      </TalkList>
       <AddTermSheet
         visible={pinning.open}
         sentence={pinning.text}
@@ -149,9 +125,6 @@ const useStyles = makeStyles((colors) => ({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
+  space: { marginHorizontal: spacing.lg },
   heading: { ...typography.label, flex: 1, color: colors.textSecondary },
-  list: { flex: 1 },
-  content: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: spacing.lg },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xxxl },
-  pending: { marginHorizontal: spacing.lg, marginBottom: spacing.xl },
 }));

@@ -141,7 +141,7 @@
   "screenLayout": {
     "title": "Tata letak layar",
     "reader": "Standar",
-    "readerHint": "Bahasa Anda diutamakan. Terjemahan ucapan Anda ditampilkan kecil.",
+    "readerHint": "Bahasamu selalu besar, bahasa lainnya kecil.",
     "table": "Bersama",
     "tableHint": "Kedua bahasa berukuran sama dan selalu di tempat yang sama. Untuk beberapa orang yang melihat satu layar.",
     "faceToFace": "Berhadapan",

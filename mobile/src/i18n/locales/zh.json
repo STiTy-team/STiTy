@@ -141,7 +141,7 @@
   "screenLayout": {
     "title": "屏幕布局",
     "reader": "标准",
-    "readerHint": "以你的语言为主，你所说内容的翻译以小字显示。",
+    "readerHint": "我的语言始终用大字显示，对方的语言用小字显示。",
     "table": "共同查看",
     "tableHint": "两种语言大小相同，位置始终固定，适合多人同看一块屏幕。",
     "faceToFace": "面对面",

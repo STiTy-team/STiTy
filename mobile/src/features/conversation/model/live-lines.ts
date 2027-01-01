@@ -48,6 +48,9 @@ const PIECE_REASONS = ['lcp', 'early'];
 const SEPARATE_LINE_REASON = 'overlap';
 const UNSPACED_LANGUAGES = ['ja', 'zh', 'yue', 'th'];
 
+export const wordGap = (language: string): string =>
+  UNSPACED_LANGUAGES.includes(language) ? '' : ' ';
+
 const tokensOf = (text: string, language: string): string[] =>
   UNSPACED_LANGUAGES.includes(language) ? [...text] : (text.match(/\s*\S+/g) ?? []);
 

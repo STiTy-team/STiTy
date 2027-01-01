@@ -141,7 +141,7 @@
   "screenLayout": {
     "title": "Diseño de pantalla",
     "reader": "Estándar",
-    "readerHint": "Tu idioma va primero. Las traducciones de lo que dices se ven pequeñas.",
+    "readerHint": "Tu idioma siempre se ve grande y el otro, pequeño.",
     "table": "Compartida",
     "tableHint": "Los dos idiomas del mismo tamaño y siempre en el mismo lugar. Para varias personas ante una misma pantalla.",
     "faceToFace": "Cara a cara",

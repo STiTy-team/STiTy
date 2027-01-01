@@ -141,7 +141,7 @@
   "screenLayout": {
     "title": "Disposition de l’écran",
     "reader": "Standard",
-    "readerHint": "Votre langue est mise en avant. Les traductions de vos paroles sont en petit.",
+    "readerHint": "Votre langue est toujours en grand, l’autre en petit.",
     "table": "Partagé",
     "tableHint": "Les deux langues à la même taille, toujours à la même place. Pour plusieurs personnes devant un même écran.",
     "faceToFace": "Face à face",

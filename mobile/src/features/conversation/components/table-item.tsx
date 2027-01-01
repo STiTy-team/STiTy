@@ -1,9 +1,7 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { Pressable, View } from 'react-native';
 
-import { useEntrance, type ItemEntrance } from '@/features/conversation/hooks/use-entrance';
 import {
   useLanguageSettings,
   useTableColumns,
@@ -18,7 +16,6 @@ import { TableCells } from './table-cells';
 type Props = {
   entry: TranscriptEntry;
   speakerName?: string;
-  entrance: ItemEntrance;
   onNameSpeaker?: (speaker: string) => void;
   /** Long press: pick a term out of what was said. */
   onPinTerm?: (text: string) => void;
@@ -28,7 +25,6 @@ type Props = {
 export const TableItem = memo(function TableItem({
   entry,
   speakerName,
-  entrance,
   onNameSpeaker,
   onPinTerm,
 }: Props) {
@@ -36,11 +32,10 @@ export const TableItem = memo(function TableItem({
   const styles = useStyles();
   const settings = useLanguageSettings();
   const columns = useTableColumns();
-  const animated = useEntrance(entrance);
   const pin = () => onPinTerm?.(entry.text);
 
   return (
-    <Animated.View style={[styles.item, animated]}>
+    <View style={styles.item}>
       <LineHeader
         language={entry.language}
         live={false}
@@ -65,7 +60,7 @@ export const TableItem = memo(function TableItem({
           unclear={entry.unclear}
         />
       </Pressable>
-    </Animated.View>
+    </View>
   );
 });
 
@@ -73,12 +68,11 @@ export const LiveTableItem = ({ partial }: { partial: LivePartial }) => {
   const styles = useStyles();
   const settings = useLanguageSettings();
   const columns = useTableColumns();
-  const animated = useEntrance('partial');
   return (
-    <Animated.View style={[styles.item, animated]} accessibilityLiveRegion="polite">
+    <View style={styles.item}>
       <LineHeader language={partial.language} live />
       <TableCells line={partialTableLine(partial, settings)} columns={columns} live />
-    </Animated.View>
+    </View>
   );
 };
 

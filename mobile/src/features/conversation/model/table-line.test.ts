@@ -1,6 +1,12 @@
 import type { LanguageSettings } from '@/stores/preferences-store';
 
-import { entryTableLine, partialTableLine, tableLanguages, type TableLine } from './table-line';
+import {
+  entryTableLine,
+  partialTableLine,
+  readerLine,
+  tableLanguages,
+  type TableLine,
+} from './table-line';
 
 const settings: LanguageSettings = { languages: ['ko', 'en'], myLanguage: 'ko' };
 const korean = { language: 'ko', text: '안녕', translation: 'Hello' };
@@ -79,4 +85,46 @@ it('separates the firm and the changing part of a live line', () => {
   expect(partialTableLine({ language: 'ko', text: '어제' }, settings).cells[1]?.state).toBe(
     'waiting',
   );
+});
+
+it('settles the words that stopped changing', () => {
+  const live = {
+    language: 'ko',
+    text: '어제 카페에 갔',
+    settledLength: 6,
+    translationLanguage: 'en',
+  };
+  expect(partialTableLine(live, settings).cells[0]).toMatchObject({
+    text: '어제 카페에',
+    draft: '갔',
+  });
+});
+
+describe('readerLine', () => {
+  const read = (
+    line: Parameters<typeof entryTableLine>[0],
+    myLanguage: LanguageSettings['myLanguage'] = 'ko',
+  ) => {
+    const { large, small } = readerLine(
+      entryTableLine(line, { ...settings, myLanguage }),
+      myLanguage,
+    );
+    return [large.text, small?.text];
+  };
+
+  it('keeps my language large whoever spoke', () => {
+    expect(read(korean)).toEqual(['안녕', 'Hello']);
+    expect(read(english)).toEqual(['안녕', 'Hello']);
+    expect(read(korean, 'en')).toEqual(['Hello', '안녕']);
+  });
+
+  it('puts the words of a third language in the small place', () => {
+    const line = { language: 'ja', text: 'はい', translation: '네', translationLanguage: 'ko' };
+    expect(read(line)).toEqual(['네', 'はい']);
+  });
+
+  it('leaves out a side whose words are on another line', () => {
+    const line = { ...english, text: '안녕', translation: '안녕', folded: true };
+    expect(read(line)).toEqual(['안녕', undefined]);
+  });
 });

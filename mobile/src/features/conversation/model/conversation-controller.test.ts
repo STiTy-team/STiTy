@@ -528,7 +528,6 @@ describe('ConversationController', () => {
         language: 'ko',
         text: '안녕하세요',
         translation: 'Hello',
-        fromPartial: true,
       }),
     ]);
     expect(speech.enqueue).toHaveBeenCalledWith({

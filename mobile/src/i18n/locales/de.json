@@ -141,7 +141,7 @@
   "screenLayout": {
     "title": "Bildschirmaufteilung",
     "reader": "Standard",
-    "readerHint": "Deine Sprache steht im Vordergrund. Übersetzungen deiner Worte sind klein.",
+    "readerHint": "Deine Sprache ist immer groß, die andere klein.",
     "table": "Gemeinsam",
     "tableHint": "Beide Sprachen gleich groß und immer an derselben Stelle. Für mehrere Personen vor einem Bildschirm.",
     "faceToFace": "Gegenüber",

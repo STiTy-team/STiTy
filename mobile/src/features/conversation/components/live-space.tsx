@@ -27,9 +27,9 @@ export const LiveSpace = ({ hasLine = false, t: readerT }: Props) => {
 
   if (space === 'hearing') {
     return (
-      <View style={styles.row}>
+      <View style={[styles.row, hasLine && styles.underLine]}>
         <LevelBars />
-        <Text style={styles.hint}>{t('conversation.hearing')}</Text>
+        <Text style={hasLine ? styles.small : styles.hint}>{t('conversation.hearing')}</Text>
       </View>
     );
   }
@@ -107,6 +107,8 @@ const Step = ({ state, label }: { state: keyof typeof STEP_ICONS; label: string 
 
 const useStyles = makeStyles((colors) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  underLine: { position: 'absolute', bottom: 0, left: 0 },
+  small: { ...typography.small, color: colors.textTertiary },
   title: { ...typography.title, color: colors.text },
   hint: { ...typography.body, color: colors.textTertiary, flexShrink: 1 },
   steps: { gap: spacing.sm },

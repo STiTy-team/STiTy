@@ -109,7 +109,7 @@ src/
 │   ├── conversation/    Home, the live conversation, its settings and add-ons, Present mode
 │   │   ├── screens/       Screen composition
 │   │   ├── components/    UI pieces used only by this feature
-│   │   ├── hooks/         React glue (lifecycle, typewriter, capacity notice)
+│   │   ├── hooks/         React glue (lifecycle, following the newest line, capacity notice)
 │   │   └── model/         State machine, controller, ports, stores, playback policy — no React
 │   ├── records/         Records list, the transcript viewer and its reading settings
 │   ├── account/         Sign-in, profile, account deletion, session restore
@@ -175,8 +175,8 @@ microphone or a socket open.
    Until someone speaks, the live space says what is true (`model/live-space.ts`): the steps of
    connecting, that the microphone is starting, or "Start speaking" once its first sound has
    arrived. A server that hasn't answered after 5 s is named, with a button to try again.
-3. `partial` messages update a dimmed live line (typed out by `useTypewriter`); a `final` takes
-   over that line in place. `model/live-lines.ts` holds the rules, with no drawing in it: a `final`
+3. `partial` messages update the live line: words that stopped changing are dark, the rest grey. A
+   `final` takes over that line in place. `model/live-lines.ts` holds the rules, with no drawing in it: a `final`
    without an `original` is an early piece that is kept until the line closes, an empty `partial`
    only marks a line as finished, and a finished line whose `final` doesn't come within 3.5 s is
    taken away. The next line can start while the one before still waits for its `final`. The server records the same sentence as it sends it; the app never
@@ -225,8 +225,9 @@ uses the token.
 **Screen layout** (Conversation settings, kept in `conversation-preferences.ts` as `screenLayout`) decides
 who the transcript is laid out for:
 
-- **Standard** (`reader`, the default): for the phone's owner. Someone else's line leads with its
-  translation; the owner's own line leads with what was said, with a small translation.
+- **Standard** (`reader`, the default): for the phone's owner. Their language is always the large text and
+  the other one always the small text, whoever speaks. The speaker's number and color are in the left margin,
+  with the name beside them from 1000 px.
 - **Shared table** (`table`): both languages at the same size on every line, in the order the languages were
   added: one above the other with a language tag, or in two columns from 600 px. The tag of the language
   that was spoken is colored.
@@ -236,6 +237,10 @@ who the transcript is laid out for:
 `model/table-line.ts` decides what goes in each language's place. A late translation shows "…", a line without
 one says so, and words in a third language get a tagged row of their own in the shared table. With large text each
 language shows one sentence at a time. Present shows two columns for either shared layout. The demo always plays in Standard.
+
+**Nothing moves while someone talks.** The newest line has its own space at the bottom (`TalkList`) and grows
+down into it. It stays there when it is finished, and steps up once when the next line begins. `useFollow` makes that
+step (220 ms, or at once with reduced motion) and only while the reader is within 60 px of the end.
 
 **Add-ons** (hold to talk, large text, vibrate on translation) are switches in Conversation
 settings, kept in `conversation-preferences.ts`; the controller reads them per chunk and per

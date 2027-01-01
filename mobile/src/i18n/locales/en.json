@@ -141,7 +141,7 @@
   "screenLayout": {
     "title": "Screen layout",
     "reader": "Standard",
-    "readerHint": "Your language leads. Translations of what you say are small.",
+    "readerHint": "Your language is always large, the other one small.",
     "table": "Shared table",
     "tableHint": "Both languages at the same size, each always in the same place. For several people looking at one screen.",
     "faceToFace": "Face to face",
