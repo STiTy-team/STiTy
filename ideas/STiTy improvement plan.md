@@ -34,7 +34,6 @@ The number in front of each change is its name on every tab. The order is the ra
 | Rank | Change | Type | Failures it targets | Expected effect | Days | Score |
 | --- | --- | --- | --- | --- | --- | --- |
 | 4 | **4** Microphone-path check on phones | Edit | T1, T4 in noise | 3 points in Chrome; phones not measured | 1 | 0.70 |
-| 5 | **7** “Move the phone closer” hint: switch on what is built | Edit | T4, T1 in noise | Avoids the worst sessions | 0.75 | 0.46 |
 | 6 | **8** Echo: switch on the built check, then a gentle canceller and ducking | Edit, add | Echo, T3 during playback | At equal loudness, 17 → about 7 of 40 lines lost | 4.5 | 0.45 |
 | 7 | **5** Speaker labels: re-measure today’s merge, then finish it | Edit | Wrong voice, wrong colour | 142 of 165 lines right before today; aim for at least 8 more | 1.5 | 0.44 |
 | 14 | **15** Release when the meaning has settled: your SEG idea without SEG data | Edit | Delay on long speech, X4 | 0.1–0.3 s on average in the local and hybrid profiles; 0.5–1.5 s on the slowest tenth of long speech in all profiles | 7 | 0.22 |
@@ -356,67 +355,6 @@ Settled is not the same as correct. This idea buys time and avoids early cuts. I
 - **Arithmetic:** skipped Korean lines fall from 7.2% to about 5.7%, or 4.6% with the shorter pause.
 - **Wrong if** people find 1.45× speech hard to follow. Someone has to listen.
 
-## 3. A memory that grows by itself
-
-### Repeats are weaker than they look
-
-In the digest’s own examples, 13 name and term words came out wrong. How many could each source reach?
-
-| Source of the right word | Wrong words reached, running total |
-| --- | --- |
-| The term was heard right twice before | 0 of 13 |
-| It was heard right once before | About 2 |
-| Plus the same name in the other person’s language | 4 |
-| Plus a text model that proposes and the audio that decides | 8 |
-| Plus meaning, for words that sound the same (2차 and 이 차) | 13 |
-
-These examples are a selection, not a sample. They show why the list must be fed by more than its own ears: in one line, 2차 became 이 차 all three times.
-
-In a small simulation with assumed hearing rates, a memory that admits a term after two hearings filled up with 43–47% wrong entries. Counting only unboosted hearings did not cure it. A recognizer that always mishears a word the same way is perfectly consistent.
-
-### The design
-
-1. **Listen without bias.** Normal recognition stays as it is.
-2. **Propose.** Where the newest words sound like a remembered term, or look doubtful, take the term as a candidate.
-3. **Score the same audio without any boost:** the original, the candidate, and a few made-up sound-alikes. The candidate must beat the sound-alikes.
-4. **Add a bonus based on how likely the term is in this room,** not a fixed one. Cap it at 2 nats, or 4 if the timing heads agree. Ordinary words get nothing.
-5. **Keep entries typed and small:** a name, a term pair, who is who, speech level. No free text, so an overheard sentence can’t become an instruction.
-6. **Admit on two different kinds of evidence, or one tap.** Each kind counts once, however often it repeats: the other person’s language, a second recognizer, a second speaker, a spoken correction. The system’s own output never counts.
-7. **Suspend after two contradictions,** and remember wrong forms so they can’t return.
-
-A new entry first fixes only the spelling in the translation. It may help recognition later, and it never makes the system commit sooner. Corrections reach saved notes and later lines, never released text.
-
-**Why not simply raise the probability?** You tried: seq 190 fixed names from 1 to 5 of 5, but added 3 decoys and 4 wrong terms. That is 7 harmful edits in 11. To get below one harmful edit in five, the audio check must separate right from wrong at an AUC of about .956 (calculated, keeping 90% of the good edits). Under .90, drop the idea. In between, use the memory for spelling in the translation only.
-
-### Scenes instead of a glossary
-
-You don’t want pre-recorded terms, and I agree for names and topics. One exception costs the user nothing: about 20 ready phrase sets (restaurant, clinic, taxi) that the system opens by itself from the conversation. This is change 17, and it can’t teach itself mistakes, because nothing it hears is written into it.
-
-[AutoTerm-SST](https://arxiv.org/pdf/2610.26865) did this for English→Chinese lectures. Term accuracy rose from 66.2% (no term list) to 87.7%, with lists prepared in advance and no setup for the user. Merging everything into one list of a million terms made translation worse. It should help the local translator most, because your tests kept a glossary for Hy-MT2 and rejected context (seq 144).
-
-### What the paper you sent adds
-
-[Voice Memory](https://arxiv.org/abs/2607.26410) lowers word error from 8.36 to 7.52 with a small text file and a language model. It is one part of your idea, not all of it.
-
-- **Take from it:** the explicit choice to leave a line alone, the readable file, and the share of harmful edits as the main safety number.
-- **Its limits here:** it learns offline from transcripts with known answers, it uses a 428B model, it never hears the audio, and most of the gain (8.36 to 7.66) comes before the memory is added.
-- **Its own conclusion fits this design:** the remaining errors are names whose sound the text model never sees.
-
-### How this differs from what you already tried
-
-| Earlier try | What was different |
-| --- | --- |
-| Seq 53, session memory: −.0213 | Two changes in one test. The digest doesn’t say what the memory held, so read that branch first |
-| Seq 56, a glossary written by a language model: −.027 | The largest loss of all. The reports don’t say why, so read that ledger line before building |
-| Seq 141, automatic entities: −.0015 | Far inside the noise. It shows no effect, not harm |
-| Seq 190, name boost | Power without a check |
-| Seq 153, sound-gated glossary: 6 of 6 | Keep it as the matching step |
-| Seq 157, speaker-tagged memory | It is switched on in three profiles with unit tests only. Measure it before building on it |
-
-**What to expect:** 0.4–0.55 points of word error on ns if all sources work, and almost nothing visible in COMET. Count names, terms and wrong persons instead. Your 100-second scenes will understate it, so include long conversations.
-
-**Stop rule:** if the count finds fewer than about two useful names or terms per ten minutes, build only the scene sets and the tap.
-
 ## How the three fit together
 
 - **They share parts.** The small sentence model that watches for settled meaning can also fetch the right memory entry. The unboosted audio score serves both the memory and change 9.
@@ -452,13 +390,6 @@ Changes are listed by number, which is their name. For the order, see the rankin
 - **Cost:** about 1% of CPU, 1.5 days. Spoken lines keep the voice they had.
 - **Risk:** two people with similar voices become one. That is worse than one person split in two.
 - **Wrong if** it ever merges two real people. Pass needs at least 8 more right lines with at most 2 broken, because 165 lines can’t show less. **Cheapest test:** the 165 stored lines, half a day.
-
-## 7. “Move the phone closer” hint
-
-- **How:** switch on the quiet and clipping hints (right on 12 of 12 in seq 166). Leave the noise hint off; it was right on 0 of 8.
-- **Why:** across 15 recognizers, error was [4% near the microphone and 41% far away in strong noise](https://arxiv.org/pdf/2609.38897). No algorithm here comes close to that gap.
-- **Cost:** 0.75 days, no delay. **Risk:** people stop reading a hint that shows too often, so show it once per room.
-- **Wrong if** people ignore it. **Cheapest test:** five short sessions, and count how often the phone moves.
 
 ## 8. Echo
 
