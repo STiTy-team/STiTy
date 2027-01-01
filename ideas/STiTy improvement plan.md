@@ -44,7 +44,6 @@ The number in front of each change is its name on every tab. The order is the ra
 | 19 | **21** Decode when a word ends, not every 0.5 s | Edit | Delay | 0.08–0.15 s of hearing delay | 4 | 0.12 |
 | 20 | **19** Reuse the last draft as a guess in Hy-MT2 | Edit | Delay, local profile | 50–90 ms per local draft, same output | 2 | 0.09 |
 | 21 | **13** Re-listen from where the second speaker starts | Add | Overlap | 0.2–0.7 points at the table | 2 | 0.07 |
-| 22 | **16** Settled-meaning score from a small sentence model | Add | Delay in any language, cloud included | 0.06–0.10 s | 4 | 0.07 |
 
 The gains overlap, so don’t add them up. The codes (T1, X1 and so on) are the failure groups from the digest. Each change has its delay, compute, risk, failure condition and cheapest test on the **Detail by stage** tab.
 
@@ -67,7 +66,6 @@ The gains overlap, so don’t add them up. The codes (T1, X1 and so on) are the 
 + 11 Korean subject cue
 + 17 Scene phrase sets · 19, 20, 22 Local models
 + 15 Release when settled
-+ 16 Settled-meaning score
 + Voice queue and voice · Supertonic-3, optional cloning (shaded)
 + 2 Spoken-line lane
 + Loudspeaker · echo returns to the microphone
@@ -117,7 +115,6 @@ All these weights are my guesses about use, so I scored six situations. Changes 
 | 21 Decode at word ends | 0.77 | .30 | 0.12 | 0.12 | 0.12 | 0.12 | 0.12 | 0.12 |
 | 19 Reuse last draft | 0.18 | .70 | 0.09 | 0.09 | 0.09 | 0.09 | 0.09 | 0.23 |
 | 13 Re-listen, second speaker | 0.3 | .35 | 0.07 | 0.15 | 0.02 | 0.07 | 0.07 | 0.07 |
-| 16 Settled-meaning score | 0.56 | .25 | 0.07 | 0.07 | 0.07 | 0.07 | 0.07 | 0.07 |
 
 Usual mix means 40% quiet, 40% noisy and 20% table microphone, half of the sessions on a loudspeaker, 30% using the local translator, and **voice on in every session**. The server’s voice is off by default, so if most people only read captions, go by that column.
 
@@ -307,7 +304,7 @@ There is a hopeful sign in your own repo. A probe on Qwen3 told commas where the
 | **Re-score the held draft** | Given the new words, is the old translation still likely? | 15–30 ms on the GPU | Local, hybrid |
 | **Imagined endings** | Would this piece change if the sentence ended with “…지 않아요” or “…할까요”? | 50–80 ms for four endings | Local, hybrid |
 | **Patience for long clauses** | After 3–5 s of waiting, where was the safest cut so far? | None | All |
-| **Remaining meaning** (change 16) | How far can the finished sentence still be from here? | 3–8 ms on the CPU | All, cloud included |
+| **Remaining meaning** (tried, no help: `agent/idea_results/16_settled_meaning.md`) | How far can the finished sentence still be from here? | 3–8 ms on the CPU | All, cloud included |
 
 The first three are change 15. Costs are my estimates.
 
@@ -427,17 +424,9 @@ Changes are listed by number, which is their name. For the order, see the rankin
 
 - **How:** re-score the held draft under the new words instead of waiting for a second identical draft; test front pieces against imagined endings; and split long clauses at the safest point after 3–5 s. The **Your three ideas** tab explains each part.
 - **Close to earlier tries?** Seq 94–95 drafted on every word and spoke too early. Seq 55 released at clause ends and lost votes 5–9. Seq 155–165 learned a risk rule that broke its promise. The new part is evidence about what could still change.
-- **Cost:** 15–80 ms of GPU time per check, no extra memory, 7 days. Re-scoring needs Hy-MT2 on the GPU. In the cloud profile only the patience rule applies, which helps the slowest lines and hardly the average, or change 16.
+- **Cost:** 15–80 ms of GPU time per check, no extra memory, 7 days. Re-scoring needs Hy-MT2 on the GPU. In the cloud profile only the patience rule applies, which helps the slowest lines and hardly the average.
 - **Risk:** an early release can’t be taken back. A 0.1 s gain pays only if fewer than 0.4 in 100 early releases are wrong.
 - **Wrong if** the audit finds under 150 ms between “already right” and “released”. **Cheapest test:** that audit, half a day to a day on saved logs. 열흘 is the first regression case.
-
-## 16. Settled-meaning score from a small sentence model
-
-- **How:** a multilingual sentence model on the CPU reads the unfinished line. A small layer predicts the finished line’s vector and how uncertain it still is. Low uncertainty at a phrase break lets one draft count as enough.
-- **Why it ranks last:** it saves about 0.06–0.10 s, and in Korean the sentence endings already tell most of this. Its real value is a new language with no rules and no labels.
-- **Cost:** 3–8 ms on the CPU, 35–120 MB of ordinary memory, 4 days.
-- **Risk:** it learns the usual ending, and jokes and refusals are unusual.
-- **Wrong if** it beats word position and ending type by under .03 AUC. **Cheapest test:** saved transcripts plus 20,000 plain sentences per language, CPU only.
 
 ## 19. Reuse the last draft in Hy-MT2
 
