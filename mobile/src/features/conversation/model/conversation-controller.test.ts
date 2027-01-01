@@ -4,6 +4,7 @@ import {
   type FinalMessage,
   type LiveOpenOptions,
   type LiveSession,
+  type PartialMessage,
 } from '@/api';
 import { joinRoom, newRoom } from '@/domain/rooms';
 import { MicrophonePermissionError } from '@/services/audio/microphone';
@@ -25,6 +26,7 @@ import {
   setPresenting,
   useConversationStore,
 } from './conversation-store';
+import { CLOSING_LINE_LIMIT_MS } from './live-lines';
 import { speakerNameOf } from './transcript';
 import type {
   AudioOutputPort,
@@ -490,7 +492,10 @@ describe('ConversationController', () => {
     await controller.start();
 
     handlers().onPartial({ type: 'partial', text: '안녕', language: 'Korean' });
-    expect(useConversationStore.getState().partial).toEqual({ text: '안녕', language: 'ko' });
+    expect(useConversationStore.getState().partial).toMatchObject({
+      text: '안녕',
+      language: 'ko',
+    });
 
     handlers().onFinal({
       type: 'final',
@@ -1082,6 +1087,115 @@ describe('ConversationController', () => {
     expect(useConversationStore.getState().entries[0]?.translationLanguage).toBe('en');
   });
 
+  describe('early pieces of a translation', () => {
+    const partial = (text: string, extra: Partial<PartialMessage> = {}) =>
+      ({ type: 'partial', text, language: 'ko', ...extra }) as const;
+    const piece = (translation: string, commitReason = 'early') =>
+      ({ type: 'final', original: '', translation, language: 'ko', commitReason }) as const;
+    const final = (original: string, translation = '', extra: Partial<FinalMessage> = {}) =>
+      ({ type: 'final', original, translation, language: 'ko', ...extra }) as const;
+    const shown = () =>
+      useConversationStore.getState().entries.map(({ text, translation }) => [text, translation]);
+    const spoken = ({ enqueue }: { enqueue: jest.Mock }) =>
+      enqueue.mock.calls.map(([line]) => line.text);
+
+    beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate'] }));
+    afterEach(() => jest.useRealTimers());
+
+    it('keeps them when an empty partial comes just before the final', async () => {
+      const { controller, handlers, speech } = setup();
+      await controller.start();
+      handlers().onPartial(partial('어제 카페에 갔는데'));
+      handlers().onFinal(piece('Yesterday I went', 'lcp'));
+      handlers().onFinal(piece('to a cafe,'));
+      handlers().onPartial(partial(''));
+      handlers().onPartial(partial('', { translation: '', committedTranslation: '' }));
+      handlers().onFinal(final('어제 카페에 갔는데 붐볐어요.', 'and it was crowded.'));
+
+      expect(shown()).toEqual([
+        ['어제 카페에 갔는데 붐볐어요.', 'Yesterday I went to a cafe, and it was crowded.'],
+      ]);
+      expect(spoken(speech)).toEqual(['Yesterday I went', 'to a cafe,', 'and it was crowded.']);
+      expect(useConversationStore.getState().partial).toBeNull();
+    });
+
+    it('speaks and shows a repeated piece once', async () => {
+      const { controller, handlers, speech } = setup();
+      await controller.start();
+      handlers().onFinal(piece('Really.'));
+      handlers().onFinal(piece('Really.'));
+      handlers().onFinal(final('정말이에요.'));
+
+      expect(shown()).toEqual([['정말이에요.', 'Really.']]);
+      expect(spoken(speech)).toEqual(['Really.']);
+    });
+
+    it('gives each speaker their own, when the second starts before the first final', async () => {
+      const { controller, handlers } = setup();
+      await controller.start();
+      handlers().onPartial(partial('갈까요'));
+      handlers().onFinal(piece('Shall we'));
+      handlers().onPartial(partial(''));
+      handlers().onPartial(partial('네 좋아요'));
+      expect(useConversationStore.getState().closingLines).toHaveLength(1);
+      handlers().onFinal(final('갈까요?', 'go?', { speaker: 'Speaker 1' }));
+      expect(useConversationStore.getState().partial?.text).toBe('네 좋아요');
+      handlers().onFinal(piece('Yes,'));
+      handlers().onFinal(final('네, 좋아요.', 'good.', { speaker: 'Speaker 2' }));
+
+      expect(shown()).toEqual([
+        ['갈까요?', 'Shall we go?'],
+        ['네, 좋아요.', 'Yes, good.'],
+      ]);
+    });
+
+    it('keeps them while paused, where the last final still comes', async () => {
+      const { controller, handlers } = setup();
+      await controller.start();
+      handlers().onPartial(partial('어제'));
+      handlers().onFinal(piece('Yesterday'));
+      controller.pause();
+      handlers().onFinal(final('어제 갔어요.', 'I went.'));
+
+      expect(shown()).toEqual([['어제 갔어요.', 'Yesterday I went.']]);
+    });
+
+    it('adds one that comes after its line was already shown as late', async () => {
+      const { controller, handlers } = setup();
+      await controller.start();
+      const key = { segmentId: '4', targetLang: 'en' };
+      handlers().onFinal(final('어제 갔어요.', '', { ...key, pending: true }));
+      handlers().onFinal({ ...piece('Yesterday'), ...key });
+      expect(useConversationStore.getState().entries[0]?.pending).toBe(true);
+      handlers().onFinal(final('어제 갔어요.', 'I went.', key));
+
+      expect(shown()).toEqual([['어제 갔어요.', 'Yesterday I went.']]);
+    });
+
+    it('holds a line until its final, and lets go of one that never gets a final', async () => {
+      const { controller, handlers } = setup();
+      await controller.start();
+      handlers().onPartial(partial('기침'));
+      handlers().onPartial(partial(''));
+      expect(useConversationStore.getState().partial).toMatchObject({
+        text: '기침',
+        closing: true,
+      });
+      jest.advanceTimersByTime(CLOSING_LINE_LIMIT_MS);
+      expect(useConversationStore.getState().partial).toBeNull();
+      expect(shown()).toEqual([]);
+    });
+
+    it('marks a negative the early translation did not have', async () => {
+      const { controller, handlers } = setup();
+      await controller.start();
+      handlers().onPartial(partial('고기를', { translation: 'I eat meat' }));
+      handlers().onFinal(final('고기를 잘 안 먹어요.', "I don't really eat meat."));
+
+      expect(useConversationStore.getState().entries[0]?.corrected).toEqual(["don't"]);
+    });
+  });
+
   describe('simultaneous streaming and unclear lines', () => {
     it('merges live provisional translation on partial without dropping source text', async () => {
       const { controller, handlers } = setup();
@@ -1096,7 +1210,7 @@ describe('ConversationController', () => {
         translation: 'and it was crowded',
       });
 
-      expect(useConversationStore.getState().partial).toEqual({
+      expect(useConversationStore.getState().partial).toMatchObject({
         text: '어제 카페에 갔는데',
         language: 'ko',
         committedTranslation: 'Yesterday I went to a cafe,',
@@ -1542,6 +1656,27 @@ describe('a lost connection to a server that keeps seats', () => {
       ['안녕', 'Hello'],
     ]);
     expect(speech.enqueue).toHaveBeenCalledTimes(spoken);
+  });
+
+  it('puts a line together whose connection dropped halfway', async () => {
+    const { handlers, lose, after } = await begin();
+    handlers().onPartial({ type: 'partial', text: '어제 카페에', language: 'ko' });
+    handlers().onFinal({
+      type: 'final',
+      original: '',
+      translation: 'Yesterday I went',
+      language: 'ko',
+      commitReason: 'lcp',
+    });
+    handlers().onPartial({ type: 'partial', text: '', language: 'ko' });
+    lose();
+    await after(0);
+    await after(CLOSING_LINE_LIMIT_MS);
+    handlers().onFinal({ ...final('어제 카페에 갔어요.'), translation: 'to a cafe.' });
+
+    expect(useConversationStore.getState().entries[0]?.translation).toBe(
+      'Yesterday I went to a cafe.',
+    );
   });
 
   it('keeps names and room while the seat is kept', async () => {

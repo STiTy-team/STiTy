@@ -43,6 +43,20 @@ import {
   useConversationStore,
   usePresentingStore,
 } from './conversation-store';
+import {
+  clearLines,
+  closeAllLines,
+  closeLine,
+  CLOSING_LINE_LIMIT_MS,
+  correctedWords,
+  giveUpLine,
+  hearPartial,
+  hearPiece,
+  isEarlyPiece,
+  NO_LIVE_LINES,
+  type LiveLine,
+  type LiveLines,
+} from './live-lines';
 import { planPlayback, sessionRoute } from './playback-policy';
 import { RecordNames } from './record-names';
 import {
@@ -51,6 +65,7 @@ import {
   EMPTY_CONTEXT,
   startingContext,
 } from './speaker-glossary';
+import type { LivePartial } from './transcript';
 import type {
   AudioOutputPort,
   MicrophonePort,
@@ -166,6 +181,8 @@ export class ConversationController {
   private segmentEntries = new Map<string, string>();
   /** Lines shown before their translation, by segment and target, and when. */
   private pendingLines = new Map<string, { entryId: string; shownAt: number }>();
+  private lines: LiveLines = NO_LIVE_LINES;
+  private closingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly audioHint = new AudioHintDisplay(actions.setAudioHint);
   /** The topic and terms the server last got from this conversation. */
   private sentContext: ConversationContext = EMPTY_CONTEXT;
@@ -247,7 +264,7 @@ export class ConversationController {
   pause(): void {
     if (!this.transition('pause')) return;
     this.pausedByBackground = false;
-    this.stopCapture();
+    this.stopCapture({ keepLines: !this.isDemo });
     // A script keeps playing while its session is open, so a paused demo closes it.
     if (this.isDemo) this.closeSession();
   }
@@ -293,6 +310,7 @@ export class ConversationController {
     this.sentContext = EMPTY_CONTEXT;
     this.saveSpeakerNames();
     this.recordNames = null;
+    this.setLines(clearLines(this.lines));
     actions.reset();
     this.transition('ended');
     if (!this.inBackground) this.deps.monitor.start();
@@ -372,7 +390,7 @@ export class ConversationController {
       this.cancelAttempt();
       this.transition('background');
       this.pausedByBackground = true;
-      this.stopCapture();
+      this.stopCapture({ keepLines: phase === 'recording' });
       this.closeSession({ keepFinals: phase === 'recording' });
     } else if (phase === 'paused') {
       this.cancelAttempt();
@@ -523,7 +541,7 @@ export class ConversationController {
   /** The names are saved to the record first; the next ones belong to other labels. */
   private restartSpeakers(): void {
     actions.restartSpeakers();
-    actions.clearLive();
+    this.setLines(clearLines(this.lines));
     this.recordNames = null;
   }
 
@@ -659,12 +677,13 @@ export class ConversationController {
     });
   }
 
-  private stopCapture(): void {
+  /** `keepLines`: the server still sends the finals of what was said before the stop. */
+  private stopCapture({ keepLines = false } = {}): void {
     this.audioHint.clear();
     this.echoGuard.reset();
     this.speech.stop();
     this.microphone.stop();
-    actions.clearLive();
+    this.setLines(keepLines ? closeAllLines(this.lines) : clearLines(this.lines));
     actions.setTalking(false);
   }
 
@@ -702,36 +721,55 @@ export class ConversationController {
       this.session?.sendAudio(silenceFrame(pcm.byteLength));
       return;
     }
-    if (!partial && !speechPending && hasSpeechEnergy(pcm)) actions.markSpeechPending();
+    const expectsWords = !partial || partial.closing;
+    if (expectsWords && !speechPending && hasSpeechEnergy(pcm)) actions.markSpeechPending();
     this.session?.sendAudio(pcm);
   }
 
-  // An empty partial is the server's signal to clear the live line.
-  private handlePartial({
-    text,
-    language,
-    translation,
-    committedTranslation,
-  }: PartialMessage): void {
-    const trimmed = text.trim();
-    const draft = translation?.trim();
-    const committed = committedTranslation?.trim();
-    const prev = useConversationStore.getState().partial;
-    if (!trimmed && !draft && !committed) {
-      actions.setPartial(null);
-      return;
+  private handlePartial(message: PartialMessage): void {
+    const { targetLang } = message;
+    this.setLines(
+      hearPartial(this.lines, {
+        ...message,
+        language: normalizeLanguageCode(message.language || 'auto'),
+        targetLang: targetLang && normalizeLanguageCode(targetLang),
+      }),
+    );
+  }
+
+  private handlePiece(message: FinalMessage): void {
+    const { targetLang, speaker } = message;
+    const language = normalizeLanguageCode(message.language || 'auto');
+    const translation = message.translation.trim();
+    const late = this.pendingLines.get(pendingKeyOf(message));
+    if (late) {
+      actions.continueTranslation(late.entryId, translation);
+    } else {
+      const { state, added } = hearPiece(this.lines, {
+        ...message,
+        language,
+        targetLang: targetLang && normalizeLanguageCode(targetLang),
+      });
+      if (!added) return;
+      this.setLines(state);
     }
-    const nextText = trimmed || prev?.text || '';
-    const nextLang = normalizeLanguageCode(language || prev?.language || 'auto');
-    const nextCommitted =
-      committedTranslation !== undefined ? committed || undefined : prev?.committedTranslation;
-    const nextDraft = translation !== undefined ? draft || undefined : prev?.translation;
-    actions.setPartial({
-      text: nextText,
-      language: nextLang,
-      ...(nextCommitted ? { committedTranslation: nextCommitted } : {}),
-      ...(nextDraft ? { translation: nextDraft } : {}),
-    });
+    if (!message.unclear) this.announceTranslation(language, translation, speaker);
+  }
+
+  private setLines(next: LiveLines): void {
+    this.lines = next;
+    const closing = new Set(next.lines.filter((line) => line.closing).map(({ id }) => id));
+    for (const [id, timer] of this.closingTimers) {
+      if (closing.has(id)) continue;
+      clearTimeout(timer);
+      this.closingTimers.delete(id);
+    }
+    for (const id of closing) {
+      if (this.closingTimers.has(id)) continue;
+      const giveUp = () => this.setLines(giveUpLine(this.lines, id));
+      this.closingTimers.set(id, setTimeout(giveUp, CLOSING_LINE_LIMIT_MS));
+    }
+    actions.setLive(next.lines.map(livePartialOf));
   }
 
   /** A final without a translation is shown as said and isn't spoken. */
@@ -742,22 +780,11 @@ export class ConversationController {
     const unclear = Boolean(message.unclear);
 
     if (!text) {
-      if (translation && (message.commitReason === 'lcp' || message.commitReason === 'early')) {
-        const prev = useConversationStore.getState().partial;
-        const committed = [prev?.committedTranslation, translation].filter(Boolean).join(' ');
-        actions.setPartial({
-          text: prev?.text ?? '',
-          language: prev?.language ?? language,
-          committedTranslation: committed,
-        });
-        if (!unclear) {
-          this.announceTranslation(language, translation, message.speaker);
-        }
-      }
+      if (isEarlyPiece(message)) this.handlePiece(message);
       return;
     }
 
-    const pendingKey = `${message.segmentId}|${message.targetLang ?? ''}`;
+    const pendingKey = pendingKeyOf(message);
     const pending = this.pendingLines.get(pendingKey);
     if (pending) {
       this.pendingLines.delete(pendingKey);
@@ -771,20 +798,20 @@ export class ConversationController {
       return;
     }
 
-    const prevCommitted = useConversationStore.getState().partial?.committedTranslation ?? '';
-    const fullTranslation = [prevCommitted, translation].filter(Boolean).join(' ');
     const segment = `${message.start ?? ''}|${message.end ?? ''}|${language}|${text}`;
     if (this.lastFinal && this.lastFinal.segment === segment) {
       if (translation) actions.appendTranslation(this.lastFinal.entryId, translation);
       if (message.pending) this.awaitTranslation(pendingKey, this.lastFinal.entryId);
       return;
     }
+    const closed = closeLine(this.lines, { ...message, original: text });
+    const corrected = correctedWords(closed.shown, closed.translation);
     this.lastFinal = {
       segment,
       entryId: actions.commit(
         language,
         text,
-        fullTranslation,
+        closed.translation,
         unclear,
         message.speaker?.trim() || undefined,
         {
@@ -792,9 +819,12 @@ export class ConversationController {
             translationLanguage: normalizeLanguageCode(message.targetLang),
           }),
           ...(message.pending && { pending: true }),
+          ...(closed.lineId && { lineId: closed.lineId }),
+          ...(corrected.length > 0 && { corrected }),
         },
       ),
     };
+    this.setLines(closed.state);
     if (message.segmentId) this.segmentEntries.set(message.segmentId, this.lastFinal.entryId);
     if (message.pending) this.awaitTranslation(pendingKey, this.lastFinal.entryId);
     if (this.segmentEntries.size > 200) {
@@ -849,7 +879,7 @@ export class ConversationController {
     actions.setRoster({ hostId, participants });
     if (participants.length > 1) this.invite();
     if (selectMicOff(useConversationStore.getState())) {
-      actions.clearLive();
+      actions.stopWaitingForSpeech();
       actions.setTalking(false);
     }
   }
@@ -898,6 +928,20 @@ export class ConversationController {
     if (plan) this.speech.enqueue({ text: translation, ...plan, ...(speaker && { speaker }) });
   }
 }
+
+const pendingKeyOf = ({ segmentId, targetLang }: FinalMessage): string =>
+  `${segmentId}|${targetLang ?? ''}`;
+
+const livePartialOf = (line: LiveLine): LivePartial => ({
+  lineId: line.id,
+  text: line.text,
+  settledLength: line.settledLength,
+  language: line.language,
+  ...(line.draft && { translation: line.draft }),
+  ...(line.translation && { committedTranslation: line.translation }),
+  ...(line.targetLanguage && { translationLanguage: line.targetLanguage }),
+  ...(line.closing && { closing: true }),
+});
 
 const ROOM_NOT_FOUND = 'conversation_not_found';
 const SERVER_FULL = 'server_full';

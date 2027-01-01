@@ -173,7 +173,10 @@ microphone or a socket open.
    `conversationId` of the record the server writes. `Microphone` then streams 100 ms PCM chunks
    (only while held, with the hold-to-talk add-on), and the output route is set from the mode.
 3. `partial` messages update a dimmed live line (typed out by `useTypewriter`); a `final` takes
-   over that line in place. The server records the same sentence as it sends it; the app never
+   over that line in place. `model/live-lines.ts` holds the rules, with no drawing in it: a `final`
+   without an `original` is an early piece that is kept until the line closes, an empty `partial`
+   only marks a line as finished, and a finished line whose `final` doesn't come within 3.5 s is
+   taken away. The next line can start while the one before still waits for its `final`. The server records the same sentence as it sends it; the app never
    uploads a transcript.
 4. The translation comes from the server and is spoken by `SpeechPlayer` on the route chosen by
    `planPlayback`. A `final` without a translation is shown as said and isn't spoken.

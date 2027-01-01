@@ -24,15 +24,25 @@ export type TranscriptEntry = {
   speakerNumber?: number;
   /** Said before the server's speaker numbers started over; the name, if any, is final. */
   formerSpeaker?: { name?: string };
+  /** The live line it was before, so the screen keeps one place for both. */
+  lineId?: string;
+  /** Negatives and numbers the early translation did not have. */
+  corrected?: string[];
 };
 
 export type LivePartial = {
+  lineId?: string;
   text: string;
+  /** How much of `text` has stopped changing. */
+  settledLength?: number;
   language: string;
   /** Live provisional (replaceable) translation tail while the sentence is still open. */
   translation?: string;
   /** Already-committed mid-sentence translation prefix locked in by the commit controller. */
   committedTranslation?: string;
+  translationLanguage?: string;
+  /** Said to the end; its final is on the way. */
+  closing?: boolean;
 };
 
 /** A setting changed while the conversation was running. */

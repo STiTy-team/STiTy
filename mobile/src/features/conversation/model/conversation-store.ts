@@ -21,6 +21,8 @@ type ConversationState = {
   entries: TranscriptEntry[];
   events: FeedEvent[];
   partial: LivePartial | null;
+  /** Lines said before `partial` whose final is still on its way, oldest first. */
+  closingLines: LivePartial[];
   /** Speech was heard but the server has not answered yet. */
   speechPending: boolean;
   error: ConversationErrorCode | null;
@@ -58,6 +60,7 @@ const INITIAL_STATE: ConversationState = {
   entries: [],
   events: [],
   partial: null,
+  closingLines: [],
   speechPending: false,
   error: null,
   demo: false,
@@ -102,7 +105,6 @@ let nextEntryId = 0;
 let nextEventId = 0;
 
 const set = useConversationStore.setState;
-const get = useConversationStore.getState;
 
 export const conversationActions = {
   /** Clears the conversation's data; the phase is the controller's to change. */
@@ -150,21 +152,24 @@ export const conversationActions = {
   setTopic: (topic: string) => set({ topic: sanitizeTopic(topic) }),
   markSpeechPending: () => set({ speechPending: true }),
   stopWaitingForSpeech: () => set({ speechPending: false }),
-  clearLive: () => set({ partial: null, speechPending: false }),
-  setPartial: (partial: LivePartial | null) => set({ partial, speechPending: false }),
+  setLive: (lines: LivePartial[]) =>
+    set({
+      partial: lines.at(-1) ?? null,
+      closingLines: lines.slice(0, -1),
+      speechPending: false,
+    }),
 
-  /** Adds a committed sentence, taking over the partial bubble when one was showing. */
+  /** Adds a committed sentence; the caller takes its live line away. */
   commit: (
     language: string,
     text: string,
     translation: string,
     unclear = false,
     speaker?: string,
-    translated: Pick<TranscriptEntry, 'translationLanguage' | 'pending'> = {},
+    details: Pick<TranscriptEntry, 'translationLanguage' | 'pending' | 'lineId' | 'corrected'> = {},
   ): string => {
     nextEntryId += 1;
     const id = String(nextEntryId);
-    const fromPartial = get().partial !== null;
     set(({ entries, speakerNumbers, speakerCount }) => {
       const numbers = speaker
         ? numberSpeaker(speakerNumbers, speaker, speakerCount)
@@ -180,15 +185,14 @@ export const conversationActions = {
             language,
             text,
             translation,
-            fromPartial,
+            fromPartial: details.lineId !== undefined,
             time: Date.now(),
             ...(unclear ? { unclear: true } : {}),
             ...(speaker ? { speaker } : {}),
             ...(speakerNumber ? { speakerNumber } : {}),
-            ...translated,
+            ...details,
           },
         ],
-        partial: null,
         speechPending: false,
       };
     });
@@ -219,6 +223,16 @@ export const conversationActions = {
               translation: [entry.translation, translation].filter(Boolean).join(' '),
               ...(unclear ? { unclear: true } : {}),
             },
+      ),
+    })),
+
+  /** An early piece of a line that still waits for the rest. */
+  continueTranslation: (id: string, piece: string): void =>
+    set(({ entries }) => ({
+      entries: entries.map((entry) =>
+        entry.id === id
+          ? { ...entry, translation: [entry.translation, piece].filter(Boolean).join(' ') }
+          : entry,
       ),
     })),
 
