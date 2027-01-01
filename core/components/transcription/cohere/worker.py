@@ -51,7 +51,7 @@ FATAL_CUDA_MARKERS = (
     "context is destroyed",
     "illegal instruction",
 )
-GPU_HANG_TIMEOUT_SEC = 25
+GPU_HANG_TIMEOUT_SEC = 60
 
 
 def is_fatal_cuda_error(exc: BaseException) -> bool:
@@ -197,6 +197,7 @@ class CohereModel:
         from transformers.utils import cached_file
 
         self.torch = torch
+        torch.set_num_threads(1)
         self.model_id = model_id
         self.quant = quant or "none"
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -239,7 +240,6 @@ class CohereModel:
         gc.collect()
         if self.device.startswith("cuda"):
             torch.cuda.empty_cache()
-        torch.set_num_threads(1)
         self._spk_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="spk-embed")
         self.special = set(self.tok.all_special_ids)
         self.eos = self.tok.eos_token_id
