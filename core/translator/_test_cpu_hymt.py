@@ -2,6 +2,7 @@ import json
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from core.errors import ProcessError
@@ -31,6 +32,7 @@ class CpuHyMTEngineTest(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.engine = object.__new__(CpuHyMTEngine)
         self.engine.port = self.server.server_port
+        self.engine.process = SimpleNamespace(poll=lambda: None)
         self.engine.tokenizer = lambda text, add_special_tokens: {"input_ids": [ord(c) for c in text]}
 
     def test_letters_split_over_two_tokens_stay_whole(self):
@@ -57,6 +59,20 @@ class CpuHyMTEngineTest(unittest.TestCase):
         self.pieces, self.status = [], 500
         with self.assertRaises(ProcessError):
             self.engine.generate([1], 96, {2})
+
+    def test_a_server_that_died_is_started_again(self):
+        self.pieces = [{"content": "hi"}, {"content": "", "stop": True}]
+        self.engine.process = SimpleNamespace(poll=lambda: -9, returncode=-9)
+        starts = []
+
+        def start():
+            starts.append(1)
+            self.engine.process = SimpleNamespace(poll=lambda: None)
+
+        self.engine._start = start
+        for _ in range(2):
+            self.assertEqual("".join(map(chr, self.engine.generate([1], 96, {2}))), "hi")
+        self.assertEqual(starts, [1])
 
     def test_without_the_program_it_says_so(self):
         with patch.object(cpu_hymt, "find_program", return_value=None), self.assertRaises(ProcessError):

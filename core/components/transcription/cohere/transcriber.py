@@ -628,7 +628,8 @@ class CohereTranscriber(Transcriber):
             pcm = (np.clip(np.asarray(mic_audio, dtype=np.float32), -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
             reply = await self._send(b"E", struct.pack(">I", len(meta)) + meta + pcm)
         except Exception as exc:
-            log.warning("[BARGEIN] echo barge-in recovery skipped: %s", exc)
+            log.warning("[BARGEIN] echo barge-in recovery skipped: %r", exc)
+            await self.close()
             return None
         text = (reply.get("text") or "").strip()
         if not text:

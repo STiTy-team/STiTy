@@ -2,6 +2,7 @@ import asyncio
 import importlib.util
 import json
 import logging
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -460,6 +461,29 @@ class ReconnectTests(ReconnectBase):
             host.socket.push(type="set_all_mics", canSpeak=True)
             host.socket.push(type="ping")
             await until(lambda: host.of("pong"))
+
+    async def test_finishing_a_recording_does_not_hold_up_other_rooms(self):
+        other = await self.connect()
+        finishing, finish = threading.Event(), threading.Event()
+
+        def close():
+            finishing.set()
+            finish.wait(1)
+
+        recorder = SimpleNamespace(
+            open=lambda *_: SimpleNamespace(
+                message=lambda *_: None, audio=lambda _: None, close=close
+            ),
+            for_room=lambda _: None,
+        )
+        host = await self.connect(recorder=recorder, recording=True)
+        host.socket.push(type="stop")
+        await until(finishing.is_set)
+        other.socket.push(type="ping")
+        await until(lambda: other.of("pong"), 0.5)
+        self.assertFalse(host.task.done())
+        finish.set()
+        await asyncio.wait_for(host.task, 3)
 
     async def test_the_token_reaches_no_recording_log_or_other_person(self):
         recorded, logged = [], []

@@ -24,12 +24,16 @@ MADLAD 를 쓰려면 ASR 쪽 ``--gpu-memory-utilization`` 을 낮춰 자리를 �
 from __future__ import annotations
 
 import asyncio
-import logging
 import re
 import threading
+from contextvars import ContextVar
 from typing import Optional
 
+from core.utils import logging
+
 logger = logging.getLogger(__name__)
+
+_given_up: ContextVar[threading.Event | None] = ContextVar("given_up", default=None)
 
 DEFAULT_MODEL = "facebook/nllb-200-distilled-600M"
 
@@ -557,7 +561,7 @@ class LLMTranslator:
         # 한 줄 더 붙이는 일이 있어 그 인사만 남았다.
         raw_lines = [ln for ln in s.split("\n") if ln.strip()]
         if len(raw_lines) > 1:
-            logger.info(f"[local-translate] multi-line output: {s[:200]!r}")
+            logger.info("[local-translate] multi-line output: %r", logging.said(s))
         lines = [
             ln.strip(" -")
             for ln in raw_lines
@@ -595,6 +599,8 @@ class LLMTranslator:
         if on_delta is not None:
             loop = asyncio.get_running_loop()
             delta_cb = lambda s: loop.call_soon_threadsafe(on_delta, s)
+        given_up = threading.Event()
+        _given_up.set(given_up)
         try:
             extra_kw: dict = {}
             if prefix:
@@ -615,8 +621,9 @@ class LLMTranslator:
                 )
             if not prefix and ctx and len(text) > 30 and len(translated) < 0.3 * len(text):
                 logger.info(
-                    f"[local-translate] suspiciously short with context "
-                    f"({translated[:40]!r} for {len(text)} chars); retrying without"
+                    "[local-translate] suspiciously short with context (%r for %d chars); retrying without",
+                    logging.said(translated),
+                    len(text),
                 )
                 retry_kw: dict = {}
                 if topic:
@@ -634,6 +641,8 @@ class LLMTranslator:
         except Exception as e:
             logger.warning(f"[local-translate] failed: {e!r}")
             return "", src
+        finally:
+            given_up.set()
         return translated, src
 
 
@@ -800,7 +809,10 @@ class HyMTTranslator(LLMTranslator):
             if prefix:
                 return text[len(prefix) :].lstrip() if text.startswith(prefix) else ""
             return text
+        given_up = _given_up.get()
         with self._lock:
+            if given_up is not None and given_up.is_set():
+                return ""
             tok = self._tokenizer
             prompt = self._build_prompt(
                 text, target_code, source_code, context, topic=topic, glossary=glossary

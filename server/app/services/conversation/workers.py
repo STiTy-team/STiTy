@@ -33,6 +33,7 @@ RECOGNIZER_STALL_SEC = 3.0
 RECOGNIZER_BEHIND_SEC = 2.0
 RECOGNIZER_RETRY_SEC = 1.0
 RECOGNIZER_GIVE_UP_SEC = 60.0
+FINISHING_WORKER_SEC = 2.0
 TRANSLATION_LATE_SEC = 2.5
 TRANSLATION_CLOSE_SEC = 2.0
 LAST_CHANCE_SEC = 0.2
@@ -64,7 +65,9 @@ class TranscriptionWorker:
         room_recorder: RoomRecorder | None = None,
         voices: RoomVoices | None = None,
         echo: RoomEcho | None = None,
+        after: "TranscriptionWorker | None" = None,
     ):
+        self._after = after
         self._conversation = conversation
         self._audio = conversation.audio
         self._processor = processor
@@ -133,6 +136,7 @@ class TranscriptionWorker:
                 conversation_id,
                 languages or "any",
             )
+            await self._let_the_one_before_finish()
             async for chunk in self._audio.chunks():
                 stream.audio_position(chunk.start)
                 self._observe(chunk)
@@ -148,7 +152,7 @@ class TranscriptionWorker:
                 METRICS.observe_ms("asr_chunk", (time.perf_counter() - started) * 1000.0)
                 await self._publish(records, chunk.start)
             self._hearing_since = clock.monotonic()
-            await self._publish(await self._processor.finish(), self._audio.seconds)
+            await self._publish(await self._finish(), self._audio.seconds)
         except Exception:
             log.exception("Transcription worker failed for conversation %s", conversation_id)
             self._audio.end()
@@ -159,6 +163,12 @@ class TranscriptionWorker:
                 self._room_recorder.close()
             await self._processor.close()
             log.info("Stopped transcription worker for conversation %s", conversation_id)
+
+    async def _let_the_one_before_finish(self) -> None:
+        """Its last lines were said first, so they have to come first."""
+        before, self._after = self._after, None
+        if before is not None:
+            await asyncio.wait({before._task}, timeout=FINISHING_WORKER_SEC)
 
     async def _hear(self, chunk: MultiChannelAudio) -> list:
         """One failure loses at most this chunk; a recognizer that stays broken ends the room."""
@@ -174,6 +184,20 @@ class TranscriptionWorker:
             return []
         self._failing_since = None
         return records
+
+    async def _finish(self) -> list:
+        """A recognizer that fails here is asked once more: it can still give the words it has."""
+        try:
+            return await self._processor.finish()
+        except Exception:
+            METRICS.inc("stity_recognizer_failures_total")
+            log.exception("Recognizer failed at the end of conversation %s", self._conversation.id)
+        await asyncio.sleep(RECOGNIZER_RETRY_SEC)
+        try:
+            return await self._processor.finish()
+        except Exception:
+            log.exception("The last words of conversation %s are lost", self._conversation.id)
+            return []
 
     def _observe(self, chunk: MultiChannelAudio) -> None:
         """What's kept about each client is optional: a failure here never reaches transcription."""
@@ -327,6 +351,9 @@ class WaitingLines:
 
     def __len__(self) -> int:
         return len(self._lines)
+
+    def __contains__(self, event: ConversationEvent) -> bool:
+        return event.segment.number in self._lines
 
     @property
     def seconds(self) -> float:
@@ -510,7 +537,10 @@ class TranslationWorker:
             self._waiting.add(event)
 
     def _is_wanted(self, event: ConversationEvent) -> bool:
-        return self._conversation.wants_translation(event.record.language, into=self._lang)
+        """A line wanted when it was said stays wanted, whatever languages are chosen after it."""
+        return event in self._waiting or self._conversation.wants_translation(
+            event.record.language, into=self._lang
+        )
 
     def _announce_late(self, event: ConversationEvent) -> None:
         METRICS.inc("stity_translations_late_total")

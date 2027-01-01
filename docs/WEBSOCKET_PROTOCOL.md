@@ -20,7 +20,9 @@ The contract between the conversation server (`server/`, message models in
 | `end_line` | — | The talk button was released or the talk paused: the open line is finished with silence, unless someone else is being heard. Only if `ready` had `endsLines` |
 | `stop_speaking` | — | Drop everything this client asked to hear, waiting or in progress |
 | `ping` | — | Answered at once with `pong`, even while an earlier message is still being handled |
-| `log` / `tts_log` | — | Client-side telemetry appended to server logs |
+| `set_mic` | `participantId`, `canSpeak` | Host only: let one person speak, or not |
+| `set_all_mics` | `canSpeak` | Host only: the same for everyone, including those who join later |
+| `remove_participant` | `participantId` | Host only: remove one person from the room |
 
 ## Server → Client
 
@@ -37,7 +39,8 @@ The contract between the conversation server (`server/`, message models in
 | `partial` | `text`, `language`, `seq`, `translation`?, `committedTranslation`?, `targetLang`? | Uncommitted text so far; the next `partial` or `final` replaces it. An empty one with no `final` before it means the line was dropped. The last three come together, see [Translation of an open line](#translation-of-an-open-line) |
 | `final` | `segmentId`, `start`, `end`, `original`, `translation`, `language`, `targetLang`, `commitReason`, `unclear`, `pending`?, `speaker`?, `sources` | Committed segment, one per requested target. `unclear` marks a line that may be misheard. `speaker` is the server's label when it separates speakers. `sources` is `[{"participantId", "share"}]`: how much of the sound each phone carried, loudest first |
 | `fold` | `segmentId`, `targetLang`, `original`, `replacement` | A brig pipeline retracts a duplicate: the `final` with that `segmentId` shrinks to `replacement`, or disappears when `replacement` is empty |
-| `audio_hint` | `hint` | This phone's microphone: `move_closer`, `audio_clipping`, or `""` when it is fine again. Each hint is sent once per conversation, and only if the server has hints on |
+| `room` | `hostId`, `participants` | Who is in the room, after each change: `[{"id", "number", "canSpeak"}]` |
+| `audio_hint` | `hint` | This phone's microphone: `move_closer`, `audio_clipping`, or `""` when it is fine again. Each hint is sent once per conversation |
 
 `topic` (up to 120 characters) and `glossary` (up to 32 terms of 48, `"term"` or `"term=translation"`)
 belong to the whole room and guide its translations; `""` and `[]` clear them. Only the host's count;
@@ -115,8 +118,8 @@ microphones hear with what it sent, so if `ready` had `hurries`, send `hurried` 
 numbers are samples of the chunk: `step` samples were played from each of `starts`, then everything after the last
 step up to `end`. Without `hurries`, play the audio as it came.
 
-`speaker` is the label from `final`. It picks a voice like that speaker's when the server has speaker
-matching on and has heard them; otherwise the default voice is used.
+`speaker` is the label from `final`. It picks a voice like that speaker's when the server
+has heard them; otherwise the default voice is used.
 
 ## Languages and segments
 
@@ -164,5 +167,5 @@ and may later send `fold` for a `final` whose text turned out to be a verbatim d
 transcript (the transcript usually lands about a second after the adapter). The client edits that
 one committed line and nothing else; the same text stays visible as the transcription-pane `final`.
 
-`commitReason`: `seg` (SEG token), `vad` (silence), `dot` (sentence-ending punctuation), `always` (every chunk), `finish` (stream ended), `lcp` and `early` (a piece of an open line's translation), `overlap` (a second person talking at the same time, as a line of its own) — the pipeline's commit triggers decide which appear.
+`commitReason`: `seg` (SEG token), `vad` (silence), `dot` (sentence-ending punctuation), `always` (every chunk), `finish` (stream ended), `lcp` and `early` (a piece of an open line's translation), `overlap` (a second person talking at the same time, as a line of its own), `bargein` (what a person said over our own voice) — the pipeline's commit triggers decide which appear.
 

@@ -39,26 +39,31 @@ def free_port() -> int:
 
 
 class CpuHyMTEngine:
+    process: subprocess.Popen | None = None
+
     def __init__(self, model_name: str, *, threads: int = THREADS):
         from huggingface_hub import hf_hub_download
         from transformers import AutoTokenizer
 
-        program = find_program()
-        if program is None:
+        if find_program() is None:
             raise ProcessError("llama-server is not installed")
-        weights = hf_hub_download(*GGUF_FILES[model_name])
+        self.weights = hf_hub_download(*GGUF_FILES[model_name])
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
+        self.threads = threads
+        atexit.register(self.close)
+        self._start()
+
+    def _start(self) -> None:
         self.port = free_port()
         self.log_path = Path(tempfile.gettempdir()) / f"cpu-translator-{self.port}.log"
         with open(self.log_path, "wb") as log_file:
             self.process = subprocess.Popen(
-                [program, "-m", weights, "--host", "127.0.0.1", "--port", str(self.port),
-                 "-t", str(threads), "-ngl", "0", "-c", str(CONTEXT_TOKENS), "-np", "1", "--no-webui"],
+                [find_program(), "-m", self.weights, "--host", "127.0.0.1", "--port", str(self.port),
+                 "-t", str(self.threads), "-ngl", "0", "-c", str(CONTEXT_TOKENS), "-np", "1", "--no-webui"],
                 stdout=log_file,
                 stderr=subprocess.STDOUT,
                 preexec_fn=_die_with_parent,
             )
-        atexit.register(self.close)
         try:
             self._wait_ready()
         except Exception:
@@ -90,6 +95,9 @@ class CpuHyMTEngine:
             connection.close()
 
     def generate(self, prompt_ids: list[int], max_new_tokens: int, eos_ids: set[int], on_token=None) -> list[int]:
+        if self.process.poll() is not None:
+            logger.warning("[local-translate] the CPU translator died (code %s); starting it again", self.process.returncode)
+            self._start()
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=REPLY_SEC)
         text = ""
         try:
@@ -123,5 +131,5 @@ class CpuHyMTEngine:
         return self.tokenizer(text, add_special_tokens=False)["input_ids"]
 
     def close(self) -> None:
-        if self.process.poll() is None:
+        if self.process is not None and self.process.poll() is None:
             self.process.terminate()

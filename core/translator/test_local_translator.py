@@ -1,5 +1,7 @@
 import asyncio
+import threading
 import unittest
+from types import SimpleNamespace
 
 from core.translator.local_translator import (
     HyMTTranslator,
@@ -9,6 +11,56 @@ from core.translator.local_translator import (
     guess_lang_code,
     make_translator,
 )
+
+
+class GivenUpTest(unittest.TestCase):
+    def test_a_translation_nobody_waits_for_is_not_made(self):
+        translator, free, made = HyMTTranslator(quant="cpu_q4"), threading.Event(), []
+
+        def generate(prompt_ids, *_, **__):
+            made.append(prompt_ids)
+            free.wait(2)
+            return prompt_ids
+
+        translator._ensure_loaded = lambda: None
+        translator._fast_engine = SimpleNamespace(generate=generate)
+        translator._eos_ids = set()
+        translator._build_prompt = lambda text, *_, **__: text
+        translator._tokenizer = type(
+            "Tokenizer",
+            (),
+            {
+                "__call__": lambda _, text, **__: {"input_ids": text},
+                "decode": lambda _, ids, **__: ids,
+            },
+        )()
+
+        async def run():
+            waiting = [
+                asyncio.create_task(translator.translate(f"Line {i}.", "ko", "en")) for i in range(4)
+            ]
+            await asyncio.sleep(0.1)
+            for task in waiting:
+                task.cancel()
+            await asyncio.gather(*waiting, return_exceptions=True)
+            last = asyncio.create_task(translator.translate("Last.", "ko", "en"))
+            await asyncio.sleep(0.05)
+            free.set()
+            return await last
+
+        self.assertEqual(asyncio.run(run()), ("Last.", "en"))
+        self.assertEqual(len(made), 2)
+        self.assertEqual(made[-1], "Last.")
+
+
+class LogTest(unittest.TestCase):
+    def test_what_was_said_stays_out_of_the_log(self):
+        translator = HyMTTranslator()
+        translator._translate_sync = lambda *_, **__: "secret"
+        said = "This line is long enough to be tried a second time."
+        with self.assertLogs("core.translator.local_translator", "INFO") as logs:
+            asyncio.run(translator.translate(said, "ko", "en", ["Before."]))
+        self.assertNotIn("secret", "".join(logs.output))
 
 
 class GuessLangTest(unittest.TestCase):

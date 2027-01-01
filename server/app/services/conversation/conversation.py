@@ -323,7 +323,9 @@ class ConversationService:
                     room_recorder=self._recorder.for_room(conversation) if self._recorder else None,
                     voices=conversation.voices,
                     echo=conversation.echo,
+                    after=conversation.finishing_worker,
                 )
+                conversation.finishing_worker = None
             conversation.open_channel(participant)
 
     async def start_translators(self, conversation: Conversation, reads: set[str]) -> None:
