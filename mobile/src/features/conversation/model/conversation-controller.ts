@@ -64,7 +64,7 @@ import {
   type LiveLine,
   type LiveLines,
 } from './live-lines';
-import { HeldAudio } from './held-audio';
+import { HeldAudio, SentAudio } from './held-audio';
 import { LanguageSuggester } from './language-suggestion';
 import { NOT_READY } from './live-space';
 import { planPlayback, sessionRoute } from './playback-policy';
@@ -212,6 +212,8 @@ export class ConversationController {
   private lastHeardAt = 0;
   private closingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly heldAudio = new HeldAudio();
+  private readonly sentAudio = new SentAudio();
+  private unheardAudio: ArrayBuffer[] = [];
   private readonly silentMicrophone = new SilentMicrophone((silent) =>
     this.audioHint.receive(silent ? 'mic_silent' : ''),
   );
@@ -336,9 +338,26 @@ export class ConversationController {
     actions.setReady({ server: true });
   }
 
+  private sendAudio(pcm: ArrayBuffer): void {
+    if (!this.session) return;
+    this.session.sendAudio(pcm);
+    this.sentAudio.add(pcm);
+  }
+
+  private sendMissedAudio(): void {
+    const unheard = this.sendsMissedAudio(useConversationStore.getState()) ? this.unheardAudio : [];
+    this.unheardAudio = [];
+    if (!this.heldAudio.hasSpeech && !unheard.some(hasSpeechEnergy)) {
+      this.heldAudio.clear();
+      return;
+    }
+    unheard.forEach((pcm) => this.sendAudio(pcm));
+    this.sendHeldAudio();
+  }
+
   private sendHeldAudio(): void {
     if (this.heldAudio.hasSpeech) actions.markSpeechPending();
-    this.heldAudio.release((pcm) => this.session?.sendAudio(pcm));
+    this.heldAudio.release((pcm) => this.sendAudio(pcm));
   }
 
   pause(): void {
@@ -668,6 +687,8 @@ export class ConversationController {
       this.linesBeforeChange.clear();
       this.connectedAt = Date.now();
       this.takeSeat(session);
+      this.unheardAudio = session.resumed ? this.sentAudio.after(session.audioReceived) : [];
+      this.sentAudio.restart(session.audioReceived);
       if (canSetContext) this.sentContext = context;
       const { conversationId } = useConversationStore.getState();
       actions.setConversationId(session.conversationId ?? conversationId);
@@ -741,8 +762,7 @@ export class ConversationController {
         this.finishAttempt(attempt);
         this.transition('started');
         this.closeGap();
-        if (this.heldAudio.hasSpeech) this.sendHeldAudio();
-        else this.heldAudio.clear();
+        this.sendMissedAudio();
         return;
       } catch (error) {
         if (attempt.cancelled) return;
@@ -903,13 +923,12 @@ export class ConversationController {
   }
 
   /** In a shared room the other phones heard it, and sound sent late would lag behind theirs. */
+  private sendsMissedAudio(state: ConversationState): boolean {
+    return !selectInRoom(state) && !selectMicOff(state) && !this.deps.preferences().holdToTalk;
+  }
+
   private holdsReconnectAudio(state: ConversationState): boolean {
-    return (
-      state.phase === 'reconnecting' &&
-      !selectInRoom(state) &&
-      !selectMicOff(state) &&
-      !this.deps.preferences().holdToTalk
-    );
+    return state.phase === 'reconnecting' && this.sendsMissedAudio(state);
   }
 
   private holdReconnectAudio(pcm: ArrayBuffer): void {
@@ -936,19 +955,25 @@ export class ConversationController {
       this.lastHeardAt > 0 && this.lastSpokeAt - this.lastHeardAt > UNANSWERED_SPEECH_MS;
     const now = Date.now();
     this.gap ??= {
-      startedAt: unanswered ? Math.max(this.lastHeardAt, now - LONGEST_UNSEEN_LOSS_MS) : now,
-      spoke: unanswered,
+      lostAt: now,
+      spoke: false,
+      unansweredSince: unanswered ? Math.max(this.lastHeardAt, now - LONGEST_UNSEEN_LOSS_MS) : null,
     };
   }
 
   private closeGap(): void {
     const { gap } = this;
     this.gap = null;
-    if (!gap?.spoke) return;
+    if (!gap) return;
+    const isSentAgain =
+      this.session?.resumed && this.sendsMissedAudio(useConversationStore.getState());
+    const unansweredSince = isSentAgain ? null : gap.unansweredSince;
+    if (!gap.spoke && unansweredSince === null) return;
+    const startedAt = unansweredSince ?? gap.lostAt;
     const now = Date.now();
     const heldMs = this.heldAudio.durationMs;
     const to = elapsedMsOf(useConversationStore.getState(), now) - heldMs;
-    const from = Math.max(0, to - Math.max(0, now - heldMs - gap.startedAt));
+    const from = Math.max(0, to - Math.max(0, now - heldMs - startedAt));
     const change = { kind: 'gap' as const, from: toSeconds(from), to: toSeconds(to) };
     this.gapTimer = setTimeout(() => actions.recordChange(change), GAP_MARK_DELAY_MS);
   }
@@ -985,13 +1010,13 @@ export class ConversationController {
       return;
     }
     if (action === 'suppress') {
-      this.session?.sendAudio(silenceFrame(pcm.byteLength));
+      this.sendAudio(silenceFrame(pcm.byteLength));
       return;
     }
     if (action === 'barge_in' && playingOnSpeaker) this.speech.stop();
     const expectsWords = !partial || partial.closing;
     if (expectsWords && !speechPending && hasSpeechEnergy(pcm)) actions.markSpeechPending();
-    this.session?.sendAudio(pcm);
+    this.sendAudio(pcm);
   }
 
   private clearHints(): void {
@@ -1007,7 +1032,7 @@ export class ConversationController {
   private sendUndecided(spoken: boolean): void {
     const pcm = this.undecided;
     this.undecided = null;
-    if (pcm) this.session?.sendAudio(spoken ? pcm : silenceFrame(pcm.byteLength));
+    if (pcm) this.sendAudio(spoken ? pcm : silenceFrame(pcm.byteLength));
   }
 
   private languagesWanted(): SessionLanguages {
@@ -1319,7 +1344,7 @@ type HeardTranslation = {
 const lineKeyOf = (entryId: string): string =>
   useConversationStore.getState().entries.find(({ id }) => id === entryId)?.lineId ?? entryId;
 
-type Gap = { startedAt: number; spoke: boolean };
+type Gap = { lostAt: number; spoke: boolean; unansweredSince: number | null };
 
 const toSeconds = (ms: number): number => Math.floor(ms / 1_000);
 

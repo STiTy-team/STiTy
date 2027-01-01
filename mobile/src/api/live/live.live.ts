@@ -53,6 +53,7 @@ export const createLiveSession = (
         endsLines: ready.endsLines,
         resumeToken: ready.resumeToken,
         resumed: ready.resumed,
+        audioReceived: ready.audioReceived,
         get isOpen() {
           return session.isOpen;
         },

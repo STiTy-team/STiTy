@@ -171,6 +171,7 @@ class ConversationWebSocketConnectionHandler(WebSocketConnectionHandler[ClientMe
                         shortens=self.service.shortener.ready,
                         resume_token=self.session.resume_token,
                         resumed=self.session.resumed,
+                        audio_received=self.session.participant.audio_received,
                     )
                 case RoomChanged():
                     yield RoomMessage.of(event)

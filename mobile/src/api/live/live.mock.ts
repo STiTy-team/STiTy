@@ -67,6 +67,7 @@ const createScriptedLive = ({ script, timing, mocked }: ScriptedOptions): LiveAp
         endsLines: false,
         resumeToken: null,
         resumed: true,
+        audioReceived: 0,
         get isOpen() {
           return open;
         },

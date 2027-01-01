@@ -277,6 +277,7 @@ class ReadyMessage(Message):
     ends_lines: bool = True
     resume_token: str | None = Field(default=None, repr=False)
     resumed: bool = False
+    audio_received: int = 0
 
 
 class CapacityMessage(Message):

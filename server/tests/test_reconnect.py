@@ -183,6 +183,21 @@ class ReconnectTests(ReconnectBase):
         await until(lambda: back.lines)
         self.assertIsNone(back.socket.closed)
 
+    async def test_it_learns_how_much_of_its_sound_arrived(self):
+        host = await self.connect()
+        self.assertEqual(host.ready["audioReceived"], 0)
+        host.socket.push_audio(3)
+        await until(lambda: host.of("partial"))
+        arrived = self.room(host).participants[host.ready["participantId"]].audio_received
+        self.assertGreater(arrived, 0)
+        await self.dropped(host)
+        back = await self.come_back(host)
+        self.assertEqual(back.ready["audioReceived"], arrived)
+        back.socket.push_audio(3)
+        await until(lambda: back.of("partial"))
+        again = await self.come_back(back)
+        self.assertEqual(again.ready["audioReceived"], 2 * arrived)
+
     async def test_an_old_connection_stuck_sending_does_not_hold_the_seat(self):
         host = await self.connect()
         host.socket.stuck = True

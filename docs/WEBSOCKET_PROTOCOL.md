@@ -27,7 +27,7 @@ The contract between the conversation server (`server/`, message models in
 | `type` | Key fields | Purpose |
 |---|---|---|
 | `hello` | `message`, `serverConfig`, `build` | Connected. `build` is the commit the server runs, with `+` if its files were edited since |
-| `ready` | `message`, `conversationId`, `participantId`, `speech`, `shortens`, `hurries`, `endsLines`, `resumeToken`, `resumed` | Streaming initialized. `speech` is true when the server can answer `speak`, `shortens` when it can answer `shorten`, `hurries` when it takes `hurried`, `endsLines` when it takes `end_line`; for the last two see [Reconnecting](#reconnecting) |
+| `ready` | `message`, `conversationId`, `participantId`, `speech`, `shortens`, `hurries`, `endsLines`, `resumeToken`, `resumed`, `audioReceived` | Streaming initialized. `speech` is true when the server can answer `speak`, `shortens` when it can answer `shorten`, `hurries` when it takes `hurried`, `endsLines` when it takes `end_line`; for the last two see [Reconnecting](#reconnecting) |
 | `pong` | — | Answer to `ping` |
 | `capacity` | `active`, `max` | Rooms open now and the most this server opens (`STITY_ROOMS__MAX_OPEN`). Sent only with a limit, and only to a connection that has not sent `start`: once after `hello`, then whenever the server becomes full or stops being full. On a full server a `start` that would open a room is refused with 4429 `server_full`; joining an open room and taking a seat back still work |
 | `speech` | `utteranceId`, `seq`, `last`, `text`, `sampleRate`, `audio` | One spoken clause: base64 mono s16le at `sampleRate` (24000). Sent only to the client that asked |
@@ -73,9 +73,10 @@ cases are refused instead, for as long as the seat would have been kept: the hos
 
 `stop` always gives the seat up at once, so a room ends the moment its host sends it. A host who is only
 away keeps the room open for the others; if they don't return in time, the person who has been there
-longest becomes the host (`hostId` in `room`), and the room ends only if nobody is there. Audio recorded while disconnected may be
-sent once the seat is back, faster than real time (at most 30 s waits). The app does so only for a phone used alone:
-in a shared room old sound would lag behind the other phones. A line cut off by the drop is finished as if the person had fallen silent, translated, and sent
+longest becomes the host (`hostId` in `room`), and the room ends only if nobody is there. `audioReceived` in
+`ready` is how many bytes of sound arrived on this seat so far, over all its connections. A client may send the rest,
+and what it recorded while disconnected, faster than real time (at most 30 s waits). The app does so only for a phone
+used alone: in a shared room old sound would lag behind the other phones. A line cut off by the drop is finished as if the person had fallen silent, translated, and sent
 to everyone; those who are away get it when they return.
 
 The token belongs in `start` only. Don't show it, log it or put it in an address: whoever has it can take the

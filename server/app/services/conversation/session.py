@@ -121,7 +121,10 @@ class ConversationSession:
 
     async def audio(self, pcm: bytes) -> None:
         conversation = self._started()
-        if self.replaced or not self.participant.can_speak:
+        if self.replaced:
+            return
+        self.participant.audio_received += len(pcm)
+        if not self.participant.can_speak:
             return
         if self.participant.channel is None:
             await self._service.open_channel(conversation, self.participant)

@@ -80,6 +80,7 @@ const fakeSession = (conversationId: string | null, roomCode: string | null): Fa
     endsLines: true,
     resumeToken: null,
     resumed: false,
+    audioReceived: 0,
     speak: jest.fn(),
     shorten: jest.fn(),
     hurried: jest.fn(),
@@ -2368,6 +2369,23 @@ describe('a lost connection to a server that keeps seats', () => {
       sendChunk(loud);
       await after(1_000);
       expect(session().sendAudio.mock.calls).toEqual([[loud], [loud]]);
+      await after(GAP_MARK_DELAY_MS);
+      expect(marks()).toEqual([]);
+    });
+
+    it('sends again what the server never got before the loss was noticed', async () => {
+      const { lose, after, sendChunk, openSession, session } = await begin({}, newRoom());
+      const open = openSession.getMockImplementation()!;
+      const numbered = [1, 2, 3, 4].map((value) => new Int16Array(160).fill(12_000 + value).buffer);
+      numbered.slice(0, 3).forEach(sendChunk);
+      openSession.mockImplementationOnce(async (options) =>
+        Object.assign(await open(options), { audioReceived: 320 }),
+      );
+      await after(4_000);
+      lose();
+      sendChunk(numbered[3]!);
+      await after(0);
+      expect(session().sendAudio.mock.calls.map(([pcm]) => pcm)).toEqual(numbered.slice(1));
       await after(GAP_MARK_DELAY_MS);
       expect(marks()).toEqual([]);
     });

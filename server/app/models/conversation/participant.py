@@ -53,6 +53,7 @@ class Participant:
     speaker_names: dict[str, str] = field(default_factory=dict, repr=False)
     away: bool = False
     heard_at: float = float("-inf")
+    audio_received: int = 0
     delivery: "Delivery" = field(init=False)
     _lines: deque[object] = field(
         default_factory=lambda: deque(maxlen=RESENT_LINES), init=False, repr=False

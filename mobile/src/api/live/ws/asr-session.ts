@@ -58,6 +58,7 @@ type SessionReady = {
   endsLines: boolean;
   resumeToken: string | null;
   resumed: boolean;
+  audioReceived: number;
 };
 
 export class SessionOpenError extends Error {}
@@ -120,6 +121,7 @@ export class AsrSession {
                 endsLines: message.endsLines,
                 resumeToken: message.resumeToken,
                 resumed: message.resumed,
+                audioReceived: message.audioReceived,
               });
               return;
             case 'partial':

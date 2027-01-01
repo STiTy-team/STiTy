@@ -3,7 +3,43 @@ import { hasSpeechEnergy } from '@/services/audio/speech-energy';
 
 export const HELD_AUDIO_MS = 20_000;
 
+/** A dead connection is noticed after 8 s at the latest; the server lets 30 s wait in all. */
+const KEPT_SENT_MS = 9_000;
+
 const BYTES_PER_MS = (AUDIO_FORMAT.sampleRate * 2) / 1_000;
+
+/** The newest sound that was sent, in case it never arrived. */
+export class SentAudio {
+  private chunks: ArrayBuffer[] = [];
+  private bytes = 0;
+  private start = 0;
+
+  /** A connection begins: the server has `received` bytes so far. */
+  restart(received: number): void {
+    this.chunks = [];
+    this.bytes = 0;
+    this.start = received;
+  }
+
+  add(pcm: ArrayBuffer): void {
+    this.chunks.push(pcm);
+    this.bytes += pcm.byteLength;
+    while (this.bytes > KEPT_SENT_MS * BYTES_PER_MS) {
+      const { byteLength } = this.chunks.shift()!;
+      this.bytes -= byteLength;
+      this.start += byteLength;
+    }
+  }
+
+  after(received: number): ArrayBuffer[] {
+    let position = this.start;
+    return this.chunks.filter(({ byteLength }) => {
+      const arrived = position < received;
+      position += byteLength;
+      return !arrived;
+    });
+  }
+}
 
 export class HeldAudio {
   private chunks: ArrayBuffer[] = [];
