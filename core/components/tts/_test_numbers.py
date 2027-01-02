@@ -16,6 +16,7 @@ class NumberTests(unittest.TestCase):
                 "It costs $1,250.50.": "It costs one thousand two hundred fifty point five zero dollars.",
                 "3,400,000 people": "three million four hundred thousand people",
                 "₩5,000, please": "five thousand won, please",
+                "¥10,000": "ten thousand yen",
                 "$3.5 million": "three point five million dollars",
                 "$50": "50 dollars",
                 "10~15%": "10 to fifteen percent",

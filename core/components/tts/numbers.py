@@ -2,8 +2,8 @@ import re
 from decimal import Decimal
 
 CURRENCY = {
-    "en": {"$": "dollars", "₩": "won", "€": "euros", "£": "pounds"},
-    "ko": {"$": "달러", "₩": "원", "€": "유로", "£": "파운드"},
+    "en": {"$": "dollars", "₩": "won", "€": "euros", "£": "pounds", "¥": "yen"},
+    "ko": {"$": "달러", "₩": "원", "€": "유로", "£": "파운드", "¥": "엔"},
 }
 RANGE_WORD = {"en": " to ", "ko": "에서 "}
 SPELLED_FROM = 1000
@@ -27,7 +27,7 @@ EN_SCALES_RE = re.compile(r"^\s+(?:thousand|million|billion|trillion)\b", re.IGN
 _INTEGER = r"(?:\d{1,3}(?:,\d{3})+|\d+)"
 _RANGE_RE = re.compile(r"(?<=\d)\s*[~〜～–]\s*(?=\d)")
 _CURRENCY_RE = re.compile(
-    rf"([$₩€£])\s?({_INTEGER}(?:\.\d+)?)(?![\d,.]*\d)((?:\s(?:thousand|million|billion|trillion)\b|\s?[천만억조]+|(?:[Bb]n|[KkMmBb])(?![A-Za-z]))?)(?![A-Za-z]|-\d)"
+    rf"([$₩€£¥])\s?({_INTEGER}(?:\.\d+)?)(?![\d,.]*\d)((?:\s(?:thousand|million|billion|trillion)\b|\s?[천만억조]+|(?:[Bb]n|[KkMmBb])(?![A-Za-z]))?)(?![A-Za-z]|-\d)"
 )
 _NUMBER_RE = re.compile(rf"(?<![A-Za-z\d.,:/-])({_INTEGER})(\.\d+)?(?![A-Za-z\d]|[,:/-]\d|\.\d)(\s?%)?")
 

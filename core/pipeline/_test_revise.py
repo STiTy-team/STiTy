@@ -126,6 +126,37 @@ class PureReviseLogicTest(unittest.TestCase):
             ["다음", "주로", "미뤄야", "해요."],
         )
 
+    def test_gram1_rejects_ellipsis_and_filler_pieces_and_softens_unfinished_period(self):
+        from core.pipeline.commit_controller import soften_unfinished_period
+
+        # Ellipsis / em-dash are not clause ends
+        d1 = ["Cantonese,", "just", "a", "few...", "words", "I", "can", "say"]
+        d2 = ["Cantonese,", "just", "a", "few...", "words", "I", "can", "say", "now"]
+        self.assertEqual(
+            next_commit_tokens([d1, d2], [], agree_k=2, mask_k=2, min_emit=3, clause_snap=True),
+            [],
+        )
+        # Filler-only pieces are held
+        f1 = ["Yeah", "yeah", "yeah.", "For", "Cantonese"]
+        f2 = ["Yeah", "yeah", "yeah.", "For", "Cantonese", "I"]
+        self.assertEqual(
+            next_commit_tokens([f1, f2], [], agree_k=2, mask_k=2, min_emit=3, clause_snap=True),
+            [],
+        )
+        # Premature full stop on unfinished source becomes comma; abbreviations and finished sentences stay
+        self.assertEqual(
+            soften_unfinished_period(["I", "learned", "Korean."], "한국어 배우고 있는데", "en"),
+            ["I", "learned", "Korean,"],
+        )
+        self.assertEqual(
+            soften_unfinished_period(["I", "learned", "Korean."], "한국어 배웠어요.", "en"),
+            ["I", "learned", "Korean."],
+        )
+        self.assertEqual(
+            soften_unfinished_period(["Call", "Dr."], "의사 선생님", "en"),
+            ["Call", "Dr."],
+        )
+
 
 class _Recognizer:
     """Hands out one list of records per chunk; a tuple is (confirmed words, pending words)."""

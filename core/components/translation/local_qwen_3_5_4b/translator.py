@@ -39,7 +39,7 @@ def ends_a_sentence(text: str) -> bool:
 
 def unwrap_outer_quotes(text: str) -> str:
     s = text.strip()
-    if len(s) >= 2 and s[0] == '"' and s[-1] == '"' and s[1:-1].count('"') % 2 == 0:
+    if len(s) >= 2 and s[0] == '"' and s[-1] == '"' and '"' not in s[1:-1]:
         return s[1:-1].strip()
     return s
 

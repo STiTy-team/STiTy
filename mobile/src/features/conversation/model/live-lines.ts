@@ -80,7 +80,23 @@ const oneSpaced = (text: string): string => text.trim().replace(/\s+/g, ' ');
 const pieceKeyOf = ({ segmentId, start, end, translation }: HeardPiece): string =>
   JSON.stringify([segmentId, start, end, translation.trim()]);
 
-const joinWords = (...parts: string[]): string => parts.filter(Boolean).join(' ');
+const KO_BARE_PARTICLE =
+  /^(?:을|를|은|는|에서|으로|부터|까지|한테|에게|께|처럼|보다|에|의)(?=\s|[.,!?;:]|$)/;
+
+const joinWords = (...parts: string[]): string => {
+  let out = '';
+  for (const part of parts) {
+    if (!part) continue;
+    if (!out) {
+      out = part;
+    } else if (/[\uac00-\ud7a3]$/.test(out) && KO_BARE_PARTICLE.test(part)) {
+      out += part;
+    } else {
+      out += ` ${part}`;
+    }
+  }
+  return out;
+};
 
 const startsWithWords = (text: string, start: string): boolean =>
   `${text} `.startsWith(`${start} `);

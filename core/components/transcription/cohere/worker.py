@@ -434,7 +434,9 @@ class CohereModel:
         lang_logits = getattr(self.fast_engine, "last_lang_logits", None)
         if lang_logits is not None:
             lp_full = self.torch.nn.functional.log_softmax(lang_logits.float(), dim=-1)
-            raw_logprobs = {code: float(lp_full[tid]) for code, tid in lang_id_map.items()}
+            codes = list(lang_id_map.keys())
+            tids = [lang_id_map[c] for c in codes]
+            raw_logprobs = dict(zip(codes, lp_full[tids].tolist()))
         else:
             raw_logprobs = self.fast_engine.language_logprobs(ck_list, cv_list, self._prompt_head, lang_id_map)
         spk_vec = None

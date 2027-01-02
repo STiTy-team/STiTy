@@ -337,6 +337,14 @@ describe('a line translated into two languages', () => {
     const closed = closeLine(state, { original: 'x', translation: 'First', segmentId: '1' });
     expect(closed).toMatchObject({ translation: 'First', state });
   });
+
+  it('joins a Korean continuation starting with a bare particle without inserting a space', () => {
+    const state = [
+      into('ko', '좋은 서비스', '1', '1'),
+      into('ko', '를 제공합니다.', '1', '2'),
+    ].reduce((lines, message) => hearPiece(lines, message).state, NO_LIVE_LINES);
+    expect(texts(state.lines[0]!)).toEqual({ ko: ['좋은 서비스를 제공합니다.', ''] });
+  });
 });
 
 describe('closing a line', () => {

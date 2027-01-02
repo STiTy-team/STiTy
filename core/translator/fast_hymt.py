@@ -15,8 +15,10 @@ import torch.nn.functional as F
 log = logging.getLogger(__name__)
 
 FP8_MAX = 448.0
+W8A16_MAX_M = 96
 _TRITON_LOCK = threading.Lock()
 _TRITON_FP8_GEMV = None
+_TRITON_FP8_W8A16 = None
 _TRITON_FP8_QUANT = None
 _TRITON_GQA_DECODE = None
 _SM89_CACHE: dict[int, bool] = {}
@@ -403,14 +405,95 @@ def quantize_rowwise_fp8(w: torch.Tensor, device: str, chunk_rows: int = 16384) 
     return w_q, scale
 
 
+def _make_triton_fp8_w8a16():
+    import triton
+    import triton.language as tl
+
+    @triton.jit
+    def _hymt_fp8_w8a16_kernel(
+        x_ptr, w_ptr, s_ptr, y_ptr,
+        M, N, K,
+        stride_xm, stride_xk,
+        stride_wn, stride_wk,
+        stride_ym, stride_yn,
+        BLOCK_M: tl.constexpr,
+        BLOCK_N: tl.constexpr,
+        BLOCK_K: tl.constexpr,
+    ):
+        pid_n = tl.program_id(0)
+        pid_m = tl.program_id(1)
+        offs_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)
+        offs_n = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
+        mask_m = offs_m < M
+        mask_n = offs_n < N
+        acc = tl.zeros((BLOCK_M, BLOCK_N), dtype=tl.float32)
+        for k0 in range(0, K, BLOCK_K):
+            offs_k = k0 + tl.arange(0, BLOCK_K)
+            mask_k = offs_k < K
+            x = tl.load(
+                x_ptr + offs_m[:, None] * stride_xm + offs_k[None, :] * stride_xk,
+                mask=mask_m[:, None] & mask_k[None, :],
+                other=0.0,
+            ).to(tl.bfloat16)
+            w = tl.load(
+                w_ptr + offs_n[:, None] * stride_wn + offs_k[None, :] * stride_wk,
+                mask=mask_n[:, None] & mask_k[None, :],
+                other=0.0,
+            ).to(tl.bfloat16)
+            acc = tl.dot(x, tl.trans(w), acc)
+        scale = tl.load(s_ptr + offs_n, mask=mask_n, other=1.0).to(tl.float32)
+        tl.store(
+            y_ptr + offs_m[:, None] * stride_ym + offs_n[None, :] * stride_yn,
+            (acc * scale[None, :]).to(tl.bfloat16),
+            mask=mask_m[:, None] & mask_n[None, :],
+        )
+
+    def run(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor) -> torch.Tensor:
+        orig_shape = x.shape[:-1]
+        x2d = x.reshape(-1, x.shape[-1]).contiguous()
+        M, K = x2d.shape
+        N = w_fp8.shape[0]
+        y = torch.empty((M, N), device=x.device, dtype=torch.bfloat16)
+        bm = 16 if M <= 32 else 32
+        bn = 64
+        bk = 64
+        grid = (triton.cdiv(N, bn), triton.cdiv(M, bm))
+        _hymt_fp8_w8a16_kernel[grid](
+            x2d, w_fp8, w_scale, y,
+            M, N, K,
+            x2d.stride(0), x2d.stride(1),
+            w_fp8.stride(0), w_fp8.stride(1),
+            y.stride(0), y.stride(1),
+            BLOCK_M=bm,
+            BLOCK_N=bn,
+            BLOCK_K=bk,
+            num_warps=4,
+            num_stages=3,
+        )
+        return y.view(*orig_shape, N)
+
+    return run
+
+
+def triton_fp8_w8a16_mm(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor) -> torch.Tensor:
+    global _TRITON_FP8_W8A16
+    if _TRITON_FP8_W8A16 is None:
+        with _TRITON_LOCK:
+            if _TRITON_FP8_W8A16 is None:
+                _TRITON_FP8_W8A16 = _make_triton_fp8_w8a16()
+    return _TRITON_FP8_W8A16(x, w_fp8, w_scale)
+
+
 def fp8_linear(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor) -> torch.Tensor:
     orig_shape = x.shape[:-1]
     x2d = x.reshape(-1, x.shape[-1])
     M, K = x2d.shape
     N = w_fp8.shape[0]
-    if M <= 3:
+    if M <= 2:
         return triton_fp8_gemv(x, w_fp8, w_scale)
-    if M >= 4 and K % 16 == 0 and N % 16 == 0 and has_fp8_tensor_cores(x.device):
+    if M <= W8A16_MAX_M:
+        return triton_fp8_w8a16_mm(x, w_fp8, w_scale)
+    if K % 16 == 0 and N % 16 == 0 and has_fp8_tensor_cores(x.device):
         x_q, x_scale = triton_fp8_quant_pad16(x2d.contiguous())
         out = torch._scaled_mm(
             x_q,
@@ -421,7 +504,7 @@ def fp8_linear(x: torch.Tensor, w_fp8: torch.Tensor, w_scale: torch.Tensor) -> t
             use_fast_accum=False,
         )[:M]
         return out.view(*orig_shape, N)
-    return triton_fp8_gemv(x, w_fp8, w_scale)
+    return triton_fp8_w8a16_mm(x, w_fp8, w_scale)
 
 
 def rms_norm(x: torch.Tensor, weight: torch.Tensor, eps: float) -> torch.Tensor:

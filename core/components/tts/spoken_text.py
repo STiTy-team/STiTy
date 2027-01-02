@@ -126,6 +126,8 @@ def _english(text: str) -> str:
 
 def _korean_count(match: re.Match) -> str:
     number = int(match[1])
+    if number == 1 and match.string.startswith("번째", match.end()):
+        return "첫 "
     is_hour = match.string[match.end()] == "시" and match.string[match.end() : match.end() + 2] != "시간"
     if is_hour and number > 12:
         return match[0]

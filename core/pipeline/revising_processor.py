@@ -237,7 +237,9 @@ class RevisingTranslationProcessor(Processor):
                 clause_cut > self.controller.clause_emitted_words
                 and self.controller.last_draft_text
             ):
-                new_tokens = self.controller.emit_cached_clause(open_src, clause_cut)
+                new_tokens = self.controller.emit_cached_clause(
+                    open_src, clause_cut, target_lang=self.target_lang
+                )
                 if new_tokens:
                     return [
                         Translated(
@@ -367,7 +369,13 @@ class RevisingTranslationProcessor(Processor):
         draft_text, detected, numbers_kept = draft
         lang = item.language or detected or ""
         new_tokens, provisional_tail = self.controller.evaluate_draft(
-            open_src, n_words, draft_text, lang, clause_cut=clause_cut, hold=not numbers_kept or self.after_song
+            open_src,
+            n_words,
+            draft_text,
+            lang,
+            clause_cut=clause_cut,
+            hold=not numbers_kept or self.after_song,
+            target_lang=self.target_lang,
         )
         out: list = []
         if new_tokens:

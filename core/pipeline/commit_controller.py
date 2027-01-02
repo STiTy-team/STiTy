@@ -4,8 +4,16 @@ import re
 from .quality_gate import norm_token
 from core.utils import turns
 
-CLAUSE_END = re.compile(r"[,;:.?!…。？！]$")
+CLAUSE_END = re.compile(r"(?:(?<!\.\.)\.|[,;:?!。？！])$")
 SENTENCE_END = re.compile(rf"(?:{turns.FULL_STOP}|[?!。？！])$")
+UNFINISHED_ELLIPSIS = ("...", "…", "—", "--")
+FILLER_ONLY_WORDS = frozenset(
+    {"um", "uh", "er", "erm", "hm", "hmm", "ah", "oh", "yeah", "어", "음", "아", "응"}
+)
+EN_PERIOD_ABBREV = frozenset(
+    {"mr", "mrs", "ms", "dr", "jr", "sr", "st", "prof", "etc", "vs", "no", "fig", "inc", "ltd"}
+)
+EN_PLAIN_PERIOD_WORD = re.compile(r"^([A-Za-z][A-Za-z'-]*)\.$")
 HANGUL_CHAR = re.compile(r"[\uac00-\ud7a3]")
 ASCII_LETTER = re.compile(r"[A-Za-z]")
 KO_SAFE_CLAUSE_END = re.compile(
@@ -119,6 +127,30 @@ def lcp_length(drafts: list[list[str]]) -> int:
     return n
 
 
+def is_broken_early_piece(tokens: list[str]) -> bool:
+    if not tokens:
+        return True
+    if tokens[-1].endswith(UNFINISHED_ELLIPSIS):
+        return True
+    if len(tokens) <= 3:
+        bare = [norm_token(t) for t in tokens]
+        if all(not b or b in FILLER_ONLY_WORDS for b in bare):
+            return True
+    return False
+
+
+def soften_unfinished_period(tokens: list[str], open_src: str, target_lang: str) -> list[str]:
+    if not tokens or (target_lang and target_lang != "en"):
+        return tokens
+    if SENTENCE_END.search(open_src):
+        return tokens
+    last = tokens[-1]
+    m = EN_PLAIN_PERIOD_WORD.match(last)
+    if m and len(m.group(1)) >= 2 and m.group(1).lower() not in EN_PERIOD_ABBREV:
+        return [*tokens[:-1], f"{m.group(1)},"]
+    return tokens
+
+
 def next_commit_tokens(
     drafts: list[list[str]],
     spoken: list[str],
@@ -158,7 +190,10 @@ def next_commit_tokens(
             return []
         if safe_len < len(spoken) + min_emit:
             return []
-    return latest[len(spoken) : safe_len]
+    piece = latest[len(spoken) : safe_len]
+    if is_broken_early_piece(piece):
+        return []
+    return piece
 
 
 def align_unspoken_suffix(spoken: list[str], final: list[str]) -> list[str]:
@@ -226,7 +261,7 @@ class CommitController:
                 return "skip_close"
         return "extend"
 
-    def emit_cached_clause(self, open_src: str, clause_cut: int) -> list[str]:
+    def emit_cached_clause(self, open_src: str, clause_cut: int, *, target_lang: str = "") -> list[str]:
         if (
             clause_cut <= self.clause_emitted_words
             or not self.last_draft_text
@@ -237,8 +272,9 @@ class CommitController:
         force_prefix = self.settings.get("force_prefix", False)
         draft_tokens = self.last_draft_text.split()
         new_tokens = draft_tokens if force_prefix else align_unspoken_suffix(self.spoken_tokens, draft_tokens)
-        if turns.word_count(" ".join(new_tokens)) < 2:
+        if turns.word_count(" ".join(new_tokens)) < 2 or is_broken_early_piece(new_tokens):
             return []
+        new_tokens = soften_unfinished_period(new_tokens, open_src, target_lang)
         self.spoken_tokens.extend(new_tokens)
         self.drafts = []
         self.last_draft_text = ""
@@ -254,6 +290,7 @@ class CommitController:
         *,
         clause_cut: int = 0,
         hold: bool = False,
+        target_lang: str = "",
     ) -> tuple[list[str], str]:
         self.last_src = open_src
         self.last_src_words = n_words
@@ -269,7 +306,8 @@ class CommitController:
             return [], " ".join(tail)
         if clause_cut > 0 and not has_unstable_number_tail(open_src):
             new_tokens = draft_tokens if force_prefix else align_unspoken_suffix(self.spoken_tokens, draft_tokens)
-            if turns.word_count(" ".join(new_tokens)) >= 2:
+            if turns.word_count(" ".join(new_tokens)) >= 2 and not is_broken_early_piece(new_tokens):
+                new_tokens = soften_unfinished_period(new_tokens, open_src, target_lang)
                 self.spoken_tokens.extend(new_tokens)
                 self.drafts = []
                 self.last_draft_text = ""
@@ -292,9 +330,10 @@ class CommitController:
         if not new_tokens:
             tail = draft_tokens if force_prefix else align_unspoken_suffix(self.spoken_tokens, draft_tokens)
             return [], " ".join(tail)
+        cut = len(new_tokens)
+        new_tokens = soften_unfinished_period(new_tokens, open_src, target_lang)
         self.spoken_tokens.extend(new_tokens)
         if force_prefix:
-            cut = len(new_tokens)
             self.drafts = [d[cut:] for d in self.drafts if len(d) >= cut]
             self.last_draft_text = " ".join(draft_tokens[cut:])
             return new_tokens, self.last_draft_text

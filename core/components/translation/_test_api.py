@@ -700,3 +700,7 @@ class LocalFallbackTest(unittest.TestCase):
             without_reasoning('<think>ok</think>She said, "hi."'),
             'She said, "hi."',
         )
+        self.assertEqual(
+            without_reasoning('"Imgeum" sounds like "king"'),
+            '"Imgeum" sounds like "king"',
+        )
