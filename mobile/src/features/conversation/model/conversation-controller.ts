@@ -228,6 +228,8 @@ export class ConversationController {
   private sentContext: ConversationContext = EMPTY_CONTEXT;
   private contextTimer: ReturnType<typeof setTimeout> | null = null;
   private recordNames: RecordNames | null = null;
+  /** Host room controls pressed while disconnected, flushed once the session reopens. */
+  private pendingRoomControls = new Map<string, (session: LiveSession) => void>();
   private seat: Seat | null = null;
   /** Sound goes on for a moment after the talk button is released, so the last word is whole. */
   private talkTail: ReturnType<typeof setTimeout> | null = null;
@@ -413,6 +415,7 @@ export class ConversationController {
     this.reconnectTries = 0;
     this.deps.output.release();
     this.cancelContextUpdate();
+    this.pendingRoomControls.clear();
     this.sentContext = EMPTY_CONTEXT;
     this.saveSpeakerNames();
     this.recordNames = null;
@@ -481,15 +484,43 @@ export class ConversationController {
   }
 
   setMic(participantId: string, canSpeak: boolean): void {
-    this.session?.setMic(participantId, canSpeak);
+    if (this.session?.isOpen) {
+      this.session.setMic(participantId, canSpeak);
+      return;
+    }
+    if (!isInConversation(this.phase)) return;
+    this.pendingRoomControls.set(`mic:${participantId}`, (s) => s.setMic(participantId, canSpeak));
   }
 
   setAllMics(canSpeak: boolean): void {
-    this.session?.setAllMics(canSpeak);
+    if (this.session?.isOpen) {
+      this.session.setAllMics(canSpeak);
+      return;
+    }
+    if (!isInConversation(this.phase)) return;
+    for (const key of this.pendingRoomControls.keys()) {
+      if (key.startsWith('mic:')) this.pendingRoomControls.delete(key);
+    }
+    this.pendingRoomControls.set('allMics', (s) => s.setAllMics(canSpeak));
   }
 
   removeParticipant(participantId: string): void {
-    this.session?.removeParticipant(participantId);
+    if (this.session?.isOpen) {
+      this.session.removeParticipant(participantId);
+      return;
+    }
+    if (!isInConversation(this.phase)) return;
+    this.pendingRoomControls.delete(`mic:${participantId}`);
+    this.pendingRoomControls.set(`remove:${participantId}`, (s) =>
+      s.removeParticipant(participantId),
+    );
+  }
+
+  private flushPendingRoomControls(): void {
+    if (!this.session?.isOpen || this.pendingRoomControls.size === 0) return;
+    const queued = Array.from(this.pendingRoomControls.values());
+    this.pendingRoomControls.clear();
+    for (const send of queued) send(this.session);
   }
 
   applyOutputMode(mode: OutputMode): void {
@@ -773,6 +804,7 @@ export class ConversationController {
         this.transition('started');
         this.closeGap();
         this.sendMissedAudio();
+        this.flushPendingRoomControls();
         return;
       } catch (error) {
         if (attempt.cancelled) return;
@@ -827,6 +859,7 @@ export class ConversationController {
 
   private forgetRoom(): void {
     this.seat = null;
+    this.pendingRoomControls.clear();
     actions.setRoom(null);
     actions.setRoster(null);
     actions.setGuest(false);

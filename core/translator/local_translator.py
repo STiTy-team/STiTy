@@ -839,7 +839,12 @@ class HyMTTranslator(LLMTranslator):
                     if partial:
                         on_delta(partial)
             gen_ids = self._fast_engine.generate(
-                prompt_ids, self.max_new_tokens, self._eos_ids, on_token=on_token, given_up=given_up
+                prompt_ids,
+                self.max_new_tokens,
+                self._eos_ids,
+                on_token=on_token,
+                given_up=given_up,
+                target_lang=target_code,
             )
             s = tok.decode(gen_ids, skip_special_tokens=True).strip()
         if "</think>" in s:

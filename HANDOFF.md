@@ -1,19 +1,19 @@
 # STiTy handoff: how to continue the experiment loop
 
-Written 2 January 2027, updated 08:30, for the next AI agent. This one file is enough to start. Paths without a leading `/` are relative to the repo, `/home/hyoungjoojin/Desktop/projects/skkai/STiTy` (`$M` in commands). "Ledger 255" means the line with `"seq": 255` in `agent/ledger.jsonl`.
+Written 2 January 2027, updated 09:38, for the next AI agent. This one file is enough to start. Paths without a leading `/` are relative to the repo, `/home/hyoungjoojin/Desktop/projects/skkai/STiTy` (`$M` in commands). "Ledger 255" means the line with `"seq": 255` in `agent/ledger.jsonl`.
 
 | Section | Content |
 |---|---|
 | 1 | Goal and rules |
 | 2 | The system today |
 | 3 | The loop, step by step |
-| 4 | What worked and what failed (ledger 194 to 283) |
+| 4 | What worked and what failed (ledger 194 to 287) |
 | 5 | Weaknesses and risks |
 | 6 | Order of work: what to do next |
 | 7 | Every idea. 7.1 to 7.5: open entries of the index. 7.6: 675 untested ideas that the sources put aside. 7.7 and 7.8: built, tested or closed, with the outcome |
 | 8 | Where everything is, first hour |
 
-**Where we stand.** All work is merged into the local branch `codeep` (through ledger 283: commit logic, GPU/CPU low-level optimization, TTS quality/speed, and streaming translation resilience), nothing is pushed. Tests on it: **372 core, 195 server, 571 app** (1,138 total, all passing). The old state is the tag `before-merge-2027-01-02`. No run is active. **First open duty: the release check (section 6, step 1) with `/mnt/T7` and datasets mounted.**
+**Where we stand.** All work is merged into the local branch `codeep` through **ledger 287** (commit logic, Cohere FP8/Triton KV-write/C9.5/C4.5, Hy-MT2 `C12.10` target-language vocab slicing, Supertonic split batch=1 CFG + P-core affinity + `C7.10` Conv2d NCHWc, Speaker Tracker grey-zone + keep-last-label, `C12.3` honest translation failures, `C2.8` mobile reconnect controls, and `OPT1-NS` devlong validation: **1.71x faster `0.179` RTF, -554/-1043 MiB VRAM, blind Claude Code CLI 12-9-11 win over `CAND-NS`**), nothing is pushed. Tests on it: **394 core, 196 server, 572 app** (1,162 total). The old state is the tag `before-merge-2027-01-02`. No run is active. **Next open duty when `/mnt/T7` is remounted: run the multi-dataset dev suite (`V3`, `chaos`, `silent`, real-speed `onetalk` delay check) + Claude Code CLI blind audits, then the release check (section 6, step 1).**
 
 ## 1. Goal and rules
 

@@ -671,3 +671,19 @@ class LocalFallbackTest(unittest.TestCase):
         self.assertTrue(trips_breaker(err_402))
         self.assertTrue(trips_breaker(err_503))
         self.assertTrue(trips_breaker(httpx.ConnectError("down")))
+
+    def test_raise_on_error_surfaces_translation_failed_for_finals(self):
+        from core.components.translation.base import TranslationFailed
+
+        tr = _make_api()
+        tr.failed = 0
+
+        async def fail_402(_messages, *, allow_empty=False):
+            req = httpx.Request("POST", "http://x")
+            raise httpx.HTTPStatusError("402", request=req, response=httpx.Response(402, request=req))
+
+        tr._ask = fail_402
+        self.assertEqual(asyncio.run(tr.translate("안녕.", "en", "ko")), ("", ""))
+        with self.assertRaises(TranslationFailed):
+            asyncio.run(tr.translate("안녕.", "en", "ko", raise_on_error=True))
+        self.assertEqual(tr.failed, 2)

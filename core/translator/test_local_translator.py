@@ -218,6 +218,38 @@ class TokenizationTest(unittest.TestCase):
         self.assertEqual(translator._translate_sync("안녕.", "en", "ko"), "Hello.")
         self.assertIs(translator._tokenizer.calls[0]["add_special_tokens"], False)
 
+    def test_lang_vocab_permutation_partitions_en_ko_and_other(self):
+        from core.translator.fast_hymt import build_lang_vocab_permutation
+
+        class FakeTok:
+            all_special_ids = [0, 1]
+            unk_token_id = 99
+            vocab = ["<eos>", "<bos>", "Hello", "3:30", "café", "안녕", "하세요", "你好", "→", "<think>", "\ufffd"]
+
+            def __len__(self):
+                return len(self.vocab)
+
+            def convert_tokens_to_ids(self, tok):
+                return self.vocab.index(tok) if tok in self.vocab else None
+
+            def decode(self, ids, skip_special_tokens=False):
+                return self.vocab[ids[0]]
+
+        perm, inv, en_end, ko_end = build_lang_vocab_permutation(FakeTok(), vocab_size=13)
+        self.assertEqual(len(perm), 13)
+        self.assertEqual(sorted(perm), list(range(13)))
+        for orig_id, p_id in enumerate(inv):
+            self.assertEqual(perm[p_id], orig_id)
+        en_set = set(perm[:en_end])
+        ko_set = set(perm[:ko_end])
+        other_set = set(perm[ko_end:])
+        # Special + ASCII + Latin + raw-byte fallback in EN
+        self.assertTrue({0, 1, 2, 3, 4, 10}.issubset(en_set))
+        # Hangul in KO (and not in EN)
+        self.assertTrue({5, 6}.issubset(ko_set - en_set))
+        # CJK, formatting markers, and padding rows in OTHER
+        self.assertTrue({7, 8, 9, 11, 12}.issubset(other_set))
+
 
 if __name__ == "__main__":
     unittest.main()

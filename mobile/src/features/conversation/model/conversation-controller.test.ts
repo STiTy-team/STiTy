@@ -2816,4 +2816,24 @@ describe('a lost connection to a server that keeps seats', () => {
     expect(JSON.stringify(useConversationStore.getState())).not.toContain('token-1');
     expect(JSON.stringify(track.mock.calls)).not.toContain('token-1');
   });
+
+  it('flushes host room controls pressed while reconnecting once the session reopens', async () => {
+    const { controller, sessions, lose, after, openSession } = await begin();
+    openSession.mockRejectedValueOnce(offline());
+    lose();
+    await after(0);
+    expect(phase()).toBe('reconnecting');
+
+    controller.setMic('guest-1', false);
+    controller.setMic('guest-1', true);
+    controller.removeParticipant('guest-2');
+    expect(sessions[0]!.setMic).not.toHaveBeenCalled();
+
+    await after(1_000);
+    expect(phase()).toBe('recording');
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1]!.setMic).toHaveBeenCalledTimes(1);
+    expect(sessions[1]!.setMic).toHaveBeenCalledWith('guest-1', true);
+    expect(sessions[1]!.removeParticipant).toHaveBeenCalledWith('guest-2');
+  });
 });

@@ -15,6 +15,7 @@ WARMUP_ENC_BUCKETS = (384, 256, 128)
 FP8_SKIP = ("proj_out", "alignment_head", "model.encoder.subsampler")
 LOG_ZERO_GUARD_VALUE = 2**-24
 FBANK_EPSILON = 1e-5
+FLAT_SIGNAL_MEL_STD = 0.70
 
 
 def apply_rope(q: torch.Tensor, k: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor):
@@ -677,6 +678,7 @@ class FastCohereEngine:
         self._fbank_mel: torch.Tensor | None = None
         self._fbank_win: torch.Tensor | None = None
         self._fbank_cfg: tuple[int, int, int, float] | None = None
+        self.last_fbank_std: float = FLAT_SIGNAL_MEL_STD
 
         self._step_compiled = torch.compile(self._step_body, mode="default", fullgraph=True) if use_graphs else self._step_body
         self.enc = model.model.encoder
@@ -804,6 +806,7 @@ class FastCohereEngine:
         mel = torch.mm(self._fbank_mel, spec[:, :n_valid]).add_(LOG_ZERO_GUARD_VALUE).log_().transpose(0, 1)
         mean = mel.mean(dim=0, keepdim=True)
         std = mel.std(dim=0, unbiased=True, keepdim=True) if n_valid > 1 else torch.zeros_like(mean)
+        self.last_fbank_std = float(std.mean().item()) if n_valid > 1 else 0.0
         mel = (mel - mean) / (std + FBANK_EPSILON)
         out = torch.zeros((1, total_frames, mel.shape[1]), device=self.device, dtype=self.dtype)
         out[0, :n_valid] = mel.to(self.dtype)

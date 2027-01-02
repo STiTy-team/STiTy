@@ -5,7 +5,7 @@ from core.utils import logging
 
 from .. import needs
 from . import translators
-from .base import Translator
+from .base import TranslationFailed, Translator
 
 log = logging.getLogger(__name__)
 
@@ -124,6 +124,7 @@ class LocalTranslation(Translator):
         context: list[str] | None = None,
         prefix: str = "",
         on_delta=None,
+        raise_on_error: bool = False,
     ) -> tuple[str, str]:
         if not text.strip() or not target_lang:
             return "", ""
@@ -149,4 +150,6 @@ class LocalTranslation(Translator):
         except Exception as e:
             self.failed += 1
             log.warning("[TRANS-ERROR] %s", e)
+            if raise_on_error:
+                raise TranslationFailed(str(e)) from e
             return "", ""

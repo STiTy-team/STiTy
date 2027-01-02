@@ -233,6 +233,41 @@ class OutageTests(unittest.IsolatedAsyncioTestCase):
         await workers.finish_within(0.05, [asyncio.sleep(30)])
         self.assertLess(time.monotonic() - began, 0.3)
 
+    async def test_real_api_402_triggers_worker_failure_metric_and_untranslated(self):
+        import httpx
+        from core.components.translation.api import ApiTranslation
+        from core.pipeline.revising_processor import RevisingTranslationProcessor
+
+        api = ApiTranslation({"model": "m"}, cfg=None)
+        api.context_turns = 1
+        api.strip_punctuation = False
+        api.context_on_fragments = False
+        api.spoken_register = False
+        api.failed = 0
+
+        async def fail_402(_messages, *, allow_empty=False):
+            req = httpx.Request("POST", "http://x")
+            raise httpx.HTTPStatusError("402", request=req, response=httpx.Response(402, request=req))
+
+        api._ask = fail_402
+        proc = RevisingTranslationProcessor({"translation": api})
+        room = Conversation("ROOM402")
+        person = Participant(id="p", inbox=Inbox(), lang="ko", target_lang="en")
+        room.add(person)
+        worker = workers.TranslationWorker(room, "en", proc)
+        room.translation_workers["en"] = worker
+        try:
+            room.publish(room.stamp(Partial(text="오늘 회의는", language="ko", seq=1), 0.0, 0.5))
+            await worker.settle()
+            self.assertNotIn("stity_translation_failures_total", self.metrics.render_prometheus())
+
+            room.publish(room.stamp(said("오늘 회의는 끝났어요."), 0.0, 1.0))
+            await worker.settle()
+            self.assertIn("stity_translation_failures_total 1", self.metrics.render_prometheus())
+            self.assertEqual(self.shown(person), [("오늘 회의는 끝났어요.", "")])
+        finally:
+            await worker.close()
+
 
 if __name__ == "__main__":
     unittest.main()

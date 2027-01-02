@@ -579,12 +579,14 @@ class RevisingTranslationProcessor(Processor):
             return dataclasses.replace(res, unclear=True) if unclear and res.translation else res
         translator = self.parts.get("translation")
         if use_prefix and translator is not None and self.target_lang and item.language != self.target_lang:
+            prefix_kw: dict = {"context": context, "prefix": " ".join(spoken)}
+            if "raise_on_error" in inspect.signature(translator.translate).parameters:
+                prefix_kw["raise_on_error"] = True
             cont, detected = await translator.translate(
                 item.original,
                 self.target_lang,
                 item.language or None,
-                context=context,
-                prefix=" ".join(spoken),
+                **prefix_kw,
             )
             res = Translated(
                 original=item.original,

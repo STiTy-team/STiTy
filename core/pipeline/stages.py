@@ -1,3 +1,5 @@
+import inspect
+
 from core.components.registry import Component, Transcribed, Translated
 from core.utils import logging, timing
 from core.utils.audio import MultiChannelAudio
@@ -57,8 +59,11 @@ async def translate(
     if item.language and item.language == target_lang:
         translation = original
     elif translator is not None and allowed:
+        kw = {}
+        if "raise_on_error" in inspect.signature(translator.translate).parameters:
+            kw["raise_on_error"] = True
         translation, detected = await translator.translate(
-            original, target_lang, item.language or None, context=context
+            original, target_lang, item.language or None, context=context, **kw
         )
 
     return Translated(

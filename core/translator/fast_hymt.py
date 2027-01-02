@@ -3,6 +3,7 @@ import logging
 import math
 import os
 import threading
+import unicodedata
 
 os.environ.setdefault("TRITON_DEFAULT_FP_FUSION", "1")
 os.environ.setdefault("TRITON_ALLOW_FP_FUSION", "1")
@@ -457,9 +458,65 @@ class _FP8Layer:
         self.down_w, self.down_s = quantize_rowwise_fp8(mlp.down_proj.weight.detach(), device)
 
 
+def build_lang_vocab_permutation(tokenizer, vocab_size: int) -> tuple[list[int], list[int], int, int]:
+    """Partition vocab rows into [common(en) | hangul(ko) | other] for target-language lm_head slicing."""
+    special = set(getattr(tokenizer, "all_special_ids", ()) or ())
+    for marker in ("<｜hy_end▁of▁sentence｜>", "<｜hy_EOT｜>"):
+        tid = tokenizer.convert_tokens_to_ids(marker)
+        if tid is not None and tid != getattr(tokenizer, "unk_token_id", None):
+            special.add(int(tid))
+
+    def _is_hangul(ch: str) -> bool:
+        return (
+            "\uac00" <= ch <= "\ud7a3"
+            or "\u1100" <= ch <= "\u11ff"
+            or "\u3130" <= ch <= "\u318f"
+        )
+
+    def _is_common(ch: str) -> bool:
+        if ord(ch) < 128 or ch == "\ufffd":
+            return True
+        cat = unicodedata.category(ch)
+        if cat[0] in ("P", "Z", "S", "N"):
+            return True
+        return "LATIN" in unicodedata.name(ch, "")
+
+    common_ids: list[int] = []
+    hangul_ids: list[int] = []
+    other_ids: list[int] = []
+    tok_n = min(len(tokenizer), vocab_size)
+    for i in range(tok_n):
+        if i in special:
+            common_ids.append(i)
+            continue
+        s = tokenizer.decode([i], skip_special_tokens=False)
+        if not s:
+            common_ids.append(i)
+            continue
+        if "\u2192" in s or "<think" in s or "</think" in s:
+            other_ids.append(i)
+            continue
+        if all(_is_common(c) for c in s):
+            common_ids.append(i)
+        elif any(_is_hangul(c) for c in s) and all(_is_common(c) or _is_hangul(c) for c in s):
+            hangul_ids.append(i)
+        else:
+            other_ids.append(i)
+    for i in range(tok_n, vocab_size):
+        other_ids.append(i)
+
+    perm = common_ids + hangul_ids + other_ids
+    inv = [0] * vocab_size
+    for new_idx, old_idx in enumerate(perm):
+        inv[old_idx] = new_idx
+    en_end = len(common_ids)
+    ko_end = en_end + len(hangul_ids)
+    return perm, inv, en_end, ko_end
+
+
 class FastHyMTEngine:
-    def __init__(self, model_id: str, device: str = "cuda", max_seq_len: int = 768):
-        from transformers import AutoModelForCausalLM
+    def __init__(self, model_id: str, device: str = "cuda", max_seq_len: int = 768, tokenizer=None):
+        from transformers import AutoModelForCausalLM, AutoTokenizer
 
         self.device = device
         self.max_seq_len = max_seq_len
@@ -482,8 +539,23 @@ class FastHyMTEngine:
         self.hidden = cfg.hidden_size
         self.eps = cfg.rms_norm_eps
 
+        emb_raw = raw.model.embed_tokens.weight.detach()
+        vocab_size = emb_raw.shape[0]
+        tok = tokenizer if tokenizer is not None else AutoTokenizer.from_pretrained(model_id)
+        perm, inv, en_end, ko_end = build_lang_vocab_permutation(tok, vocab_size)
+        self._perm_to_orig: list[int] = perm
+        self._orig_to_perm: list[int] = inv
+        self._lang_limits: dict[str, int] = {
+            "en": en_end,
+            "ko": ko_end,
+            "all": vocab_size,
+        }
+        perm_idx = torch.tensor(perm, dtype=torch.long)
+        emb_sorted = emb_raw.index_select(0, perm_idx)
+
         with torch.cuda.device(self.device):
-            self.emb_w, self.emb_s = quantize_rowwise_fp8(raw.model.embed_tokens.weight.detach(), device)
+            self.emb_w, self.emb_s = quantize_rowwise_fp8(emb_sorted, device)
+            del emb_sorted, emb_raw
             self.final_norm = raw.model.norm.weight.detach().to(device=device, dtype=torch.bfloat16).contiguous()
             self.layers = [_FP8Layer(layer, device, self.eps) for layer in raw.model.layers]
 
@@ -507,14 +579,21 @@ class FastHyMTEngine:
             self.g_tok = torch.zeros((1, 1), device=device, dtype=torch.long)
             self.g_pos = torch.zeros((1,), device=device, dtype=torch.long)
             self.g_next = torch.zeros((1,), device=device, dtype=torch.long)
-            self._step_compiled = torch.compile(self._step_decode_core, dynamic=False)
-            self._graph = None
-            self._capture_graph()
+            self._step_compiled = torch.compile(self._step_decode_body, dynamic=False)
+            self._graph_pool = torch.cuda.graph_pool_handle()
+            self._graphs: dict[str, torch.cuda.CUDAGraph] = {}
+            for key in ("all", "en", "ko"):
+                self._capture_graph(key)
+            self._graph = self._graphs["all"]
+
+    def _lang_key(self, target_lang: str) -> str:
+        code = (target_lang or "").strip().lower().split("-")[0]
+        return code if code in ("en", "ko") else "all"
 
     def _embed(self, ids: torch.Tensor) -> torch.Tensor:
         return self.emb_w[ids].to(torch.bfloat16) * self.emb_s[ids].to(torch.bfloat16).unsqueeze(-1)
 
-    def _step_decode_core(self, tok: torch.Tensor, pos: torch.Tensor) -> torch.Tensor:
+    def _step_decode_body(self, tok: torch.Tensor, pos: torch.Tensor) -> torch.Tensor:
         h = self._embed(tok)
         for idx, layer in enumerate(self.layers):
             residual = h
@@ -540,25 +619,30 @@ class FastHyMTEngine:
             gu = torch.ops.stity.hymt_fp8_gemv(rms_norm(h, layer.post_norm, layer.eps), layer.gu_w, layer.gu_s)
             gs = layer.gate_size
             h = residual + torch.ops.stity.hymt_fp8_gemv(F.silu(gu[..., :gs]) * gu[..., gs:], layer.down_w, layer.down_s)
-        logits = torch.ops.stity.hymt_fp8_gemv(rms_norm(h, self.final_norm, self.eps), self.emb_w, self.emb_s)
-        return logits[0, 0].argmax(dim=-1, keepdim=True)
+        return rms_norm(h, self.final_norm, self.eps)
 
-    def _capture_graph(self) -> None:
+    def _capture_graph(self, key: str = "all") -> None:
+        limit = self._lang_limits[key]
+        emb_w = self.emb_w[:limit]
+        emb_s = self.emb_s[:limit]
         self.g_tok.fill_(0)
         self.g_pos.fill_(0)
         with torch.no_grad():
             for _ in range(3):
-                _ = self._step_compiled(self.g_tok, self.g_pos)
+                h = self._step_compiled(self.g_tok, self.g_pos)
+                _ = torch.ops.stity.hymt_fp8_gemv(h, emb_w, emb_s)[0, 0].argmax(dim=-1, keepdim=True)
         torch.cuda.synchronize()
         g = torch.cuda.CUDAGraph()
-        with torch.no_grad(), torch.cuda.graph(g):
-            self.g_next.copy_(self._step_compiled(self.g_tok, self.g_pos))
-        self._graph = g
+        with torch.no_grad(), torch.cuda.graph(g, pool=self._graph_pool):
+            h = self._step_compiled(self.g_tok, self.g_pos)
+            logits = torch.ops.stity.hymt_fp8_gemv(h, emb_w, emb_s)
+            self.g_next.copy_(logits[0, 0].argmax(dim=-1, keepdim=True))
+        self._graphs[key] = g
         self._cached_prompt = []
         torch.cuda.synchronize()
 
     @torch.no_grad()
-    def _prefill(self, input_ids: torch.Tensor, start_pos: int = 0) -> torch.Tensor:
+    def _prefill(self, input_ids: torch.Tensor, start_pos: int = 0, limit: int | None = None) -> torch.Tensor:
         delta = input_ids.shape[1]
         end_pos = start_pos + delta
         h = self._embed(input_ids)
@@ -596,7 +680,9 @@ class FastHyMTEngine:
             gs = layer.gate_size
             h = residual + fp8_linear(F.silu(gu[..., :gs]) * gu[..., gs:], layer.down_w, layer.down_s)
         last_h = rms_norm(h[:, -1:, :], self.final_norm, self.eps)
-        logits = triton_fp8_gemv(last_h, self.emb_w, self.emb_s)
+        emb_w = self.emb_w if limit is None else self.emb_w[:limit]
+        emb_s = self.emb_s if limit is None else self.emb_s[:limit]
+        logits = triton_fp8_gemv(last_h, emb_w, emb_s)
         return logits[0, 0].argmax(dim=-1)
 
     @torch.no_grad()
@@ -607,6 +693,7 @@ class FastHyMTEngine:
         eos_ids: set[int],
         on_token=None,
         given_up: threading.Event | None = None,
+        target_lang: str = "",
     ) -> list[int]:
         if not prompt_ids or max_new_tokens <= 0:
             return []
@@ -623,21 +710,36 @@ class FastHyMTEngine:
         max_new = min(max_new_tokens, self.max_seq_len - seq_len)
         if max_new <= 0:
             return []
+        lang_limits = getattr(self, "_lang_limits", None)
+        o2p = getattr(self, "_orig_to_perm", None)
+        p2o = getattr(self, "_perm_to_orig", None)
+        if lang_limits is not None and o2p is not None and p2o is not None:
+            key = self._lang_key(target_lang)
+            limit = lang_limits[key]
+            graph = self._graphs[key]
+            prompt_perm = [o2p[t] for t in prompt_ids]
+            eos_perm = {o2p[t] for t in eos_ids if 0 <= t < len(o2p)}
+            prefill_kw = {"limit": limit}
+        else:
+            graph = getattr(self, "_graph", None)
+            prompt_perm = list(prompt_ids)
+            eos_perm = eos_ids
+            prefill_kw = {}
         with self._gen_lock, torch.cuda.device(self.k_cache.device):
             common = 0
-            limit = min(len(self._cached_prompt), seq_len - 1)
-            while common < limit and self._cached_prompt[common] == prompt_ids[common]:
+            limit_c = min(len(self._cached_prompt), seq_len - 1)
+            while common < limit_c and self._cached_prompt[common] == prompt_perm[common]:
                 common += 1
             self._cached_prompt = []
-            inp = torch.tensor([prompt_ids[common:]], device=self.k_cache.device, dtype=torch.long)
-            next_tok = int(self._prefill(inp, start_pos=common).item())
-            self._cached_prompt = list(prompt_ids)
-            if next_tok in eos_ids:
+            inp = torch.tensor([prompt_perm[common:]], device=self.k_cache.device, dtype=torch.long)
+            next_tok = int(self._prefill(inp, start_pos=common, **prefill_kw).item())
+            self._cached_prompt = list(prompt_perm)
+            if next_tok in eos_perm:
                 return []
-            out = [next_tok]
+            out_orig = [p2o[next_tok] if p2o is not None else next_tok]
             if on_token is not None:
                 try:
-                    on_token(list(out))
+                    on_token(list(out_orig))
                 except Exception:
                     pass
             pos = seq_len
@@ -646,18 +748,18 @@ class FastHyMTEngine:
                     break
                 self.g_tok.fill_(next_tok)
                 self.g_pos.fill_(pos)
-                self._graph.replay()
+                graph.replay()
                 next_tok = int(self.g_next.item())
-                if next_tok in eos_ids:
+                if next_tok in eos_perm:
                     break
-                out.append(next_tok)
-                if on_token is not None and len(out) % 2 == 1:
+                out_orig.append(p2o[next_tok] if p2o is not None else next_tok)
+                if on_token is not None and len(out_orig) % 2 == 1:
                     try:
-                        on_token(list(out))
+                        on_token(list(out_orig))
                     except Exception:
                         pass
                 pos += 1
-            return out
+            return out_orig
 
     @torch.no_grad()
     def score_nll(self, prefix_ids: list[int], target_ids: list[int]) -> float:
@@ -672,9 +774,12 @@ class FastHyMTEngine:
             full = prefix_ids + target_ids
         p_len = len(prefix_ids)
         t_len = len(target_ids)
+        o2p = self._orig_to_perm
+        full_perm = [o2p[t] for t in full]
+        targets_perm = [o2p[t] for t in target_ids]
         with self._gen_lock, torch.cuda.device(self.k_cache.device):
             self._cached_prompt = []
-            inp = torch.tensor([full[:-1]], device=self.k_cache.device, dtype=torch.long)
+            inp = torch.tensor([full_perm[:-1]], device=self.k_cache.device, dtype=torch.long)
             delta = inp.shape[1]
             h = self._embed(inp)
             cos = self.cos_table[:delta].unsqueeze(0)
@@ -697,6 +802,6 @@ class FastHyMTEngine:
                 h = residual + fp8_linear(F.silu(gu[..., :gs]) * gu[..., gs:], layer.down_w, layer.down_s)
             tgt_h = rms_norm(h[:, p_len - 1 : p_len - 1 + t_len, :], self.final_norm, self.eps)
             logits = fp8_linear(tgt_h, self.emb_w, self.emb_s).float()
-            targets = torch.tensor([target_ids], device=self.k_cache.device, dtype=torch.long)
+            targets = torch.tensor([targets_perm], device=self.k_cache.device, dtype=torch.long)
             loss = F.cross_entropy(logits.view(-1, logits.shape[-1]), targets.view(-1), reduction="mean")
             return float(loss.item())

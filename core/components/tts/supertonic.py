@@ -19,6 +19,7 @@ DEFAULT_SUPERTONIC_DIR = Path.home() / ".cache/stity_models/tts/supertonic-3"
 SUPERTONIC_REPO = "Supertone/supertonic-3"
 SHIPPED_STEP = "onnx/vector_estimator.onnx"
 SPLIT_STEP = "onnx/voice_step.onnx"
+VOCODER_NCHWC = "onnx/vocoder_nchwc.onnx"
 NO_TEXT = "onnx/no_text.npz"
 SUPERTONIC_FILES = (
     "onnx/tts.json",
@@ -235,7 +236,10 @@ class SupertonicTts(TtsBackend):
         self._step = ort.InferenceSession(str(self.model_dir / SPLIT_STEP), opts, providers=providers)
         with np.load(self.model_dir / NO_TEXT) as values:
             self._without = dict(values)
-        self._voc = ort.InferenceSession(str(onnx_dir / "vocoder.onnx"), opts, providers=providers)
+        voc_path = self.model_dir / VOCODER_NCHWC
+        if not voc_path.is_file():
+            voc_path = onnx_dir / "vocoder.onnx"
+        self._voc = ort.InferenceSession(str(voc_path), opts, providers=providers)
 
         style_dir = self.model_dir / "voice_styles"
         for p in sorted(style_dir.glob("*.json")):

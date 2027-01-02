@@ -17,8 +17,9 @@ SPEAKER_MODEL_URL = (
 )
 MIN_VOICED_SEC = 0.5
 MAX_EMBED_SEC = 3.0
-MATCH_LIKENESS = 0.42
-LEARN_LIKENESS_ABOVE_MATCH = 0.13
+MATCH_LIKENESS = 0.38
+NEW_SPEAKER_LIKENESS = 0.30
+LEARN_LIKENESS_ABOVE_MATCH = 0.06
 MAX_VOICES = 30
 
 
@@ -188,11 +189,15 @@ class OnlineSpeakerTracker:
         embedder: CamPlusEmbedder | None = None,
         *,
         threshold: float = MATCH_LIKENESS,
+        new_threshold: float | None = None,
         max_speakers: int = MAX_VOICES,
         learn_margin: float = 4.0,
     ):
         self.embedder = embedder
         self.threshold = float(threshold)
+        self.new_threshold = (
+            min(self.threshold, NEW_SPEAKER_LIKENESS) if new_threshold is None else float(new_threshold)
+        )
         self.max_speakers = max(1, int(max_speakers))
         self.learn_margin = float(learn_margin)
         self._entries: list[_SpeakerEntry] = []
@@ -202,11 +207,16 @@ class OnlineSpeakerTracker:
         self,
         *,
         threshold: float | None = None,
+        new_threshold: float | None = None,
         max_speakers: int | None = None,
         learn_margin: float | None = None,
     ) -> None:
         if threshold is not None:
             self.threshold = float(threshold)
+            if new_threshold is None:
+                self.new_threshold = min(self.threshold, NEW_SPEAKER_LIKENESS)
+        if new_threshold is not None:
+            self.new_threshold = float(new_threshold)
         if max_speakers is not None:
             self.max_speakers = max(1, int(max_speakers))
         if learn_margin is not None:
@@ -263,6 +273,8 @@ class OnlineSpeakerTracker:
             if learn and sim >= self.threshold + LEARN_LIKENESS_ABOVE_MATCH:
                 entry.centroid_sum = entry.centroid_sum + unit
                 entry.count += 1
+        elif entry is not None and sim >= self.new_threshold:
+            return entry.label
         elif learn and len(self._entries) < self.max_speakers:
             entry = _SpeakerEntry(
                 label=f"Speaker {len(self._entries) + 1}",

@@ -1,6 +1,10 @@
 from ..registry import Component
 
 
+class TranslationFailed(RuntimeError):
+    """Raised when a translation provider fails on a required (final) translation."""
+
+
 class Translator(Component):
     async def translate(
         self,

@@ -23,6 +23,7 @@ except ImportError:
 SR = 16000
 ENCODER_FRAME_SAMPLES = 1280
 MUTED_DBFS = -84.0
+FLAT_SIGNAL_MEL_STD = 0.70
 WORD_START = "▁"
 MIN_FEATURE_FRAMES = 16
 MAX_TOKENS_PER_SEC = 15
@@ -402,7 +403,9 @@ class CohereModel:
                 spk_future = pool.submit(speaker_tracker.embed_audio, audio[-tail_n:])
         if getattr(self.fast_engine, "_fbank_mel", None) is not None and len(audio) <= 30 * SR:
             features, mask = self.fast_engine.extract_features(audio)
-            if features.shape[1] < MIN_FEATURE_FRAMES:
+            if features.shape[1] < MIN_FEATURE_FRAMES or (
+                getattr(self.fast_engine, "last_fbank_std", FLAT_SIGNAL_MEL_STD) < FLAT_SIGNAL_MEL_STD
+            ):
                 if spk_future is not None:
                     spk_future.cancel()
                 return [], None, None
@@ -616,7 +619,7 @@ class CohereModel:
             chunks = self.processor.align_word_timestamps(
                 " ".join(texts), logits, attention_mask=mask, language=lang
             )["chunks"]
-        except (ValueError, RuntimeError):
+        except (ValueError, RuntimeError, IndexError):
             return None
         return [tuple(c["timestamp"]) for c in chunks] if len(chunks) == len(texts) else None
 
@@ -905,7 +908,9 @@ class LocalAgreementStream:
             )
         self.lang = lang or self.lang
         self.latin_language = self.model.latin_language
-        self.speaker = getattr(self.model, "speaker", "")
+        heard_speaker = getattr(self.model, "speaker", "")
+        if heard_speaker:
+            self.speaker = heard_speaker
         return words, alignment
 
     def _fill_gaps(

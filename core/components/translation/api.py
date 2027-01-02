@@ -14,7 +14,7 @@ from core.utils import logging
 
 from .. import needs
 from . import translators, usage
-from .base import Translator
+from .base import TranslationFailed, Translator
 from .local_qwen_3_5_4b.translator import (SYSTEM_PROMPT, ends_a_sentence,
                                            language_name, without_reasoning)
 from .replay_cache import ExactTranslationCache, cache_key
@@ -430,15 +430,23 @@ class ApiTranslation(Translator):
         context: list[str],
         spoken: str,
         on_delta=None,
+        raise_on_error: bool = False,
     ) -> tuple[str, str]:
         local = await self._ensure_local()
         if local is None:
+            if raise_on_error:
+                raise TranslationFailed("local fallback unavailable")
             return "", ""
         done = False
         try:
             call_kw: dict = {"context": context, "prefix": spoken}
             if on_delta is not None:
                 call_kw["on_delta"] = lambda s: None if done else on_delta(s)
+            if raise_on_error:
+                import inspect as _inspect
+
+                if "raise_on_error" in _inspect.signature(local.translate).parameters:
+                    call_kw["raise_on_error"] = True
             out, lang = await asyncio.wait_for(
                 local.translate(
                     text,
@@ -457,6 +465,10 @@ class ApiTranslation(Translator):
                     torch.cuda.empty_cache()
             except Exception:
                 pass
+            if raise_on_error:
+                if isinstance(e, TranslationFailed):
+                    raise
+                raise TranslationFailed(str(e)) from e
             return "", ""
         finally:
             done = True
@@ -515,7 +527,8 @@ class ApiTranslation(Translator):
                         source_lang: str | None = None,
                         context: list[str] | None = None,
                         prefix: str = "",
-                        on_delta=None) -> tuple[str, str]:
+                        on_delta=None,
+                        raise_on_error: bool = False) -> tuple[str, str]:
         if not text.strip() or not target_lang:
             return "", ""
         if source_lang == target_lang:
@@ -523,7 +536,10 @@ class ApiTranslation(Translator):
         spoken = prefix.strip()
         ctx = context or []
         if getattr(self, "only_local", False):
-            return await self._translate_local(text.strip(), target_lang, source_lang, ctx, spoken, on_delta=on_delta)
+            return await self._translate_local(
+                text.strip(), target_lang, source_lang, ctx, spoken,
+                on_delta=on_delta, raise_on_error=raise_on_error,
+            )
         prompt = self._prompt(text.strip(), target_lang, source_lang, ctx, prefix=spoken)
         use_stream = on_delta is not None and getattr(self, "stream_drafts", False)
         if use_stream:
@@ -558,8 +574,11 @@ class ApiTranslation(Translator):
                 log.warning("[TRANS-STREAM-ERROR] %s", e)
                 if has_fb:
                     return await self._translate_local(
-                        text.strip(), target_lang, source_lang, ctx, spoken, on_delta=on_delta
+                        text.strip(), target_lang, source_lang, ctx, spoken,
+                        on_delta=on_delta, raise_on_error=raise_on_error,
                     )
+                if raise_on_error:
+                    raise TranslationFailed(str(e)) from e
                 return "", ""
             finally:
                 listening = False
@@ -574,13 +593,16 @@ class ApiTranslation(Translator):
             except Exception as e:
                 self.failed += 1
                 log.warning("[TRANS-ERROR] %s", e)
+                if raise_on_error:
+                    raise TranslationFailed(str(e)) from e
                 return "", ""
             cleaned = without_reasoning(reply)
             if spoken:
                 return strip_spoken_prefix(spoken, cleaned), source_lang or ""
             return cleaned, source_lang or ""
         return await self._translate_with_fallback(
-            text.strip(), target_lang, source_lang, ctx, spoken, prompt
+            text.strip(), target_lang, source_lang, ctx, spoken, prompt,
+            raise_on_error=raise_on_error,
         )
 
     async def _translate_with_fallback(
@@ -591,6 +613,7 @@ class ApiTranslation(Translator):
         context: list[str],
         spoken: str,
         prompt: list[dict],
+        raise_on_error: bool = False,
     ) -> tuple[str, str]:
         if self._breaker_open:
             self._maybe_schedule_probe(prompt, allow_empty=bool(spoken))
@@ -625,7 +648,9 @@ class ApiTranslation(Translator):
                 if trips_breaker(e):
                     self._record_api_failure(type(e).__name__)
                 log.warning("[TRANS-ERROR] %s; using local fallback", e)
-                return await self._translate_local(text, target_lang, source_lang, context, spoken)
+                return await self._translate_local(
+                    text, target_lang, source_lang, context, spoken, raise_on_error=raise_on_error
+                )
             self._record_api_success()
             cleaned = without_reasoning(reply)
             if spoken:
@@ -636,6 +661,7 @@ class ApiTranslation(Translator):
         )
         local_task.add_done_callback(lambda t: t.cancelled() or t.exception())
         api_failed = False
+        api_exc: BaseException | None = None
         local_empty = False
         try:
             while True:
@@ -648,11 +674,15 @@ class ApiTranslation(Translator):
                         reply = api_task.result()
                     except Exception as e:  # noqa: BLE001
                         api_failed = True
+                        api_exc = e
                         self.failed += 1
                         if trips_breaker(e):
                             self._record_api_failure(type(e).__name__)
                         if local_task.done():
-                            return local_task.result()
+                            res = local_task.result()
+                            if not res[0] and raise_on_error:
+                                raise TranslationFailed(str(e)) from e
+                            return res
                         continue
                     if not local_task.done():
                         local_task.cancel()
@@ -668,6 +698,8 @@ class ApiTranslation(Translator):
                         continue
                     if not api_failed:
                         self._record_api_failure("timeout_race")
+                    if not res[0] and api_failed and raise_on_error:
+                        raise TranslationFailed(str(api_exc)) from api_exc
                     return res
         except asyncio.CancelledError:
             local_task.cancel()
@@ -675,6 +707,8 @@ class ApiTranslation(Translator):
                 self._record_api_failure("cancelled_race")
             raise
         if local_empty:
+            if api_failed and raise_on_error:
+                raise TranslationFailed(str(api_exc)) from api_exc
             return "", ""
         return await local_task
 

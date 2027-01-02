@@ -183,6 +183,29 @@ class CommitLogicTest(unittest.TestCase):
         self.assertFalse(is_fatal_cuda_error(RuntimeError("CUDA out of memory")))
         self.assertFalse(is_fatal_cuda_error(ValueError("bad audio")))
 
+    def test_flat_audio_skips_fast_encode(self):
+        from core.components.transcription.cohere.worker import CohereModel
+
+        called = []
+
+        class _FakeFast:
+            _fbank_mel = object()
+            last_fbank_std = 0.15
+
+            def extract_features(self, audio):
+                return np.zeros((1, 50, 128), dtype=np.float32), np.ones((1, 50), dtype=bool)
+
+            def encode(self, *args, **kwargs):
+                called.append(True)
+                raise AssertionError("encode must not run on flat audio")
+
+        m = object.__new__(CohereModel)
+        m.fast_engine = _FakeFast()
+        m._spk_pool = None
+        words, align, lang = m._fast_hypothesis_in(np.zeros(16000, dtype=np.float32), ["en", "ko"], [], False)
+        self.assertEqual((words, align, lang), ([], None, None))
+        self.assertEqual(called, [])
+
 
 if __name__ == "__main__":
     unittest.main()

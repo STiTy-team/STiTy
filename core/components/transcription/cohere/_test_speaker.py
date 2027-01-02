@@ -57,7 +57,11 @@ class OnlineSpeakerTrackerTest(unittest.TestCase):
             return np.array([likeness, np.sqrt(1 - likeness**2)], np.float32)
 
         self.assertEqual(tracker.assign_vector(known), "Speaker 1")
-        self.assertEqual(tracker.assign_vector(voice(0.50)), "Speaker 1")
+        self.assertEqual(tracker.assign_vector(voice(0.41)), "Speaker 1")
+        tracker.assign_vector(known, learn=False)
+        self.assertEqual(tracker.last_scores, [1.0])
+        self.assertEqual(tracker.assign_vector(voice(0.34)), "Speaker 1")
+        self.assertEqual(tracker.speaker_count, 1)
         tracker.assign_vector(known, learn=False)
         self.assertEqual(tracker.last_scores, [1.0])
         self.assertEqual(tracker.assign_vector(voice(0.60)), "Speaker 1")

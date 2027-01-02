@@ -102,6 +102,7 @@ class CpuHyMTEngine:
         eos_ids: set[int],
         on_token=None,
         given_up: threading.Event | None = None,
+        target_lang: str = "",
     ) -> list[int]:
         if self.process.poll() is not None:
             logger.warning("[local-translate] the CPU translator died (code %s); starting it again", self.process.returncode)

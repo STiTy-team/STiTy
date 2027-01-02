@@ -7,6 +7,8 @@ from contextvars import Context, copy_context
 from core.components.correction import correctors
 from core.components.mixer import mixers
 from core.components.registry import Draft, Partial, Transcribed, Translated
+from core.components.translation.base import TranslationFailed
+from core.pipeline import stages
 from core.components.transcription import transcribers
 from core.components.translation import translators
 from core.components.vad import detectors
@@ -86,6 +88,12 @@ class TranslationLane:
         self._processor.set_emitter(lambda output: self._keep(heard, output))
         try:
             outputs = await self._processor.process(heard.record)
+        except TranslationFailed:
+            outputs = (
+                [stages.untranslated(heard.record, self._processor.target_lang)]
+                if isinstance(heard.record, Transcribed)
+                else []
+            )
         finally:
             self._processor.set_emitter(None)
         for output in outputs:
