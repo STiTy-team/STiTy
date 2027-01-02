@@ -687,3 +687,16 @@ class LocalFallbackTest(unittest.TestCase):
         with self.assertRaises(TranslationFailed):
             asyncio.run(tr.translate("안녕.", "en", "ko", raise_on_error=True))
         self.assertEqual(tr.failed, 2)
+
+    def test_without_reasoning_preserves_trailing_quoted_phrase(self):
+        from core.components.translation.local_qwen_3_5_4b.translator import without_reasoning
+
+        self.assertEqual(without_reasoning('"Hello world."'), "Hello world.")
+        self.assertEqual(
+            without_reasoning('Back then, just "hello."'),
+            'Back then, just "hello."',
+        )
+        self.assertEqual(
+            without_reasoning('<think>ok</think>She said, "hi."'),
+            'She said, "hi."',
+        )

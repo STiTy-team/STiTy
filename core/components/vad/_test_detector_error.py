@@ -37,6 +37,16 @@ class AfterTheDetectorFails(unittest.TestCase):
         transcriber._vad = vad
         self.assertEqual(transcriber._vad_silence_sec(), 0.0)
 
+    def test_adaptive_silence_shortens_only_after_long_turn_threshold(self):
+        from core.components.vad.silero import adaptive_silence_ms
+
+        self.assertEqual(adaptive_silence_ms(800, 0.0), 800)
+        self.assertEqual(adaptive_silence_ms(800, 8.0), 800)
+        self.assertEqual(adaptive_silence_ms(800, 14.0), 550)
+        self.assertEqual(adaptive_silence_ms(800, 20.0), 300)
+        self.assertEqual(adaptive_silence_ms(800, 30.0), 300)
+        self.assertEqual(adaptive_silence_ms(250, 15.0), 250)
+
 
 if __name__ == "__main__":
     unittest.main()

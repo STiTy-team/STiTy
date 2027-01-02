@@ -16,6 +16,16 @@ log = logging.getLogger(__name__)
 SILERO_WINDOW_SAMPLES_AT_16K = 512
 WINDOWS_KEPT = 4096
 QUIETEST = 1e-10
+LONG_TURN_START_SEC = 8.0
+LONG_TURN_FULL_SEC = 20.0
+MIN_ADAPTIVE_SILENCE_MS = 300
+
+
+def adaptive_silence_ms(base_ms: int, open_sec: float) -> int:
+    if base_ms <= MIN_ADAPTIVE_SILENCE_MS or open_sec <= LONG_TURN_START_SEC:
+        return base_ms
+    frac = min(1.0, (open_sec - LONG_TURN_START_SEC) / (LONG_TURN_FULL_SEC - LONG_TURN_START_SEC))
+    return int(round(base_ms - frac * (base_ms - MIN_ADAPTIVE_SILENCE_MS)))
 
 
 class _ProbTap:
@@ -102,23 +112,34 @@ class SileroVad(Detector):
         ended = None
         try:
             offset = 0
+            base_ms = int(self.settings.get("min_silence_ms", 800))
             while offset + SILERO_WINDOW_SAMPLES_AT_16K <= self.buffer.size:
                 window = self.buffer[offset : offset + SILERO_WINDOW_SAMPLES_AT_16K]
-                mark = self.iterator(torch.from_numpy(window), return_seconds=False)
                 at = (
                     self.consumed + offset + SILERO_WINDOW_SAMPLES_AT_16K
                 ) / audio_mod.SAMPLING_RATE
+                eff_ms = (
+                    adaptive_silence_ms(base_ms, max(0.0, at - self.speech_started))
+                    if getattr(self.iterator, "triggered", False)
+                    else base_ms
+                )
+                if hasattr(self.iterator, "min_silence_samples"):
+                    self.iterator.min_silence_samples = audio_mod.SAMPLING_RATE * eff_ms / 1000.0
+                mark = self.iterator(torch.from_numpy(window), return_seconds=False)
                 if mark is not None:
                     if "start" in mark:
                         self.speech_started = max(0.0, at)
                         self.spans.append([mark["start"] / audio_mod.SAMPLING_RATE, None])
                     if "end" in mark:
-                        silence = float(self.settings.get("min_silence_ms", 800)) / 1000
                         ended = Speech(
                             started_at=self.speech_started,
                             ended_at=max(0.0, at),
-                            silence_waited_out_sec=silence,
+                            silence_waited_out_sec=eff_ms / 1000.0,
                         )
+                        if hasattr(self.iterator, "min_silence_samples"):
+                            self.iterator.min_silence_samples = (
+                                audio_mod.SAMPLING_RATE * base_ms / 1000.0
+                            )
                         if self.spans and self.spans[-1][1] is None:
                             self.spans[-1][1] = mark["end"] / audio_mod.SAMPLING_RATE
                 voiced = self.iterator.model.prob >= self.iterator.threshold

@@ -549,7 +549,9 @@ class LLMTranslator:
             s = s.split("</think>")[-1].strip()
         if prefix:
             return s.strip()
-        s = s.strip().strip('"').strip()
+        s = s.strip()
+        if len(s) >= 2 and s[0] == '"' and s[-1] == '"' and s[1:-1].count('"') % 2 == 0:
+            s = s[1:-1].strip()
         # 문맥 줄의 `원문 → 번역` 꼴을 흉내 내 `Eso primero? → 어서, 좋아해요?` 처럼
         # 원문을 앞에 달고 나오는 일이 있다(잡음 입력에서 실측). 화살표 뒤만 남긴다.
         if "→" in s:
@@ -851,7 +853,9 @@ class HyMTTranslator(LLMTranslator):
             s = s.split("</think>")[-1].strip()
         if prefix:
             return s.strip()
-        s = s.strip().strip('"').strip()
+        s = s.strip()
+        if len(s) >= 2 and s[0] == '"' and s[-1] == '"' and s[1:-1].count('"') % 2 == 0:
+            s = s[1:-1].strip()
         if "→" in s:
             s = s.split("→")[-1].strip()
         s = re.sub(r"^\[[A-Za-z ]+\]\s*", "", s)

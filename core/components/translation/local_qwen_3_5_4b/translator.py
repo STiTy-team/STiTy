@@ -37,8 +37,15 @@ def ends_a_sentence(text: str) -> bool:
     return bool(SENTENCE_END.search(text))
 
 
+def unwrap_outer_quotes(text: str) -> str:
+    s = text.strip()
+    if len(s) >= 2 and s[0] == '"' and s[-1] == '"' and s[1:-1].count('"') % 2 == 0:
+        return s[1:-1].strip()
+    return s
+
+
 def without_reasoning(reply: str) -> str:
-    return reply.split("</think>")[-1].strip().strip('"')
+    return unwrap_outer_quotes(reply.split("</think>")[-1])
 
 
 @translators.register("qwen3.5")
