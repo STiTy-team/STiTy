@@ -128,12 +128,24 @@ class RoomEcho:
             dec.text_match >= 0.25 or (record.confidence is not None and record.confidence < -0.20)
         )
 
+    @property
+    def audible_until(self) -> float:
+        return self._audible_until
+
     async def hears_us(self, event: ConversationEvent) -> bool:
         decision = await self._judge(event, event.record.text)
         return decision is not None and (decision.is_echo or decision.reason in FOUND_BUT_KEPT)
 
-    async def _judge(self, event: ConversationEvent, text: str) -> EchoDecision | None:
+    async def hears_us_recently(self, event: ConversationEvent, window_sec: float = 2.0) -> bool:
+        decision = await self._judge(event, event.record.text, recent_sec=window_sec)
+        return decision is not None and (decision.is_echo or decision.reason in FOUND_BUT_KEPT)
+
+    async def _judge(
+        self, event: ConversationEvent, text: str, *, recent_sec: float | None = None
+    ) -> EchoDecision | None:
         start = max(self._previous_end, event.started_at - LEAD_SEC)
+        if recent_sec is not None and recent_sec > 0.0:
+            start = max(start, event.ended_at - recent_sec)
         if self._broken or start > self._audible_until + self._detector.max_delay_sec:
             return None
         began = time.perf_counter()

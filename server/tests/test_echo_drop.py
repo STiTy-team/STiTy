@@ -289,6 +289,59 @@ class EchoDropTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({p.committed_translation for p in shown}, {""})
         self.assertIn(THEIRS_EN, [p.translation for p in shown])
 
+    async def test_held_early_piece_releases_after_our_voice_ends_without_waiting_for_final(self):
+        from core.components.registry import Partial, Translated
+        from core.pipeline.base import Processor
+        from app.models.conversation import Conversation
+        from app.services.conversation import workers
+
+        class FakeEcho:
+            audible_until = 1.0
+            is_dropped = staticmethod(lambda _e: False)
+
+            def __init__(self):
+                self.recent_calls = 0
+
+            async def hears_us(self, _e):
+                return True
+
+            async def hears_us_recently(self, _e, _w=2.0):
+                self.recent_calls += 1
+                return False
+
+        class DummyProc(Processor):
+            parts: dict = {}
+            def start(self, **_): pass
+            def accepts(self, record): return False
+            async def process(self, record): return []
+            def skip(self, record): pass
+            def forget_line(self): pass
+            async def close(self): pass
+
+        room = Conversation("ROOM_HOLD")
+        room.echo = FakeEcho()
+        worker = workers.TranslationWorker(room, "en", DummyProc({}))
+        published = []
+        worker._publish = lambda ev, out: published.append((ev.ended_at, out.translation))
+        try:
+            ev1 = room.stamp(Partial(text="hello", language="ko", seq=1), 0.2, 1.2)
+            piece1 = Translated(
+                original="", translation="Hello", language="ko", target_lang="en",
+                commit_reason="early", decision_audio_sec=0.0, committed_elapsed_sec=0.0,
+            )
+            worker._held.append((ev1, piece1))
+            ev_early = room.stamp(Partial(text="hello world", language="ko", seq=2), 0.2, 2.0)
+            await worker._maybe_release_held(ev_early)
+            self.assertEqual(len(worker._held), 1)
+            self.assertEqual(published, [])
+            ev_later = room.stamp(Partial(text="hello world today", language="ko", seq=3), 0.2, 2.6)
+            await worker._maybe_release_held(ev_later)
+            self.assertEqual(len(worker._held), 0)
+            self.assertEqual(published, [(1.2, "Hello")])
+            self.assertEqual(self.count("stity_echo_hold_released_total"), 1)
+        finally:
+            await worker.close()
+
     async def test_failing_check_keeps_lines_and_turns_itself_off_once(self):
         script, microphone, spoken = self.conversation()
         with patch("app.services.echo.EchoDetector.is_echo", side_effect=RuntimeError("broken")) as check:

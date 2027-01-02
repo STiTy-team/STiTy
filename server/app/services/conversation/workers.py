@@ -51,6 +51,10 @@ class WorkerState(StrEnum):
     PAUSED = "paused"
 
 
+ECHO_HOLD_LIMIT_SEC = 1.5
+ECHO_RECENT_WINDOW_SEC = 2.0
+
+
 def _close_later(task: asyncio.Task) -> None:
     _still_closing.add(task)
     task.add_done_callback(_still_closing.discard)
@@ -570,6 +574,8 @@ class TranslationWorker:
             self._release_held()
         elif isinstance(record, Partial) and not record.text.strip():
             self._held.clear()
+        elif isinstance(record, Partial) and self._held:
+            await self._maybe_release_held(event)
         if not self._processor.accepts(record):
             return
         if self._is_outdated(event):
@@ -610,6 +616,23 @@ class TranslationWorker:
         echo = self._conversation.echo
         return echo is not None and echo.is_dropped(event)
 
+    async def _maybe_release_held(self, event: ConversationEvent) -> None:
+        echo = self._conversation.echo
+        if echo is None or not self._held:
+            return
+        audible_until = float(getattr(echo, "audible_until", 0.0) or 0.0)
+        past_limit = event.ended_at >= audible_until + ECHO_HOLD_LIMIT_SEC
+        if past_limit:
+            recent_check = getattr(echo, "hears_us_recently", None)
+            still_echo = (
+                await recent_check(event, ECHO_RECENT_WINDOW_SEC)
+                if recent_check is not None
+                else await echo.hears_us(event)
+            )
+            if not still_echo:
+                METRICS.inc("stity_echo_hold_released_total")
+                self._release_held()
+
     async def _must_wait(self, event: ConversationEvent, output: object) -> bool:
         echo = self._conversation.echo
         if (
@@ -619,7 +642,9 @@ class TranslationWorker:
             or not output.translation.strip()
         ):
             return False
-        return bool(self._held) or await echo.hears_us(event)
+        if self._held:
+            return True
+        return await echo.hears_us(event)
 
     def _publish(self, event: ConversationEvent, output: object) -> None:
         if self._is_dropped(event):
