@@ -84,6 +84,13 @@ class TtsUnitTests(unittest.TestCase):
         self.assertEqual(calls, [(1, 7, 0.8), (1, 1, 0.8), (1, 7, 0.8)])
         self.assertEqual((float(full[0, 0, 0]), float(plain[0, 0, 0])), (2.5, 1.0))
 
+        calls.clear()
+        d0, cached = tts._direction_step(noisy, 0.0, *inputs, "full", None)
+        d1, cached = tts._direction_step(noisy, 0.2, *inputs, "reuse", cached)
+        d4, _ = tts._direction_step(noisy, 0.8, *inputs, "plain", cached)
+        self.assertEqual(calls, [(1, 7, 0.0), (1, 1, 0.0), (1, 7, 0.2), (1, 7, 0.8)])
+        self.assertEqual((float(d0[0, 0, 0]), float(d1[0, 0, 0]), float(d4[0, 0, 0])), (2.5, 2.5, 1.0))
+
     def test_voice_profile_separates_low_and_high_pitch(self):
         male = extract_voice_profile(_voiced_tone(110.0), 16000)
         female = extract_voice_profile(_voiced_tone(220.0), 16000)

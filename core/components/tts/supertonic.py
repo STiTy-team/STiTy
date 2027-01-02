@@ -43,6 +43,7 @@ FEMALE_PRESETS = ["F1", "F2", "F3", "F4", "F5"]
 SURE_VOICED_SEC = 3.0
 FULL_STEPS = 4
 PLAIN_STEPS = 1
+CFG_SCHEDULE = ("full", "reuse", "full", "reuse", "plain")
 TEXT_PULL = 4.0
 
 _EMOJI_RE = re.compile(
@@ -309,7 +310,7 @@ class SupertonicTts(TtsBackend):
         ttl, dp = self._styles[fallback]
         return ttl, dp, fallback
 
-    def _direction(
+    def _direction_step(
         self,
         noisy: np.ndarray,
         time_done: float,
@@ -317,9 +318,9 @@ class SupertonicTts(TtsBackend):
         style: np.ndarray,
         text_mask: np.ndarray,
         latent_mask: np.ndarray,
-        is_full: bool,
-    ) -> np.ndarray:
-        """Where the sound should move. Runs conditional and 1-token unconditional passes at batch=1 to stay cache-resident."""
+        mode: str,
+        cached_uncond: np.ndarray | None = None,
+    ) -> tuple[np.ndarray, np.ndarray | None]:
         t_arr = np.full((len(noisy), 1, 1), time_done, dtype=np.float32)
         cond = self._step.run(
             None,
@@ -333,8 +334,10 @@ class SupertonicTts(TtsBackend):
                 "style_value": style,
             },
         )[0]
-        if not is_full:
-            return cond
+        if mode == "plain":
+            return cond, cached_uncond
+        if mode == "reuse" and cached_uncond is not None:
+            return TEXT_PULL * cond - (TEXT_PULL - 1) * cached_uncond, cached_uncond
         uncond = self._step.run(
             None,
             {
@@ -347,7 +350,22 @@ class SupertonicTts(TtsBackend):
                 "style_value": self._without["no_style_value"],
             },
         )[0]
-        return TEXT_PULL * cond - (TEXT_PULL - 1) * uncond
+        return TEXT_PULL * cond - (TEXT_PULL - 1) * uncond, uncond
+
+    def _direction(
+        self,
+        noisy: np.ndarray,
+        time_done: float,
+        text: np.ndarray,
+        style: np.ndarray,
+        text_mask: np.ndarray,
+        latent_mask: np.ndarray,
+        is_full: bool,
+    ) -> np.ndarray:
+        direction, _ = self._direction_step(
+            noisy, time_done, text, style, text_mask, latent_mask, "full" if is_full else "plain"
+        )
+        return direction
 
     @staticmethod
     def _voice_seed(voice_id: str, seed: int | None) -> int:
@@ -380,9 +398,12 @@ class SupertonicTts(TtsBackend):
         latent_lengths = (wav_lengths + chunk_size - 1) // chunk_size
         latent_mask = _length_to_mask(latent_lengths, max_len=latent_len)
         xt = xt * latent_mask
-        steps = FULL_STEPS + PLAIN_STEPS
-        for step in range(steps):
-            direction = self._direction(xt, step / steps, text_emb, ttl, text_mask, latent_mask, step < FULL_STEPS)
+        steps = len(CFG_SCHEDULE)
+        cached_uncond = None
+        for step, mode in enumerate(CFG_SCHEDULE):
+            direction, cached_uncond = self._direction_step(
+                xt, step / steps, text_emb, ttl, text_mask, latent_mask, mode, cached_uncond
+            )
             xt = (xt + direction / steps) * latent_mask
         wav = self._voc.run(None, {"latent": xt})[0]
         return np.asarray(wav, dtype=np.float32).reshape(-1)
