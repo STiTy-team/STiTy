@@ -827,9 +827,6 @@ class CohereTranscriber(Transcriber):
             )
         )
         self.partial_text = ""
-        note_commit = getattr(self._vad, "note_commit", None)
-        if note_commit is not None:
-            note_commit(now)
 
     def _audio_between(self, start: float, end: float) -> np.ndarray:
         kept_from = self.fed_samples - len(self.heard) // 2
