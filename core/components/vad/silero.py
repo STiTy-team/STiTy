@@ -16,9 +16,9 @@ log = logging.getLogger(__name__)
 SILERO_WINDOW_SAMPLES_AT_16K = 512
 WINDOWS_KEPT = 4096
 QUIETEST = 1e-10
-LONG_TURN_START_SEC = 8.0
+LONG_TURN_START_SEC = 10.0
 LONG_TURN_FULL_SEC = 20.0
-MIN_ADAPTIVE_SILENCE_MS = 300
+MIN_ADAPTIVE_SILENCE_MS = 500
 
 
 def adaptive_silence_ms(base_ms: int, open_sec: float) -> int:
@@ -100,8 +100,12 @@ class SileroVad(Detector):
         self.disabled = False
         self.consumed = 0
         self.speech_started = 0.0
+        self.turn_started = 0.0
         self.voiced_until = 0.0
         self.heard = deque(maxlen=WINDOWS_KEPT)
+
+    def note_commit(self, at_sec: float) -> None:
+        self.turn_started = max(getattr(self, "turn_started", 0.0), float(at_sec))
 
     def detect(self, audio: bytes) -> Speech | None:
         if self.disabled:
@@ -118,8 +122,9 @@ class SileroVad(Detector):
                 at = (
                     self.consumed + offset + SILERO_WINDOW_SAMPLES_AT_16K
                 ) / audio_mod.SAMPLING_RATE
+                open_since = max(self.speech_started, getattr(self, "turn_started", 0.0))
                 eff_ms = (
-                    adaptive_silence_ms(base_ms, max(0.0, at - self.speech_started))
+                    adaptive_silence_ms(base_ms, max(0.0, at - open_since))
                     if getattr(self.iterator, "triggered", False)
                     else base_ms
                 )
@@ -129,6 +134,7 @@ class SileroVad(Detector):
                 if mark is not None:
                     if "start" in mark:
                         self.speech_started = max(0.0, at)
+                        self.turn_started = max(getattr(self, "turn_started", 0.0), self.speech_started)
                         self.spans.append([mark["start"] / audio_mod.SAMPLING_RATE, None])
                     if "end" in mark:
                         ended = Speech(
